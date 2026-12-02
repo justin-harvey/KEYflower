@@ -13,6 +13,29 @@ never a home-rolled cipher.
 node keyflower.mjs      # runs the 8-section self-test / demonstration
 ```
 
+## The `kf` command line
+
+Tend a flower from the terminal. A flower lives on disk as a **passphrase-wrapped
+file** (the same scrypt + AES-256-GCM blob `backup()` produces — no plaintext key
+ever hits disk; the file is written mode `0600`). Unlock it with the passphrase
+(prompted with no echo) or the `KEYFLOWER_PASSPHRASE` env var for scripting.
+
+```bash
+node cli.mjs plant --label marigold --grow 5   # plant & press a new flower
+node cli.mjs info                               # label + generation
+node cli.mjs encrypt secret.pdf                 # → secret.pdf.kf  (binary-safe)
+node cli.mjs decrypt secret.pdf.kf              # → secret.pdf
+node cli.mjs grow -n 3                           # ratchet forward (older files lock out)
+node cli.mjs pollen -o me.pollen.json           # export pollen for a peer
+node cli.mjs pollinate --peer them.pollen.json  # agree a shared root (no DH)
+node cli.mjs passwd                              # re-wrap under a new passphrase
+```
+
+File encryption uses the flower's **current** root (it does not auto-ratchet), so
+the same stored flower always re-opens its files. `grow` is the explicit ratchet:
+grow past a sealed file and forward secrecy permanently locks it — by design. The
+default flower lives at `~/.keyflower/default.flower`; override with `-f`.
+
 ## The garden, at a glance
 
 | Verb | What it does |

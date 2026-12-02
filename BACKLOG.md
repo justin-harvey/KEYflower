@@ -16,27 +16,45 @@ copyable file, so a **keyfile threat model**.
 
 ## ⏯ Resume here (next session)
 
-Two next steps, both crypto (genome-informed displayed artwork is explicitly
-DEFERRED to a later milestone — it will read the same `serializeGenome` state and
-change no crypto):
+**The CLI shipped (2026-12-02).** The at-rest storage decision was resolved by the
+user: **passphrase-wrapped file**, reusing the `backup()` scrypt+AES-GCM blob as
+the on-disk format (no new dep, no plaintext key on disk, written mode `0600`).
+See `cli.mjs` and the Done list below.
 
-1. **Real CLI** — encrypt/decrypt a file, `pollinate` via QR, press/revive.
-   **BLOCKING DECISION (ask the user):** how is the live root key stored at rest?
-   Options: OS keyring (`keytar`-style) / passphrase-wrapped file (reuse the
-   scrypt+AES-GCM `backup` format as the at-rest format) / chmod'd plaintext file.
-   Today there is **no at-rest flower persistence** — only the passphrase-escrow
-   `backup`/`restore`. Everything else about the CLI is mechanical once this is
-   settled; the scrypt-wrapped-file option is the natural default (reuses code,
-   no new dep).
-2. **Full double ratchet (self-healing)** — add a per-message asymmetric ratchet
+One next step remains (genome-informed displayed artwork stays explicitly DEFERRED
+— it will read the same `serializeGenome` state and change no crypto):
+
+1. **Full double ratchet (self-healing)** — add a per-message asymmetric ratchet
    so a single root-key compromise heals instead of leaking forward forever.
    **HARD DESIGN CONSTRAINT:** the asymmetric step MUST be a KEM (ML-KEM / hybrid)
    or a symmetric construction — **NOT X25519 DH**, which would silently void the
    post-quantum claim in CRYPTO.md §4/§7. This is its own milestone, not a
-   default; do the design memo first.
+   default; **do the design memo first.** The CLI's `pollinate` already gives a
+   symmetric, no-DH key-agreement baseline to ratchet on top of.
+
+   Smaller CLI follow-ups if wanted: `pollinate` via QR (encode/scan the pollen
+   JSON), stdin/stdout piping for `encrypt`/`decrypt`, and a non-interactive
+   two-passphrase path so `passwd` can be covered by the automated test (today it
+   needs an interactive TTY because one env var can't hold both old and new).
 
 ## Done
 
+- **`cli.mjs`** — the `kf` command line (thin wrapper; `keyflower.mjs` and its
+  pinned KAT vectors untouched). Commands: `plant` / `info` / `grow` / `encrypt`
+  / `decrypt` / `pollen` / `pollinate` / `passwd` / `help`.
+  - **At-rest flower = a `backup()` blob on disk**, mode `0600`, dir `~/.keyflower`
+    mode `0700`. Unlock via no-echo passphrase prompt or `KEYFLOWER_PASSPHRASE`.
+  - **Binary-safe file crypto**: a `KFLW\x01` container (magic | u32 header len |
+    `{label,generation}` header | 12-byte nonce | 16-byte tag | ciphertext),
+    sealed with the library's `messageKey` + AES-256-GCM. The header is
+    diagnostics only; secrecy is entirely in the AEAD.
+  - File encryption uses the flower's **current** root and does NOT auto-ratchet,
+    so the same stored flower always re-opens its files. `grow` is the explicit
+    ratchet; growing past a sealed file locks it out and the error says so.
+  - Verified end-to-end (temp dir, `KEYFLOWER_PASSPHRASE`): plant + 0600/0700
+    perms, overwrite-refusal, info, wrong-passphrase rejection, 5 KB binary
+    round-trip byte-identical, tamper rejected, forward-secrecy lockout message,
+    and full Alice/Bob pollinate → cross-decrypt. Library self-test still green.
 - **`keyflower.mjs`** — the keystore + self-test. Botanical API:
   - `plant({ label, seed, entropy })` — grow a new flower. `entropy` = the
     SECRET; `seed` only drives the non-secret dynamics (Lesson 1).

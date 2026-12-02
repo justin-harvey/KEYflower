@@ -1,0 +1,273 @@
+#!/usr/bin/env node
+// KEYflower CLI — grow, tend, and encrypt with a flower from the terminal.
+//
+//   kf plant [--label NAME] [--grow N] [-f FILE] [--force]
+//   kf info  [-f FILE]
+//   kf grow  -n N [-f FILE]
+//   kf encrypt <in> [-o OUT] [-f FILE]
+//   kf decrypt <in> [-o OUT] [-f FILE]
+//   kf pollen [-o OUT.json] [-f FILE]
+//   kf pollinate --peer PEER.json [-f FILE]
+//   kf passwd [-f FILE]
+//
+// AT-REST MODEL (the chosen design): a flower lives on disk as the *same*
+// scrypt + AES-256-GCM blob that `backup()` produces — passphrase-wrapped, no new
+// dependency, no plaintext key ever touches the filesystem. The file is written
+// mode 0600. Unlock it with the passphrase (prompted with no echo) or the
+// KEYFLOWER_PASSPHRASE env var (for scripting / tests).
+//
+// File encryption is binary-safe and uses the flower's CURRENT root key via the
+// library's `messageKey` (the real KDF); it does NOT advance the ratchet, so you
+// can always decrypt a file with the same stored flower. Call `grow` explicitly
+// when you want to ratchet forward (after which, by forward secrecy, older files
+// sealed at an earlier root can no longer be opened — that is the point).
+
+import {
+  readFileSync, writeFileSync, existsSync, mkdirSync, statSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import { join, dirname } from "node:path";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createInterface } from "node:readline";
+import { plant, grow, pollen, pollinate, messageKey, backup, restore } from "./keyflower.mjs";
+
+// ---------------------------------------------------------------------------
+// paths & small utilities
+// ---------------------------------------------------------------------------
+
+const HOME = process.env.KEYFLOWER_HOME || join(homedir(), ".keyflower");
+const DEFAULT_FILE = join(HOME, "default.flower");
+
+const die = (msg) => { console.error(`kf: ${msg}`); process.exit(1); };
+const ok = (msg) => console.log(`🌼 ${msg}`);
+
+// Read a passphrase with no terminal echo. Falls back to KEYFLOWER_PASSPHRASE
+// (handy for pipelines and the test harness). Honors backspace, Ctrl-C, Ctrl-D.
+function promptHidden(query) {
+  if (process.env.KEYFLOWER_PASSPHRASE != null) return Promise.resolve(process.env.KEYFLOWER_PASSPHRASE);
+  return new Promise((resolve) => {
+    const stdin = process.stdin;
+    if (!stdin.isTTY) die("no TTY for passphrase; set KEYFLOWER_PASSPHRASE");
+    process.stdout.write(query);
+    const wasRaw = stdin.isRaw;
+    stdin.setRawMode(true);
+    stdin.resume();
+    let buf = "";
+    const cleanup = () => { stdin.removeListener("data", onData); stdin.setRawMode(wasRaw); stdin.pause(); };
+    const onData = (d) => {
+      for (const ch of d.toString("utf8")) {
+        if (ch === "\r" || ch === "\n" || ch === "\u0004") { cleanup(); process.stdout.write("\n"); return resolve(buf); } // enter / Ctrl-D
+        if (ch === "\u0003") { cleanup(); process.stdout.write("\n"); process.exit(130); }  // Ctrl-C
+        if (ch === "\u007f" || ch === "\b") { buf = buf.slice(0, -1); continue; }           // backspace
+        buf += ch;
+      }
+    };
+    stdin.on("data", onData);
+  });
+}
+
+// Plain (echoed) line prompt, for non-secret questions like a new label.
+function promptLine(query) {
+  return new Promise((resolve) => {
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    rl.question(query, (a) => { rl.close(); resolve(a); });
+  });
+}
+
+async function newPassphrase() {
+  if (process.env.KEYFLOWER_PASSPHRASE != null) return process.env.KEYFLOWER_PASSPHRASE;
+  const a = await promptHidden("New passphrase: ");
+  if (!a) die("empty passphrase");
+  const b = await promptHidden("Confirm passphrase: ");
+  if (a !== b) die("passphrases do not match");
+  return a;
+}
+
+// ---------------------------------------------------------------------------
+// at-rest flower persistence  (reuses backup()/restore() verbatim)
+// ---------------------------------------------------------------------------
+
+function saveFlower(flower, file, pass) {
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  writeFileSync(file, backup(flower, pass), { mode: 0o600 });
+}
+
+function loadFlower(file, pass) {
+  let blob;
+  try { blob = readFileSync(file, "utf8"); }
+  catch { die(`no flower at ${file} (plant one with: kf plant -f ${file})`); }
+  try { return restore(blob.trim(), pass); }
+  catch { die("wrong passphrase, or the flower file is corrupt"); }
+}
+
+// ---------------------------------------------------------------------------
+// binary-safe file envelope  (uses the library's messageKey + AES-256-GCM)
+// ---------------------------------------------------------------------------
+// Layout:  "KFLW\x01" | u32be(headerLen) | header(JSON utf8) | nonce(12) | tag(16) | ciphertext
+// The header carries only diagnostics (label + the generation sealed at); the
+// secrecy is entirely in the AEAD under messageKey(flower, nonce).
+
+const MAGIC = Buffer.from("KFLW\x01", "binary");
+
+function sealFile(flower, plainBuf) {
+  const nonce = randomBytes(12);
+  const key = messageKey(flower, nonce);
+  const c = createCipheriv("aes-256-gcm", key, nonce);
+  const ct = Buffer.concat([c.update(plainBuf), c.final()]);
+  const header = Buffer.from(JSON.stringify({ label: flower.label, generation: flower.generation }), "utf8");
+  const hlen = Buffer.alloc(4); hlen.writeUInt32BE(header.length, 0);
+  return Buffer.concat([MAGIC, hlen, header, nonce, c.getAuthTag(), ct]);
+}
+
+function openFile(flower, buf) {
+  if (buf.length < MAGIC.length + 4 || !buf.subarray(0, MAGIC.length).equals(MAGIC)) die("not a KEYflower file (bad magic)");
+  let p = MAGIC.length;
+  const hlen = buf.readUInt32BE(p); p += 4;
+  const header = JSON.parse(buf.subarray(p, p + hlen).toString("utf8")); p += hlen;
+  const nonce = buf.subarray(p, p + 12); p += 12;
+  const tag = buf.subarray(p, p + 16); p += 16;
+  const ct = buf.subarray(p);
+  const key = messageKey(flower, nonce);
+  const d = createDecipheriv("aes-256-gcm", key, nonce);
+  d.setAuthTag(tag);
+  try { return Buffer.concat([d.update(ct), d.final()]); }
+  catch {
+    const hint = header.generation !== flower.generation
+      ? ` — sealed at generation ${header.generation}, your flower is at ${flower.generation}; forward secrecy means a flower grown past a file can no longer open it`
+      : " — wrong flower, or the file was tampered with";
+    die(`cannot decrypt${hint}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// arg parsing (tiny; subcommand first, then flags + positionals)
+// ---------------------------------------------------------------------------
+
+function parse(argv) {
+  const opts = {}, pos = [];
+  const alias = { f: "file", o: "out", n: "num", l: "label" };
+  for (let i = 0; i < argv.length; i++) {
+    let a = argv[i];
+    if (a === "--force") { opts.force = true; continue; }
+    if (a.startsWith("--")) { const k = a.slice(2); opts[k] = argv[++i]; continue; }
+    if (a.startsWith("-") && a.length === 2) { const k = alias[a[1]] || a[1]; opts[k] = argv[++i]; continue; }
+    pos.push(a);
+  }
+  return { opts, pos };
+}
+
+const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a flower
+
+  kf plant [--label NAME] [--grow N] [-f FILE] [--force]   plant & press a new flower
+  kf info  [-f FILE]                                        show label + generation
+  kf grow  -n N [-f FILE]                                   ratchet forward N generations
+  kf encrypt <in> [-o OUT] [-f FILE]                        seal a file to the flower
+  kf decrypt <in> [-o OUT] [-f FILE]                        open a sealed file
+  kf pollen [-o OUT.json] [-f FILE]                         export this flower's pollen
+  kf pollinate --peer PEER.json [-f FILE]                   agree a shared root (no DH)
+  kf passwd [-f FILE]                                       re-wrap under a new passphrase
+
+Default flower file: ${DEFAULT_FILE}  (override with -f)
+Passphrase: prompted with no echo, or via KEYFLOWER_PASSPHRASE.`;
+
+// ---------------------------------------------------------------------------
+// commands
+// ---------------------------------------------------------------------------
+
+async function main() {
+  const [cmd, ...rest] = process.argv.slice(2);
+  const { opts, pos } = parse(rest);
+  const file = opts.file || DEFAULT_FILE;
+
+  switch (cmd) {
+    case undefined: case "help": case "-h": case "--help":
+      console.log(USAGE); return;
+
+    case "plant": {
+      if (existsSync(file) && !opts.force) die(`${file} already exists (use --force to replace)`);
+      const label = opts.label || "flower";
+      const n = Number(opts.grow ?? 0);
+      const pass = await newPassphrase();
+      const flower = plant({ label });
+      if (n > 0) grow(flower, [], n);
+      saveFlower(flower, file, pass);
+      ok(`planted "${label}" at generation ${flower.generation} → ${file}`);
+      return;
+    }
+
+    case "info": {
+      const pass = await promptHidden("Passphrase: ");
+      const f = loadFlower(file, pass);
+      console.log(`label:      ${f.label}\ngeneration: ${f.generation}\nseed:       ${f.seed}\nfile:       ${file}`);
+      return;
+    }
+
+    case "grow": {
+      const n = Number(opts.num);
+      if (!Number.isInteger(n) || n <= 0) die("grow needs -n <positive integer>");
+      const pass = await promptHidden("Passphrase: ");
+      const f = loadFlower(file, pass);
+      const was = f.generation;
+      grow(f, [], n);
+      saveFlower(f, file, pass);
+      ok(`grew "${f.label}" ${was} → ${f.generation} (older sealed files can no longer be opened)`);
+      return;
+    }
+
+    case "encrypt": {
+      const src = pos[0]; if (!src) die("encrypt needs an input file");
+      const out = opts.out || `${src}.kf`;
+      const pass = await promptHidden("Passphrase: ");
+      const f = loadFlower(file, pass);
+      writeFileSync(out, sealFile(f, readFileSync(src)));
+      ok(`sealed ${src} → ${out} (generation ${f.generation})`);
+      return;
+    }
+
+    case "decrypt": {
+      const src = pos[0]; if (!src) die("decrypt needs an input file");
+      const out = opts.out || (src.endsWith(".kf") ? src.slice(0, -3) : `${src}.plain`);
+      const pass = await promptHidden("Passphrase: ");
+      const f = loadFlower(file, pass);
+      writeFileSync(out, openFile(f, readFileSync(src)));
+      ok(`opened ${src} → ${out}`);
+      return;
+    }
+
+    case "pollen": {
+      const pass = await promptHidden("Passphrase: ");
+      const f = loadFlower(file, pass);
+      const grain = JSON.stringify(pollen(f), null, 2);
+      if (opts.out) { writeFileSync(opts.out, grain); ok(`pollen → ${opts.out}`); }
+      else console.log(grain);
+      return;
+    }
+
+    case "pollinate": {
+      if (!opts.peer) die("pollinate needs --peer <peer-pollen.json>");
+      const pass = await promptHidden("Passphrase: ");
+      const f = loadFlower(file, pass);
+      let peer;
+      try { peer = JSON.parse(readFileSync(opts.peer, "utf8")); }
+      catch { die(`cannot read peer pollen at ${opts.peer}`); }
+      pollinate(f, pollen(f), peer);
+      saveFlower(f, file, pass);
+      ok(`pollinated "${f.label}" with ${opts.peer} — both sides now share a root (exchange pollen BEFORE either grows)`);
+      return;
+    }
+
+    case "passwd": {
+      const oldPass = await promptHidden("Current passphrase: ");
+      const f = loadFlower(file, oldPass);
+      const newPass = await newPassphrase();
+      saveFlower(f, file, newPass);
+      ok(`re-wrapped ${file} under a new passphrase`);
+      return;
+    }
+
+    default:
+      die(`unknown command "${cmd}" (try: kf help)`);
+  }
+}
+
+main().catch((e) => die(e?.message || String(e)));
