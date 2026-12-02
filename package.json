@@ -1,0 +1,10 @@
+{
+  "name": "keyflower",
+  "version": "0.1.0",
+  "description": "A software-PUF keystore you grow like a flower: an evolving genome as symmetric, post-quantum key material.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node keyflower.mjs"
+  }
+}
