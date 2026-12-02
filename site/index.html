@@ -77,9 +77,28 @@
     text-align: center; color: var(--faint); font-size: 13px; }
 
   .flower-note { margin-top: 10px; font-size: 12px; color: var(--faint); }
+
+  /* ---------- mobile: let a thumb scroll past the animations ---------- */
+  /* On touch devices the flower iframes swallow drags (and replay on tap),
+     so scrolling "sticks" on them. Make them transparent to touch so a drag
+     scrolls the page; desktop (fine pointer) keeps click-to-replay. */
+  @media (pointer: coarse) {
+    .hero iframe, .stem iframe { pointer-events: none; }
+  }
+  /* A thumb-friendly scroll rail pinned to the right edge (touch only). */
+  .scrollrail { position: fixed; top: 0; right: 0; width: 14px; height: 100%;
+    z-index: 60; display: none; touch-action: none; -webkit-tap-highlight-color: transparent; }
+  .scrollrail .thumb { position: absolute; top: 0; right: 3px; width: 8px; min-height: 44px;
+    border-radius: 999px; background: var(--gold); opacity: .5;
+    transition: opacity .2s, width .15s; will-change: transform; }
+  .scrollrail.active .thumb { opacity: .9; width: 10px; }
+  @media (pointer: coarse) { .scrollrail { display: block; } }
 </style>
 </head>
 <body>
+
+  <!-- thumb-friendly scroll rail (touch devices) -->
+  <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
   <!-- The snapdragon grows from a bud and blooms on load. Reused as-is from the
        flowers set (PixiJS ascii pipeline); click or press R inside it to replay. -->
@@ -192,6 +211,48 @@
     KEY<span style="color:var(--gold)">flower</span> · grown from an artificial-life
     field simulation · <a href="bouquet.html">bouquet demo</a>
   </footer>
+
+  <script>
+  // Draggable scroll rail: reflects scroll position and lets a thumb slide the
+  // page up/down. Shown only on coarse (touch) pointers via CSS.
+  (function () {
+    var rail = document.getElementById('scrollrail');
+    if (!rail || !window.PointerEvent) return;
+    var thumb = rail.querySelector('.thumb');
+    var doc = document.documentElement;
+    var dragging = false;
+    function maxScroll() { return Math.max(0, doc.scrollHeight - doc.clientHeight); }
+    function layout() {
+      var m = maxScroll();
+      if (m <= 0) { rail.style.display = 'none'; return; }
+      rail.style.display = '';                       // revert to stylesheet (block on touch)
+      var trackH = rail.clientHeight;
+      var th = Math.max(44, trackH * doc.clientHeight / doc.scrollHeight);
+      thumb.style.height = th + 'px';
+      thumb.style.transform = 'translateY(' + (window.scrollY / m) * (trackH - th) + 'px)';
+    }
+    function scrollToPointer(clientY) {
+      var trackH = rail.clientHeight, th = thumb.offsetHeight;
+      var frac = (clientY - rail.getBoundingClientRect().top - th / 2) / (trackH - th);
+      frac = frac < 0 ? 0 : frac > 1 ? 1 : frac;
+      window.scrollTo(0, frac * maxScroll());
+    }
+    rail.addEventListener('pointerdown', function (e) {
+      dragging = true; rail.classList.add('active');
+      try { rail.setPointerCapture(e.pointerId); } catch (_) {}
+      scrollToPointer(e.clientY); e.preventDefault();
+    });
+    rail.addEventListener('pointermove', function (e) { if (dragging) { scrollToPointer(e.clientY); e.preventDefault(); } });
+    function end() { dragging = false; rail.classList.remove('active'); }
+    rail.addEventListener('pointerup', end);
+    rail.addEventListener('pointercancel', end);
+    window.addEventListener('scroll', layout, { passive: true });
+    window.addEventListener('resize', layout);
+    window.addEventListener('load', layout);
+    if (window.ResizeObserver) new ResizeObserver(layout).observe(document.body);
+    layout();
+  })();
+  </script>
 
 </body>
 </html>
