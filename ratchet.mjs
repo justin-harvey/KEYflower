@@ -1,0 +1,256 @@
+// KEYflower — the self-healing KEM double ratchet.
+//
+//   node ratchet.mjs      # runs the self-test / demonstration below
+//
+// A post-quantum analog of the Signal Double Ratchet. Two intertwined ratchets:
+//
+//   • symmetric chain ratchet  — advances per message (HKDF), gives FORWARD
+//     SECRECY: a stolen flower can't recover a spent message key.
+//   • KEM root ratchet         — fires on every direction change, folding a FRESH
+//     ML-KEM shared secret into the root chain, giving POST-COMPROMISE SECURITY
+//     (self-healing): after a state theft, one clean round-trip locks the
+//     attacker back out.
+//
+// The asymmetric step is FIPS 203 ML-KEM-768 (native in Node 24 / OpenSSL 3.5) —
+// NOT Diffie-Hellman. That is the whole point: there is no Shor-breakable
+// trapdoor, so the post-quantum claim in CRYPTO.md stays unqualified. Underneath
+// it is the same boring/vetted crypto as the rest of KEYflower: HKDF-SHA256 for
+// all derivation, AES-256-GCM for AEAD. See RATCHET-DESIGN.md for the full design
+// and honest caveats (this implements a known pattern; it is not audited).
+
+import { generateKeyPairSync, encapsulate, decapsulate, createPublicKey, hkdfSync, createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+
+const KEM = "ml-kem-768";
+const DOMAIN = "keyflower/ratchet/v1";
+const MAX_SKIP = 1024; // cap the skipped-message-key cache (memory-exhaustion guard)
+
+// --- primitives -------------------------------------------------------------
+
+function hkdf(ikm, salt, info, len) {
+  return Buffer.from(hkdfSync("sha256", ikm, salt, Buffer.from(`${DOMAIN}/${info}`), len));
+}
+
+// Root ratchet: fold a fresh KEM secret into the root chain, emit the next root
+// and a new chain key. HKDF is one-way, so a stolen root can't rewind.
+function rootKDF(rootKey, kemSecret) {
+  const okm = hkdf(kemSecret, rootKey, "root", 64);
+  return { rootKey: okm.subarray(0, 32), chainKey: okm.subarray(32, 64) };
+}
+
+// Symmetric chain ratchet: one message key + the next chain key. Distinct info
+// strings keep the two outputs independent.
+function chainKDF(chainKey) {
+  return { messageKey: hkdf(chainKey, Buffer.alloc(0), "msg", 32), next: hkdf(chainKey, Buffer.alloc(0), "chain", 32) };
+}
+
+// A message key is used exactly once; derive both the AEAD key and its nonce
+// from it, so the (key, nonce) pair is unique by construction (no reuse risk).
+function aead(messageKey) {
+  const okm = hkdf(messageKey, Buffer.alloc(0), "aead", 44);
+  return { key: okm.subarray(0, 32), nonce: okm.subarray(32, 44) };
+}
+
+// --- KEM key (de)serialization for in-band transport ------------------------
+
+const kemKeypair = () => generateKeyPairSync(KEM);
+const pubWire = (publicKey) => publicKey.export({ type: "spki", format: "der" }).toString("base64");
+const pubFromWire = (b64) => createPublicKey({ key: Buffer.from(b64, "base64"), format: "der", type: "spki" });
+
+// --- state ------------------------------------------------------------------
+// A ratchet session. `self` is our current KEM keypair (peers encapsulate TO it);
+// `peerPubWire` is the peer's latest ratchet public key (we encapsulate to it).
+//
+//   initInitiator(sharedRoot, peerPrekeyPubWire) — the side that sends first; it
+//     holds the responder's out-of-band prekey public key and has no sending
+//     chain until its first send performs a KEM step.
+//   initResponder(sharedRoot, prekeyKeypair)     — the side that published the
+//     prekey; it cannot send until it has received once (no peer key yet).
+//
+// `sharedRoot` is the symmetric root from pollinate() (out-of-band, already PQ).
+// The responder's prekey public half rides out-of-band in the same pollen.
+
+export function responderPrekey() { return kemKeypair(); }
+
+export function initInitiator(sharedRoot, peerPrekeyPubWire) {
+  return {
+    rootKey: Buffer.from(sharedRoot), self: null, peerPubWire: peerPrekeyPubWire, peerPrekeyPriv: null,
+    CKs: null, CKr: null, Ns: 0, Nr: 0, PN: 0, needSendStep: true, skipped: new Map(),
+  };
+}
+
+export function initResponder(sharedRoot, prekeyKeypair) {
+  return {
+    rootKey: Buffer.from(sharedRoot), self: prekeyKeypair, peerPubWire: null, peerPrekeyPriv: prekeyKeypair.privateKey,
+    CKs: null, CKr: null, Ns: 0, Nr: 0, PN: 0, needSendStep: false, skipped: new Map(),
+  };
+}
+
+// --- sending ----------------------------------------------------------------
+
+function sendStep(st) {
+  // Encapsulate a fresh secret to the peer's current key; re-seed the root into a
+  // new sending chain; publish a fresh keypair for the peer to answer against.
+  // The KEM ciphertext is stashed and then carried on EVERY message of this chain
+  // (not just the first), so any surviving message can drive the receiver's step
+  // — reordering and small losses within a chain stay decryptable.
+  const { sharedKey, ciphertext } = encapsulate(pubFromWire(st.peerPubWire));
+  const r = rootKDF(st.rootKey, sharedKey);
+  st.rootKey = r.rootKey; st.CKs = r.chainKey;
+  st.self = kemKeypair();
+  st.sendCt = ciphertext.toString("base64");
+  st.PN = st.Ns; st.Ns = 0;
+}
+
+export function ratchetEncrypt(st, plaintext) {
+  if (st.needSendStep) { sendStep(st); st.needSendStep = false; } // direction change → KEM step
+  if (!st.CKs) throw new Error("no sending chain (responder must receive before it can send)");
+  const { messageKey, next } = chainKDF(st.CKs);
+  st.CKs = next;
+  const header = { pub: pubWire(st.self.publicKey), ct: st.sendCt, pn: st.PN, n: st.Ns };
+  st.Ns++;
+  const { key, nonce } = aead(messageKey);
+  const c = createCipheriv("aes-256-gcm", key, nonce);
+  c.setAAD(Buffer.from(JSON.stringify(header), "utf8"));
+  const body = Buffer.concat([c.update(Buffer.from(plaintext)), c.final()]);
+  return { header, ciphertext: body.toString("base64"), tag: c.getAuthTag().toString("base64") };
+}
+
+// --- receiving --------------------------------------------------------------
+
+function tryDecrypt(messageKey, msg) {
+  const { key, nonce } = aead(messageKey);
+  const d = createDecipheriv("aes-256-gcm", key, nonce);
+  d.setAAD(Buffer.from(JSON.stringify(msg.header), "utf8"));
+  d.setAuthTag(Buffer.from(msg.tag, "base64"));
+  return Buffer.concat([d.update(Buffer.from(msg.ciphertext, "base64")), d.final()]); // throws on tamper/wrong key
+}
+
+const skipKey = (pubWireStr, n) => `${pubWireStr}:${n}`;
+
+// Advance the receiving chain, caching keys for messages numbered before `until`
+// that we haven't seen (out-of-order / small gaps).
+function skipRecv(st, until) {
+  if (!st.CKr) return;
+  if (until - st.Nr > MAX_SKIP) throw new Error("too many skipped messages");
+  while (st.Nr < until) {
+    const { messageKey, next } = chainKDF(st.CKr);
+    st.skipped.set(skipKey(st.peerPubWire, st.Nr), messageKey);
+    if (st.skipped.size > MAX_SKIP) st.skipped.delete(st.skipped.keys().next().value);
+    st.CKr = next; st.Nr++;
+  }
+}
+
+function recvStep(st, header) {
+  // Decapsulate with the private half of the key WE last published; re-seed the
+  // root into a new receiving chain; adopt the sender's fresh public key.
+  skipRecv(st, header.pn); // finish out the previous receiving chain
+  const privKey = st.self ? st.self.privateKey : st.peerPrekeyPriv;
+  const sharedKey = decapsulate(privKey, Buffer.from(header.ct, "base64"));
+  const r = rootKDF(st.rootKey, sharedKey);
+  st.rootKey = r.rootKey; st.CKr = r.chainKey;
+  st.peerPubWire = header.pub;
+  st.Nr = 0;
+  st.needSendStep = true; // our next send must take its own KEM step
+}
+
+export function ratchetDecrypt(st, msg) {
+  const { header } = msg;
+  const cached = st.skipped.get(skipKey(header.pub, header.n));
+  if (cached) { st.skipped.delete(skipKey(header.pub, header.n)); return tryDecrypt(cached, msg).toString("utf8"); }
+
+  if (header.pub !== st.peerPubWire) {           // new peer key ⇒ direction change
+    if (!header.ct) throw new Error("ratchet step message is missing its KEM ciphertext");
+    recvStep(st, header);
+  }
+  skipRecv(st, header.n);                          // catch up to this message in the chain
+  const { messageKey, next } = chainKDF(st.CKr);
+  st.CKr = next; st.Nr++;
+  return tryDecrypt(messageKey, msg).toString("utf8");
+}
+
+// ---------------------------------------------------------------------------
+// self-test / demonstration
+// ---------------------------------------------------------------------------
+
+function demo() {
+  const ok = (c, m) => { console.log(`  ${c ? "✓" : "✗"} ${m}`); if (!c) process.exitCode = 1; };
+  const tries = (fn) => { try { return fn(); } catch { return null; } };
+
+  console.log("KEYflower ratchet — demonstration\n");
+
+  // Handshake: a shared root from pollinate (here just shared bytes) + Bob's
+  // out-of-band KEM prekey. Alice initiates.
+  const sharedRoot = randomBytes(32);
+  const prekey = responderPrekey();
+  const makePair = () => [initInitiator(sharedRoot, pubWire(prekey.publicKey)), initResponder(sharedRoot, prekey)];
+
+  // 1. Multi-turn conversation, both directions, multiple messages per turn.
+  console.log("1. A back-and-forth conversation round-trips");
+  let [alice, bob] = makePair();
+  ok(ratchetDecrypt(bob, ratchetEncrypt(alice, "hello bob")) === "hello bob", "A→B  #1");
+  ok(ratchetDecrypt(bob, ratchetEncrypt(alice, "still alice")) === "still alice", "A→B  #2 (same chain, no KEM step)");
+  ok(ratchetDecrypt(alice, ratchetEncrypt(bob, "hi alice")) === "hi alice", "B→A  #1 (direction change → KEM step)");
+  ok(ratchetDecrypt(alice, ratchetEncrypt(bob, "how are you")) === "how are you", "B→A  #2");
+  ok(ratchetDecrypt(bob, ratchetEncrypt(alice, "good, thanks")) === "good, thanks", "A→B  #3 (turn back)");
+
+  // 2. The responder cannot speak first (no peer key until it has received).
+  console.log("\n2. Responder cannot send before it has received");
+  const [, freshBob] = makePair();
+  ok(tries(() => ratchetEncrypt(freshBob, "too early")) === null, "Bob sending first throws (by design)");
+
+  // 3. Forward secrecy — a message key is spent and gone.
+  console.log("\n3. Forward secrecy (a captured later state cannot reopen an earlier message)");
+  [alice, bob] = makePair();
+  const m1 = ratchetEncrypt(alice, "burn after reading");
+  ratchetDecrypt(bob, m1);                 // Bob consumes #1 (advances his chain past it)
+  ratchetDecrypt(bob, ratchetEncrypt(alice, "second message")); // chain moves on
+  ok(tries(() => ratchetDecrypt(bob, m1)) === null, "replaying the first message fails — its key was spent");
+
+  // 4. POST-COMPROMISE SECURITY — the self-healing property.
+  console.log("\n4. Self-healing after a FULL state compromise");
+  [alice, bob] = makePair();
+  ratchetDecrypt(bob, ratchetEncrypt(alice, "pre-compromise"));
+  // Attacker clones Bob's ENTIRE state right now (deep-ish copy of the live session).
+  const stolen = cloneState(bob);
+  // One clean round-trip injects fresh ML-KEM secrets the attacker never saw.
+  const reply = ratchetEncrypt(bob, "my turn");            // Bob→Alice: KEM step (fresh keypair)
+  ratchetDecrypt(alice, reply);
+  const healed = ratchetEncrypt(alice, "post-heal secret"); // Alice→Bob: KEM step to Bob's NEW key
+  ok(ratchetDecrypt(bob, healed) === "post-heal secret", "the real Bob still follows the conversation");
+  ok(tries(() => ratchetDecrypt(stolen, healed)) === null,
+     "the attacker's stolen snapshot CANNOT decrypt after the heal (post-compromise security)");
+
+  // 5. Tamper rejection — header and ciphertext are both bound by the GCM tag.
+  console.log("\n5. Authentication (tampering is rejected)");
+  [alice, bob] = makePair();
+  const good = ratchetEncrypt(alice, "authentic");
+  const flipBody = { ...good, ciphertext: Buffer.from(good.ciphertext, "base64") };
+  flipBody.ciphertext[0] ^= 1; flipBody.ciphertext = flipBody.ciphertext.toString("base64");
+  ok(tries(() => ratchetDecrypt(cloneState(bob), flipBody)) === null, "flipped ciphertext byte → reject");
+  const forgeHeader = { ...good, header: { ...good.header, n: good.header.n + 1 } };
+  ok(tries(() => ratchetDecrypt(cloneState(bob), forgeHeader)) === null, "edited header (AAD) → reject");
+
+  // 6. Out-of-order delivery within a chain (skipped-key cache).
+  console.log("\n6. Out-of-order delivery is handled");
+  [alice, bob] = makePair();
+  const a = ratchetEncrypt(alice, "msg A");
+  const b = ratchetEncrypt(alice, "msg B");
+  const c = ratchetEncrypt(alice, "msg C");
+  ok(ratchetDecrypt(bob, c) === "msg C", "receive #3 first (cache #1,#2)");
+  ok(ratchetDecrypt(bob, a) === "msg A", "then #1 from cache");
+  ok(ratchetDecrypt(bob, b) === "msg B", "then #2 from cache");
+
+  console.log(`\nDone.${process.exitCode ? " (some checks FAILED)" : " all checks passed."}`);
+}
+
+// Deep-enough copy of a session for the compromise demo (KeyObjects are
+// immutable, so they can be shared; everything else is cloned).
+function cloneState(st) {
+  return {
+    ...st,
+    rootKey: Buffer.from(st.rootKey), CKs: st.CKs && Buffer.from(st.CKs), CKr: st.CKr && Buffer.from(st.CKr),
+    skipped: new Map(st.skipped),
+  };
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) demo();

@@ -11,6 +11,7 @@ never a home-rolled cipher.
 
 ```bash
 node keyflower.mjs      # runs the 8-section self-test / demonstration
+node ratchet.mjs        # runs the self-healing KEM double-ratchet self-test
 ```
 
 ## The `kf` command line
@@ -68,14 +69,25 @@ is no DH transcript to harvest-now-decrypt-later.
 The self-test demonstrates both, plus tamper rejection, forward secrecy,
 pollination, and pressing/reviving.
 
+## Self-healing conversations (the KEM double ratchet)
+
+For a two-party session, `ratchet.mjs` is a post-quantum analog of the Signal
+Double Ratchet: a per-message symmetric chain (forward secrecy) plus a **ML-KEM
+root ratchet on every direction change** (post-compromise security — after a full
+state theft, one clean round-trip locks the attacker back out). The asymmetric
+step is **FIPS 203 ML-KEM-768**, native in Node 24, so it stays post-quantum with
+no Diffie-Hellman and no new dependency. Design and honest caveats:
+**[RATCHET-DESIGN.md](./RATCHET-DESIGN.md)**. It implements a known pattern and is
+**not an audited protocol**.
+
 ## Honest limits
 
 Read **[CRYPTO.md](./CRYPTO.md)** for the full threat model, the precise
 post-quantum argument, and reproducible known-answer test vectors. In short: the
 backup blob escrows the live root key (recoverability vs. forward secrecy
-trade-off), the ratchet is forward-secret but **not yet self-healing**, and nonce
-reuse must be avoided. None of the claims here are hand-waved — every vector in
-CRYPTO.md reproduces from the code.
+trade-off), the base `grow` ratchet is forward-secret but self-healing only via
+the KEM double ratchet above, and nonce reuse must be avoided. None of the claims
+here are hand-waved — every vector in CRYPTO.md reproduces from the code.
 
 ---
 

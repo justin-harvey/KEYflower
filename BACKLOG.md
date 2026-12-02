@@ -16,29 +16,45 @@ copyable file, so a **keyfile threat model**.
 
 ## ⏯ Resume here (next session)
 
-**The CLI shipped (2026-12-02).** The at-rest storage decision was resolved by the
-user: **passphrase-wrapped file**, reusing the `backup()` scrypt+AES-GCM blob as
-the on-disk format (no new dep, no plaintext key on disk, written mode `0600`).
-See `cli.mjs` and the Done list below.
+**Both headline milestones have shipped (2026-12-02): the CLI and the self-healing
+KEM double ratchet.** Genome-informed displayed artwork stays explicitly DEFERRED
+(it will read the same `serializeGenome` state and change no crypto).
 
-One next step remains (genome-informed displayed artwork stays explicitly DEFERRED
-— it will read the same `serializeGenome` state and change no crypto):
+The double ratchet (`ratchet.mjs`, design in `RATCHET-DESIGN.md`) is a PQ analog
+of the Signal Double Ratchet: symmetric chain (FS) + **ML-KEM-768 root ratchet on
+each direction change** (PCS / self-healing). Native Node 24 ML-KEM, no DH, no new
+dep. Self-test green. **It is not an audited protocol.**
 
-1. **Full double ratchet (self-healing)** — add a per-message asymmetric ratchet
-   so a single root-key compromise heals instead of leaking forward forever.
-   **HARD DESIGN CONSTRAINT:** the asymmetric step MUST be a KEM (ML-KEM / hybrid)
-   or a symmetric construction — **NOT X25519 DH**, which would silently void the
-   post-quantum claim in CRYPTO.md §4/§7. This is its own milestone, not a
-   default; **do the design memo first.** The CLI's `pollinate` already gives a
-   symmetric, no-DH key-agreement baseline to ratchet on top of.
+Pick any of these non-blocking follow-ups next:
 
-   Smaller CLI follow-ups if wanted: `pollinate` via QR (encode/scan the pollen
-   JSON), stdin/stdout piping for `encrypt`/`decrypt`, and a non-interactive
-   two-passphrase path so `passwd` can be covered by the automated test (today it
-   needs an interactive TTY because one env var can't hold both old and new).
+1. **Wire the ratchet into the CLI** as a session transport (`kf chat` / message
+   files): persist ratchet session state on disk (reuse the scrypt-wrapped format),
+   handle prekey + pollen exchange, define a message wire format.
+2. **Hybrid step** — optional X25519+ML-KEM combined secret (strictly stronger;
+   does NOT void the PQ claim since security is the max of the two legs). Combine
+   by concatenation into the root HKDF, never XOR.
+3. **Robustness** — richer out-of-order / skipped-key handling, replay windows,
+   multi-device; and get a third-party review before any non-toy use.
+4. **Smaller CLI follow-ups:** `pollinate` via QR, stdin/stdout piping for
+   `encrypt`/`decrypt`, a non-interactive two-passphrase path so `passwd` is
+   covered by the automated test.
 
 ## Done
 
+- **`ratchet.mjs` + `RATCHET-DESIGN.md`** — the self-healing **KEM double
+  ratchet** (design memo written first, per this backlog). PQ analog of the Signal
+  Double Ratchet: per-message symmetric chain (forward secrecy) + an **ML-KEM-768
+  root ratchet on each direction change** (post-compromise security). The
+  asymmetric step is FIPS 203 ML-KEM-768, **native in Node 24 / OpenSSL 3.5** —
+  no Diffie-Hellman (honors the CRYPTO.md §4 PQ constraint), no new dependency,
+  imports only `node:crypto`. `keyflower.mjs` and its pinned KAT vectors left
+  untouched. Init from a `pollinate` shared root + an out-of-band ML-KEM prekey;
+  header `{pub,ct,pn,n}` bound as GCM AAD; per-message AEAD key+nonce both derived
+  from the one-time message key (no nonce-reuse); bounded skipped-key cache
+  (`MAX_SKIP=1024`) for reordering. `node ratchet.mjs` self-test green: multi-turn
+  conversation, responder-can't-send-first, forward secrecy, **self-healing after
+  a full state compromise**, header+ciphertext tamper rejection, out-of-order
+  delivery. NOT audited — implements a known pattern, not a reviewed protocol.
 - **`cli.mjs`** — the `kf` command line (thin wrapper; `keyflower.mjs` and its
   pinned KAT vectors untouched). Commands: `plant` / `info` / `grow` / `encrypt`
   / `decrypt` / `pollen` / `pollinate` / `passwd` / `help`.

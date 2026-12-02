@@ -70,10 +70,14 @@ the flower (and especially any pressed-flower backup blob) like a private key.
 
 ### 3.4 Adversaries / failures we do NOT defend against (honest limits)
 - **Live-flower exfiltration.** If the attacker steals `flower.rootKey` at time
-  *t*, they can read every message from *t* forward until a ratchet step they
-  don't observe. The current ratchet is forward-secret but **not self-healing** —
-  there is no post-compromise recovery yet. (That is the future "double ratchet"
-  milestone, and it carries a post-quantum design tension — see §7.)
+  *t*, they can read every message from *t* forward until fresh, unobserved key
+  material is folded in. The base single-flower `grow` ratchet is forward-secret
+  but **not self-healing** on its own. For a two-party session, the optional
+  **KEM double ratchet** (`ratchet.mjs`) adds post-compromise security: one clean
+  round-trip after a full state theft locks the attacker back out (demo #4 there).
+  PCS is not instant — it takes a direction change whose ML-KEM private key the
+  attacker never held, and an attacker who re-steals state every round never lets
+  it heal (standard double-ratchet limit). See §7 and RATCHET-DESIGN.md.
 - **Pressed-flower holder + passphrase.** `backup` escrows the **live root key**.
   A holder of the blob who also has (or brute-forces) the passphrase can decrypt
   everything from the pressing point forward. This deliberately trades a slice of
@@ -104,9 +108,11 @@ The scheme is quantum-resistant **because it is symmetric**, not because it is
   transcript for a quantum computer to harvest-now-decrypt-later.
 
 Caveat kept honest: this PQ argument holds **only as long as no DH/ECC step is
-introduced.** The future double-ratchet work must use a KEM (e.g. ML-KEM) or a
-symmetric construction to preserve it — a naïve Signal-style X25519 ratchet would
-silently void this entire section. See §7.
+introduced.** The self-healing ratchet (`ratchet.mjs`) honors this: its
+asymmetric step is **FIPS 203 ML-KEM-768** (native in Node 24 / OpenSSL 3.5), a
+standardized post-quantum KEM — *not* X25519 DH, which would silently void this
+entire section. ML-KEM is the only public-key primitive in the whole project and
+it is post-quantum, so §4 stays unqualified. See §7 and RATCHET-DESIGN.md.
 
 ---
 
@@ -200,17 +206,27 @@ garden-grown ratchet, pressing/reviving).
 
 ---
 
-## 7. Open crypto work (scoped, not yet built)
+## 7. Crypto work — status
 
-1. **CLI** — file encrypt/decrypt, `pollinate` (QR), press/revive. Needs one
-   decision: **how the live root key is stored at rest** (OS keyring vs
-   passphrase-wrapped file vs chmod'd plaintext). Until then the flower is
-   in-memory only.
-2. **Double ratchet (self-healing)** — add a per-message asymmetric ratchet so a
-   single root-key compromise heals instead of leaking everything forward.
-   **Design constraint:** to preserve §4, the asymmetric step must be a KEM
-   (ML-KEM / hybrid) or a symmetric construction — **not** X25519 DH, which would
-   void the post-quantum claim. This is a milestone of its own, not a default.
+**Done:**
+1. **CLI** (`cli.mjs`) — file encrypt/decrypt, `pollinate`, press/revive. The
+   at-rest decision was resolved in favor of a **passphrase-wrapped file** (the
+   scrypt + AES-256-GCM `backup()` blob written mode `0600`); no plaintext key on
+   disk.
+2. **KEM double ratchet (self-healing)** (`ratchet.mjs`) — a post-quantum analog
+   of the Signal Double Ratchet: a per-message symmetric chain (forward secrecy)
+   plus a **ML-KEM-768 root ratchet on each direction change** (post-compromise
+   security). Satisfies the §4 constraint (KEM, not DH). Full design and honest
+   caveats in **RATCHET-DESIGN.md**; `node ratchet.mjs` runs its self-test
+   (multi-turn conversation, forward secrecy, self-healing after a full state
+   compromise, header/ciphertext tamper rejection, out-of-order delivery).
+   **Not audited**; it implements a known pattern, it is not a reviewed protocol.
+
+**Remaining follow-ups (none blocking):** wire the ratchet into the CLI as a
+session transport; on-disk session persistence / resumption; QR transport for
+pollen + prekey; richer out-of-order / skipped-key handling and replay windows;
+an optional X25519+ML-KEM **hybrid** step (strictly stronger, does not void §4);
+and third-party review before any non-toy use.
 
 Explicitly out of scope for the crypto track: genome-informed displayed artwork
 (a later milestone; it reads the same `serializeGenome` state and changes no
