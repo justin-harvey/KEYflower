@@ -1,6 +1,6 @@
 # 🌼 KEYflower
 
-**A keystore you grow like a flower.**
+**A keystore you grow like a garden.**
 
 KEYflower turns an ever-evolving artificial-life genome into **symmetric,
 post-quantum key material**. You *plant* a flower, *grow* it over time, and each
