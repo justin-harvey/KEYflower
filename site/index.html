@@ -120,10 +120,11 @@
       <p class="kicker">The idea</p>
       <h2>Plant a seed. <span class="lead">Grow a key.</span></h2>
       <p>KEYflower takes an ever-changing artificial-life genome and turns it into
-        real cryptographic key material. You <b>plant</b> a flower, <b>grow</b> it
-        over time, and every message draws a fresh key from the flower's current
-        state. Two flowers can <b>pollinate</b> out of band to agree a shared
-        secret, with no Diffie-Hellman exchange on the wire.</p>
+        real cryptographic key material &mdash; a <b>localized, evolving PUF</b> you
+        grow on your own machine. You <b>plant</b> a flower, <b>grow</b> it over
+        time, and every message draws a fresh key from the flower's current state.
+        Two flowers can <b>pollinate</b> out of band to agree a shared secret, with
+        no Diffie-Hellman exchange on the wire.</p>
       <p>The genome is only the key's source and mixer. The cryptography
         underneath is deliberately boring and vetted:
         <b>HKDF-SHA256 + AES-256-GCM</b>, never a home-rolled cipher.</p>
@@ -145,14 +146,24 @@
         <li><code>pollinate(flower, own, peer)</code> — agree a shared root from
           two pollen grains. Out-of-band key agreement, <b>no Diffie-Hellman</b>,
           so it stays post-quantum.</li>
+        <li><code>ratchetEncrypt</code> / <code>ratchetDecrypt</code> — a two-party
+          session that <b>heals</b>: a symmetric chain per message plus an
+          <b>ML-KEM-768</b> step on each direction change, so security recovers
+          after a compromise.</li>
         <li><code>backup</code> / <code>restore</code> — press a flower to a
-          passphrase-sealed blob and revive it later.</li>
+          passphrase-sealed blob (<code>scrypt</code> + AES-256-GCM) and revive it
+          later.</li>
       </ul>
     </section>
 
     <section>
       <p class="kicker">Why post-quantum</p>
       <h2>Symmetric, not magic</h2>
+      <p>The cipher was never the weak point &mdash; the <b>key exchange</b> is.
+        AI-accelerated cryptanalysis and quantum computing are both closing in on
+        the asymmetric handshakes (RSA, ECC, Diffie-Hellman) nearly all encryption
+        leans on, while <b>harvest now, decrypt later</b> banks today's traffic for
+        the day they fall.</p>
       <p>KEYflower is post-quantum because it is <b>symmetric</b>, not because it
         is "physical" (it's a file, it can be copied). There is no RSA/ECC/DH
         trapdoor for Shor's algorithm to break, and Grover's only halves a
@@ -195,12 +206,13 @@
 
     <section>
       <p class="kicker">The bouquet</p>
-      <h2>One seed, one bouquet</h2>
-      <p>The flowers on this site are the metaphor made visible. On the
-        <a href="bouquet.html">demo page</a>, a seed deterministically decides
-        which flowers bloom and in what order, exactly the way a KEYflower seed
-        drives its genome. Plant the same seed and the same bouquet grows back;
-        sow a new one and the bunch cross-pollinates into something different.</p>
+      <h2>One lineage, one bouquet</h2>
+      <p>The flowers on this site are the genome's phenotype made visible. On the
+        <a href="bouquet.html">demo page</a>, a seed fixes a lineage's ancestor,
+        growing carries it one generation forward (forward-only descent), and
+        cross-pollination breeds two lineages into a child &mdash; exactly the way
+        a KEYflower genome evolves. Plant the same seed and the same bouquet grows
+        back; advance or cross it and the bunch evolves into something new.</p>
       <p class="flower-note">Flower animations are the open "flowers" ASCII set,
         reused unmodified. Each bloom is a PixiJS vector scene sampled down into
         a character ramp.</p>

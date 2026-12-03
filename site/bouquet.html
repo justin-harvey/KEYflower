@@ -43,6 +43,22 @@
 
   .wrap { max-width: 1100px; margin: 0 auto; padding: 0 18px; }
 
+  /* ---- bottom line up front ---- */
+  .bluf { margin: 22px 0 4px; border: 1px solid var(--line); border-left: 3px solid var(--gold);
+    border-radius: 14px; background: linear-gradient(180deg, #0e0b03, var(--panel)); padding: 18px 20px; }
+  .bluf .kicker { color: var(--gold); font-size: 12px; letter-spacing: 0.14em;
+    text-transform: uppercase; margin: 0 0 8px; }
+  .bluf h1 { font-size: clamp(18px, 3.1vw, 24px); line-height: 1.34; margin: 0 0 10px; font-weight: 700; }
+  .bluf h1 .lead { color: var(--leaf); }
+  .bluf p { color: #d7d7d7; margin: 0 0 12px; }
+  .bluf .steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+  .bluf .steps li { display: grid; grid-template-columns: 128px 1fr; gap: 12px;
+    font-size: 13.5px; color: #d7d7d7; }
+  .bluf .steps .verb { color: var(--leaf); font-weight: 600; }
+  .bluf .steps b { color: #fff; font-weight: 600; }
+  .bluf .steps code { color: var(--gold); }
+  @media (max-width: 560px) { .bluf .steps li { grid-template-columns: 1fr; gap: 2px; } }
+
   .intro { padding: 22px 0 6px; }
   .intro p { color: #d7d7d7; margin: 0 0 8px; }
   .intro .lead-note { color: var(--faint); font-size: 12px; }
@@ -145,6 +161,39 @@
   </header>
 
   <div class="wrap">
+    <section class="bluf">
+      <p class="kicker">Bottom line</p>
+      <h1>The cipher was never the weak point. <span class="lead">The key exchange
+        was</span> &mdash; and AI-accelerated cryptanalysis plus quantum computing
+        are closing in on exactly that.</h1>
+      <p>The RSA, ECC, and Diffie-Hellman handshakes nearly all encryption leans on
+        are a trapdoor waiting to be sprung, and <b>harvest now, decrypt later</b>
+        means today's intercepted traffic is already banked against the day it
+        falls. KEYflower is a different generation of key material: a <b>localized,
+        evolving PUF</b> &mdash; a physical-unclonable-function-style keystore grown
+        from an artificial-life genome &mdash; whose key agreement never touches the
+        wire and rests only on symmetric primitives that stay strong. Six steps:</p>
+      <ul class="steps">
+        <li><span class="verb">Plant</span><span>Start a flower from a <b>seed</b>
+          (non-secret growth dynamics: mutation, speed, migration) plus secret
+          <b>entropy</b>, deriving the initial root key with <code>HKDF-SHA256</code>.</span></li>
+        <li><span class="verb">Grow</span><span>Advance the flower forward with fresh
+          entropy taps so past states can't be re-derived &mdash; <b>forward
+          secrecy</b>.</span></li>
+        <li><span class="verb">Encrypt &amp; decrypt</span><span>Pull a fresh
+          per-message key and nonce from the current state and seal or open data
+          with <code>AES-256-GCM</code>.</span></li>
+        <li><span class="verb">Pollinate</span><span>Exchange <b>pollen</b> out of
+          band to agree a shared root with <b>no classical Diffie-Hellman</b>.</span></li>
+        <li><span class="verb">Heal</span><span>In two-party sessions, advance a
+          symmetric chain per message and run an <code>ML-KEM-768</code> step on
+          direction changes, so security recovers after a compromise (a KEM double
+          ratchet).</span></li>
+        <li><span class="verb">Back up</span><span>Press the flower into a
+          passphrase-encrypted file (<code>scrypt</code> + <code>AES-256-GCM</code>)
+          for an on-disk snapshot.</span></li>
+      </ul>
+    </section>
     <div class="intro">
       <p>Everything below is one genome, and it is <em>alive</em> in the sense
         that counts here: it descends. <em>Plant</em> a seed to grow its ancestor,
