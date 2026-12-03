@@ -9,8 +9,9 @@ symmetric** (no Shor-breakable DH/ECC trapdoor), NOT because "physical" — it's
 copyable file, so a **keyfile threat model**.
 
 - **Location:** `/home/nah/keyflower` — standalone, zero-build, ES modules.
-- **Run:** `node keyflower.mjs` → 8-section self-test, all passing.
-- **Repo:** `justin-harvey/KEYflower`, **PRIVATE**, `main` @ `c79d882` pushed.
+- **Run:** `npm test` → full gate (library + ratchet + CLI, 27 checks, all green);
+  `node keyflower.mjs` runs just the 8-section library self-test.
+- **Repo:** `justin-harvey/KEYflower`, **PRIVATE**, `main` @ `2fd24fc` pushed.
 - Spun out of the field sim (`~/field-sim`, repo `justin-harvey/galapa-git`) on
   2026-12-02, renamed from the old "PUF companion" to the botanical KEYflower.
 
@@ -27,7 +28,7 @@ dep. Self-test green. **It is not an audited protocol.**
 
 **The test suite is now a real gate (2026-12-02):** `npm test` → `node test/run.mjs`
 runs the library self-test, the ratchet self-test, and a scriptable CLI smoke
-test (24 checks, exits non-zero on any failure). Before this, `npm test` ran only
+test incl. stdin/stdout piping (27 checks, exits non-zero on any failure). Before this, `npm test` ran only
 `keyflower.mjs`, so a ratchet or CLI regression — including the never-covered
 `passwd` — shipped green.
 
@@ -56,7 +57,7 @@ Pick any of these non-blocking follow-ups next:
   throwaway temp dir via `KEYFLOWER_PASSPHRASE` (plant/perms/overwrite-refusal/
   info/wrong-pass/5 KB binary round-trip/tamper/forward-secrecy lockout/`passwd`
   re-wrap under a *different* passphrase); (3) two-flower pollination with a real
-  cross-decrypt. 24 checks. Closed the gap where `npm test` ran only the library
+  cross-decrypt, plus a stdin/stdout pipe round-trip. 27 checks. Closed the gap where `npm test` ran only the library
   and `passwd` had no coverage at all. Added one tiny, documented hook to
   `cli.mjs` — `KEYFLOWER_NEW_PASSPHRASE` supplies the new passphrase so `passwd`
   is testable non-interactively; it does not change interactive behavior.
