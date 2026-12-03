@@ -59,6 +59,24 @@
   .bluf .steps code { color: var(--gold); }
   @media (max-width: 560px) { .bluf .steps li { grid-template-columns: 1fr; gap: 2px; } }
 
+  /* hover / tap glossary tooltips for esoteric terms */
+  .term { border-bottom: 1px dotted var(--faint); cursor: help; position: relative;
+    pointer-events: auto; }
+  .term:focus { outline: none; }
+  .term::after {
+    content: attr(data-tip);
+    position: absolute; left: 0; bottom: calc(100% + 8px);
+    width: max-content; max-width: min(300px, 74vw);
+    background: #15150d; color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+    font: 400 12px/1.5 "SF Mono", Menlo, Consolas, ui-monospace, monospace;
+    text-transform: none; letter-spacing: 0; white-space: normal; text-align: left;
+    box-shadow: 0 10px 30px #000c; z-index: 50;
+    opacity: 0; transform: translateY(4px); pointer-events: none;
+    transition: opacity .15s ease, transform .15s ease; }
+  .term:hover::after, .term:focus::after { opacity: 1; transform: translateY(0); }
+  @media (max-width: 560px) { .term::after { left: auto; right: 0; } }
+
   .intro { padding: 22px 0 6px; }
   .intro p { color: #d7d7d7; margin: 0 0 8px; }
   .intro .lead-note { color: var(--faint); font-size: 12px; }
@@ -166,32 +184,39 @@
       <h1>The hard part of encryption was never the lock. <span class="lead">It was
         agreeing on the key</span>, and that is the part AI and quantum computers
         are breaking.</h1>
-      <p>Almost all encryption agrees on a key with a handshake (RSA, ECC,
-        Diffie-Hellman). AI-assisted attacks and quantum computers are closing in
-        on that handshake, and attackers are already saving today's scrambled
-        traffic to crack once they can. KEYflower skips the handshake. It is a key
-        that lives on your own machine and keeps changing, grown from an
-        artificial-life <b>genome</b>. It never sends a handshake over the wire,
-        and it only uses the kinds of encryption that stay safe. Six steps:</p>
+      <p>Almost all encryption agrees on a key with a handshake
+        (<span class="term" tabindex="0" data-tip="A widely used public-key system. A quantum computer running Shor's algorithm breaks it.">RSA</span>,
+        <span class="term" tabindex="0" data-tip="Elliptic-curve cryptography: the public-key crypto used almost everywhere today. Quantum computers break it too.">ECC</span>,
+        <span class="term" tabindex="0" data-tip="The classic way two parties agree on a shared key over an open line. A quantum computer can break it.">Diffie-Hellman</span>).
+        AI-assisted attacks and quantum computers are closing in on that handshake,
+        and attackers are already saving today's scrambled traffic to crack once
+        they can. KEYflower skips the handshake. It is a key that lives on your own
+        machine and keeps changing, grown from an artificial-life <b>genome</b>. It
+        never sends a handshake over the wire, and it only uses the kinds of
+        encryption that stay safe. Six steps:</p>
       <ul class="steps">
         <li><span class="verb">Plant</span><span>Start a flower from a <b>seed</b>
-          (the public part: how it grows) plus secret <b>entropy</b> (the part you
-          keep). That gives you a first key, mixed with <code>HKDF-SHA256</code>.</span></li>
+          (the public part: how it grows) plus secret
+          <b><span class="term" tabindex="0" data-tip="True randomness an attacker can't guess or reproduce. This is the real secret.">entropy</span></b>
+          (the part you keep). That gives you a first key, mixed with
+          <code><span class="term" tabindex="0" data-tip="A standard key-derivation function. It turns raw secret bytes into clean, full-strength keys.">HKDF-SHA256</span></code>.</span></li>
         <li><span class="verb">Grow</span><span>Push the flower forward with fresh
-          randomness so nobody can rewind it to an old key. That is <b>forward
-          secrecy</b>.</span></li>
+          randomness so nobody can rewind it to an old key. That is
+          <b><span class="term" tabindex="0" data-tip="Stealing today's key still can't unlock yesterday's messages.">forward
+          secrecy</span></b>.</span></li>
         <li><span class="verb">Encrypt &amp; decrypt</span><span>Take a fresh key
           for each message from the flower's current state and lock or unlock your
-          data with <code>AES-256-GCM</code>.</span></li>
+          data with <code><span class="term" tabindex="0" data-tip="The standard symmetric cipher that actually scrambles your data, with built-in tamper detection.">AES-256-GCM</span></code>.</span></li>
         <li><span class="verb">Pollinate</span><span>Trade <b>pollen</b> off the
           wire so two people end up with the same key, with <b>no
           Diffie-Hellman</b> handshake.</span></li>
         <li><span class="verb">Heal</span><span>In a two-way chat, every message
-          moves the key forward, and now and then it runs an <code>ML-KEM-768</code>
+          moves the key forward, and now and then it runs a
+          <code><span class="term" tabindex="0" data-tip="A post-quantum key-exchange standard from NIST (also called Kyber), used to re-key the chat.">ML-KEM-768</span></code>
           step so that even if someone steals your keys once, you recover.</span></li>
         <li><span class="verb">Back up</span><span>Squeeze the flower into a file
-          locked with a passphrase (<code>scrypt</code> + <code>AES-256-GCM</code>)
-          when you need to save it.</span></li>
+          locked with a passphrase (<code><span class="term" tabindex="0" data-tip="A password-based key function built to be slow and memory-hungry, so guessing your passphrase is expensive.">scrypt</span></code>
+          + <code>AES-256-GCM</code>) when you need to save it.</span></li>
       </ul>
     </section>
     <div class="intro">
@@ -224,7 +249,9 @@
           what happens when it feeds. It is a living family line that evolved in a
           simulation, not a word you typed. The flowers here are what that genome
           grows into, so change the genome and you change the bloom.</p>
-        <p>Planting a seed runs it through SHA-256 to lock in the family's first
+        <p>Planting a seed runs it through
+          <span class="term" tabindex="0" data-tip="A standard one-way hash. It scrambles input into a fixed 32-byte fingerprint that can't be run backward.">SHA-256</span>
+          to lock in the family's first
           ancestor. That part is fully predictable: the same seed always grows the
           same ancestor, and so the same bouquet. That is lesson one in plain
           sight: <em>the family tree is just a repeatable result of the seed, and
@@ -287,8 +314,11 @@
         <p>The set order makes it work either way: self then peer, or peer then
           self, both reach the same child. There is no Diffie-Hellman handshake, so
           there is <b>no recording for an attacker to save now and crack later</b>
-          once quantum computers show up. That is why KEYflower is post-quantum:
-          the mixing is symmetric and happens off the wire. Hit
+          once quantum computers show up. That is why KEYflower is
+          <span class="term" tabindex="0" data-tip="Still safe against a future large quantum computer, which would break today's public-key crypto.">post-quantum</span>:
+          the mixing is
+          <span class="term" tabindex="0" data-tip="Both sides use the same shared key, with no public/private key pair, so there is no trapdoor for a quantum computer to crack.">symmetric</span>
+          and happens off the wire. Hit
           <code>Cross-pollinate</code> to pair with a fresh peer and watch two
           family lines merge into one.</p>
       </section>
