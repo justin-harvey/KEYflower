@@ -48,6 +48,38 @@ Pick any of these non-blocking follow-ups next:
    `KEYFLOWER_NEW_PASSPHRASE`; and stdin/stdout piping — `encrypt`/`decrypt`
    accept `-` for stdin/stdout, binary-safe, status line on stderr.)_
 
+## Marketing site — bouquet engine (`site/flowers/`)
+
+The landing `bouquet.html` demo renders the genome's phenotype as a bunch of
+ASCII flowers. The 24 standalone `flowers/*.html` files were each a copy of one
+PIXI→ASCII template. **Shipped 2026-12-02 (branch `bouquet-engine-species`):** a
+shared engine + per-species modules so a single frame grows a *mixed* bunch, and
+the genome page now embeds **one** `bundle.html` that re-blooms as a random draw.
+
+- `lib/engine.mjs` — the template factored out once: PIXI app, offscreen RT,
+  stem + leaves, star field, ASCII pass, DEFS loop, and generic colour cycling
+  (palette + `wave` + per-flower clock). Species options: `nod`, `budMin`,
+  `headScaleY`, `leaf{stops,lenMin,lenMax,wide,splayDeg}`, `stemWidth`.
+- `lib/<species>.mjs` — a species = builders + palette + `buildHead` +
+  `updateHead` (+ optional `tick`). **11 ported:** rose, sunflower, tulips,
+  daisy, gerbera, carnation, lilies, cosmos, zinnia, peony, chrysanthemum.
+- `bundle.html` — one tied frame; `?mix=rose,peony` forces a set, `?seed=foo`
+  reproduces a random draw, else every load draws 3–5 random species.
+- `bouquet.html` — `phenotype(genome)` picks the species mix from genome bytes
+  and embeds a single `bundle.html?mix=…&seed=<genome fp>`; grow/pollinate swaps
+  the mix and re-blooms. (`.bouquet.bundle` CSS = one centred 3/4 frame.)
+
+**TODO — port the remaining 13 species** into `lib/` (same pattern; the heads
+diverge from the rings-on-one-stem mold, so each needs individual attention):
+`snapdragon` (vertical flower spike), `orchid` (waving moth wings), `calla-lily`
+(single spathe), `delphinium` + `hydrangea` (clustered florets),
+`lily-of-the-valley` (hanging bells), `mimosa` + `babys-breath` (sprays of
+puffs), `aster` (needles + disk), `lisianthus`, `periwinkle`, `ranunculus`,
+`scabiosa`. Register each in `bundle.html` + add its display name to the
+`FLOWERS` list in `bouquet.html`. ~20–40 min each. Also optional: thread the
+`?seed` through the engine's `rnd` so per-stem layout/colour is fully genome-
+deterministic (today only the species identity is). Netlify deploys on merge.
+
 ## Done
 
 - **`test/run.mjs` — the test gate.** `npm test` now runs three layers, any

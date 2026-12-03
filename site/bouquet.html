@@ -78,6 +78,9 @@
   /* the bunch: the genome made visible */
   .bouquet { display: grid; gap: 14px; padding: 16px 0 6px; margin: 0 auto;
     grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); align-items: stretch; }
+  /* one tied bunch: the whole genome blooms in a single frame */
+  .bouquet.bundle { grid-template-columns: 1fr; max-width: 560px; }
+  .bouquet.bundle .stem { aspect-ratio: 3 / 4; }
   .stem { position: relative; border: 1px solid var(--line); border-radius: 14px;
     overflow: hidden; background: #000; aspect-ratio: 3 / 4; }
   .stem iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
@@ -237,19 +240,15 @@
 (() => {
   "use strict";
 
+  // Species the live bouquet engine can grow (site/flowers/lib/*). The genome
+  // picks a few of these and they bloom together in one tied frame (bundle.html).
   const FLOWERS = [
-    ["snapdragon", "Snapdragons"], ["rose", "Rose"], ["tulips", "Tulips"],
-    ["sunflower", "Sunflower"], ["lilies", "Lilies"], ["gerbera", "Gerbera daisies"],
-    ["carnation", "Carnations"], ["chrysanthemum", "Chrysanthemum"],
-    ["delphinium", "Delphiniums"], ["babys-breath", "Baby's breath"],
-    ["peony", "Peony"], ["lisianthus", "Lisianthus"],
-    ["lily-of-the-valley", "Lily of the valley"], ["orchid", "Moth orchid"],
-    ["calla-lily", "Calla lilies"], ["cosmos", "Cosmos"], ["daisy", "Shasta daisies"],
-    ["aster", "Asters"], ["ranunculus", "Ranunculus"], ["hydrangea", "Hydrangea"],
-    ["periwinkle", "Periwinkle"], ["scabiosa", "Scabiosa"], ["zinnia", "Zinnias"],
-    ["mimosa", "Mimosa"],
+    ["rose", "Rose"], ["sunflower", "Sunflower"], ["tulips", "Tulips"],
+    ["daisy", "Shasta daisies"], ["gerbera", "Gerbera daisies"], ["carnation", "Carnations"],
+    ["lilies", "Lilies"], ["cosmos", "Cosmos"], ["zinnia", "Zinnias"],
+    ["peony", "Peony"], ["chrysanthemum", "Chrysanthemum"],
   ];
-  const SIZE_MIN = 3, SIZE_MAX = 6;
+  const SIZE_MIN = 3, SIZE_MAX = 5;
 
   const enc = new TextEncoder();
   const subtle = (self.crypto && self.crypto.subtle) || null;
@@ -303,20 +302,24 @@
   };
 
   function renderBouquet(genome) {
-    const picks = phenotype(genome);
-    els.bouquet.classList.toggle("feature", picks.length >= 4);
+    const picks = phenotype(genome);                 // which species, read from the genome
+    const mix = picks.map(([file]) => file).join(",");
+    const names = picks.map(([, name]) => name).join(" · ");
+    // Seed the engine from the genome too, so the same genome grows the same bunch.
+    const seed = hex(genome).slice(0, 12);
+    els.bouquet.classList.remove("feature");
+    els.bouquet.classList.add("bundle");
     els.bouquet.innerHTML = "";
-    picks.forEach(([file, name]) => {
-      const cell = document.createElement("div");
-      cell.className = "stem";
-      const frame = document.createElement("iframe");
-      frame.src = "flowers/" + file + ".html";
-      frame.title = name; frame.loading = "lazy"; frame.setAttribute("scrolling", "no");
-      const label = document.createElement("div");
-      label.className = "label"; label.innerHTML = "<b>" + name + "</b>";
-      cell.append(frame, label);
-      els.bouquet.append(cell);
-    });
+    const cell = document.createElement("div");
+    cell.className = "stem";
+    const frame = document.createElement("iframe");
+    frame.src = "flowers/bundle.html?mix=" + encodeURIComponent(mix) + "&seed=" + encodeURIComponent(seed);
+    frame.title = "a bunch of " + picks.length;
+    frame.loading = "lazy"; frame.setAttribute("scrolling", "no");
+    const label = document.createElement("div");
+    label.className = "label"; label.innerHTML = "<b>" + names + "</b>";
+    cell.append(frame, label);
+    els.bouquet.append(cell);
   }
 
   function renderPanel(noteHtml, keyHex) {
