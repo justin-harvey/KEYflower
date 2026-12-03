@@ -12,6 +12,9 @@
   },
   "scripts": {
     "test": "node test/run.mjs",
-    "kf": "node cli.mjs"
+    "kf": "node cli.mjs",
+    "release:keygen": "node scripts/release.mjs keygen",
+    "release:sign": "node scripts/release.mjs sign",
+    "release:verify": "node scripts/release.mjs verify"
   }
 }

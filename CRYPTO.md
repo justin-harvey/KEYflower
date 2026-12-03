@@ -241,8 +241,9 @@ resistance, slice-leakage, pollination, garden-grown ratchet, pressing/reviving)
 
 ### 6.7 Suite v2 (CNSA 2.0) vectors
 Same inputs as §6.1–6.5, with `suite: 2` (HKDF info for 6.1 is
-`"keyflower/v2/root"`, hash SHA-384). For 6.5, each pollen grain is the v2
-genome-only form `{ v: 2, genome }`.
+`"keyflower/v2/root"`, hash SHA-384). v2 pollen also carries a random ML-DSA-87
+identity and a randomized signature, so 6.5 pins the root derivation itself:
+`deriveSharedRoot(2, { v: 2, genome: A }, { v: 2, genome: B })`.
 ```
 6.1 hkdf       = 74625b94f17b32dd8820b3637b600317fa1edd664c8b391ae01254ad8c68bfb2
 6.2 gen0       = 26af4fefa31bc9ac66e336fa6ed57324afcea254c95045c1936470e33326102a
@@ -282,3 +283,42 @@ and third-party review before any non-toy use.
 Explicitly out of scope for the crypto track: genome-informed displayed artwork
 (a later milestone; it reads the same `serializeGenome` state and changes no
 crypto).
+
+---
+
+## 8. Signatures and identity (suite v2, ML-DSA-87)
+
+**What is signed.** Each v2 flower has an ML-DSA-87 identity keypair (FIPS 204,
+the CNSA 2.0 signature algorithm), stored inside the passphrase-wrapped flower
+file. It signs:
+
+| Object | Signed bytes | Checked by |
+|---|---|---|
+| Pollen | `keyflower/v2/pollen\n` + canonical JSON of `{ v, genome, identity, [prekey] }` | `pollinate` (both grains, always) |
+| Ratchet prekey bundle | `keyflower/ratchet/v2/prekey\n` + canonical JSON of `{ v, prekey, identity }` | `initInitiator` (v2 refuses an unsigned or invalid bundle) |
+| Release artifacts | `keyflower/v2/release\n` + SHA-384 hex of the file | `scripts/release.mjs verify` |
+
+**What a signature proves, and what it doesn't.** A valid signature proves the
+pollen or prekey wasn't altered after its owner signed it. It does *not* prove
+who the owner is: anyone can sign their own substitute pollen. Authenticity
+comes from comparing the 32-hex-digit **identity fingerprint** (SHA-384 of the
+public key, shown by `kf info` and `kf pollen`) out-of-band, or enforcing it
+with `kf pollinate --expect "<fingerprint>"` / `initInitiator(..., { peerIdentity })`.
+
+**Design decisions.**
+- The shared root hashes the pollen *body* (not the signature), because ML-DSA
+  signatures are randomized; re-exporting pollen changes the signature, not the
+  root. The identity key is in the body, so both sides must agree on both
+  identities to derive the same root.
+- Only the prekey bundle is signed, not every ratchet turn. Per-turn ML-DSA-87
+  would add 4,627 bytes to each direction change; the KEM step is already bound
+  to the signed prekey and the shared root.
+- The identity key does not feed the root key. The secret is still the entropy
+  taps (§5, Lesson 1).
+- Pollen is still a shared **secret** (whoever holds both grains can derive the
+  root). Signing doesn't change that: hand it over out-of-band only. `kf pollen
+  -o` now writes it mode 0600.
+
+**Release key.** `npm run release:keygen -- --key <path outside the repo>` makes
+the project key; commit only `keys/release.pub`. The private key is written mode
+0600 and should live offline or in an HSM; no project key has been generated yet.

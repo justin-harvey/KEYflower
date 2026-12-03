@@ -23,6 +23,7 @@
 import {
   suite as getSuite, CURRENT, hkdf as suiteHkdf, seal, open, randomBytes,
   kemKeypair, kemEncapsulate, kemDecapsulate, pubToWire, keyAlgorithm,
+  canonical, signWire, verifyWire, identityKeypair,
 } from "./src/suite.mjs"; // also asserts the runtime (Node 24+, ML-KEM)
 
 const MAX_SKIP = 1024; // cap the skipped-message-key cache (memory-exhaustion guard)
@@ -75,10 +76,40 @@ function newSession(s, fields) {
   };
 }
 
-export function initInitiator(sharedRoot, peerPrekeyPubWire, { suite = CURRENT } = {}) {
+// SIGNED PREKEYS (suite v2+). The responder signs its prekey with its ML-DSA-87
+// identity (the same identity that signs its pollen), and a v2 initiator only
+// accepts a prekey whose bundle verifies — optionally pinned to the identity it
+// expects (e.g. the one in the peer's verified pollen). This stops a swapped
+// prekey from silently routing the first KEM step to someone else. Only the
+// bundle is signed, not each turn: per-turn ML-DSA-87 would add 4,627 bytes to
+// every direction change (decision recorded in the CNSA 2.0 milestone plan).
+const prekeyMessage = (s, body) => Buffer.from(`${s.ratchetDomain}/prekey\n${canonical(body)}`, "utf8");
+
+export function prekeyBundle(identity, prekeyKeypair, suiteId = CURRENT) {
+  const s = getSuite(suiteId);
+  if (!s.sig) throw new Error(`suite v${s.id} has no signed prekeys; pass the prekey public key directly`);
+  const body = { v: s.id, prekey: pubWire(prekeyKeypair.publicKey), identity: identity.pub };
+  return { ...body, sig: signWire(s, identity.priv, prekeyMessage(s, body)) };
+}
+
+export function verifyPrekeyBundle(bundle, suiteId = CURRENT) {
+  const s = getSuite(suiteId);
+  if (!bundle || typeof bundle !== "object" || bundle.v !== s.id) return false;
+  const { sig, ...body } = bundle;
+  return verifyWire(s, body.identity, prekeyMessage(s, body), sig);
+}
+
+// `peerPrekey`: v1 = the prekey public wire string; v2+ = a signed bundle.
+export function initInitiator(sharedRoot, peerPrekey, { suite = CURRENT, peerIdentity } = {}) {
   const s = getSuite(suite);
+  let peerPubWire = peerPrekey;
+  if (s.sig) {
+    if (!verifyPrekeyBundle(peerPrekey, s.id)) throw new Error("peer prekey bundle is missing or its signature is invalid");
+    if (peerIdentity != null && peerPrekey.identity !== peerIdentity) throw new Error("peer prekey is signed by an unexpected identity");
+    peerPubWire = peerPrekey.prekey;
+  }
   return newSession(s, {
-    rootKey: Buffer.from(sharedRoot), self: null, peerPubWire: peerPrekeyPubWire, peerPrekeyPriv: null, needSendStep: true,
+    rootKey: Buffer.from(sharedRoot), self: null, peerPubWire, peerPrekeyPriv: null, needSendStep: true,
   });
 }
 
@@ -196,7 +227,9 @@ function demo() {
   // out-of-band KEM prekey. Alice initiates.
   const sharedRoot = randomBytes(32);
   const prekey = responderPrekey();
-  const makePair = () => [initInitiator(sharedRoot, pubWire(prekey.publicKey)), initResponder(sharedRoot, prekey)];
+  const bobId = identityKeypair(getSuite(CURRENT)); // Bob's ML-DSA-87 identity (from his flower)
+  const bundle = prekeyBundle(bobId, prekey);
+  const makePair = () => [initInitiator(sharedRoot, bundle, { peerIdentity: bobId.pub }), initResponder(sharedRoot, prekey)];
 
   // 1. Multi-turn conversation, both directions, multiple messages per turn.
   console.log("1. A back-and-forth conversation round-trips");
@@ -266,9 +299,22 @@ function demo() {
   const v1msg = ratchetEncrypt(a1, "legacy");
   ok(ratchetDecrypt(b1, v1msg) === "legacy" && v1msg.header.v === undefined, "a v1 session still round-trips (legacy wire format)");
   ok(tries(() => ratchetDecrypt(cloneState(bob), v1msg)) === null, "a v2 session refuses a v1 message");
-  const downgrade = initInitiator(sharedRoot, pubWire(preV1.publicKey)); // v2 session, v1 (768) prekey
+  const badBundle = prekeyBundle(bobId, preV1); // validly signed, but a 768 key
+  const downgrade = initInitiator(sharedRoot, badBundle); // v2 session, v1 (768) prekey
   ok(tries(() => ratchetEncrypt(downgrade, "x")) === null, "a v2 session refuses to encapsulate to an ML-KEM-768 key");
   ok(tries(() => initResponder(sharedRoot, preV1)) === null, "a v2 responder refuses an ML-KEM-768 prekey");
+
+  // 8. Signed prekeys (ML-DSA-87): an unsigned, altered or foreign prekey is refused.
+  console.log("\n8. Signed prekeys (ML-DSA-87)");
+  ok(verifyPrekeyBundle(bundle), "Bob's prekey bundle verifies under his identity");
+  ok(tries(() => initInitiator(sharedRoot, pubWire(prekey.publicKey))) === null, "a bare (unsigned) prekey is refused in v2");
+  const evilPre = responderPrekey();
+  const swappedPre = { ...bundle, prekey: pubWire(evilPre.publicKey) };
+  ok(tries(() => initInitiator(sharedRoot, swappedPre)) === null, "a prekey swapped after signing is refused");
+  const malId = identityKeypair(getSuite(CURRENT));
+  const malBundle = prekeyBundle(malId, evilPre); // validly signed by Mallory
+  ok(tries(() => initInitiator(sharedRoot, malBundle, { peerIdentity: bobId.pub })) === null,
+     "a validly signed prekey from the wrong identity is refused when Bob's identity is pinned");
 
   console.log(`\nDone.${process.exitCode ? " (some checks FAILED)" : " all checks passed."}`);
 }

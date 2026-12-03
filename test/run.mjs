@@ -213,6 +213,47 @@ try {
   // cross-suite pollination is refused
   r = kf(["pollinate", "--peer", join(FIX, "v1.pollen.json"), "-f", aFile]);
   check(r.status === 1 && /suite/.test(r.stderr), "a v2 flower refuses v1 pollen (no silent downgrade)");
+
+  // -------------------------------------------------------------------------
+  // 6. ML-DSA-87 identity: signed pollen, fingerprint pinning, release signing
+  // -------------------------------------------------------------------------
+  section("6. Signatures (ML-DSA-87 identity, signed pollen, release signing)");
+  const fpOf = (f) => (kf(["info", "-f", f]).stdout.match(/identity:\s+([0-9a-f ]{39})/) || [])[1];
+  const aFp = fpOf(aFile), bFp = fpOf(bFile);
+  check(/^([0-9a-f]{4} ){7}[0-9a-f]{4}$/.test(aFp ?? ""), "info shows an identity fingerprint");
+  check((statSync(aPollen).mode & 0o777) === 0o600, "exported pollen is written mode 0600 (it is secret)");
+  const bPollenJson = JSON.parse(readFileSync(bPollen, "utf8"));
+  check(bPollenJson.v === 2 && typeof bPollenJson.sig === "string", "v2 pollen carries a signature");
+
+  r = kf(["pollinate", "--peer", bPollen, "--expect", aFp, "-f", aFile]);
+  check(r.status === 1 && /fingerprint/.test(r.stderr), "pollinate --expect with the wrong fingerprint is refused");
+  r = kf(["pollinate", "--peer", bPollen, "--expect", bFp, "-f", aFile]);
+  check(r.status === 0, "pollinate --expect with the right fingerprint succeeds");
+
+  const evil = { ...bPollenJson, genome: { ...bPollenJson.genome, hue: bPollenJson.genome.hue + 1 } };
+  const evilPollen = join(dir, "evil.pollen.json");
+  writeFileSync(evilPollen, JSON.stringify(evil));
+  r = kf(["pollinate", "--peer", evilPollen, "-f", aFile]);
+  check(r.status === 1 && /signature/.test(r.stderr), "pollen altered after signing is refused");
+
+  const REL = join(ROOT, "scripts", "release.mjs");
+  const rel = (args) => spawnSync(process.execPath, [REL, ...args], { encoding: "utf8" });
+  const relKey = join(dir, "release.key"), relPub = join(dir, "release.pub");
+  r = rel(["keygen", "--key", join(ROOT, "should-not-exist.key"), "--pub", relPub]);
+  check(r.status === 1 && !existsSync(join(ROOT, "should-not-exist.key")), "release keygen refuses a private key path inside the repo");
+  r = rel(["keygen", "--key", relKey, "--pub", relPub]);
+  check(r.status === 0 && (statSync(relKey).mode & 0o777) === 0o600, "release keygen writes the private key mode 0600");
+  const artifact = join(dir, "keyflower-0.1.0.tgz");
+  writeFileSync(artifact, randomBytes(4096));
+  check(rel(["sign", artifact, "--key", relKey]).status === 0, "sign a release artifact");
+  r = rel(["verify", artifact, "--pub", relPub]);
+  check(r.status === 0 && /OK/.test(r.stdout), "the signature verifies against the release public key");
+  const art = readFileSync(artifact); art[0] ^= 1; writeFileSync(artifact, art);
+  check(rel(["verify", artifact, "--pub", relPub]).status === 1, "a modified artifact fails verification");
+  art[0] ^= 1; writeFileSync(artifact, art);
+  const otherPub = join(dir, "other.pub");
+  rel(["keygen", "--key", join(dir, "other.key"), "--pub", otherPub]);
+  check(rel(["verify", artifact, "--pub", otherPub]).status === 1, "a signature by a different key fails verification");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

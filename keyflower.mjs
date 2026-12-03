@@ -50,6 +50,7 @@ import { serializeGenome } from "./src/checkpoint.js";
 import { World } from "./src/world.js";
 import {
   suite as getSuite, CURRENT, randomBytes, digest, hkdf, stretch, seal, open, canonical,
+  identityKeypair, signWire, verifyWire, fingerprint,
 } from "./src/suite.mjs"; // also asserts the runtime (Node 24+, ML-KEM / ML-DSA)
 
 // Small genome config — this is the "seed stock". Bump hidden/channels for a
@@ -155,7 +156,25 @@ export function plant({ label = "flower", seed, entropy, suite = CURRENT } = {})
   const rng = makeRng(seed);
   const genome = randomGenome(rng, CFG);
   const rootKey = kdf(s, Buffer.from(entropy), genomeDigest(s, genome), "root");
-  return { suite: s.id, label, seed, rng, genome, rootKey, generation: 0 };
+  const flower = { suite: s.id, label, seed, rng, genome, rootKey, generation: 0 };
+  return ensureIdentity(flower);
+}
+
+// IDENTITY (suite v2+): an ML-DSA-87 keypair that signs this flower's pollen and
+// ratchet prekeys. It does not feed the root key (the secret is still the
+// entropy taps); it lets a peer check that pollen wasn't altered and, by
+// comparing fingerprints out-of-band, that it came from who they think.
+export function ensureIdentity(flower) {
+  const s = getSuite(flower.suite);
+  if (s.sig && !flower.identity) flower.identity = identityKeypair(s);
+  return flower;
+}
+
+// Short fingerprint of the flower's identity key, for out-of-band comparison.
+export function identityFingerprint(flowerOrPollen) {
+  const pub = flowerOrPollen?.identity?.pub ?? flowerOrPollen?.identity;
+  if (typeof pub !== "string") return null;
+  return fingerprint(getSuite(flowerOrPollen.suite ?? flowerOrPollen.v ?? CURRENT), pub);
 }
 
 // Grow the flower one or more generations. This is the SYMMETRIC RATCHET:
@@ -209,25 +228,67 @@ export function decrypt(flower, { suite, nonce, ciphertext, tag }) {
 // is symmetric — into a shared root. An eavesdropper who never held pollen
 // cannot compute it. Both grains must be the flower's suite: mixing a v1 grain
 // into a v2 flower would silently drop to v1 hashing, so it is refused.
-export function pollen(flower) {
+//
+// v2 pollen is SIGNED: { v, genome, identity, [prekey], sig } where sig is the
+// flower's ML-DSA-87 signature over the canonical body (everything but sig).
+// The shared root hashes the body only — ML-DSA signatures are randomized, so
+// re-exporting your own pollen gives a new sig but the same body and root.
+const POLLEN_PURPOSE = "pollen";
+
+export function pollenBody(p) {
+  if (pollenSuite(p) === 1) return p;
+  const { sig, ...body } = p;
+  return body;
+}
+
+const pollenMessage = (s, body) => Buffer.from(`${s.domain}/${POLLEN_PURPOSE}\n${canonical(body)}`, "utf8");
+
+export function pollen(flower, { prekey } = {}) {
   const s = getSuite(flower.suite);
   const genome = serializeGenome(flower.genome);
   if (s.id === 1) return genome; // legacy shape, byte-identical to before
-  return { v: s.id, genome };
+  if (!flower.identity) throw new Error("this flower has no identity key (run kf migrate)");
+  const body = { v: s.id, genome, identity: flower.identity.pub, ...(prekey ? { prekey } : {}) };
+  return { ...body, sig: signWire(s, flower.identity.priv, pollenMessage(s, body)) };
 }
 
-export function pollinate(flower, ownPollen, peerPollen) {
+// True when a v2+ grain carries a valid signature by its own identity key.
+export function verifyPollen(p) {
+  const id = pollenSuite(p);
+  if (id === 1) return false; // v1 pollen is unsigned
+  const s = getSuite(id);
+  const body = pollenBody(p);
+  return verifyWire(s, body.identity, pollenMessage(s, body), p.sig);
+}
+
+// The symmetric root from two pollen bodies (exported for the test vectors).
+export function deriveSharedRoot(suiteId, ownBody, peerBody) {
+  const s = getSuite(suiteId);
+  const enc = s.id === 1 ? (p) => JSON.stringify(p) : canonical; // v1 bytes stay pinned
+  const a = digest(s, Buffer.from(enc(ownBody)));
+  const b = digest(s, Buffer.from(enc(peerBody)));
+  const [lo, hi] = Buffer.compare(a, b) <= 0 ? [a, b] : [b, a]; // symmetric
+  return kdf(s, Buffer.concat([lo, hi]), Buffer.from(`${s.domain}/pair`), "shared-root");
+}
+
+// `expectPeerFingerprint` pins the peer's identity: pass the fingerprint they
+// read to you out-of-band and a substituted (re-signed) grain is refused.
+export function pollinate(flower, ownPollen, peerPollen, { expectPeerFingerprint } = {}) {
   const s = getSuite(flower.suite);
   for (const [who, p] of [["own", ownPollen], ["peer", peerPollen]]) {
     if (pollenSuite(p) !== s.id) {
       throw new Error(`${who} pollen is suite v${pollenSuite(p)} but this flower is suite v${s.id}; both flowers must use the same suite (kf migrate)`);
     }
+    if (s.sig && !verifyPollen(p)) throw new Error(`${who} pollen signature is missing or invalid (altered or corrupt pollen)`);
   }
-  const enc = s.id === 1 ? (p) => JSON.stringify(p) : canonical; // v1 bytes stay pinned
-  const a = digest(s, Buffer.from(enc(ownPollen)));
-  const b = digest(s, Buffer.from(enc(peerPollen)));
-  const [lo, hi] = Buffer.compare(a, b) <= 0 ? [a, b] : [b, a]; // symmetric
-  flower.rootKey = kdf(s, Buffer.concat([lo, hi]), Buffer.from(`${s.domain}/pair`), "shared-root");
+  if (expectPeerFingerprint != null) {
+    const norm = (x) => String(x).replace(/\s+/g, "").toLowerCase();
+    const got = identityFingerprint(peerPollen);
+    if (!got || norm(got) !== norm(expectPeerFingerprint)) {
+      throw new Error(`peer identity fingerprint is ${got ?? "missing"}, expected ${expectPeerFingerprint}`);
+    }
+  }
+  flower.rootKey = deriveSharedRoot(s.id, pollenBody(ownPollen), pollenBody(peerPollen));
   return flower.rootKey;
 }
 
@@ -456,6 +517,21 @@ function demo() {
      "revived flower matches the original (generation + root key)");
   ok(decrypt(revived, sealed) === "survives device loss", "revived flower decrypts the pre-pressing message");
   ok(tries(() => restore(blob, "wrong passphrase")) === null, "wrong passphrase is rejected (not silently wrong)");
+
+  // 9. Signed pollen (suite v2): ML-DSA-87 identity, tamper + substitution caught.
+  console.log("\n9. Signed pollen (ML-DSA-87 identity; altered or swapped pollen is refused)");
+  const ann = plant({ label: "ann" }), ben = plant({ label: "ben" }), mal = plant({ label: "mallory" });
+  const annP = pollen(ann), benP = pollen(ben);
+  ok(verifyPollen(annP) && Buffer.from(annP.sig, "base64").length === 4627, "pollen carries a valid ML-DSA-87 signature (4,627 bytes)");
+  const altered = { ...benP, genome: { ...benP.genome, hue: benP.genome.hue + 1 } };
+  ok(tries(() => pollinate(plant(), annP, altered)) === null, "pollen altered after signing is refused");
+  const benFp = identityFingerprint(ben);
+  const swapped = pollen(mal); // Mallory hands over her own validly-signed pollen
+  ok(tries(() => pollinate(ann, annP, swapped, { expectPeerFingerprint: benFp })) === null,
+     "a substituted (validly signed) grain is refused when the peer's fingerprint is pinned");
+  const r1 = pollinate(ann, pollen(ann), benP, { expectPeerFingerprint: benFp });
+  const r2 = pollinate(ben, pollen(ben), annP, { expectPeerFingerprint: identityFingerprint(ann) });
+  ok(r1.equals(r2), "re-exported (re-signed) pollen still yields the same shared root");
 
   console.log(`\nDone.${process.exitCode ? " (some checks FAILED)" : " all checks passed."}`);
 }

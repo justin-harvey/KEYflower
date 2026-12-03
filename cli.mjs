@@ -7,7 +7,7 @@
 //   kf encrypt <in> [-o OUT] [-f FILE]
 //   kf decrypt <in> [-o OUT] [-f FILE]
 //   kf pollen [-o OUT.json] [-f FILE]
-//   kf pollinate --peer PEER.json [-f FILE]
+//   kf pollinate --peer PEER.json [--expect FINGERPRINT] [-f FILE]
 //   kf passwd [-f FILE]
 //
 // AT-REST MODEL (the chosen design): a flower lives on disk as the *same*
@@ -30,7 +30,7 @@ import {
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { createInterface } from "node:readline";
-import { plant, grow, pollen, pollinate, messageKey, backup, restore } from "./keyflower.mjs";
+import { plant, grow, pollen, pollinate, messageKey, backup, restore, identityFingerprint, pollenSuite } from "./keyflower.mjs";
 import { suite as getSuite, randomBytes, seal, open } from "./src/suite.mjs";
 
 // ---------------------------------------------------------------------------
@@ -197,7 +197,8 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
   kf decrypt <in> [-o OUT] [-f FILE]                        open a sealed file
       (<in> or -o may be "-" for stdin/stdout; piping needs KEYFLOWER_PASSPHRASE)
   kf pollen [-o OUT.json] [-f FILE]                         export this flower's pollen
-  kf pollinate --peer PEER.json [-f FILE]                   agree a shared root (no DH)
+  kf pollinate --peer PEER.json [--expect FPR] [-f FILE]    agree a shared root (no DH);
+                                                            --expect pins the peer's identity fingerprint
   kf passwd [-f FILE]                                       re-wrap under a new passphrase
 
 Default flower file: ${DEFAULT_FILE}  (override with -f)
@@ -231,7 +232,9 @@ async function main() {
     case "info": {
       const pass = await promptHidden("Passphrase: ");
       const f = loadFlower(file, pass);
-      console.log(`label:      ${f.label}\nsuite:      ${getSuite(f.suite).label}\ngeneration: ${f.generation}\nseed:       ${f.seed}\nfile:       ${file}`);
+      const fp = identityFingerprint(f);
+      console.log(`label:      ${f.label}\nsuite:      ${getSuite(f.suite).label}\ngeneration: ${f.generation}\nseed:       ${f.seed}\n` +
+        `identity:   ${fp ?? "none (v1 flowers have no identity; run kf migrate)"}\nfile:       ${file}`);
       return;
     }
 
@@ -273,8 +276,12 @@ async function main() {
       const pass = await promptHidden("Passphrase: ");
       const f = loadFlower(file, pass);
       const grain = JSON.stringify(pollen(f), null, 2);
-      if (opts.out) { writeFileSync(opts.out, grain); ok(`pollen → ${opts.out}`); }
+      const fp = identityFingerprint(f);
+      // Pollen is the shared SECRET (whoever holds both grains has the root):
+      // write it 0600 and hand it over out-of-band only.
+      if (opts.out) { writeFileSync(opts.out, grain, { mode: 0o600 }); ok(`pollen → ${opts.out}`); }
       else console.log(grain);
+      if (fp) note(!opts.out, `your identity fingerprint: ${fp} (read it to your peer out-of-band)`);
       return;
     }
 
@@ -285,9 +292,14 @@ async function main() {
       let peer;
       try { peer = JSON.parse(readFileSync(opts.peer, "utf8")); }
       catch { die(`cannot read peer pollen at ${opts.peer}`); }
-      pollinate(f, pollen(f), peer);
+      const peerFp = identityFingerprint(peer);
+      try { pollinate(f, pollen(f), peer, { expectPeerFingerprint: opts.expect }); }
+      catch (e) { die(e.message); }
       saveFlower(f, file, pass);
       ok(`pollinated "${f.label}" with ${opts.peer} — both sides now share a root (exchange pollen BEFORE either grows)`);
+      if (peerFp && opts.expect == null) {
+        note(false, `peer identity fingerprint: ${peerFp} — confirm it with your peer out-of-band, or re-run with --expect "<fingerprint>" to enforce it`);
+      }
       return;
     }
 

@@ -4,7 +4,7 @@
 // Suite v1 vectors are the ORIGINAL pinned values and must never change.
 // Suite v2 vectors pin the CNSA 2.0 suite (SHA-384 / HKDF-SHA384).
 
-import { plant, grow, messageKey, encrypt, decrypt, pollinate, pollen } from "../keyflower.mjs";
+import { plant, grow, messageKey, encrypt, decrypt, pollinate, pollen, pollenBody, deriveSharedRoot } from "../keyflower.mjs";
 import { suite, hkdf } from "../src/suite.mjs";
 
 const hex = (b) => Buffer.from(b).toString("hex");
@@ -48,11 +48,17 @@ export function compute(suiteId) {
   out.roundTrip = decrypt(f, env) === "attack at dawn";
   const a = plant({ seed: 0x1, entropy: Buffer.alloc(32, 0x11), suite: suiteId });
   const b = plant({ seed: 0x2, entropy: Buffer.alloc(32, 0x22), suite: suiteId });
-  // v2 pollen carries a random identity key (M4), so pin pollination on the
-  // genome-only form; the identity's effect is covered by the signature tests.
-  const strip = (p) => (p && p.v ? { v: p.v, genome: p.genome } : p);
-  const ap = strip(pollen(a)), bp = strip(pollen(b));
-  const ra = hex(pollinate(a, ap, bp)), rb = hex(pollinate(b, bp, ap));
+  let ra, rb;
+  if (suiteId === 1) {
+    const ap = pollen(a), bp = pollen(b);
+    ra = hex(pollinate(a, ap, bp)); rb = hex(pollinate(b, bp, ap));
+  } else {
+    // v2 pollen carries a random identity key + randomized signature, so the
+    // vector pins the root derivation on genome-only bodies { v, genome }.
+    // Signature checks are covered by the self-tests, not by fixed vectors.
+    const body = (f) => ({ v: suiteId, genome: pollenBody(pollen(f)).genome });
+    ra = hex(deriveSharedRoot(suiteId, body(a), body(b))); rb = hex(deriveSharedRoot(suiteId, body(b), body(a)));
+  }
   out.shared = ra === rb ? ra : `MISMATCH ${ra} ${rb}`;
   return out;
 }

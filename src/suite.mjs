@@ -144,6 +144,22 @@ export function verify(s, publicKey, message, signature) {
   try { return nc.verify(null, message, publicKey, signature); } catch { return false; }
 }
 
+// Identity keys travel as wire strings ({ pub: SPKI b64, priv: PKCS#8 b64 }) so
+// they serialize into pressed flowers and pollen as plain JSON.
+export function identityKeypair(s) {
+  const { publicKey, privateKey } = sigKeypair(s);
+  return { pub: pubToWire(publicKey), priv: privToWire(privateKey) };
+}
+
+export const signWire = (s, privWire, message) => sign(s, privFromWire(privWire), message).toString("base64");
+
+export function verifyWire(s, pubWire, message, sigB64) {
+  if (typeof pubWire !== "string" || typeof sigB64 !== "string") return false;
+  let pub;
+  try { pub = pubFromWire(pubWire); } catch { return false; }
+  return verify(s, pub, message, Buffer.from(sigB64, "base64"));
+}
+
 // A short, human-comparable fingerprint of a public key: SHA-384 of the SPKI
 // DER, first 16 bytes, as 8 groups of 4 hex digits. Compare it out-of-band.
 export function fingerprint(s, pubWire) {
