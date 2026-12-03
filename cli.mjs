@@ -14,7 +14,8 @@
 // scrypt + AES-256-GCM blob that `backup()` produces — passphrase-wrapped, no new
 // dependency, no plaintext key ever touches the filesystem. The file is written
 // mode 0600. Unlock it with the passphrase (prompted with no echo) or the
-// KEYFLOWER_PASSPHRASE env var (for scripting / tests).
+// KEYFLOWER_PASSPHRASE env var (for scripting / tests). `passwd` additionally
+// reads the *new* passphrase from KEYFLOWER_NEW_PASSPHRASE when set.
 //
 // File encryption is binary-safe and uses the flower's CURRENT root key via the
 // library's `messageKey` (the real KDF); it does NOT advance the ratchet, so you
@@ -75,6 +76,12 @@ function promptLine(query) {
 }
 
 async function newPassphrase() {
+  // Scripting/test hook: KEYFLOWER_NEW_PASSPHRASE supplies the *new* passphrase
+  // non-interactively so `passwd` can be exercised with a different passphrase
+  // than the current one (which comes from KEYFLOWER_PASSPHRASE). Checked first
+  // so `passwd` under both vars actually re-wraps; `plant` (no NEW set) still
+  // falls through to KEYFLOWER_PASSPHRASE.
+  if (process.env.KEYFLOWER_NEW_PASSPHRASE != null) return process.env.KEYFLOWER_NEW_PASSPHRASE;
   if (process.env.KEYFLOWER_PASSPHRASE != null) return process.env.KEYFLOWER_PASSPHRASE;
   const a = await promptHidden("New passphrase: ");
   if (!a) die("empty passphrase");

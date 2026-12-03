@@ -8,7 +8,7 @@
     "kf": "./cli.mjs"
   },
   "scripts": {
-    "test": "node keyflower.mjs",
+    "test": "node test/run.mjs",
     "kf": "node cli.mjs"
   }
 }

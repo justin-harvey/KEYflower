@@ -25,22 +25,40 @@ of the Signal Double Ratchet: symmetric chain (FS) + **ML-KEM-768 root ratchet o
 each direction change** (PCS / self-healing). Native Node 24 ML-KEM, no DH, no new
 dep. Self-test green. **It is not an audited protocol.**
 
+**The test suite is now a real gate (2026-12-02):** `npm test` → `node test/run.mjs`
+runs the library self-test, the ratchet self-test, and a scriptable CLI smoke
+test (24 checks, exits non-zero on any failure). Before this, `npm test` ran only
+`keyflower.mjs`, so a ratchet or CLI regression — including the never-covered
+`passwd` — shipped green.
+
 Pick any of these non-blocking follow-ups next:
 
 1. **Wire the ratchet into the CLI** as a session transport (`kf chat` / message
    files): persist ratchet session state on disk (reuse the scrypt-wrapped format),
-   handle prekey + pollen exchange, define a message wire format.
+   handle prekey + pollen exchange, define a message wire format. _(The test
+   harness in `test/run.mjs` is the place to add session-transport coverage.)_
 2. **Hybrid step** — optional X25519+ML-KEM combined secret (strictly stronger;
    does NOT void the PQ claim since security is the max of the two legs). Combine
-   by concatenation into the root HKDF, never XOR.
+   by concatenation into the root HKDF, never XOR. Regenerate the KATs after.
 3. **Robustness** — richer out-of-order / skipped-key handling, replay windows,
    multi-device; and get a third-party review before any non-toy use.
-4. **Smaller CLI follow-ups:** `pollinate` via QR, stdin/stdout piping for
-   `encrypt`/`decrypt`, a non-interactive two-passphrase path so `passwd` is
-   covered by the automated test.
+4. **Smaller CLI follow-ups:** `pollinate` via QR; stdin/stdout piping for
+   `encrypt`/`decrypt` (pipe-friendly, no temp files). _(Done: the non-interactive
+   two-passphrase path — `KEYFLOWER_NEW_PASSPHRASE` — so `passwd` is now covered.)_
 
 ## Done
 
+- **`test/run.mjs` — the test gate.** `npm test` now runs three layers, any
+  failure → non-zero exit: (1) `keyflower.mjs` + `ratchet.mjs` self-tests as
+  subprocesses (their pinned KATs/demos stay untouched — we only assert a clean
+  exit); (2) a scriptable CLI smoke test driving the real `kf` binary in a
+  throwaway temp dir via `KEYFLOWER_PASSPHRASE` (plant/perms/overwrite-refusal/
+  info/wrong-pass/5 KB binary round-trip/tamper/forward-secrecy lockout/`passwd`
+  re-wrap under a *different* passphrase); (3) two-flower pollination with a real
+  cross-decrypt. 24 checks. Closed the gap where `npm test` ran only the library
+  and `passwd` had no coverage at all. Added one tiny, documented hook to
+  `cli.mjs` — `KEYFLOWER_NEW_PASSPHRASE` supplies the new passphrase so `passwd`
+  is testable non-interactively; it does not change interactive behavior.
 - **`ratchet.mjs` + `RATCHET-DESIGN.md`** — the self-healing **KEM double
   ratchet** (design memo written first, per this backlog). PQ analog of the Signal
   Double Ratchet: per-message symmetric chain (forward secrecy) + an **ML-KEM-768
