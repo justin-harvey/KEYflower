@@ -29,9 +29,9 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { createInterface } from "node:readline";
 import { plant, grow, pollen, pollinate, messageKey, backup, restore } from "./keyflower.mjs";
+import { suite as getSuite, randomBytes, seal, open } from "./src/suite.mjs";
 
 // ---------------------------------------------------------------------------
 // paths & small utilities
@@ -120,34 +120,49 @@ function loadFlower(file, pass) {
 // ---------------------------------------------------------------------------
 // binary-safe file envelope  (uses the library's messageKey + AES-256-GCM)
 // ---------------------------------------------------------------------------
-// Layout:  "KFLW\x01" | u32be(headerLen) | header(JSON utf8) | nonce(12) | tag(16) | ciphertext
-// The header carries only diagnostics (label + the generation sealed at); the
-// secrecy is entirely in the AEAD under messageKey(flower, nonce).
+// Layout:  "KFLW" | version(1) | u32be(headerLen) | header(JSON utf8) | nonce(12) | tag(16) | ciphertext
+//   version 1 (suite v1): header is diagnostics only and NOT authenticated.
+//   version 2 (suite v2): header = { suite, label, generation } and everything
+//     before the nonce is AES-GCM AAD, so the suite marker can't be swapped.
+// The version byte decides which suite's KDF opens the file, so a migrated flower
+// (same root, now v2) can still open — and `kf reseal` — its v1 files.
 
-const MAGIC = Buffer.from("KFLW\x01", "binary");
+const MAGIC = Buffer.from("KFLW", "binary");
 
 function sealFile(flower, plainBuf) {
+  const s = getSuite(flower.suite);
   const nonce = randomBytes(12);
   const key = messageKey(flower, nonce);
-  const c = createCipheriv("aes-256-gcm", key, nonce);
-  const ct = Buffer.concat([c.update(plainBuf), c.final()]);
-  const header = Buffer.from(JSON.stringify({ label: flower.label, generation: flower.generation }), "utf8");
+  const header = Buffer.from(JSON.stringify(
+    s.id === 1 ? { label: flower.label, generation: flower.generation }
+               : { suite: s.id, label: flower.label, generation: flower.generation }), "utf8");
   const hlen = Buffer.alloc(4); hlen.writeUInt32BE(header.length, 0);
-  return Buffer.concat([MAGIC, hlen, header, nonce, c.getAuthTag(), ct]);
+  const prefix = Buffer.concat([MAGIC, Buffer.from([s.id]), hlen, header]);
+  const { ciphertext, tag } = seal(s, key, nonce, plainBuf, s.id === 1 ? null : prefix);
+  return Buffer.concat([prefix, nonce, tag, ciphertext]);
+}
+
+// Parse a sealed file without opening it (used by open and by `kf reseal`).
+function parseSealed(buf) {
+  if (buf.length < MAGIC.length + 5 || !buf.subarray(0, MAGIC.length).equals(MAGIC)) die("not a KEYflower file (bad magic)");
+  const version = buf[MAGIC.length];
+  if (version !== 1 && version !== 2) die(`unsupported KEYflower file version ${version} (this build reads 1 and 2)`);
+  let p = MAGIC.length + 1;
+  const hlen = buf.readUInt32BE(p); p += 4;
+  const header = JSON.parse(buf.subarray(p, p + hlen).toString("utf8")); p += hlen;
+  if (version === 2 && header.suite !== 2) die("file header suite does not match its version byte");
+  const prefix = buf.subarray(0, p);
+  const nonce = buf.subarray(p, p + 12); p += 12;
+  const tag = buf.subarray(p, p + 16); p += 16;
+  return { version, header, prefix, nonce, tag, ct: buf.subarray(p) };
 }
 
 function openFile(flower, buf) {
-  if (buf.length < MAGIC.length + 4 || !buf.subarray(0, MAGIC.length).equals(MAGIC)) die("not a KEYflower file (bad magic)");
-  let p = MAGIC.length;
-  const hlen = buf.readUInt32BE(p); p += 4;
-  const header = JSON.parse(buf.subarray(p, p + hlen).toString("utf8")); p += hlen;
-  const nonce = buf.subarray(p, p + 12); p += 12;
-  const tag = buf.subarray(p, p + 16); p += 16;
-  const ct = buf.subarray(p);
-  const key = messageKey(flower, nonce);
-  const d = createDecipheriv("aes-256-gcm", key, nonce);
-  d.setAuthTag(tag);
-  try { return Buffer.concat([d.update(ct), d.final()]); }
+  const { version, header, prefix, nonce, tag, ct } = parseSealed(buf);
+  let s;
+  try { s = getSuite(version); } catch (e) { die(e.message); }
+  const key = messageKey(flower, nonce, s.id);
+  try { return open(s, key, nonce, ct, tag, version === 1 ? null : prefix); }
   catch {
     const hint = header.generation !== flower.generation
       ? ` — sealed at generation ${header.generation}, your flower is at ${flower.generation}; forward secrecy means a flower grown past a file can no longer open it`
@@ -216,7 +231,7 @@ async function main() {
     case "info": {
       const pass = await promptHidden("Passphrase: ");
       const f = loadFlower(file, pass);
-      console.log(`label:      ${f.label}\ngeneration: ${f.generation}\nseed:       ${f.seed}\nfile:       ${file}`);
+      console.log(`label:      ${f.label}\nsuite:      ${getSuite(f.suite).label}\ngeneration: ${f.generation}\nseed:       ${f.seed}\nfile:       ${file}`);
       return;
     }
 

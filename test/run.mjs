@@ -15,7 +15,7 @@
 
 import { spawnSync } from "node:child_process";
 import {
-  mkdtempSync, writeFileSync, readFileSync, statSync, existsSync, rmSync,
+  mkdtempSync, writeFileSync, readFileSync, statSync, existsSync, rmSync, readdirSync, copyFileSync,
 } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
@@ -33,13 +33,36 @@ function check(cond, msg) {
 const section = (t) => console.log(`\n${t}`);
 
 // ---------------------------------------------------------------------------
-// 1. library + ratchet self-tests (as subprocesses; exit code is the verdict)
+// 0. crypto agility: algorithms live ONLY in src/suite.mjs
+// ---------------------------------------------------------------------------
+// No other module may name an algorithm in a string literal or import from
+// node:crypto. That keeps a future algorithm change to one file + a suite id.
+
+section("0. Crypto agility (algorithm names only in src/suite.mjs)");
+{
+  const ALLOWED = new Set(["src/suite.mjs", "src/runtime.mjs"]); // runtime.mjs probes key types
+  const ALGO = /(["'`])(sha-?(256|384|512)|sha3-\d+|aes-\d+-gcm|ml-kem-\d+|ml-dsa-\d+|scrypt|pbkdf2)\1/i;
+  const CRYPTO_IMPORT = /from\s+["'](node:)?crypto["']|require\(\s*["'](node:)?crypto["']\s*\)/;
+  const files = ["keyflower.mjs", "ratchet.mjs", "cli.mjs"];
+  for (const d of ["src", "scripts"]) {
+    if (existsSync(join(ROOT, d))) for (const f of readdirSync(join(ROOT, d))) if (f.endsWith(".mjs")) files.push(`${d}/${f}`);
+  }
+  for (const f of files) {
+    if (ALLOWED.has(f)) continue;
+    const code = readFileSync(join(ROOT, f), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
+    const hit = code.match(ALGO) || code.match(CRYPTO_IMPORT);
+    check(!hit, `${f} names no algorithm and imports no node:crypto${hit ? ` (found ${hit[0]})` : ""}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 1. library + ratchet self-tests + known-answer vectors (subprocesses)
 // ---------------------------------------------------------------------------
 
-section("1. Library & ratchet self-tests");
-for (const f of ["keyflower.mjs", "ratchet.mjs"]) {
+section("1. Library & ratchet self-tests, known-answer vectors (CRYPTO.md §6)");
+for (const f of ["keyflower.mjs", "ratchet.mjs", "test/kat.mjs"]) {
   const r = spawnSync(process.execPath, [join(ROOT, f)], { encoding: "utf8" });
-  check(r.status === 0, `${f} self-test exits clean`);
+  check(r.status === 0, `${f} exits clean`);
   if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
 }
 
@@ -152,6 +175,44 @@ try {
   check(enc.status === 0 && enc.stdout.length > 0, "encrypt reads stdin → ciphertext on stdout");
   const dec = kfRaw(["decrypt", "-", "-f", pf], enc.stdout);
   check(dec.status === 0 && dec.stdout.equals(pdata), "decrypt reads stdin → plaintext round-trips byte-identical");
+
+  // -------------------------------------------------------------------------
+  // 5. suites: new flowers are v2; v1 flowers/files from the old code still open
+  // -------------------------------------------------------------------------
+  section("5. Suites (v2 by default, v1 fixtures from the pre-CNSA code still work)");
+  const FIX = join(ROOT, "test", "fixtures");
+  const V1PASS = { KEYFLOWER_PASSPHRASE: "fixture passphrase v1" };
+  r = kf(["info", "-f", flower], { KEYFLOWER_PASSPHRASE: NEWPASS });
+  check(/suite:\s+v2 \(CNSA 2\.0\)/.test(r.stdout), "a newly planted flower is suite v2 (CNSA 2.0)");
+  check(readFileSync(flower, "utf8").startsWith("kf2:"), "its at-rest file is the v2 (PBKDF2-HMAC-SHA384) format");
+  check(readFileSync(sealed)[4] === 2, "files sealed by a v2 flower carry version byte 2");
+
+  const v1flower = join(dir, "v1.flower");
+  copyFileSync(join(FIX, "v1.flower"), v1flower);
+  r = kf(["info", "-f", v1flower], V1PASS);
+  check(r.status === 0 && /suite:\s+v1/.test(r.stdout), "a v1 flower made by the old code still opens (reported as v1)");
+  const v1out = join(dir, "v1.out");
+  r = kf(["decrypt", join(FIX, "v1-file.kf"), "-o", v1out, "-f", v1flower], V1PASS);
+  check(r.status === 0 && readFileSync(v1out).equals(readFileSync(join(FIX, "v1-file.txt"))),
+    "a v1 file sealed by the old code still decrypts");
+
+  // v2 headers are authenticated: editing the label must break the file. Seal a
+  // fresh file at the flower's current generation so only the edit can fail it.
+  const fresh = join(dir, "fresh.kf");
+  r = kf(["encrypt", plain, "-o", fresh, "-f", flower], { KEYFLOWER_PASSPHRASE: NEWPASS });
+  r = kf(["decrypt", fresh, "-o", join(dir, "fresh.out"), "-f", flower], { KEYFLOWER_PASSPHRASE: NEWPASS });
+  check(r.status === 0, "a fresh v2 file opens before tampering");
+  const hdr = readFileSync(fresh);
+  const at = hdr.indexOf(Buffer.from('"label":"test"'));
+  hdr[at + 9] = "T".charCodeAt(0);
+  const hdrTampered = join(dir, "hdr.kf");
+  writeFileSync(hdrTampered, hdr);
+  r = kf(["decrypt", hdrTampered, "-o", join(dir, "z"), "-f", flower], { KEYFLOWER_PASSPHRASE: NEWPASS });
+  check(r.status === 1, "editing a v2 file's header is detected (header is AEAD-authenticated)");
+
+  // cross-suite pollination is refused
+  r = kf(["pollinate", "--peer", join(FIX, "v1.pollen.json"), "-f", aFile]);
+  check(r.status === 1 && /suite/.test(r.stderr), "a v2 flower refuses v1 pollen (no silent downgrade)");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
