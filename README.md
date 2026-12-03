@@ -2,14 +2,43 @@
 
 **A keystore you grow like a garden.**
 
+## CNSA 2.0 compliance status
+
+> **Algorithms: aligned with CNSA 2.0. Product: not yet certified.**
+> Since the `cnsa2` release (December 2026), new KEYflower data uses only the
+> algorithms in NSA's Commercial National Security Algorithm Suite 2.0, which
+> NSA's [December 2, 2026 advisory](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/)
+> tells National Security System owners to adopt now. Full CNSA 2.0 compliance
+> also requires a FIPS 140-3 validated crypto module and independent review;
+> neither is in place yet.
+
+| CNSA 2.0 requirement | KEYflower (suite v2) | Status |
+|---|---|---|
+| AES-256 | AES-256-GCM | ✅ Met |
+| SHA-384 or SHA-512 | SHA-384 and HKDF-SHA384 | ✅ Met |
+| ML-KEM-1024 (key establishment) | ML-KEM-1024 in the double ratchet | ✅ Met |
+| ML-DSA-87 (signatures) | ML-DSA-87 identity; signs pollen, prekeys and releases | ✅ Met |
+| No RSA, ECC or Diffie-Hellman | None used anywhere | ✅ Met |
+| Passphrase KDF (outside CNSA's scope) | PBKDF2-HMAC-SHA384, NIST SP 800-132 | ✅ NIST-approved |
+| FIPS 140-3 validated module | FIPS-mode ready (`npm run test:fips`), but stock Node 24 has no FIPS provider, so not yet run | ⏳ Open |
+| Independent review | Not done; the ratchet is an unaudited implementation of a known pattern | ⏳ Open |
+| Signed releases | Tooling ready (`npm run release:sign`); project key not yet generated | ⏳ Open |
+
+**Legacy suite v1 (SHA-256, scrypt, ML-KEM-768) is not CNSA 2.0 compliant.** It
+stays readable so existing flowers keep working. Upgrade with `kf migrate` and
+`kf reseal`, or set `KEYFLOWER_REQUIRE_CNSA2=1` to refuse v1 entirely (automatic
+in FIPS mode). `src/suite.mjs` is the only file that names an algorithm, and
+`npm test` enforces that. Details: [CRYPTO-INVENTORY.md](./CRYPTO-INVENTORY.md)
+and [CRYPTO.md](./CRYPTO.md) §4, §7 and §8.
+
+## What it is
+
 KEYflower turns an ever-evolving artificial-life genome into **symmetric,
 post-quantum key material**. You *plant* a flower, *grow* it over time, and each
 message draws a fresh key from its current state. Two flowers can *pollinate*
 out-of-band to share a secret. The genome is only the key *source and mixer* —
 the cryptography underneath is boring and vetted, never a home-rolled cipher.
-New flowers use suite **v2, which uses only CNSA 2.0 algorithms**: AES-256-GCM,
-SHA-384 / HKDF-SHA384, ML-KEM-1024 and ML-DSA-87 (plus NIST-approved
-PBKDF2-HMAC-SHA384 for passphrases). Requires **Node 24+**.
+Requires **Node 24+**.
 
 ```bash
 node keyflower.mjs      # runs the 8-section self-test / demonstration
@@ -90,18 +119,6 @@ ML-DSA-87 identity, all native in Node 24: post-quantum, no Diffie-Hellman, no
 new dependency. Design and honest caveats:
 **[RATCHET-DESIGN.md](./RATCHET-DESIGN.md)**. It implements a known pattern and is
 **not an audited protocol**.
-
-## CNSA 2.0 status
-
-Suite v2 uses only CNSA 2.0 algorithms, and `src/suite.mjs` is the one file that
-names them (enforced by `npm test`). That is an algorithm statement, not a
-compliance certificate: CNSA 2.0 for National Security Systems also expects a
-FIPS 140-3 validated crypto module and independent review. See
-[CRYPTO-INVENTORY.md](./CRYPTO-INVENTORY.md) and CRYPTO.md §7. Releases can be
-signed with ML-DSA-87 via `npm run release:sign`.
-
-Set `KEYFLOWER_REQUIRE_CNSA2=1` to refuse all legacy v1 data (this is automatic
-in FIPS mode).
 
 ## Honest limits
 
