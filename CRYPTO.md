@@ -274,11 +274,21 @@ identity and a randomized signature, so 6.5 pins the root derivation itself:
    compromise, header/ciphertext tamper rejection, out-of-order delivery).
    **Not audited**; it implements a known pattern, it is not a reviewed protocol.
 
-**Remaining follow-ups (none blocking):** wire the ratchet into the CLI as a
-session transport; on-disk session persistence / resumption; QR transport for
-pollen + prekey; richer out-of-order / skipped-key handling and replay windows;
-an optional X25519+ML-KEM **hybrid** step (strictly stronger, does not void §4);
-and third-party review before any non-toy use.
+3. **CNSA 2.0 suite (v2)** (branch `cnsa2`, 2026-12-03) — in response to NSA's
+   Dec 2, 2026 post-quantum guidance. Versioned suites in `src/suite.mjs` (the
+   only file that names an algorithm); SHA-384 / HKDF-SHA384; PBKDF2-HMAC-SHA384
+   for passphrases; ML-KEM-1024 ratchet; ML-DSA-87 identity signing pollen,
+   prekeys and releases; `kf migrate` / `kf reseal`; v1 vectors and data still
+   work. Runs in FIPS mode where the OpenSSL build allows it (see
+   CRYPTO-INVENTORY.md).
+
+**Remaining follow-ups:** a FIPS 140-3 validated OpenSSL provider deployment
+(the code is ready; the module is not ours to validate); third-party review of
+the v2 protocol and ratchet before any non-toy use; wire the ratchet into the
+CLI as a session transport; on-disk session persistence / resumption; QR
+transport for pollen + prekey; richer out-of-order / skipped-key handling and
+replay windows; generate and publish the project release key. The X25519 +
+ML-KEM hybrid idea is **dropped for v2**: X25519 is not a CNSA 2.0 algorithm.
 
 Explicitly out of scope for the crypto track: genome-informed displayed artwork
 (a later milestone; it reads the same `serializeGenome` state and changes no

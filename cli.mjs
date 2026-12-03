@@ -9,6 +9,8 @@
 //   kf pollen [-o OUT.json] [-f FILE]
 //   kf pollinate --peer PEER.json [--expect FINGERPRINT] [-f FILE]
 //   kf passwd [-f FILE]
+//   kf migrate [-f FILE]
+//   kf reseal <file.kf>... [-o OUT] [-f FILE]
 //
 // AT-REST MODEL (the chosen design): a flower lives on disk as the *same*
 // scrypt + AES-256-GCM blob that `backup()` produces — passphrase-wrapped, no new
@@ -25,12 +27,12 @@
 
 import "./src/guard.mjs"; // FIRST: readable exit on Node < 24 (no ML-KEM / ML-DSA)
 import {
-  readFileSync, writeFileSync, existsSync, mkdirSync, statSync,
+  readFileSync, writeFileSync, existsSync, mkdirSync, statSync, renameSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { createInterface } from "node:readline";
-import { plant, grow, pollen, pollinate, messageKey, backup, restore, identityFingerprint, pollenSuite } from "./keyflower.mjs";
+import { plant, grow, pollen, pollinate, messageKey, backup, restore, identityFingerprint, migrate } from "./keyflower.mjs";
 import { suite as getSuite, randomBytes, seal, open } from "./src/suite.mjs";
 
 // ---------------------------------------------------------------------------
@@ -113,8 +115,13 @@ function loadFlower(file, pass) {
   let blob;
   try { blob = readFileSync(file, "utf8"); }
   catch { die(`no flower at ${file} (plant one with: kf plant -f ${file})`); }
-  try { return restore(blob.trim(), pass); }
-  catch { die("wrong passphrase, or the flower file is corrupt"); }
+  let f;
+  try { f = restore(blob.trim(), pass); }
+  catch (e) { die(/FIPS/.test(e?.message) ? e.message : "wrong passphrase, or the flower file is corrupt"); }
+  if (!getSuite(f.suite).cnsa2 && process.argv[2] !== "migrate") {
+    process.stderr.write(`kf: note: ${file} is suite v${f.suite} (not CNSA 2.0); upgrade it with: kf migrate -f ${file}\n`);
+  }
+  return f;
 }
 
 // ---------------------------------------------------------------------------
@@ -200,6 +207,8 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
   kf pollinate --peer PEER.json [--expect FPR] [-f FILE]    agree a shared root (no DH);
                                                             --expect pins the peer's identity fingerprint
   kf passwd [-f FILE]                                       re-wrap under a new passphrase
+  kf migrate [-f FILE]                                      upgrade a v1 flower to suite v2 (CNSA 2.0)
+  kf reseal <file.kf>... [-o OUT] [-f FILE]                 re-encrypt sealed files under the flower's suite
 
 Default flower file: ${DEFAULT_FILE}  (override with -f)
 Passphrase: prompted with no echo, or via KEYFLOWER_PASSPHRASE.`;
@@ -299,6 +308,40 @@ async function main() {
       ok(`pollinated "${f.label}" with ${opts.peer} — both sides now share a root (exchange pollen BEFORE either grows)`);
       if (peerFp && opts.expect == null) {
         note(false, `peer identity fingerprint: ${peerFp} — confirm it with your peer out-of-band, or re-run with --expect "<fingerprint>" to enforce it`);
+      }
+      return;
+    }
+
+    case "migrate": {
+      const pass = await promptHidden("Passphrase: ");
+      const f = loadFlower(file, pass);
+      const was = getSuite(f.suite).label;
+      try { migrate(f); } catch (e) { die(e.message); }
+      saveFlower(f, file, pass);
+      ok(`migrated "${f.label}" ${was} → ${getSuite(f.suite).label}; identity ${identityFingerprint(f)}`);
+      console.log(`   next: 1) kf reseal your .kf files (BEFORE any grow — growing locks old files out)
+         2) kf grow -n 1 to re-derive the root under v2
+         3) re-export pollen and re-pollinate with peers (they migrate too)`);
+      return;
+    }
+
+    case "reseal": {
+      if (!pos.length) die("reseal needs one or more sealed files");
+      if (opts.out && pos.length > 1) die("-o only works with a single file");
+      const pass = await promptHidden("Passphrase: ");
+      const f = loadFlower(file, pass);
+      for (const src of pos) {
+        const buf = readFileSync(src);
+        const { version } = parseSealed(buf);
+        if (version === f.suite && !opts.out) { ok(`${src} is already suite v${version}, left as is`); continue; }
+        const resealed = sealFile(f, openFile(f, buf)); // dies if it can't open (e.g. grown past it)
+        const out = opts.out ?? src;
+        // In place: write a sibling temp file, then rename over the original, so
+        // a crash never leaves a half-written file.
+        const tmp = `${out}.reseal-${process.pid}.tmp`;
+        writeFileSync(tmp, resealed, { mode: statSync(src).mode & 0o777 });
+        renameSync(tmp, out);
+        ok(`resealed ${src} v${version} → v${f.suite}${out === src ? "" : ` → ${out}`}`);
       }
       return;
     }

@@ -170,6 +170,18 @@ export function ensureIdentity(flower) {
   return flower;
 }
 
+// MIGRATION v1 → current suite. Keeps the root key, genome and generation, so
+// the migrated flower can still open (and `kf reseal`) files it sealed under v1;
+// adds an identity key. The root was last derived with the v1 KDF, so after
+// resealing, one `grow` re-derives it under v2 with fresh entropy. Pollinated
+// pairs must re-pollinate with v2 pollen (each peer migrates first).
+export function migrate(flower, toSuite = CURRENT) {
+  const from = getSuite(flower.suite), to = getSuite(toSuite);
+  if (from.id >= to.id) throw new Error(`flower is already suite v${from.id}`);
+  flower.suite = to.id;
+  return ensureIdentity(flower);
+}
+
 // Short fingerprint of the flower's identity key, for out-of-band comparison.
 export function identityFingerprint(flowerOrPollen) {
   const pub = flowerOrPollen?.identity?.pub ?? flowerOrPollen?.identity;

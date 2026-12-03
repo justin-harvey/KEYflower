@@ -254,6 +254,38 @@ try {
   const otherPub = join(dir, "other.pub");
   rel(["keygen", "--key", join(dir, "other.key"), "--pub", otherPub]);
   check(rel(["verify", artifact, "--pub", otherPub]).status === 1, "a signature by a different key fails verification");
+
+  // -------------------------------------------------------------------------
+  // 7. migration: a v1 flower + file from the old code → v2, nothing lost
+  // -------------------------------------------------------------------------
+  section("7. Migration (kf migrate, kf reseal) from the pre-CNSA code");
+  const mFlower = join(dir, "migrate.flower");
+  copyFileSync(join(FIX, "v1.flower"), mFlower);
+  const mFile = join(dir, "migrate.kf");
+  copyFileSync(join(FIX, "v1-file.kf"), mFile);
+  const original = readFileSync(join(FIX, "v1-file.txt"));
+
+  r = kf(["info", "-f", mFlower], V1PASS);
+  check(/not CNSA 2\.0.*kf migrate/.test(r.stderr), "loading a v1 flower prints a migrate hint");
+  r = kf(["migrate", "-f", mFlower], V1PASS);
+  check(r.status === 0 && /reseal/.test(r.stdout), "kf migrate upgrades the v1 flower and explains next steps");
+  check(readFileSync(mFlower, "utf8").startsWith("kf2:"), "the migrated flower is re-wrapped in the v2 format");
+  r = kf(["info", "-f", mFlower], V1PASS);
+  check(/suite:\s+v2/.test(r.stdout) && /identity:\s+[0-9a-f]{4} /.test(r.stdout) && !/note:/.test(r.stderr),
+    "it now reports suite v2 with an identity, and no warning");
+  check(kf(["migrate", "-f", mFlower], V1PASS).status === 1, "migrating twice is refused");
+
+  r = kf(["decrypt", mFile, "-o", join(dir, "m1.out"), "-f", mFlower], V1PASS);
+  check(r.status === 0 && readFileSync(join(dir, "m1.out")).equals(original), "the migrated flower still opens its v1 file");
+  r = kf(["reseal", mFile, "-f", mFlower], V1PASS);
+  check(r.status === 0 && readFileSync(mFile)[4] === 2, "kf reseal rewrites the file in place as version 2");
+  r = kf(["decrypt", mFile, "-o", join(dir, "m2.out"), "-f", mFlower], V1PASS);
+  check(r.status === 0 && readFileSync(join(dir, "m2.out")).equals(original), "the resealed file decrypts to the same bytes");
+  r = kf(["reseal", mFile, "-f", mFlower], V1PASS);
+  check(r.status === 0 && /already suite v2/.test(r.stdout), "resealing a v2 file again is a no-op");
+  check(kf(["grow", "-n", "1", "-f", mFlower], V1PASS).status === 0, "grow re-derives the root under v2");
+  r = kf(["reseal", join(FIX, "v1-file.kf"), "-o", join(dir, "late.kf"), "-f", mFlower], V1PASS);
+  check(r.status === 1 && /forward secrecy/.test(r.stderr), "a v1 file not resealed before grow is locked out (documented order)");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
