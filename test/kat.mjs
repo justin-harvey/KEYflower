@@ -5,7 +5,7 @@
 // Suite v2 vectors pin the CNSA 2.0 suite (SHA-384 / HKDF-SHA384).
 
 import { plant, grow, messageKey, encrypt, decrypt, pollinate, pollen, pollenBody, deriveSharedRoot } from "../keyflower.mjs";
-import { suite, hkdf } from "../src/suite.mjs";
+import { suite, hkdf, cnsaOnly } from "../src/suite.mjs";
 
 const hex = (b) => Buffer.from(b).toString("hex");
 
@@ -67,6 +67,7 @@ export function check(log = console.log) {
   let failed = 0;
   for (const [id, want] of Object.entries(VECTORS)) {
     if (!want) continue;
+    if (Number(id) === 1 && cnsaOnly()) { log("  - v1 vectors skipped (CNSA-only mode refuses suite v1)"); continue; }
     const got = compute(Number(id));
     for (const [k, v] of Object.entries(want)) {
       const ok = got[k] === v;
@@ -80,7 +81,7 @@ export function check(log = console.log) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   if (process.argv[2] === "--print") {
-    for (const id of [1, 2]) console.log(`v${id}`, JSON.stringify(compute(id), null, 2));
+    for (const id of cnsaOnly() ? [2] : [1, 2]) console.log(`v${id}`, JSON.stringify(compute(id), null, 2));
   } else {
     process.exitCode = check() ? 1 : 0;
   }

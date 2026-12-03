@@ -100,6 +100,9 @@ FIPS 140-3 validated crypto module and independent review. See
 [CRYPTO-INVENTORY.md](./CRYPTO-INVENTORY.md) and CRYPTO.md §7. Releases can be
 signed with ML-DSA-87 via `npm run release:sign`.
 
+Set `KEYFLOWER_REQUIRE_CNSA2=1` to refuse all legacy v1 data (this is automatic
+in FIPS mode).
+
 ## Honest limits
 
 Read **[CRYPTO.md](./CRYPTO.md)** for the full threat model, the precise

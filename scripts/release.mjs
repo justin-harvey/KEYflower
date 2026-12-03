@@ -51,7 +51,7 @@ const { opts, pos } = parse(rest);
 switch (cmd) {
   case "keygen": {
     if (!opts.key) die("keygen needs --key <private key path, outside the repo>");
-    if (insideRepo(opts.key) && !opts["allow-inside-repo"]) die("refusing to write a private key inside the repository");
+    if (insideRepo(opts.key)) die("refusing to write a private key inside the repository");
     if (existsSync(opts.key)) die(`${opts.key} already exists`);
     const pubPath = opts.pub ?? DEFAULT_PUB;
     const id = identityKeypair(s);

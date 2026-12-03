@@ -406,6 +406,7 @@ export function restore(blob, passphrase) {
   const aad = buf.subarray(0, 2 + hlen);
   const header = JSON.parse(buf.subarray(2, 2 + hlen).toString("utf8"));
   const s = getSuite(header.suite);
+  if (!s.cnsa2) throw new Error(`a kf2 backup cannot claim suite v${s.id}`);
   const kdfParams = header.kdf ?? {};
   // The header may tune the work factor, never the algorithm: anything other
   // than this suite's KDF + hash is refused before the passphrase is touched.

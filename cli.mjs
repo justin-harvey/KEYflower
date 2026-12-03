@@ -117,7 +117,7 @@ function loadFlower(file, pass) {
   catch { die(`no flower at ${file} (plant one with: kf plant -f ${file})`); }
   let f;
   try { f = restore(blob.trim(), pass); }
-  catch (e) { die(/FIPS/.test(e?.message) ? e.message : "wrong passphrase, or the flower file is corrupt"); }
+  catch (e) { die(/CNSA-only/.test(e?.message) ? e.message : "wrong passphrase, or the flower file is corrupt"); }
   if (!getSuite(f.suite).cnsa2 && process.argv[2] !== "migrate") {
     process.stderr.write(`kf: note: ${file} is suite v${f.suite} (not CNSA 2.0); upgrade it with: kf migrate -f ${file}\n`);
   }

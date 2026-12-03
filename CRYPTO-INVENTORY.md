@@ -40,3 +40,28 @@ Node ≥ 24 (OpenSSL 3.5) for ML-KEM and ML-DSA. Enforced by `package.json`
 `engines` and `src/runtime.mjs` (readable failure on older Node). Confirmed on
 Node 24.22.3: ML-KEM-768/1024, ML-DSA-87, HKDF-SHA384 and PBKDF2-HMAC-SHA384 all
 available. Node's default build does not run in FIPS mode (`crypto.getFips()` = 0).
+
+## FIPS mode (M6) — status as of 2026-12-03
+
+- **This build can't enter FIPS mode.** Official Node 24 binaries statically link
+  OpenSSL 3.5.9 without a FIPS provider; `node --force-fips` exits with
+  "requires an active OpenSSL provider named fips". FIPS mode needs a Node built
+  or configured against an OpenSSL FIPS provider (see the Node docs, "FIPS mode").
+- **The code is ready for it.** In FIPS mode KEYflower switches to *CNSA-only*
+  mode automatically: suite v1 (scrypt, SHA-256) is refused with a clear
+  message, and everything else uses v2 algorithms. The same policy can be forced
+  on any build with `KEYFLOWER_REQUIRE_CNSA2=1`; `npm run test:cnsa-only` runs
+  the whole suite that way (CI does too). `npm run test:fips` runs it under
+  `--force-fips` on a host that has the provider.
+- **Open checks for a real FIPS host:**
+  1. Confirm the OpenSSL FIPS provider version in use has ML-KEM and ML-DSA inside
+     its CMVP-validated boundary (check the module's certificate, not the
+     release notes).
+  2. AES-GCM nonces are supplied by KEYflower (random for files and backups,
+     HKDF-derived in the ratchet). FIPS 140-3 (SP 800-38D / IG C.H) expects GCM
+     IVs generated inside the module or by an approved construction. Check
+     whether the provider flags externally supplied IVs as non-approved; if so,
+     switch to provider-generated IVs.
+  3. Run `npm run test:fips` and record the result here.
+
+Validation itself belongs to the crypto module's vendor (OpenSSL), not to KEYflower.

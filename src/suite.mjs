@@ -43,17 +43,24 @@ export const SUITES = Object.freeze({
 
 export const CURRENT = 2;
 
+// CNSA-ONLY POLICY: when on, non-CNSA suites (v1) are refused everywhere — no
+// reading, writing or pollinating v1 data. It is on automatically in FIPS mode
+// (v1's scrypt is not FIPS-approved, so the module would refuse it anyway, less
+// clearly), and can be forced with KEYFLOWER_REQUIRE_CNSA2=1 for deployments
+// that must not touch legacy crypto even on a non-FIPS build.
+export const fipsEnabled = () => nc.getFips() === 1;
+export const cnsaOnly = () => fipsEnabled() || process.env.KEYFLOWER_REQUIRE_CNSA2 === "1";
+
 // Look up a suite. `undefined` means "legacy data with no marker" = v1.
 export function suite(id = 1) {
   const s = SUITES[id];
   if (!s) throw new Error(`unknown KEYflower suite v${id} (this build knows v1, v2)`);
-  if (!s.cnsa2 && fipsEnabled()) {
-    throw new Error(`suite v${id} is not available in FIPS mode (it uses non-approved algorithms); migrate it with a non-FIPS build first`);
+  if (!s.cnsa2 && cnsaOnly()) {
+    const why = fipsEnabled() ? "FIPS mode" : "KEYFLOWER_REQUIRE_CNSA2=1";
+    throw new Error(`suite v${id} is refused in CNSA-only mode (${why}): it uses non-CNSA algorithms. Run kf migrate where that policy is off first.`);
   }
   return s;
 }
-
-export const fipsEnabled = () => nc.getFips() === 1;
 
 // --- randomness ---------------------------------------------------------------
 export const randomBytes = nc.randomBytes;

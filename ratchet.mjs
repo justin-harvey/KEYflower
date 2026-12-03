@@ -23,7 +23,7 @@
 import {
   suite as getSuite, CURRENT, hkdf as suiteHkdf, seal, open, randomBytes,
   kemKeypair, kemEncapsulate, kemDecapsulate, pubToWire, keyAlgorithm,
-  canonical, signWire, verifyWire, identityKeypair,
+  canonical, signWire, verifyWire, identityKeypair, cnsaOnly,
 } from "./src/suite.mjs"; // also asserts the runtime (Node 24+, ML-KEM)
 
 const MAX_SKIP = 1024; // cap the skipped-message-key cache (memory-exhaustion guard)
@@ -293,16 +293,20 @@ function demo() {
   const v2msg = ratchetEncrypt(alice, "cnsa");
   ok(v2msg.header.v === 2 && Buffer.from(v2msg.header.ct, "base64").length === 1568,
      "default session is suite v2 (ML-KEM-1024 ciphertext = 1568 bytes)");
-  const preV1 = responderPrekey(1);
-  const a1 = initInitiator(sharedRoot, pubWire(preV1.publicKey), { suite: 1 });
-  const b1 = initResponder(sharedRoot, preV1, { suite: 1 });
-  const v1msg = ratchetEncrypt(a1, "legacy");
-  ok(ratchetDecrypt(b1, v1msg) === "legacy" && v1msg.header.v === undefined, "a v1 session still round-trips (legacy wire format)");
-  ok(tries(() => ratchetDecrypt(cloneState(bob), v1msg)) === null, "a v2 session refuses a v1 message");
-  const badBundle = prekeyBundle(bobId, preV1); // validly signed, but a 768 key
-  const downgrade = initInitiator(sharedRoot, badBundle); // v2 session, v1 (768) prekey
-  ok(tries(() => ratchetEncrypt(downgrade, "x")) === null, "a v2 session refuses to encapsulate to an ML-KEM-768 key");
-  ok(tries(() => initResponder(sharedRoot, preV1)) === null, "a v2 responder refuses an ML-KEM-768 prekey");
+  if (cnsaOnly()) {
+    ok(tries(() => responderPrekey(1)) === null, "CNSA-only mode: suite v1 sessions are refused");
+  } else {
+    const preV1 = responderPrekey(1);
+    const a1 = initInitiator(sharedRoot, pubWire(preV1.publicKey), { suite: 1 });
+    const b1 = initResponder(sharedRoot, preV1, { suite: 1 });
+    const v1msg = ratchetEncrypt(a1, "legacy");
+    ok(ratchetDecrypt(b1, v1msg) === "legacy" && v1msg.header.v === undefined, "a v1 session still round-trips (legacy wire format)");
+    ok(tries(() => ratchetDecrypt(cloneState(bob), v1msg)) === null, "a v2 session refuses a v1 message");
+    const badBundle = prekeyBundle(bobId, preV1); // validly signed, but a 768 key
+    const downgrade = initInitiator(sharedRoot, badBundle); // v2 session, v1 (768) prekey
+    ok(tries(() => ratchetEncrypt(downgrade, "x")) === null, "a v2 session refuses to encapsulate to an ML-KEM-768 key");
+    ok(tries(() => initResponder(sharedRoot, preV1)) === null, "a v2 responder refuses an ML-KEM-768 prekey");
+  }
 
   // 8. Signed prekeys (ML-DSA-87): an unsigned, altered or foreign prekey is refused.
   console.log("\n8. Signed prekeys (ML-DSA-87)");

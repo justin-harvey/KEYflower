@@ -279,8 +279,10 @@ identity and a randomized signature, so 6.5 pins the root derivation itself:
    only file that names an algorithm); SHA-384 / HKDF-SHA384; PBKDF2-HMAC-SHA384
    for passphrases; ML-KEM-1024 ratchet; ML-DSA-87 identity signing pollen,
    prekeys and releases; `kf migrate` / `kf reseal`; v1 vectors and data still
-   work. Runs in FIPS mode where the OpenSSL build allows it (see
-   CRYPTO-INVENTORY.md).
+   work. In FIPS mode (or with `KEYFLOWER_REQUIRE_CNSA2=1`) v1 is refused
+   entirely ("CNSA-only mode", tested by `npm run test:cnsa-only`). A real FIPS
+   run is still pending: the stock Node 24 build has no FIPS provider (see
+   CRYPTO-INVENTORY.md, which also lists the AES-GCM IV question to check).
 
 **Remaining follow-ups:** a FIPS 140-3 validated OpenSSL provider deployment
 (the code is ready; the module is not ours to validate); third-party review of
