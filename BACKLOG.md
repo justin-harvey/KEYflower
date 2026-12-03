@@ -93,6 +93,40 @@ unchanged.
 - Thread `?seed` through the engine's `rnd` so per-stem layout/colour is fully
   genome-deterministic (today only the species identity is). Netlify deploys on push.
 
+## Marketing site — narrative, plain-language, tooltips
+
+**Shipped 2026-12-02** across `site/bouquet.html` + `site/index.html` (commits
+`07dbe54` reframe, `eb30df6` plain-language, `3496b7c` tooltips; `main` @ `3496b7c`,
+pushed, Netlify auto-deploys).
+
+- **Narrative reframed** from "a seed picks which flowers bloom" to **the flowers
+  are an evolving genome**: descent/lineage/mutation language grounded in the
+  field-sim genome model (RNN controller + chemistry, self-adaptive mutation, the
+  evolved cooperative behaviours adhere/share/signal/bud → why the bouquet grows as
+  one tied body). Plant = grow the first ancestor, Grow = one generation forward
+  (one-way descent = forward secrecy), Cross-pollinate = breed a shared child.
+- **Demo page leads with a Bottom-Line-Up-Front block** (`.bluf`): thesis = the
+  weak point is the **key exchange**, which AI-accelerated cryptanalysis + quantum
+  are closing in on (anchored to asymmetric RSA/ECC/DH, NOT a claim that AES is
+  broken — the PQ pitch depends on symmetric staying strong), plus the six-step
+  summary Plant / Grow / Encrypt&decrypt / Pollinate / Heal / Back up.
+- **Plain-language pass** (Justin: "dumb it down 30 IQ points") and **every em dash
+  removed** (entity + literal, house style [[feedback-no-em-dashes]]). Landing kept
+  in step incl. a `heal` verb (`ratchetEncrypt`/`ratchetDecrypt`, ML-KEM-768).
+- **No-JS glossary tooltips** (`.term` span: dotted underline, shown on `:hover`
+  AND `:focus` so touch/keyboard work; `pointer-events:auto` so hero terms over the
+  iframe are hoverable; right-aligns under 560px). Plain-English defs for PUF,
+  Diffie-Hellman, HKDF-SHA256, AES-256-GCM, entropy, forward secrecy, ML-KEM-768,
+  scrypt, RSA, ECC, Shor's, Grover's, harvest-now-decrypt-later, CSPRNG, SHA-256,
+  symmetric, post-quantum (16 on landing, 12 on demo; first prominent use only).
+
+**TODO (optional):**
+- Verify the tooltips render where intended on the live deploy (not eyeballed in a
+  browser here) — especially the two in the hero tagline, which open upward.
+- If wanted, dial the BLUF headline more provocative, add tooltips to the two
+  "lessons" cards, and/or a one-line "ratchet not yet independently audited" note
+  near the demo's Heal step to match CRYPTO.md.
+
 ## Done
 
 - **`test/run.mjs` — the test gate.** `npm test` now runs three layers, any
