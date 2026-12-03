@@ -1,10 +1,12 @@
 # 🌼 KEYflower — Backlog & Handoff
 
-_Last updated: 2026-12-02_
+_Last updated: 2026-12-03_
 
 A software-PUF keystore you grow like a flower: the artificial-life field-sim's
 ever-evolving genome used as **symmetric, post-quantum key material**. Vetted
-primitives only (HKDF-SHA256 + AES-256-GCM + scrypt); post-quantum **because
+primitives only — suite v2 uses only CNSA 2.0 algorithms (AES-256-GCM, SHA-384 /
+HKDF-SHA384, ML-KEM-1024, ML-DSA-87, PBKDF2-HMAC-SHA384); suite v1 (HKDF-SHA256
++ scrypt) stays readable; post-quantum **because
 symmetric** (no Shor-breakable DH/ECC trapdoor), NOT because "physical" — it's a
 copyable file, so a **keyfile threat model**.
 
@@ -16,6 +18,14 @@ copyable file, so a **keyfile threat model**.
   2026-12-02, renamed from the old "PUF companion" to the botanical KEYflower.
 
 ## ⏯ Resume here (next session)
+
+**CNSA 2.0 milestones M0–M5 landed on branch `cnsa2` (2026-12-03)**, after NSA's
+Dec 2, 2026 advisory to move to post-quantum crypto now. New flowers are suite
+v2; `src/suite.mjs` is the only file that names an algorithm (`npm test`
+enforces it); `kf migrate` + `kf reseal` upgrade v1 flowers and files; pollen,
+prekeys and releases are signed with ML-DSA-87. Node 24+ is now required.
+Still open: FIPS-validated module (M6), third-party review, and generating the
+project release key (`npm run release:keygen -- --key <path outside repo>`).
 
 **Both headline milestones have shipped (2026-12-02): the CLI and the self-healing
 KEM double ratchet.** Genome-informed displayed artwork stays explicitly DEFERRED

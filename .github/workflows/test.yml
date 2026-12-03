@@ -1,0 +1,33 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --version && node -p process.versions.openssl
+      - run: npm test
+      - name: CNSA-only mode (v1 must be refused everywhere)
+        run: npm run test:cnsa-only
+
+  # Old runtimes must fail fast with a readable message, not a stack trace.
+  old-node-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: kf refuses to run on Node 22 with a clear reason
+        run: |
+          set +e
+          out=$(node cli.mjs help 2>&1); code=$?
+          echo "$out"
+          test "$code" -eq 1 && echo "$out" | grep -q "needs Node 24"

@@ -13,8 +13,13 @@
 // It reuses the real sim's heritable genome (src/genome.js) as the evolving
 // secret, but it does NOT invent a new cipher. The genome is the *key source and
 // mixer*; the actual encryption is AES-256-GCM (a vetted authenticated cipher)
-// and every key is derived via HKDF-SHA256. This is the "don't roll your own
+// and every key is derived via HKDF. This is the "don't roll your own
 // primitive" discipline: novel key management, boring/vetted crypto underneath.
+//
+// Algorithms come from a versioned SUITE (src/suite.mjs). New flowers use suite
+// v2 (CNSA 2.0: SHA-384, HKDF-SHA384, PBKDF2-HMAC-SHA384, AES-256-GCM, ML-DSA-87
+// identity). Suite v1 (SHA-256 / scrypt) stays readable for existing flowers and
+// its pinned test vectors; `plant({ suite: 1 })` reproduces them.
 //
 // WHY IT'S POST-QUANTUM (the honest version)
 // ------------------------------------------
@@ -39,11 +44,14 @@
 //      output is indistinguishable from random. Demo #5 shows the raw weights
 //      compress (they leak) while the KDF stream does not.
 
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes, scryptSync, createHash } from "node:crypto";
 import { makeRng } from "./src/rng.js";
 import { randomGenome, mutate, inputSize, N_OUT } from "./src/genome.js";
 import { serializeGenome } from "./src/checkpoint.js";
 import { World } from "./src/world.js";
+import {
+  suite as getSuite, CURRENT, randomBytes, digest, hkdf, stretch, seal, open, canonical,
+  identityKeypair, signWire, verifyWire, fingerprint,
+} from "./src/suite.mjs"; // also asserts the runtime (Node 24+, ML-KEM / ML-DSA)
 
 // Small genome config — this is the "seed stock". Bump hidden/channels for a
 // larger keystore; nothing below changes.
@@ -55,33 +63,32 @@ const CFG = {
   mutationCeil: 0.3,
 };
 
-const DOMAIN = "keyflower/v1";
-
 // ---------------------------------------------------------------------------
-// crypto helpers (all symmetric: HKDF + SHA-256 + AES-256-GCM)
+// crypto helpers (all symmetric: HKDF + SHA-2 + AES-256-GCM, per the suite `s`)
 // ---------------------------------------------------------------------------
 
-const sha256 = (buf) => createHash("sha256").update(buf).digest();
-
-// HKDF-SHA256 → a Buffer of `len` bytes. One-way: given output you cannot
-// recover ikm, which is what gives the ratchet its forward secrecy.
-function kdf(ikm, salt, info, len = 32) {
-  return Buffer.from(hkdfSync("sha256", ikm, salt, Buffer.from(`${DOMAIN}/${info}`), len));
-}
+// HKDF → a Buffer of `len` bytes, domain-separated under the suite's domain.
+// One-way: given output you cannot recover ikm, which is what gives the ratchet
+// its forward secrecy.
+const kdf = (s, ikm, salt, info, len = 32) => hkdf(s, ikm, salt, info, len);
 
 // Expand a key into an arbitrarily long pseudorandom stream (HKDF caps a single
-// call at 255·32 bytes, so chain blocks with a counter in the info string).
-function kdfStream(key, len) {
+// call at 255 hash blocks, so chain 32-byte blocks with a counter in the info).
+function kdfStream(s, key, len) {
   const blocks = [];
-  for (let n = 0, got = 0; got < len; n++, got += 32) blocks.push(kdf(key, Buffer.from(`${n}`), `stream/${n}`, 32));
+  for (let n = 0, got = 0; got < len; n++, got += 32) blocks.push(kdf(s, key, Buffer.from(`${n}`), `stream/${n}`, 32));
   return Buffer.concat(blocks).subarray(0, len);
 }
 
 // A canonical digest of the genome's current state — the "mixer" output. This
 // is the diffuse fingerprint of the whole evolving network, safe to hash.
-function genomeDigest(g) {
-  return sha256(Buffer.from(JSON.stringify(serializeGenome(g))));
+function genomeDigest(s, g) {
+  return digest(s, Buffer.from(JSON.stringify(serializeGenome(g))));
 }
+
+// Which suite a pollen grain belongs to: v1 pollen is a bare serialized genome
+// (no `v` field); v2+ pollen is { v, genome, ... }.
+export const pollenSuite = (p) => (p && typeof p === "object" && Number.isInteger(p.v) ? p.v : 1);
 
 // The RAW concatenated weight bytes. Structured + compressible ⇒ slices leak
 // each other. Used ONLY to demonstrate why we must never key off this directly.
@@ -142,13 +149,44 @@ function nextBytePredictability(buf) {
 // Plant a flower. `seed` drives the (non-secret) genome dynamics; `entropy`
 // is the SECRET tap folded into the root. If you leak the seed but not the
 // entropy, the attacker can replay the flower's whole life and still not decrypt.
-export function plant({ label = "flower", seed, entropy } = {}) {
+export function plant({ label = "flower", seed, entropy, suite = CURRENT } = {}) {
+  const s = getSuite(suite);
   seed = (seed ?? (randomBytes(4).readUInt32LE(0))) >>> 0;
   entropy = entropy ?? randomBytes(32);
   const rng = makeRng(seed);
   const genome = randomGenome(rng, CFG);
-  const rootKey = kdf(Buffer.from(entropy), genomeDigest(genome), "root");
-  return { label, seed, rng, genome, rootKey, generation: 0 };
+  const rootKey = kdf(s, Buffer.from(entropy), genomeDigest(s, genome), "root");
+  const flower = { suite: s.id, label, seed, rng, genome, rootKey, generation: 0 };
+  return ensureIdentity(flower);
+}
+
+// IDENTITY (suite v2+): an ML-DSA-87 keypair that signs this flower's pollen and
+// ratchet prekeys. It does not feed the root key (the secret is still the
+// entropy taps); it lets a peer check that pollen wasn't altered and, by
+// comparing fingerprints out-of-band, that it came from who they think.
+export function ensureIdentity(flower) {
+  const s = getSuite(flower.suite);
+  if (s.sig && !flower.identity) flower.identity = identityKeypair(s);
+  return flower;
+}
+
+// MIGRATION v1 → current suite. Keeps the root key, genome and generation, so
+// the migrated flower can still open (and `kf reseal`) files it sealed under v1;
+// adds an identity key. The root was last derived with the v1 KDF, so after
+// resealing, one `grow` re-derives it under v2 with fresh entropy. Pollinated
+// pairs must re-pollinate with v2 pollen (each peer migrates first).
+export function migrate(flower, toSuite = CURRENT) {
+  const from = getSuite(flower.suite), to = getSuite(toSuite);
+  if (from.id >= to.id) throw new Error(`flower is already suite v${from.id}`);
+  flower.suite = to.id;
+  return ensureIdentity(flower);
+}
+
+// Short fingerprint of the flower's identity key, for out-of-band comparison.
+export function identityFingerprint(flowerOrPollen) {
+  const pub = flowerOrPollen?.identity?.pub ?? flowerOrPollen?.identity;
+  if (typeof pub !== "string") return null;
+  return fingerprint(getSuite(flowerOrPollen.suite ?? flowerOrPollen.v ?? CURRENT), pub);
 }
 
 // Grow the flower one or more generations. This is the SYMMETRIC RATCHET:
@@ -158,12 +196,14 @@ export function plant({ label = "flower", seed, entropy } = {}) {
 //   - the root key advances irreversibly via HKDF (forward secrecy: a snapshot
 //     stolen now cannot derive any past root).
 export function grow(flower, taps = [], generations = 1) {
+  const s = getSuite(flower.suite);
   for (let i = 0; i < generations; i++) {
     flower.genome = mutate(flower.genome, flower.rng, CFG);
     const tap = taps[i] ? Buffer.from(taps[i]) : randomBytes(16);
     flower.rootKey = kdf(
+      s,
       Buffer.concat([flower.rootKey, tap]),
-      genomeDigest(flower.genome),
+      genomeDigest(s, flower.genome),
       `ratchet/${flower.generation + 1}`
     );
     flower.generation++;
@@ -174,39 +214,93 @@ export function grow(flower, taps = [], generations = 1) {
 // The "randomly requested portion each time" — but KDF-expanded, never a raw
 // slice. The nonce IS the random request / challenge; different nonce ⇒
 // independent-looking key, so key bytes are never reused across messages.
-export function messageKey(flower, nonce) {
-  return kdf(flower.rootKey, nonce, "msgkey", 32);
+// `suiteId` defaults to the flower's; passing an older one lets a migrated
+// flower still open data it sealed before migration (same root, old KDF).
+export function messageKey(flower, nonce, suiteId = flower.suite) {
+  return kdf(getSuite(suiteId), flower.rootKey, nonce, "msgkey", 32);
 }
 
 // Authenticated encryption. nonce defaults to fresh randomness (the request).
 export function encrypt(flower, plaintext, nonce = randomBytes(12)) {
-  const key = messageKey(flower, nonce);
-  const cipher = createCipheriv("aes-256-gcm", key, nonce);
-  const ct = Buffer.concat([cipher.update(Buffer.from(plaintext, "utf8")), cipher.final()]);
-  return { nonce, ciphertext: ct, tag: cipher.getAuthTag() };
+  const s = getSuite(flower.suite);
+  const { ciphertext, tag } = seal(s, messageKey(flower, nonce), nonce, Buffer.from(plaintext, "utf8"));
+  return { suite: s.id, nonce, ciphertext, tag };
 }
 
-export function decrypt(flower, { nonce, ciphertext, tag }) {
-  const key = messageKey(flower, nonce);
-  const d = createDecipheriv("aes-256-gcm", key, nonce);
-  d.setAuthTag(tag);
-  return Buffer.concat([d.update(ciphertext), d.final()]).toString("utf8"); // throws on tamper/wrong key
+export function decrypt(flower, { suite, nonce, ciphertext, tag }) {
+  const s = getSuite(suite ?? flower.suite);
+  const key = messageKey(flower, nonce, s.id);
+  return open(s, key, nonce, ciphertext, tag).toString("utf8"); // throws on tamper/wrong key
 }
 
-// POLLINATION — out-of-band key agreement, NO public-key math (hence post-quantum).
+// POLLINATION — out-of-band key agreement, NO Diffie-Hellman (hence post-quantum).
 // Each side exports POLLEN (its serialized genome). The two pollen grains are
 // exchanged over a trusted/out-of-band channel (QR, in person, the sim's own
 // migrant pool). Both sides mix the two pollen digests — sorted, so the result
 // is symmetric — into a shared root. An eavesdropper who never held pollen
-// cannot compute it.
-export function pollen(flower) {
-  return serializeGenome(flower.genome);
+// cannot compute it. Both grains must be the flower's suite: mixing a v1 grain
+// into a v2 flower would silently drop to v1 hashing, so it is refused.
+//
+// v2 pollen is SIGNED: { v, genome, identity, [prekey], sig } where sig is the
+// flower's ML-DSA-87 signature over the canonical body (everything but sig).
+// The shared root hashes the body only — ML-DSA signatures are randomized, so
+// re-exporting your own pollen gives a new sig but the same body and root.
+const POLLEN_PURPOSE = "pollen";
+
+export function pollenBody(p) {
+  if (pollenSuite(p) === 1) return p;
+  const { sig, ...body } = p;
+  return body;
 }
-export function pollinate(flower, ownPollen, peerPollen) {
-  const a = sha256(Buffer.from(JSON.stringify(ownPollen)));
-  const b = sha256(Buffer.from(JSON.stringify(peerPollen)));
+
+const pollenMessage = (s, body) => Buffer.from(`${s.domain}/${POLLEN_PURPOSE}\n${canonical(body)}`, "utf8");
+
+export function pollen(flower, { prekey } = {}) {
+  const s = getSuite(flower.suite);
+  const genome = serializeGenome(flower.genome);
+  if (s.id === 1) return genome; // legacy shape, byte-identical to before
+  if (!flower.identity) throw new Error("this flower has no identity key (run kf migrate)");
+  const body = { v: s.id, genome, identity: flower.identity.pub, ...(prekey ? { prekey } : {}) };
+  return { ...body, sig: signWire(s, flower.identity.priv, pollenMessage(s, body)) };
+}
+
+// True when a v2+ grain carries a valid signature by its own identity key.
+export function verifyPollen(p) {
+  const id = pollenSuite(p);
+  if (id === 1) return false; // v1 pollen is unsigned
+  const s = getSuite(id);
+  const body = pollenBody(p);
+  return verifyWire(s, body.identity, pollenMessage(s, body), p.sig);
+}
+
+// The symmetric root from two pollen bodies (exported for the test vectors).
+export function deriveSharedRoot(suiteId, ownBody, peerBody) {
+  const s = getSuite(suiteId);
+  const enc = s.id === 1 ? (p) => JSON.stringify(p) : canonical; // v1 bytes stay pinned
+  const a = digest(s, Buffer.from(enc(ownBody)));
+  const b = digest(s, Buffer.from(enc(peerBody)));
   const [lo, hi] = Buffer.compare(a, b) <= 0 ? [a, b] : [b, a]; // symmetric
-  flower.rootKey = kdf(Buffer.concat([lo, hi]), Buffer.from(`${DOMAIN}/pair`), "shared-root");
+  return kdf(s, Buffer.concat([lo, hi]), Buffer.from(`${s.domain}/pair`), "shared-root");
+}
+
+// `expectPeerFingerprint` pins the peer's identity: pass the fingerprint they
+// read to you out-of-band and a substituted (re-signed) grain is refused.
+export function pollinate(flower, ownPollen, peerPollen, { expectPeerFingerprint } = {}) {
+  const s = getSuite(flower.suite);
+  for (const [who, p] of [["own", ownPollen], ["peer", peerPollen]]) {
+    if (pollenSuite(p) !== s.id) {
+      throw new Error(`${who} pollen is suite v${pollenSuite(p)} but this flower is suite v${s.id}; both flowers must use the same suite (kf migrate)`);
+    }
+    if (s.sig && !verifyPollen(p)) throw new Error(`${who} pollen signature is missing or invalid (altered or corrupt pollen)`);
+  }
+  if (expectPeerFingerprint != null) {
+    const norm = (x) => String(x).replace(/\s+/g, "").toLowerCase();
+    const got = identityFingerprint(peerPollen);
+    if (!got || norm(got) !== norm(expectPeerFingerprint)) {
+      throw new Error(`peer identity fingerprint is ${got ?? "missing"}, expected ${expectPeerFingerprint}`);
+    }
+  }
+  flower.rootKey = deriveSharedRoot(s.id, pollenBody(ownPollen), pollenBody(peerPollen));
   return flower.rootKey;
 }
 
@@ -220,20 +314,21 @@ export function pollinate(flower, ownPollen, peerPollen) {
 // `pollen`: a genome arriving from another party's dish over the migrant pool,
 // which a seed-replay attacker does not have. gardenTap mixes both: the sim state
 // diffuses, the pollen supplies the unguessable entropy.
-function gardenTap(world, ticks, pollenGrain = null) {
+function gardenTap(s, world, ticks, pollenGrain = null) {
   for (let i = 0; i < ticks; i++) world.step();
   if (pollenGrain) world.injectMigrant(pollenGrain); // external DNA enters the dish
   const m = world.metrics();
-  const observ = sha256(Buffer.from(JSON.stringify(m)));            // reproducible mixer
-  const secret = pollenGrain ? sha256(Buffer.from(JSON.stringify(pollenGrain))) : randomBytes(32); // the tap
+  const observ = digest(s, Buffer.from(JSON.stringify(m)));            // reproducible mixer
+  const secret = pollenGrain ? digest(s, Buffer.from(JSON.stringify(pollenGrain))) : randomBytes(32); // the tap
   return Buffer.concat([observ, secret]);
 }
 
 // Grow a flower in a running World (its garden). Each generation steps the sim,
 // folds the resulting tap into the ratchet, and evolves the flower.
 export function growFromSim(flower, world, { generations = 1, ticksPer = 10, pollen = [] } = {}) {
+  const s = getSuite(flower.suite);
   for (let i = 0; i < generations; i++) {
-    grow(flower, [gardenTap(world, ticksPer, pollen[i] ?? null)], 1);
+    grow(flower, [gardenTap(s, world, ticksPer, pollen[i] ?? null)], 1);
   }
   return flower;
 }
@@ -246,34 +341,85 @@ export function growFromSim(flower, world, { generations = 1, ticksPer = 10, pol
 // this pressed flower contains the live root key, so whoever holds it AND the
 // passphrase can decrypt everything from the pressing point onward — it trades a
 // slice of forward secrecy for recoverability. Protect the pressing at least as
-// well as the flower. The passphrase is stretched with scrypt (memory-hard); like
-// the rest of the scheme it is symmetric, so it stays post-quantum.
-export function backup(flower, passphrase) {
-  const salt = randomBytes(16);
-  const key = scryptSync(passphrase, salt, 32, { N: 1 << 15, r: 8, p: 1, maxmem: 128 * 1024 * 1024 });
-  const nonce = randomBytes(12);
-  const payload = Buffer.from(JSON.stringify({
-    v: 1, label: flower.label, seed: flower.seed, generation: flower.generation,
+// well as the flower. Like the rest of the scheme it is symmetric, so it stays
+// post-quantum.
+//
+// Two on-disk formats, chosen by the flower's suite:
+//   v1: base64( salt16 | nonce12 | tag16 | ct )                 — scrypt, legacy
+//   v2: "kf2:" + base64( u16 hlen | header | salt32 | nonce12 | tag16 | ct )
+//       header = JSON { suite, kdf: { kind:"pbkdf2", hash, iterations } }, and
+//       the u16+header bytes are AES-GCM AAD, so the work factor can't be
+//       quietly lowered by editing the file. v1 base64 never contains ":", so
+//       the prefix is unambiguous.
+const V2_PREFIX = "kf2:";
+const MAX_ITERATIONS = 20_000_000; // refuse absurd work factors (DoS guard)
+
+function flowerPayload(flower) {
+  return {
+    v: flower.suite, label: flower.label, seed: flower.seed, generation: flower.generation,
     genome: serializeGenome(flower.genome), rootKey: flower.rootKey.toString("hex"),
-  }), "utf8");
-  const c = createCipheriv("aes-256-gcm", key, nonce);
-  const ct = Buffer.concat([c.update(payload), c.final()]);
-  return Buffer.concat([salt, nonce, c.getAuthTag(), ct]).toString("base64");
+    ...(flower.identity ? { identity: flower.identity } : {}),
+  };
 }
 
-export function restore(blob, passphrase) {
-  const buf = Buffer.from(blob, "base64");
-  const salt = buf.subarray(0, 16), nonce = buf.subarray(16, 28);
-  const tag = buf.subarray(28, 44), ct = buf.subarray(44);
-  const key = scryptSync(passphrase, salt, 32, { N: 1 << 15, r: 8, p: 1, maxmem: 128 * 1024 * 1024 });
-  const d = createDecipheriv("aes-256-gcm", key, nonce);
-  d.setAuthTag(tag);
-  const s = JSON.parse(Buffer.concat([d.update(ct), d.final()]).toString("utf8")); // throws on wrong passphrase
+function revive(p, suiteId) {
   return {
-    label: s.label, seed: s.seed, generation: s.generation,
-    rng: makeRng(s.seed), // resets the mutation stream; future growth re-diverges, which is fine
-    genome: rehydrateGenome(s.genome), rootKey: Buffer.from(s.rootKey, "hex"),
+    suite: suiteId, label: p.label, seed: p.seed, generation: p.generation,
+    rng: makeRng(p.seed), // resets the mutation stream; future growth re-diverges, which is fine
+    genome: rehydrateGenome(p.genome), rootKey: Buffer.from(p.rootKey, "hex"),
+    ...(p.identity ? { identity: p.identity } : {}),
   };
+}
+
+export function backup(flower, passphrase) {
+  const s = getSuite(flower.suite);
+  const payload = Buffer.from(JSON.stringify(flowerPayload(flower)), "utf8");
+  const nonce = randomBytes(12);
+  if (s.id === 1) {
+    const salt = randomBytes(16);
+    const { ciphertext, tag } = seal(s, stretch(s, passphrase, salt), nonce, payload);
+    return Buffer.concat([salt, nonce, tag, ciphertext]).toString("base64");
+  }
+  const header = Buffer.from(JSON.stringify({ suite: s.id, kdf: s.stretch }), "utf8");
+  const hlen = Buffer.alloc(2); hlen.writeUInt16BE(header.length, 0);
+  const aad = Buffer.concat([hlen, header]);
+  const salt = randomBytes(32);
+  const { ciphertext, tag } = seal(s, stretch(s, passphrase, salt), nonce, payload, aad);
+  return V2_PREFIX + Buffer.concat([aad, salt, nonce, tag, ciphertext]).toString("base64");
+}
+
+// Which suite a pressed blob uses, without the passphrase.
+export const blobSuite = (blob) => (blob.trim().startsWith(V2_PREFIX) ? 2 : 1);
+
+export function restore(blob, passphrase) {
+  blob = blob.trim();
+  if (!blob.startsWith(V2_PREFIX)) {
+    const s = getSuite(1);
+    const buf = Buffer.from(blob, "base64");
+    const salt = buf.subarray(0, 16), nonce = buf.subarray(16, 28);
+    const tag = buf.subarray(28, 44), ct = buf.subarray(44);
+    const p = JSON.parse(open(s, stretch(s, passphrase, salt), nonce, ct, tag).toString("utf8")); // throws on wrong passphrase
+    return revive(p, 1);
+  }
+  const buf = Buffer.from(blob.slice(V2_PREFIX.length), "base64");
+  const hlen = buf.readUInt16BE(0);
+  const aad = buf.subarray(0, 2 + hlen);
+  const header = JSON.parse(buf.subarray(2, 2 + hlen).toString("utf8"));
+  const s = getSuite(header.suite);
+  if (!s.cnsa2) throw new Error(`a kf2 backup cannot claim suite v${s.id}`);
+  const kdfParams = header.kdf ?? {};
+  // The header may tune the work factor, never the algorithm: anything other
+  // than this suite's KDF + hash is refused before the passphrase is touched.
+  if (kdfParams.kind !== s.stretch.kind || kdfParams.hash !== s.stretch.hash) throw new Error("backup header names an unexpected passphrase KDF");
+  if (!(kdfParams.iterations <= MAX_ITERATIONS)) throw new Error("backup header work factor out of range");
+  let q = 2 + hlen;
+  const salt = buf.subarray(q, q + 32); q += 32;
+  const nonce = buf.subarray(q, q + 12); q += 12;
+  const tag = buf.subarray(q, q + 16); q += 16;
+  const ct = buf.subarray(q);
+  const p = JSON.parse(open(s, stretch(s, passphrase, salt, kdfParams), nonce, ct, tag, aad).toString("utf8"));
+  if (p.v !== s.id) throw new Error("backup payload suite does not match its header");
+  return revive(p, s.id);
 }
 
 // ---------------------------------------------------------------------------
@@ -332,7 +478,7 @@ function demo() {
   const chunks = [];
   for (let i = 0; i < 60; i++) { chunks.push(rawGenomeBytes(bg)); bg = mutate(bg, bigRng, CFG); }
   const raw = Buffer.concat(chunks);
-  const stream = kdfStream(victim.rootKey, raw.length);
+  const stream = kdfStream(getSuite(victim.suite), victim.rootKey, raw.length);
   const chance = 1 / 256;
   const rawBits = shannonBits(raw), kdfBits = shannonBits(stream);
   const rawPred = nextBytePredictability(raw), kdfPred = nextBytePredictability(stream);
@@ -384,6 +530,21 @@ function demo() {
      "revived flower matches the original (generation + root key)");
   ok(decrypt(revived, sealed) === "survives device loss", "revived flower decrypts the pre-pressing message");
   ok(tries(() => restore(blob, "wrong passphrase")) === null, "wrong passphrase is rejected (not silently wrong)");
+
+  // 9. Signed pollen (suite v2): ML-DSA-87 identity, tamper + substitution caught.
+  console.log("\n9. Signed pollen (ML-DSA-87 identity; altered or swapped pollen is refused)");
+  const ann = plant({ label: "ann" }), ben = plant({ label: "ben" }), mal = plant({ label: "mallory" });
+  const annP = pollen(ann), benP = pollen(ben);
+  ok(verifyPollen(annP) && Buffer.from(annP.sig, "base64").length === 4627, "pollen carries a valid ML-DSA-87 signature (4,627 bytes)");
+  const altered = { ...benP, genome: { ...benP.genome, hue: benP.genome.hue + 1 } };
+  ok(tries(() => pollinate(plant(), annP, altered)) === null, "pollen altered after signing is refused");
+  const benFp = identityFingerprint(ben);
+  const swapped = pollen(mal); // Mallory hands over her own validly-signed pollen
+  ok(tries(() => pollinate(ann, annP, swapped, { expectPeerFingerprint: benFp })) === null,
+     "a substituted (validly signed) grain is refused when the peer's fingerprint is pinned");
+  const r1 = pollinate(ann, pollen(ann), benP, { expectPeerFingerprint: benFp });
+  const r2 = pollinate(ben, pollen(ben), annP, { expectPeerFingerprint: identityFingerprint(ann) });
+  ok(r1.equals(r2), "re-exported (re-signed) pollen still yields the same shared root");
 
   console.log(`\nDone.${process.exitCode ? " (some checks FAILED)" : " all checks passed."}`);
 }

@@ -2,23 +2,55 @@
 
 **A keystore you grow like a garden.**
 
+## CNSA 2.0 compliance status
+
+> **Algorithms: aligned with CNSA 2.0. Product: not yet certified.**
+> Since the `cnsa2` release (December 2026), new KEYflower data uses only the
+> algorithms in NSA's Commercial National Security Algorithm Suite 2.0, which
+> NSA's [December 2, 2026 advisory](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/)
+> tells National Security System owners to adopt now. Full CNSA 2.0 compliance
+> also requires a FIPS 140-3 validated crypto module and independent review;
+> neither is in place yet.
+
+| CNSA 2.0 requirement | KEYflower (suite v2) | Status |
+|---|---|---|
+| AES-256 | AES-256-GCM | ✅ Met |
+| SHA-384 or SHA-512 | SHA-384 and HKDF-SHA384 | ✅ Met |
+| ML-KEM-1024 (key establishment) | ML-KEM-1024 in the double ratchet | ✅ Met |
+| ML-DSA-87 (signatures) | ML-DSA-87 identity; signs pollen, prekeys and releases | ✅ Met |
+| No RSA, ECC or Diffie-Hellman | None used anywhere | ✅ Met |
+| Passphrase KDF (outside CNSA's scope) | PBKDF2-HMAC-SHA384, NIST SP 800-132 | ✅ NIST-approved |
+| FIPS 140-3 validated module | FIPS-mode ready (`npm run test:fips`), but stock Node 24 has no FIPS provider, so not yet run | ⏳ Open |
+| Independent review | Not done; the ratchet is an unaudited implementation of a known pattern | ⏳ Open |
+| Signed releases | Tooling ready (`npm run release:sign`); project key not yet generated | ⏳ Open |
+
+**Legacy suite v1 (SHA-256, scrypt, ML-KEM-768) is not CNSA 2.0 compliant.** It
+stays readable so existing flowers keep working. Upgrade with `kf migrate` and
+`kf reseal`, or set `KEYFLOWER_REQUIRE_CNSA2=1` to refuse v1 entirely (automatic
+in FIPS mode). `src/suite.mjs` is the only file that names an algorithm, and
+`npm test` enforces that. Details: [CRYPTO-INVENTORY.md](./CRYPTO-INVENTORY.md)
+and [CRYPTO.md](./CRYPTO.md) §4, §7 and §8.
+
+## What it is
+
 KEYflower turns an ever-evolving artificial-life genome into **symmetric,
 post-quantum key material**. You *plant* a flower, *grow* it over time, and each
 message draws a fresh key from its current state. Two flowers can *pollinate*
 out-of-band to share a secret. The genome is only the key *source and mixer* —
-the cryptography underneath is boring and vetted: **HKDF-SHA256 + AES-256-GCM**,
-never a home-rolled cipher.
+the cryptography underneath is boring and vetted, never a home-rolled cipher.
+Requires **Node 24+**.
 
 ```bash
 node keyflower.mjs      # runs the 8-section self-test / demonstration
 node ratchet.mjs        # runs the self-healing KEM double-ratchet self-test
+npm test                # everything: self-tests, test vectors, CLI, migration
 ```
 
 ## The `kf` command line
 
 Tend a flower from the terminal. A flower lives on disk as a **passphrase-wrapped
-file** (the same scrypt + AES-256-GCM blob `backup()` produces — no plaintext key
-ever hits disk; the file is written mode `0600`). Unlock it with the passphrase
+file** (the same PBKDF2-HMAC-SHA384 + AES-256-GCM blob `backup()` produces — no
+plaintext key ever hits disk; the file is written mode `0600`). Unlock it with the passphrase
 (prompted with no echo) or the `KEYFLOWER_PASSPHRASE` env var for scripting.
 
 ```bash
@@ -27,10 +59,16 @@ node cli.mjs info                               # label + generation
 node cli.mjs encrypt secret.pdf                 # → secret.pdf.kf  (binary-safe)
 node cli.mjs decrypt secret.pdf.kf              # → secret.pdf
 node cli.mjs grow -n 3                           # ratchet forward (older files lock out)
-node cli.mjs pollen -o me.pollen.json           # export pollen for a peer
-node cli.mjs pollinate --peer them.pollen.json  # agree a shared root (no DH)
+node cli.mjs pollen -o me.pollen.json           # export signed pollen + your identity fingerprint
+node cli.mjs pollinate --peer them.pollen.json --expect "<their fingerprint>"  # shared root (no DH)
 node cli.mjs passwd                              # re-wrap under a new passphrase
+node cli.mjs migrate                             # upgrade a v1 flower to suite v2 (CNSA 2.0)
+node cli.mjs reseal old.kf                       # re-encrypt a sealed file under the flower's suite
 ```
+
+**Upgrading a v1 flower:** `kf migrate`, then `kf reseal` every `.kf` file
+*before* any `grow`, then `kf grow -n 1`, then re-pollinate with peers (they
+migrate too). v1 flowers and files keep working until you do.
 
 File encryption uses the flower's **current** root (it does not auto-ratchet), so
 the same stored flower always re-opens its files. `grow` is the explicit ratchet:
@@ -44,10 +82,11 @@ default flower lives at `~/.keyflower/default.flower`; override with `-f`.
 | `plant({ seed, entropy })` | Grow a new flower from a genome. `entropy` is the **secret**; `seed` only drives the (non-secret) dynamics. |
 | `grow(flower, taps, n)` | Advance the flower `n` generations — the one-way **symmetric ratchet** (forward secrecy). |
 | `encrypt` / `decrypt` | AES-256-GCM authenticated encryption with a per-message key. |
-| `pollen(flower)` | Export this flower's pollen (a serialized genome) to hand to a peer. |
-| `pollinate(flower, own, peer)` | Agree a shared root from two pollen grains — **out-of-band key agreement, no Diffie-Hellman** (so it stays post-quantum). |
+| `pollen(flower)` | Export this flower's pollen (serialized genome, signed with its ML-DSA-87 identity in v2) to hand to a peer. |
+| `pollinate(flower, own, peer, { expectPeerFingerprint })` | Agree a shared root from two pollen grains — **out-of-band key agreement, no Diffie-Hellman** (so it stays post-quantum). Verifies signatures; optionally pins the peer's identity. |
+| `migrate(flower)` | Upgrade a v1 flower to the current suite (keeps its root so old files can be resealed). |
 | `growFromSim(flower, world, …)` | Grow a flower in a live simulation garden; incoming pollen is the secret tap. |
-| `backup` / `restore` | Press a flower to a passphrase-sealed blob (scrypt + AES-GCM) and revive it later. |
+| `backup` / `restore` | Press a flower to a passphrase-sealed blob (PBKDF2-HMAC-SHA384 + AES-GCM in v2) and revive it later. |
 
 ## Why post-quantum?
 
@@ -75,8 +114,9 @@ For a two-party session, `ratchet.mjs` is a post-quantum analog of the Signal
 Double Ratchet: a per-message symmetric chain (forward secrecy) plus a **ML-KEM
 root ratchet on every direction change** (post-compromise security — after a full
 state theft, one clean round-trip locks the attacker back out). The asymmetric
-step is **FIPS 203 ML-KEM-768**, native in Node 24, so it stays post-quantum with
-no Diffie-Hellman and no new dependency. Design and honest caveats:
+step is **FIPS 203 ML-KEM-1024** (v2), with the responder's prekey signed by its
+ML-DSA-87 identity, all native in Node 24: post-quantum, no Diffie-Hellman, no
+new dependency. Design and honest caveats:
 **[RATCHET-DESIGN.md](./RATCHET-DESIGN.md)**. It implements a known pattern and is
 **not an audited protocol**.
 

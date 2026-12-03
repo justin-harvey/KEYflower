@@ -4,11 +4,19 @@
   "description": "A software-PUF keystore you grow like a flower: an evolving genome as symmetric, post-quantum key material.",
   "type": "module",
   "private": true,
+  "engines": {
+    "node": ">=24"
+  },
   "bin": {
     "kf": "./cli.mjs"
   },
   "scripts": {
     "test": "node test/run.mjs",
-    "kf": "node cli.mjs"
+    "kf": "node cli.mjs",
+    "release:keygen": "node scripts/release.mjs keygen",
+    "release:sign": "node scripts/release.mjs sign",
+    "release:verify": "node scripts/release.mjs verify",
+    "test:cnsa-only": "KEYFLOWER_REQUIRE_CNSA2=1 node test/run.mjs",
+    "test:fips": "NODE_OPTIONS=--force-fips node test/run.mjs"
   }
 }

@@ -11,142 +11,182 @@
 //     (self-healing): after a state theft, one clean round-trip locks the
 //     attacker back out.
 //
-// The asymmetric step is FIPS 203 ML-KEM-768 (native in Node 24 / OpenSSL 3.5) —
+// The asymmetric step is FIPS 203 ML-KEM (native in Node 24 / OpenSSL 3.5) —
 // NOT Diffie-Hellman. That is the whole point: there is no Shor-breakable
-// trapdoor, so the post-quantum claim in CRYPTO.md stays unqualified. Underneath
-// it is the same boring/vetted crypto as the rest of KEYflower: HKDF-SHA256 for
-// all derivation, AES-256-GCM for AEAD. See RATCHET-DESIGN.md for the full design
-// and honest caveats (this implements a known pattern; it is not audited).
+// trapdoor, so the post-quantum claim in CRYPTO.md stays unqualified. Algorithms
+// come from the session's SUITE (src/suite.mjs): v2 (the default, CNSA 2.0) uses
+// ML-KEM-1024 + HKDF-SHA384 + AES-256-GCM; v1 (legacy) uses ML-KEM-768 +
+// HKDF-SHA256. Both ends must run the same suite; a message from another suite
+// is refused. See RATCHET-DESIGN.md for the full design and honest caveats (this
+// implements a known pattern; it is not audited).
 
-import { generateKeyPairSync, encapsulate, decapsulate, createPublicKey, hkdfSync, createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import {
+  suite as getSuite, CURRENT, hkdf as suiteHkdf, seal, open, randomBytes,
+  kemKeypair, kemEncapsulate, kemDecapsulate, pubToWire, keyAlgorithm,
+  canonical, signWire, verifyWire, identityKeypair, cnsaOnly,
+} from "./src/suite.mjs"; // also asserts the runtime (Node 24+, ML-KEM)
 
-const KEM = "ml-kem-768";
-const DOMAIN = "keyflower/ratchet/v1";
 const MAX_SKIP = 1024; // cap the skipped-message-key cache (memory-exhaustion guard)
 
 // --- primitives -------------------------------------------------------------
 
-function hkdf(ikm, salt, info, len) {
-  return Buffer.from(hkdfSync("sha256", ikm, salt, Buffer.from(`${DOMAIN}/${info}`), len));
-}
+const hkdf = (s, ikm, salt, info, len) => suiteHkdf(s, ikm, salt, info, len, s.ratchetDomain);
 
 // Root ratchet: fold a fresh KEM secret into the root chain, emit the next root
 // and a new chain key. HKDF is one-way, so a stolen root can't rewind.
-function rootKDF(rootKey, kemSecret) {
-  const okm = hkdf(kemSecret, rootKey, "root", 64);
+function rootKDF(s, rootKey, kemSecret) {
+  const okm = hkdf(s, kemSecret, rootKey, "root", 64);
   return { rootKey: okm.subarray(0, 32), chainKey: okm.subarray(32, 64) };
 }
 
 // Symmetric chain ratchet: one message key + the next chain key. Distinct info
 // strings keep the two outputs independent.
-function chainKDF(chainKey) {
-  return { messageKey: hkdf(chainKey, Buffer.alloc(0), "msg", 32), next: hkdf(chainKey, Buffer.alloc(0), "chain", 32) };
+function chainKDF(s, chainKey) {
+  return { messageKey: hkdf(s, chainKey, Buffer.alloc(0), "msg", 32), next: hkdf(s, chainKey, Buffer.alloc(0), "chain", 32) };
 }
 
 // A message key is used exactly once; derive both the AEAD key and its nonce
 // from it, so the (key, nonce) pair is unique by construction (no reuse risk).
-function aead(messageKey) {
-  const okm = hkdf(messageKey, Buffer.alloc(0), "aead", 44);
+function aead(s, messageKey) {
+  const okm = hkdf(s, messageKey, Buffer.alloc(0), "aead", 44);
   return { key: okm.subarray(0, 32), nonce: okm.subarray(32, 44) };
 }
 
-// --- KEM key (de)serialization for in-band transport ------------------------
-
-const kemKeypair = () => generateKeyPairSync(KEM);
-const pubWire = (publicKey) => publicKey.export({ type: "spki", format: "der" }).toString("base64");
-const pubFromWire = (b64) => createPublicKey({ key: Buffer.from(b64, "base64"), format: "der", type: "spki" });
+const pubWire = pubToWire;
 
 // --- state ------------------------------------------------------------------
 // A ratchet session. `self` is our current KEM keypair (peers encapsulate TO it);
 // `peerPubWire` is the peer's latest ratchet public key (we encapsulate to it).
 //
-//   initInitiator(sharedRoot, peerPrekeyPubWire) — the side that sends first; it
-//     holds the responder's out-of-band prekey public key and has no sending
-//     chain until its first send performs a KEM step.
-//   initResponder(sharedRoot, prekeyKeypair)     — the side that published the
-//     prekey; it cannot send until it has received once (no peer key yet).
+//   initInitiator(sharedRoot, peerPrekeyPubWire, { suite }) — the side that sends
+//     first; it holds the responder's out-of-band prekey public key and has no
+//     sending chain until its first send performs a KEM step.
+//   initResponder(sharedRoot, prekeyKeypair, { suite })     — the side that
+//     published the prekey; it cannot send until it has received once.
 //
 // `sharedRoot` is the symmetric root from pollinate() (out-of-band, already PQ).
 // The responder's prekey public half rides out-of-band in the same pollen.
+// `suite` defaults to the current one (v2, ML-KEM-1024); both ends must agree.
 
-export function responderPrekey() { return kemKeypair(); }
+export function responderPrekey(suiteId = CURRENT) { return kemKeypair(getSuite(suiteId)); }
 
-export function initInitiator(sharedRoot, peerPrekeyPubWire) {
+function newSession(s, fields) {
   return {
-    rootKey: Buffer.from(sharedRoot), self: null, peerPubWire: peerPrekeyPubWire, peerPrekeyPriv: null,
-    CKs: null, CKr: null, Ns: 0, Nr: 0, PN: 0, needSendStep: true, skipped: new Map(),
+    suite: s.id, CKs: null, CKr: null, Ns: 0, Nr: 0, PN: 0, skipped: new Map(), ...fields,
   };
 }
 
-export function initResponder(sharedRoot, prekeyKeypair) {
-  return {
-    rootKey: Buffer.from(sharedRoot), self: prekeyKeypair, peerPubWire: null, peerPrekeyPriv: prekeyKeypair.privateKey,
-    CKs: null, CKr: null, Ns: 0, Nr: 0, PN: 0, needSendStep: false, skipped: new Map(),
-  };
+// SIGNED PREKEYS (suite v2+). The responder signs its prekey with its ML-DSA-87
+// identity (the same identity that signs its pollen), and a v2 initiator only
+// accepts a prekey whose bundle verifies — optionally pinned to the identity it
+// expects (e.g. the one in the peer's verified pollen). This stops a swapped
+// prekey from silently routing the first KEM step to someone else. Only the
+// bundle is signed, not each turn: per-turn ML-DSA-87 would add 4,627 bytes to
+// every direction change (decision recorded in the CNSA 2.0 milestone plan).
+const prekeyMessage = (s, body) => Buffer.from(`${s.ratchetDomain}/prekey\n${canonical(body)}`, "utf8");
+
+export function prekeyBundle(identity, prekeyKeypair, suiteId = CURRENT) {
+  const s = getSuite(suiteId);
+  if (!s.sig) throw new Error(`suite v${s.id} has no signed prekeys; pass the prekey public key directly`);
+  const body = { v: s.id, prekey: pubWire(prekeyKeypair.publicKey), identity: identity.pub };
+  return { ...body, sig: signWire(s, identity.priv, prekeyMessage(s, body)) };
 }
+
+export function verifyPrekeyBundle(bundle, suiteId = CURRENT) {
+  const s = getSuite(suiteId);
+  if (!bundle || typeof bundle !== "object" || bundle.v !== s.id) return false;
+  const { sig, ...body } = bundle;
+  return verifyWire(s, body.identity, prekeyMessage(s, body), sig);
+}
+
+// `peerPrekey`: v1 = the prekey public wire string; v2+ = a signed bundle.
+export function initInitiator(sharedRoot, peerPrekey, { suite = CURRENT, peerIdentity } = {}) {
+  const s = getSuite(suite);
+  let peerPubWire = peerPrekey;
+  if (s.sig) {
+    if (!verifyPrekeyBundle(peerPrekey, s.id)) throw new Error("peer prekey bundle is missing or its signature is invalid");
+    if (peerIdentity != null && peerPrekey.identity !== peerIdentity) throw new Error("peer prekey is signed by an unexpected identity");
+    peerPubWire = peerPrekey.prekey;
+  }
+  return newSession(s, {
+    rootKey: Buffer.from(sharedRoot), self: null, peerPubWire, peerPrekeyPriv: null, needSendStep: true,
+  });
+}
+
+export function initResponder(sharedRoot, prekeyKeypair, { suite = CURRENT } = {}) {
+  const s = getSuite(suite);
+  if (keyAlgorithm(prekeyKeypair.privateKey) !== s.kem) {
+    throw new Error(`prekey is ${keyAlgorithm(prekeyKeypair.privateKey)}, suite v${s.id} requires ${s.kem}`);
+  }
+  return newSession(s, {
+    rootKey: Buffer.from(sharedRoot), self: prekeyKeypair, peerPubWire: null, peerPrekeyPriv: prekeyKeypair.privateKey, needSendStep: false,
+  });
+}
+
+// v1 headers carry no version (legacy wire format); v2+ headers carry `v`.
+const headerSuite = (header) => header.v ?? 1;
+const aadOf = (header) => Buffer.from(JSON.stringify(header), "utf8");
 
 // --- sending ----------------------------------------------------------------
 
-function sendStep(st) {
+function sendStep(s, st) {
   // Encapsulate a fresh secret to the peer's current key; re-seed the root into a
   // new sending chain; publish a fresh keypair for the peer to answer against.
   // The KEM ciphertext is stashed and then carried on EVERY message of this chain
   // (not just the first), so any surviving message can drive the receiver's step
   // — reordering and small losses within a chain stay decryptable.
-  const { sharedKey, ciphertext } = encapsulate(pubFromWire(st.peerPubWire));
-  const r = rootKDF(st.rootKey, sharedKey);
+  // kemEncapsulate refuses a peer key that isn't this suite's KEM (no downgrade).
+  const { sharedKey, ciphertext } = kemEncapsulate(s, st.peerPubWire);
+  const r = rootKDF(s, st.rootKey, sharedKey);
   st.rootKey = r.rootKey; st.CKs = r.chainKey;
-  st.self = kemKeypair();
+  st.self = kemKeypair(s);
   st.sendCt = ciphertext.toString("base64");
   st.PN = st.Ns; st.Ns = 0;
 }
 
 export function ratchetEncrypt(st, plaintext) {
-  if (st.needSendStep) { sendStep(st); st.needSendStep = false; } // direction change → KEM step
+  const s = getSuite(st.suite);
+  if (st.needSendStep) { sendStep(s, st); st.needSendStep = false; } // direction change → KEM step
   if (!st.CKs) throw new Error("no sending chain (responder must receive before it can send)");
-  const { messageKey, next } = chainKDF(st.CKs);
+  const { messageKey, next } = chainKDF(s, st.CKs);
   st.CKs = next;
-  const header = { pub: pubWire(st.self.publicKey), ct: st.sendCt, pn: st.PN, n: st.Ns };
+  const base = { pub: pubWire(st.self.publicKey), ct: st.sendCt, pn: st.PN, n: st.Ns };
+  const header = s.id === 1 ? base : { v: s.id, ...base };
   st.Ns++;
-  const { key, nonce } = aead(messageKey);
-  const c = createCipheriv("aes-256-gcm", key, nonce);
-  c.setAAD(Buffer.from(JSON.stringify(header), "utf8"));
-  const body = Buffer.concat([c.update(Buffer.from(plaintext)), c.final()]);
-  return { header, ciphertext: body.toString("base64"), tag: c.getAuthTag().toString("base64") };
+  const { key, nonce } = aead(s, messageKey);
+  const { ciphertext, tag } = seal(s, key, nonce, Buffer.from(plaintext), aadOf(header));
+  return { header, ciphertext: ciphertext.toString("base64"), tag: tag.toString("base64") };
 }
 
 // --- receiving --------------------------------------------------------------
 
-function tryDecrypt(messageKey, msg) {
-  const { key, nonce } = aead(messageKey);
-  const d = createDecipheriv("aes-256-gcm", key, nonce);
-  d.setAAD(Buffer.from(JSON.stringify(msg.header), "utf8"));
-  d.setAuthTag(Buffer.from(msg.tag, "base64"));
-  return Buffer.concat([d.update(Buffer.from(msg.ciphertext, "base64")), d.final()]); // throws on tamper/wrong key
+function tryDecrypt(s, messageKey, msg) {
+  const { key, nonce } = aead(s, messageKey);
+  return open(s, key, nonce, Buffer.from(msg.ciphertext, "base64"), Buffer.from(msg.tag, "base64"), aadOf(msg.header)); // throws on tamper/wrong key
 }
 
 const skipKey = (pubWireStr, n) => `${pubWireStr}:${n}`;
 
 // Advance the receiving chain, caching keys for messages numbered before `until`
 // that we haven't seen (out-of-order / small gaps).
-function skipRecv(st, until) {
+function skipRecv(s, st, until) {
   if (!st.CKr) return;
   if (until - st.Nr > MAX_SKIP) throw new Error("too many skipped messages");
   while (st.Nr < until) {
-    const { messageKey, next } = chainKDF(st.CKr);
+    const { messageKey, next } = chainKDF(s, st.CKr);
     st.skipped.set(skipKey(st.peerPubWire, st.Nr), messageKey);
     if (st.skipped.size > MAX_SKIP) st.skipped.delete(st.skipped.keys().next().value);
     st.CKr = next; st.Nr++;
   }
 }
 
-function recvStep(st, header) {
+function recvStep(s, st, header) {
   // Decapsulate with the private half of the key WE last published; re-seed the
   // root into a new receiving chain; adopt the sender's fresh public key.
-  skipRecv(st, header.pn); // finish out the previous receiving chain
+  skipRecv(s, st, header.pn); // finish out the previous receiving chain
   const privKey = st.self ? st.self.privateKey : st.peerPrekeyPriv;
-  const sharedKey = decapsulate(privKey, Buffer.from(header.ct, "base64"));
-  const r = rootKDF(st.rootKey, sharedKey);
+  const sharedKey = kemDecapsulate(privKey, Buffer.from(header.ct, "base64"));
+  const r = rootKDF(s, st.rootKey, sharedKey);
   st.rootKey = r.rootKey; st.CKr = r.chainKey;
   st.peerPubWire = header.pub;
   st.Nr = 0;
@@ -154,18 +194,23 @@ function recvStep(st, header) {
 }
 
 export function ratchetDecrypt(st, msg) {
+  const s = getSuite(st.suite);
   const { header } = msg;
+  // Refuse cross-suite traffic up front: a v1 peer can't talk to a v2 session.
+  if (headerSuite(header) !== s.id) {
+    throw new Error(`message is ratchet suite v${headerSuite(header)}, this session is v${s.id}; both ends must use the same suite`);
+  }
   const cached = st.skipped.get(skipKey(header.pub, header.n));
-  if (cached) { st.skipped.delete(skipKey(header.pub, header.n)); return tryDecrypt(cached, msg).toString("utf8"); }
+  if (cached) { st.skipped.delete(skipKey(header.pub, header.n)); return tryDecrypt(s, cached, msg).toString("utf8"); }
 
   if (header.pub !== st.peerPubWire) {           // new peer key ⇒ direction change
     if (!header.ct) throw new Error("ratchet step message is missing its KEM ciphertext");
-    recvStep(st, header);
+    recvStep(s, st, header);
   }
-  skipRecv(st, header.n);                          // catch up to this message in the chain
-  const { messageKey, next } = chainKDF(st.CKr);
+  skipRecv(s, st, header.n);                       // catch up to this message in the chain
+  const { messageKey, next } = chainKDF(s, st.CKr);
   st.CKr = next; st.Nr++;
-  return tryDecrypt(messageKey, msg).toString("utf8");
+  return tryDecrypt(s, messageKey, msg).toString("utf8");
 }
 
 // ---------------------------------------------------------------------------
@@ -182,7 +227,9 @@ function demo() {
   // out-of-band KEM prekey. Alice initiates.
   const sharedRoot = randomBytes(32);
   const prekey = responderPrekey();
-  const makePair = () => [initInitiator(sharedRoot, pubWire(prekey.publicKey)), initResponder(sharedRoot, prekey)];
+  const bobId = identityKeypair(getSuite(CURRENT)); // Bob's ML-DSA-87 identity (from his flower)
+  const bundle = prekeyBundle(bobId, prekey);
+  const makePair = () => [initInitiator(sharedRoot, bundle, { peerIdentity: bobId.pub }), initResponder(sharedRoot, prekey)];
 
   // 1. Multi-turn conversation, both directions, multiple messages per turn.
   console.log("1. A back-and-forth conversation round-trips");
@@ -239,6 +286,39 @@ function demo() {
   ok(ratchetDecrypt(bob, c) === "msg C", "receive #3 first (cache #1,#2)");
   ok(ratchetDecrypt(bob, a) === "msg A", "then #1 from cache");
   ok(ratchetDecrypt(bob, b) === "msg B", "then #2 from cache");
+
+  // 7. Suites: v2 (default) is ML-KEM-1024; v1 still works on its own; no mixing.
+  console.log("\n7. Suite separation (v2 = ML-KEM-1024, v1 legacy, no cross-talk)");
+  [alice, bob] = makePair();
+  const v2msg = ratchetEncrypt(alice, "cnsa");
+  ok(v2msg.header.v === 2 && Buffer.from(v2msg.header.ct, "base64").length === 1568,
+     "default session is suite v2 (ML-KEM-1024 ciphertext = 1568 bytes)");
+  if (cnsaOnly()) {
+    ok(tries(() => responderPrekey(1)) === null, "CNSA-only mode: suite v1 sessions are refused");
+  } else {
+    const preV1 = responderPrekey(1);
+    const a1 = initInitiator(sharedRoot, pubWire(preV1.publicKey), { suite: 1 });
+    const b1 = initResponder(sharedRoot, preV1, { suite: 1 });
+    const v1msg = ratchetEncrypt(a1, "legacy");
+    ok(ratchetDecrypt(b1, v1msg) === "legacy" && v1msg.header.v === undefined, "a v1 session still round-trips (legacy wire format)");
+    ok(tries(() => ratchetDecrypt(cloneState(bob), v1msg)) === null, "a v2 session refuses a v1 message");
+    const badBundle = prekeyBundle(bobId, preV1); // validly signed, but a 768 key
+    const downgrade = initInitiator(sharedRoot, badBundle); // v2 session, v1 (768) prekey
+    ok(tries(() => ratchetEncrypt(downgrade, "x")) === null, "a v2 session refuses to encapsulate to an ML-KEM-768 key");
+    ok(tries(() => initResponder(sharedRoot, preV1)) === null, "a v2 responder refuses an ML-KEM-768 prekey");
+  }
+
+  // 8. Signed prekeys (ML-DSA-87): an unsigned, altered or foreign prekey is refused.
+  console.log("\n8. Signed prekeys (ML-DSA-87)");
+  ok(verifyPrekeyBundle(bundle), "Bob's prekey bundle verifies under his identity");
+  ok(tries(() => initInitiator(sharedRoot, pubWire(prekey.publicKey))) === null, "a bare (unsigned) prekey is refused in v2");
+  const evilPre = responderPrekey();
+  const swappedPre = { ...bundle, prekey: pubWire(evilPre.publicKey) };
+  ok(tries(() => initInitiator(sharedRoot, swappedPre)) === null, "a prekey swapped after signing is refused");
+  const malId = identityKeypair(getSuite(CURRENT));
+  const malBundle = prekeyBundle(malId, evilPre); // validly signed by Mallory
+  ok(tries(() => initInitiator(sharedRoot, malBundle, { peerIdentity: bobId.pub })) === null,
+     "a validly signed prekey from the wrong identity is refused when Bob's identity is pinned");
 
   console.log(`\nDone.${process.exitCode ? " (some checks FAILED)" : " all checks passed."}`);
 }

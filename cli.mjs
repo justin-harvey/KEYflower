@@ -7,8 +7,10 @@
 //   kf encrypt <in> [-o OUT] [-f FILE]
 //   kf decrypt <in> [-o OUT] [-f FILE]
 //   kf pollen [-o OUT.json] [-f FILE]
-//   kf pollinate --peer PEER.json [-f FILE]
+//   kf pollinate --peer PEER.json [--expect FINGERPRINT] [-f FILE]
 //   kf passwd [-f FILE]
+//   kf migrate [-f FILE]
+//   kf reseal <file.kf>... [-o OUT] [-f FILE]
 //
 // AT-REST MODEL (the chosen design): a flower lives on disk as the *same*
 // scrypt + AES-256-GCM blob that `backup()` produces — passphrase-wrapped, no new
@@ -23,14 +25,15 @@
 // when you want to ratchet forward (after which, by forward secrecy, older files
 // sealed at an earlier root can no longer be opened — that is the point).
 
+import "./src/guard.mjs"; // FIRST: readable exit on Node < 24 (no ML-KEM / ML-DSA)
 import {
-  readFileSync, writeFileSync, existsSync, mkdirSync, statSync,
+  readFileSync, writeFileSync, existsSync, mkdirSync, statSync, renameSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { createInterface } from "node:readline";
-import { plant, grow, pollen, pollinate, messageKey, backup, restore } from "./keyflower.mjs";
+import { plant, grow, pollen, pollinate, messageKey, backup, restore, identityFingerprint, migrate } from "./keyflower.mjs";
+import { suite as getSuite, randomBytes, seal, open } from "./src/suite.mjs";
 
 // ---------------------------------------------------------------------------
 // paths & small utilities
@@ -112,41 +115,61 @@ function loadFlower(file, pass) {
   let blob;
   try { blob = readFileSync(file, "utf8"); }
   catch { die(`no flower at ${file} (plant one with: kf plant -f ${file})`); }
-  try { return restore(blob.trim(), pass); }
-  catch { die("wrong passphrase, or the flower file is corrupt"); }
+  let f;
+  try { f = restore(blob.trim(), pass); }
+  catch (e) { die(/CNSA-only/.test(e?.message) ? e.message : "wrong passphrase, or the flower file is corrupt"); }
+  if (!getSuite(f.suite).cnsa2 && process.argv[2] !== "migrate") {
+    process.stderr.write(`kf: note: ${file} is suite v${f.suite} (not CNSA 2.0); upgrade it with: kf migrate -f ${file}\n`);
+  }
+  return f;
 }
 
 // ---------------------------------------------------------------------------
 // binary-safe file envelope  (uses the library's messageKey + AES-256-GCM)
 // ---------------------------------------------------------------------------
-// Layout:  "KFLW\x01" | u32be(headerLen) | header(JSON utf8) | nonce(12) | tag(16) | ciphertext
-// The header carries only diagnostics (label + the generation sealed at); the
-// secrecy is entirely in the AEAD under messageKey(flower, nonce).
+// Layout:  "KFLW" | version(1) | u32be(headerLen) | header(JSON utf8) | nonce(12) | tag(16) | ciphertext
+//   version 1 (suite v1): header is diagnostics only and NOT authenticated.
+//   version 2 (suite v2): header = { suite, label, generation } and everything
+//     before the nonce is AES-GCM AAD, so the suite marker can't be swapped.
+// The version byte decides which suite's KDF opens the file, so a migrated flower
+// (same root, now v2) can still open — and `kf reseal` — its v1 files.
 
-const MAGIC = Buffer.from("KFLW\x01", "binary");
+const MAGIC = Buffer.from("KFLW", "binary");
 
 function sealFile(flower, plainBuf) {
+  const s = getSuite(flower.suite);
   const nonce = randomBytes(12);
   const key = messageKey(flower, nonce);
-  const c = createCipheriv("aes-256-gcm", key, nonce);
-  const ct = Buffer.concat([c.update(plainBuf), c.final()]);
-  const header = Buffer.from(JSON.stringify({ label: flower.label, generation: flower.generation }), "utf8");
+  const header = Buffer.from(JSON.stringify(
+    s.id === 1 ? { label: flower.label, generation: flower.generation }
+               : { suite: s.id, label: flower.label, generation: flower.generation }), "utf8");
   const hlen = Buffer.alloc(4); hlen.writeUInt32BE(header.length, 0);
-  return Buffer.concat([MAGIC, hlen, header, nonce, c.getAuthTag(), ct]);
+  const prefix = Buffer.concat([MAGIC, Buffer.from([s.id]), hlen, header]);
+  const { ciphertext, tag } = seal(s, key, nonce, plainBuf, s.id === 1 ? null : prefix);
+  return Buffer.concat([prefix, nonce, tag, ciphertext]);
+}
+
+// Parse a sealed file without opening it (used by open and by `kf reseal`).
+function parseSealed(buf) {
+  if (buf.length < MAGIC.length + 5 || !buf.subarray(0, MAGIC.length).equals(MAGIC)) die("not a KEYflower file (bad magic)");
+  const version = buf[MAGIC.length];
+  if (version !== 1 && version !== 2) die(`unsupported KEYflower file version ${version} (this build reads 1 and 2)`);
+  let p = MAGIC.length + 1;
+  const hlen = buf.readUInt32BE(p); p += 4;
+  const header = JSON.parse(buf.subarray(p, p + hlen).toString("utf8")); p += hlen;
+  if (version === 2 && header.suite !== 2) die("file header suite does not match its version byte");
+  const prefix = buf.subarray(0, p);
+  const nonce = buf.subarray(p, p + 12); p += 12;
+  const tag = buf.subarray(p, p + 16); p += 16;
+  return { version, header, prefix, nonce, tag, ct: buf.subarray(p) };
 }
 
 function openFile(flower, buf) {
-  if (buf.length < MAGIC.length + 4 || !buf.subarray(0, MAGIC.length).equals(MAGIC)) die("not a KEYflower file (bad magic)");
-  let p = MAGIC.length;
-  const hlen = buf.readUInt32BE(p); p += 4;
-  const header = JSON.parse(buf.subarray(p, p + hlen).toString("utf8")); p += hlen;
-  const nonce = buf.subarray(p, p + 12); p += 12;
-  const tag = buf.subarray(p, p + 16); p += 16;
-  const ct = buf.subarray(p);
-  const key = messageKey(flower, nonce);
-  const d = createDecipheriv("aes-256-gcm", key, nonce);
-  d.setAuthTag(tag);
-  try { return Buffer.concat([d.update(ct), d.final()]); }
+  const { version, header, prefix, nonce, tag, ct } = parseSealed(buf);
+  let s;
+  try { s = getSuite(version); } catch (e) { die(e.message); }
+  const key = messageKey(flower, nonce, s.id);
+  try { return open(s, key, nonce, ct, tag, version === 1 ? null : prefix); }
   catch {
     const hint = header.generation !== flower.generation
       ? ` — sealed at generation ${header.generation}, your flower is at ${flower.generation}; forward secrecy means a flower grown past a file can no longer open it`
@@ -181,8 +204,11 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
   kf decrypt <in> [-o OUT] [-f FILE]                        open a sealed file
       (<in> or -o may be "-" for stdin/stdout; piping needs KEYFLOWER_PASSPHRASE)
   kf pollen [-o OUT.json] [-f FILE]                         export this flower's pollen
-  kf pollinate --peer PEER.json [-f FILE]                   agree a shared root (no DH)
+  kf pollinate --peer PEER.json [--expect FPR] [-f FILE]    agree a shared root (no DH);
+                                                            --expect pins the peer's identity fingerprint
   kf passwd [-f FILE]                                       re-wrap under a new passphrase
+  kf migrate [-f FILE]                                      upgrade a v1 flower to suite v2 (CNSA 2.0)
+  kf reseal <file.kf>... [-o OUT] [-f FILE]                 re-encrypt sealed files under the flower's suite
 
 Default flower file: ${DEFAULT_FILE}  (override with -f)
 Passphrase: prompted with no echo, or via KEYFLOWER_PASSPHRASE.`;
@@ -215,7 +241,9 @@ async function main() {
     case "info": {
       const pass = await promptHidden("Passphrase: ");
       const f = loadFlower(file, pass);
-      console.log(`label:      ${f.label}\ngeneration: ${f.generation}\nseed:       ${f.seed}\nfile:       ${file}`);
+      const fp = identityFingerprint(f);
+      console.log(`label:      ${f.label}\nsuite:      ${getSuite(f.suite).label}\ngeneration: ${f.generation}\nseed:       ${f.seed}\n` +
+        `identity:   ${fp ?? "none (v1 flowers have no identity; run kf migrate)"}\nfile:       ${file}`);
       return;
     }
 
@@ -257,8 +285,12 @@ async function main() {
       const pass = await promptHidden("Passphrase: ");
       const f = loadFlower(file, pass);
       const grain = JSON.stringify(pollen(f), null, 2);
-      if (opts.out) { writeFileSync(opts.out, grain); ok(`pollen → ${opts.out}`); }
+      const fp = identityFingerprint(f);
+      // Pollen is the shared SECRET (whoever holds both grains has the root):
+      // write it 0600 and hand it over out-of-band only.
+      if (opts.out) { writeFileSync(opts.out, grain, { mode: 0o600 }); ok(`pollen → ${opts.out}`); }
       else console.log(grain);
+      if (fp) note(!opts.out, `your identity fingerprint: ${fp} (read it to your peer out-of-band)`);
       return;
     }
 
@@ -269,9 +301,48 @@ async function main() {
       let peer;
       try { peer = JSON.parse(readFileSync(opts.peer, "utf8")); }
       catch { die(`cannot read peer pollen at ${opts.peer}`); }
-      pollinate(f, pollen(f), peer);
+      const peerFp = identityFingerprint(peer);
+      try { pollinate(f, pollen(f), peer, { expectPeerFingerprint: opts.expect }); }
+      catch (e) { die(e.message); }
       saveFlower(f, file, pass);
       ok(`pollinated "${f.label}" with ${opts.peer} — both sides now share a root (exchange pollen BEFORE either grows)`);
+      if (peerFp && opts.expect == null) {
+        note(false, `peer identity fingerprint: ${peerFp} — confirm it with your peer out-of-band, or re-run with --expect "<fingerprint>" to enforce it`);
+      }
+      return;
+    }
+
+    case "migrate": {
+      const pass = await promptHidden("Passphrase: ");
+      const f = loadFlower(file, pass);
+      const was = getSuite(f.suite).label;
+      try { migrate(f); } catch (e) { die(e.message); }
+      saveFlower(f, file, pass);
+      ok(`migrated "${f.label}" ${was} → ${getSuite(f.suite).label}; identity ${identityFingerprint(f)}`);
+      console.log(`   next: 1) kf reseal your .kf files (BEFORE any grow — growing locks old files out)
+         2) kf grow -n 1 to re-derive the root under v2
+         3) re-export pollen and re-pollinate with peers (they migrate too)`);
+      return;
+    }
+
+    case "reseal": {
+      if (!pos.length) die("reseal needs one or more sealed files");
+      if (opts.out && pos.length > 1) die("-o only works with a single file");
+      const pass = await promptHidden("Passphrase: ");
+      const f = loadFlower(file, pass);
+      for (const src of pos) {
+        const buf = readFileSync(src);
+        const { version } = parseSealed(buf);
+        if (version === f.suite && !opts.out) { ok(`${src} is already suite v${version}, left as is`); continue; }
+        const resealed = sealFile(f, openFile(f, buf)); // dies if it can't open (e.g. grown past it)
+        const out = opts.out ?? src;
+        // In place: write a sibling temp file, then rename over the original, so
+        // a crash never leaves a half-written file.
+        const tmp = `${out}.reseal-${process.pid}.tmp`;
+        writeFileSync(tmp, resealed, { mode: statSync(src).mode & 0o777 });
+        renameSync(tmp, out);
+        ok(`resealed ${src} v${version} → v${f.suite}${out === src ? "" : ` → ${out}`}`);
+      }
       return;
     }
 

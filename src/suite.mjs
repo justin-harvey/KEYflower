@@ -1,0 +1,185 @@
+// KEYflower crypto suites — the ONE place algorithm choices live.
+//
+// Every other module asks this one for a suite by id and calls the primitives
+// below; none of them names an algorithm or imports a primitive from node:crypto
+// (test/run.mjs enforces that). Changing algorithms is therefore a new suite id,
+// not a hunt through the codebase: that is the "crypto agility" NSA's Dec 2026
+// post-quantum guidance asks for.
+//
+//   v1 — the original scheme (HKDF-SHA256, SHA-256, scrypt, ML-KEM-768, no
+//        signatures). Kept so existing flowers, files and the pinned v1 test
+//        vectors keep working. Read/migrate only for new work.
+//   v2 — CNSA 2.0 algorithms only: AES-256-GCM, SHA-384 (digests + HKDF),
+//        PBKDF2-HMAC-SHA384 (NIST SP 800-132) for passphrases, ML-KEM-1024
+//        (FIPS 203) and ML-DSA-87 (FIPS 204).
+//
+// Node's crypto is imported as a namespace (not named imports) so that an old
+// Node without `encapsulate` etc. still LOADS this module and reaches the
+// readable assertRuntime() error instead of a link-time SyntaxError.
+
+import * as nc from "node:crypto";
+import { assertRuntime } from "./runtime.mjs";
+
+assertRuntime();
+
+// PBKDF2 work factor for new v2 blobs. Stored inside each blob, so raising it
+// later never breaks existing flowers. ~0.3 s per unlock on a 2026 laptop core.
+export const PBKDF2_ITERATIONS = 600_000;
+
+export const SUITES = Object.freeze({
+  1: Object.freeze({
+    id: 1, label: "v1 (legacy, not CNSA 2.0)", cnsa2: false,
+    domain: "keyflower/v1", ratchetDomain: "keyflower/ratchet/v1",
+    hash: "sha256", aead: "aes-256-gcm", kem: "ml-kem-768", sig: null,
+    stretch: Object.freeze({ kind: "scrypt", N: 1 << 15, r: 8, p: 1 }),
+  }),
+  2: Object.freeze({
+    id: 2, label: "v2 (CNSA 2.0)", cnsa2: true,
+    domain: "keyflower/v2", ratchetDomain: "keyflower/ratchet/v2",
+    hash: "sha384", aead: "aes-256-gcm", kem: "ml-kem-1024", sig: "ml-dsa-87",
+    stretch: Object.freeze({ kind: "pbkdf2", hash: "sha384", iterations: PBKDF2_ITERATIONS }),
+  }),
+});
+
+export const CURRENT = 2;
+
+// CNSA-ONLY POLICY: when on, non-CNSA suites (v1) are refused everywhere — no
+// reading, writing or pollinating v1 data. It is on automatically in FIPS mode
+// (v1's scrypt is not FIPS-approved, so the module would refuse it anyway, less
+// clearly), and can be forced with KEYFLOWER_REQUIRE_CNSA2=1 for deployments
+// that must not touch legacy crypto even on a non-FIPS build.
+export const fipsEnabled = () => nc.getFips() === 1;
+export const cnsaOnly = () => fipsEnabled() || process.env.KEYFLOWER_REQUIRE_CNSA2 === "1";
+
+// Look up a suite. `undefined` means "legacy data with no marker" = v1.
+export function suite(id = 1) {
+  const s = SUITES[id];
+  if (!s) throw new Error(`unknown KEYflower suite v${id} (this build knows v1, v2)`);
+  if (!s.cnsa2 && cnsaOnly()) {
+    const why = fipsEnabled() ? "FIPS mode" : "KEYFLOWER_REQUIRE_CNSA2=1";
+    throw new Error(`suite v${id} is refused in CNSA-only mode (${why}): it uses non-CNSA algorithms. Run kf migrate where that policy is off first.`);
+  }
+  return s;
+}
+
+// --- randomness ---------------------------------------------------------------
+export const randomBytes = nc.randomBytes;
+
+// --- hashing & key derivation ---------------------------------------------------
+
+export function digest(s, buf) {
+  return nc.createHash(s.hash).update(buf).digest();
+}
+
+// HKDF with domain separation: info = `${domain}/${info}`. One-way: given the
+// output you cannot recover ikm, which is what gives every ratchet its forward
+// secrecy. Output length is independent of the hash (32 bytes for AES-256 keys).
+export function hkdf(s, ikm, salt, info, len = 32, domain = s.domain) {
+  return Buffer.from(nc.hkdfSync(s.hash, ikm, salt, Buffer.from(`${domain}/${info}`), len));
+}
+
+// Passphrase → 32-byte wrapping key. `params` lets a stored blob carry its own
+// work factor (v2) instead of trusting today's default.
+export function stretch(s, passphrase, salt, params = s.stretch) {
+  if (params.kind === "scrypt") {
+    return nc.scryptSync(passphrase, salt, 32, { N: params.N, r: params.r, p: params.p, maxmem: 128 * 1024 * 1024 });
+  }
+  if (params.kind === "pbkdf2") {
+    if (!Number.isInteger(params.iterations) || params.iterations < 100_000) throw new Error("PBKDF2 iteration count too low");
+    return nc.pbkdf2Sync(passphrase, salt, params.iterations, 32, params.hash);
+  }
+  throw new Error(`unknown passphrase KDF ${params.kind}`);
+}
+
+// --- authenticated encryption ---------------------------------------------------
+
+export function seal(s, key, nonce, plaintext, aad = null) {
+  const c = nc.createCipheriv(s.aead, key, nonce);
+  if (aad) c.setAAD(aad);
+  const ciphertext = Buffer.concat([c.update(plaintext), c.final()]);
+  return { ciphertext, tag: c.getAuthTag() };
+}
+
+// Throws on any tamper / wrong key — never returns wrong plaintext.
+export function open(s, key, nonce, ciphertext, tag, aad = null) {
+  const d = nc.createDecipheriv(s.aead, key, nonce);
+  if (aad) d.setAAD(aad);
+  d.setAuthTag(tag);
+  return Buffer.concat([d.update(ciphertext), d.final()]);
+}
+
+// --- public-key wire format (SPKI / PKCS#8 DER, base64) ---------------------------
+
+export const pubToWire = (k) => k.export({ type: "spki", format: "der" }).toString("base64");
+export const pubFromWire = (b64) => nc.createPublicKey({ key: Buffer.from(b64, "base64"), format: "der", type: "spki" });
+export const privToWire = (k) => k.export({ type: "pkcs8", format: "der" }).toString("base64");
+export const privFromWire = (b64) => nc.createPrivateKey({ key: Buffer.from(b64, "base64"), format: "der", type: "pkcs8" });
+
+// The algorithm a wire public key actually is ("ml-kem-1024", "ml-dsa-87"...), so
+// a v2 peer can't be handed a smaller v1 key.
+export const keyAlgorithm = (k) => k.asymmetricKeyType;
+
+// --- KEM (ML-KEM) ---------------------------------------------------------------
+
+export const kemKeypair = (s) => nc.generateKeyPairSync(s.kem);
+
+export function kemEncapsulate(s, peerPubWire) {
+  const pub = pubFromWire(peerPubWire);
+  if (keyAlgorithm(pub) !== s.kem) throw new Error(`peer KEM key is ${keyAlgorithm(pub)}, suite v${s.id} requires ${s.kem}`);
+  return nc.encapsulate(pub); // { sharedKey, ciphertext }
+}
+
+export const kemDecapsulate = (privateKey, ciphertext) => nc.decapsulate(privateKey, ciphertext);
+
+// --- signatures (ML-DSA) --------------------------------------------------------
+
+function needSig(s) {
+  if (!s.sig) throw new Error(`suite v${s.id} has no signature algorithm`);
+}
+
+export function sigKeypair(s) { needSig(s); return nc.generateKeyPairSync(s.sig); }
+
+export function sign(s, privateKey, message) {
+  needSig(s);
+  if (keyAlgorithm(privateKey) !== s.sig) throw new Error(`signing key is ${keyAlgorithm(privateKey)}, suite v${s.id} requires ${s.sig}`);
+  return nc.sign(null, message, privateKey); // ML-DSA hashes internally
+}
+
+export function verify(s, publicKey, message, signature) {
+  needSig(s);
+  if (keyAlgorithm(publicKey) !== s.sig) return false;
+  try { return nc.verify(null, message, publicKey, signature); } catch { return false; }
+}
+
+// Identity keys travel as wire strings ({ pub: SPKI b64, priv: PKCS#8 b64 }) so
+// they serialize into pressed flowers and pollen as plain JSON.
+export function identityKeypair(s) {
+  const { publicKey, privateKey } = sigKeypair(s);
+  return { pub: pubToWire(publicKey), priv: privToWire(privateKey) };
+}
+
+export const signWire = (s, privWire, message) => sign(s, privFromWire(privWire), message).toString("base64");
+
+export function verifyWire(s, pubWire, message, sigB64) {
+  if (typeof pubWire !== "string" || typeof sigB64 !== "string") return false;
+  let pub;
+  try { pub = pubFromWire(pubWire); } catch { return false; }
+  return verify(s, pub, message, Buffer.from(sigB64, "base64"));
+}
+
+// A short, human-comparable fingerprint of a public key: SHA-384 of the SPKI
+// DER, first 16 bytes, as 8 groups of 4 hex digits. Compare it out-of-band.
+export function fingerprint(s, pubWire) {
+  const h = digest(s, Buffer.from(pubWire, "base64")).subarray(0, 16).toString("hex");
+  return h.match(/.{4}/g).join(" ");
+}
+
+// Deterministic JSON for anything that gets hashed or signed (sorted keys), so
+// signer and verifier always see identical bytes.
+export function canonical(value) {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${canonical(value[k])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
