@@ -42,9 +42,10 @@ Pick any of these non-blocking follow-ups next:
    by concatenation into the root HKDF, never XOR. Regenerate the KATs after.
 3. **Robustness** — richer out-of-order / skipped-key handling, replay windows,
    multi-device; and get a third-party review before any non-toy use.
-4. **Smaller CLI follow-ups:** `pollinate` via QR; stdin/stdout piping for
-   `encrypt`/`decrypt` (pipe-friendly, no temp files). _(Done: the non-interactive
-   two-passphrase path — `KEYFLOWER_NEW_PASSPHRASE` — so `passwd` is now covered.)_
+4. **Smaller CLI follow-ups:** `pollinate` via QR (needs a QR dep — the only
+   remaining item here). _(Done: the non-interactive two-passphrase path
+   `KEYFLOWER_NEW_PASSPHRASE`; and stdin/stdout piping — `encrypt`/`decrypt`
+   accept `-` for stdin/stdout, binary-safe, status line on stderr.)_
 
 ## Done
 
@@ -75,7 +76,9 @@ Pick any of these non-blocking follow-ups next:
   delivery. NOT audited — implements a known pattern, not a reviewed protocol.
 - **`cli.mjs`** — the `kf` command line (thin wrapper; `keyflower.mjs` and its
   pinned KAT vectors untouched). Commands: `plant` / `info` / `grow` / `encrypt`
-  / `decrypt` / `pollen` / `pollinate` / `passwd` / `help`.
+  / `decrypt` / `pollen` / `pollinate` / `passwd` / `help`. `encrypt`/`decrypt`
+  accept `-` for stdin/stdout (binary-safe; status line goes to stderr so it
+  never corrupts a piped stream; piping needs `KEYFLOWER_PASSPHRASE`).
   - **At-rest flower = a `backup()` blob on disk**, mode `0600`, dir `~/.keyflower`
     mode `0700`. Unlock via no-echo passphrase prompt or `KEYFLOWER_PASSPHRASE`.
   - **Binary-safe file crypto**: a `KFLW\x01` container (magic | u32 header len |

@@ -55,6 +55,12 @@ const kf = (args, env = {}) => spawnSync(process.execPath, [CLI, ...args], {
   encoding: "utf8",
   env: { ...process.env, KEYFLOWER_NEW_PASSPHRASE: undefined, ...base, ...env },
 });
+// Raw variant: no encoding (stdout stays a Buffer) and feeds `input` on stdin —
+// for the binary-safe stdin/stdout piping checks.
+const kfRaw = (args, input, env = {}) => spawnSync(process.execPath, [CLI, ...args], {
+  input,
+  env: { ...process.env, KEYFLOWER_NEW_PASSPHRASE: undefined, ...base, ...env },
+});
 
 try {
   // -------------------------------------------------------------------------
@@ -134,6 +140,18 @@ try {
   const dr = kf(["decrypt", aSealed, "-o", bOpened, "-f", bFile]);
   check(dr.status === 0 && existsSync(bOpened) && readFileSync(bOpened, "utf8") === "shared secret note",
     "Bob opens Alice's note after pollination");
+
+  // -------------------------------------------------------------------------
+  // 4. binary-safe stdin/stdout piping  (`-`)
+  // -------------------------------------------------------------------------
+  section("4. stdin/stdout piping (-)");
+  const pf = join(dir, "pipe.flower");
+  check(kf(["plant", "--label", "pipe", "-f", pf]).status === 0, "plant a flower for piping");
+  const pdata = randomBytes(2048);
+  const enc = kfRaw(["encrypt", "-", "-f", pf], pdata);
+  check(enc.status === 0 && enc.stdout.length > 0, "encrypt reads stdin → ciphertext on stdout");
+  const dec = kfRaw(["decrypt", "-", "-f", pf], enc.stdout);
+  check(dec.status === 0 && dec.stdout.equals(pdata), "decrypt reads stdin → plaintext round-trips byte-identical");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

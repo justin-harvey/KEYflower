@@ -42,6 +42,15 @@ const DEFAULT_FILE = join(HOME, "default.flower");
 const die = (msg) => { console.error(`kf: ${msg}`); process.exit(1); };
 const ok = (msg) => console.log(`🌼 ${msg}`);
 
+// Pipe helpers. `-` means stdin (input) / stdout (output); reading fd 0 picks up
+// piped data. When output goes to stdout the 🌼 status line is routed to stderr
+// so it never corrupts the binary stream. (Piping needs KEYFLOWER_PASSPHRASE,
+// since stdin is carrying data, not a passphrase prompt.)
+const readInput = (src) => (src === "-" ? readFileSync(0) : readFileSync(src));
+const srcName = (src) => (src === "-" ? "stdin" : src);
+const writeOutput = (out, buf) => (out == null ? process.stdout.write(buf) : writeFileSync(out, buf));
+const note = (toStderr, msg) => (toStderr ? process.stderr.write(`🌼 ${msg}\n`) : ok(msg));
+
 // Read a passphrase with no terminal echo. Falls back to KEYFLOWER_PASSPHRASE
 // (handy for pipelines and the test harness). Honors backspace, Ctrl-C, Ctrl-D.
 function promptHidden(query) {
@@ -170,6 +179,7 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
   kf grow  -n N [-f FILE]                                   ratchet forward N generations
   kf encrypt <in> [-o OUT] [-f FILE]                        seal a file to the flower
   kf decrypt <in> [-o OUT] [-f FILE]                        open a sealed file
+      (<in> or -o may be "-" for stdin/stdout; piping needs KEYFLOWER_PASSPHRASE)
   kf pollen [-o OUT.json] [-f FILE]                         export this flower's pollen
   kf pollinate --peer PEER.json [-f FILE]                   agree a shared root (no DH)
   kf passwd [-f FILE]                                       re-wrap under a new passphrase
@@ -222,22 +232,24 @@ async function main() {
     }
 
     case "encrypt": {
-      const src = pos[0]; if (!src) die("encrypt needs an input file");
-      const out = opts.out || `${src}.kf`;
+      const src = pos[0]; if (!src) die("encrypt needs an input file (use - for stdin)");
+      const toStdout = opts.out === "-" || (src === "-" && !opts.out);
+      const out = toStdout ? null : (opts.out || `${src}.kf`);
       const pass = await promptHidden("Passphrase: ");
       const f = loadFlower(file, pass);
-      writeFileSync(out, sealFile(f, readFileSync(src)));
-      ok(`sealed ${src} → ${out} (generation ${f.generation})`);
+      writeOutput(out, sealFile(f, readInput(src)));
+      note(toStdout, `sealed ${srcName(src)} → ${out ?? "stdout"} (generation ${f.generation})`);
       return;
     }
 
     case "decrypt": {
-      const src = pos[0]; if (!src) die("decrypt needs an input file");
-      const out = opts.out || (src.endsWith(".kf") ? src.slice(0, -3) : `${src}.plain`);
+      const src = pos[0]; if (!src) die("decrypt needs an input file (use - for stdin)");
+      const toStdout = opts.out === "-" || (src === "-" && !opts.out);
+      const out = toStdout ? null : (opts.out || (src.endsWith(".kf") ? src.slice(0, -3) : `${src}.plain`));
       const pass = await promptHidden("Passphrase: ");
       const f = loadFlower(file, pass);
-      writeFileSync(out, openFile(f, readFileSync(src)));
-      ok(`opened ${src} → ${out}`);
+      writeOutput(out, openFile(f, readInput(src)));
+      note(toStdout, `opened ${srcName(src)} → ${out ?? "stdout"}`);
       return;
     }
 
