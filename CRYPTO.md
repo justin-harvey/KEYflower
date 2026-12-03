@@ -5,9 +5,19 @@ The goal of this document is to make every claim in the module auditable: what i
 protects against, what it explicitly does **not**, and how to reproduce the exact
 byte outputs.
 
-Scheme domain string: `keyflower/v1`. Changing the domain, the genome layout, or
-`serializeGenome`'s output **invalidates the vectors below** — they are pinned to
-`v1`.
+KEYflower has two **suites**, defined in `src/suite.mjs` (the only file that names
+an algorithm):
+
+- **v2 — CNSA 2.0** (default for new flowers since the `cnsa2` branch): domain
+  `keyflower/v2`, SHA-384, HKDF-SHA384, PBKDF2-HMAC-SHA384, AES-256-GCM,
+  ML-KEM-1024, ML-DSA-87.
+- **v1 — legacy**: domain `keyflower/v1`, SHA-256, HKDF-SHA256, scrypt,
+  AES-256-GCM, ML-KEM-768. Kept readable so existing flowers and files keep
+  working; `kf migrate` / `kf reseal` move them to v2.
+
+Changing a domain, the genome layout, or `serializeGenome`'s output
+**invalidates the vectors below**. Both suites' vectors are enforced by
+`test/kat.mjs` on every `npm test`.
 
 ---
 
@@ -25,15 +35,25 @@ stretching. No novel cipher, no novel KDF.
 
 ## 2. Primitives (none rolled by hand)
 
-| Purpose | Primitive | Where |
-|---|---|---|
-| Key derivation / expansion | HKDF-SHA256 | `kdf`, `kdfStream` |
-| Authenticated encryption | AES-256-GCM (128-bit tag) | `encrypt`/`decrypt`, `backup`/`restore` |
-| Genome fingerprint / mixer | SHA-256 | `genomeDigest`, `pollinate`, `gardenTap` |
-| Passphrase stretch (pressing) | scrypt `N=2^15, r=8, p=1` | `backup`/`restore` |
-| Entropy source | `crypto.randomBytes` (CSPRNG) | `plant`, `grow`, `encrypt` |
+| Purpose | v2 (CNSA 2.0) | v1 (legacy) | Where |
+|---|---|---|---|
+| Key derivation / expansion | HKDF-SHA384 | HKDF-SHA256 | `kdf`, `kdfStream`, ratchet `hkdf` |
+| Authenticated encryption | AES-256-GCM (128-bit tag) | same | `encrypt`/`decrypt`, `backup`/`restore`, CLI files, ratchet |
+| Genome fingerprint / mixer | SHA-384 | SHA-256 | `genomeDigest`, `pollinate`, `gardenTap` |
+| Passphrase stretch (pressing) | PBKDF2-HMAC-SHA384, 600,000 iterations (NIST SP 800-132), 32-byte salt | scrypt `N=2^15, r=8, p=1` | `backup`/`restore` |
+| Key establishment (ratchet) | ML-KEM-1024 (FIPS 203, Category 5) | ML-KEM-768 | `ratchet.mjs` |
+| Signatures (identity, pollen, prekeys, releases) | ML-DSA-87 (FIPS 204) | none | see §8 |
+| Entropy source | `crypto.randomBytes` (CSPRNG) | same | `plant`, `grow`, `encrypt` |
 
 Keys are 256-bit; AES-GCM nonces are 96-bit (12 bytes); the GCM tag is 128-bit.
+HKDF output length does not depend on the hash: message keys stay 32 bytes.
+
+**At-rest formats carry their suite.** v2 pressed flowers start `kf2:` and bind a
+header (suite + PBKDF2 parameters) as AES-GCM AAD, so the work factor can be
+raised later and cannot be quietly lowered. v2 sealed files use version byte 2
+(`KFLW\x02`) and authenticate their whole header. v2 pollen and ratchet headers
+carry `v: 2`. Mixing suites (v1 pollen into a v2 flower, a v1 ratchet message
+into a v2 session, an ML-KEM-768 key handed to a v2 session) is refused.
 
 ---
 
@@ -81,8 +101,12 @@ the flower (and especially any pressed-flower backup blob) like a private key.
 - **Pressed-flower holder + passphrase.** `backup` escrows the **live root key**.
   A holder of the blob who also has (or brute-forces) the passphrase can decrypt
   everything from the pressing point forward. This deliberately trades a slice of
-  forward secrecy for recoverability. scrypt (`N=2^15`) slows passphrase
-  brute-force but does not eliminate it for weak passphrases.
+  forward secrecy for recoverability. The passphrase KDF slows brute-force but
+  does not eliminate it for weak passphrases. **v2 trade-off, stated plainly:**
+  PBKDF2-HMAC-SHA384 is NIST-approved (SP 800-132) but not memory-hard, so a
+  GPU attacker gets more guesses per dollar than against v1's scrypt. 600,000
+  iterations (~0.3 s per unlock) offsets part of that; a long passphrase does
+  the rest.
 - **Nonce reuse.** AES-GCM is catastrophically broken if the same (key, nonce)
   pair encrypts two different plaintexts. `encrypt` defaults the nonce to fresh
   CSPRNG randomness per call; **if a caller supplies nonces manually they must
@@ -109,10 +133,18 @@ The scheme is quantum-resistant **because it is symmetric**, not because it is
 
 Caveat kept honest: this PQ argument holds **only as long as no DH/ECC step is
 introduced.** The self-healing ratchet (`ratchet.mjs`) honors this: its
-asymmetric step is **FIPS 203 ML-KEM-768** (native in Node 24 / OpenSSL 3.5), a
-standardized post-quantum KEM — *not* X25519 DH, which would silently void this
-entire section. ML-KEM is the only public-key primitive in the whole project and
-it is post-quantum, so §4 stays unqualified. See §7 and RATCHET-DESIGN.md.
+asymmetric step is **FIPS 203 ML-KEM** (ML-KEM-1024 in v2; native in Node 24 /
+OpenSSL 3.5), a standardized post-quantum KEM — *not* X25519 DH, which would
+silently void this entire section. The only public-key primitives in the
+project are ML-KEM and ML-DSA, both post-quantum, so §4 stays unqualified. See
+§7 and RATCHET-DESIGN.md.
+
+**CNSA 2.0.** NSA's Dec 2, 2026 guidance tells National Security System owners to
+move to CNSA 2.0 now. Suite v2 uses only CNSA 2.0 algorithms (AES-256,
+SHA-384, ML-KEM-1024, ML-DSA-87; PBKDF2 for passphrases is NIST-approved and
+outside CNSA's scope). That is an *algorithm* statement. Full CNSA 2.0
+compliance also needs a FIPS 140-3 validated crypto module and independent
+review, which no code change provides; see CRYPTO-INVENTORY.md and §7.
 
 ---
 
@@ -134,10 +166,12 @@ gap numerically.
 
 ---
 
-## 6. Known-answer test vectors (keyflower/v1)
+## 6. Known-answer test vectors
 
-All values are hex. Reproduce them with the snippet in §6.6. They are stable for
-a given `keyflower/v1` genome layout + Node's HKDF/AES-GCM (both deterministic).
+All values are hex. §6.1–6.5 are the original **suite v1** vectors (unchanged);
+§6.7 gives the same five for **suite v2**. `test/kat.mjs` recomputes all of them
+on every `npm test`. Reproduce by hand with §6.6 (pass `suite: 1` or `suite: 2`
+to `plant`).
 
 ### 6.1 HKDF primitive
 ```
@@ -191,7 +225,8 @@ import { plant, grow, messageKey, encrypt, decrypt,
          pollinate, pollen } from "./keyflower.mjs";
 const hex = b => Buffer.from(b).toString("hex");
 
-const f = plant({ label:"kat", seed:0x1234, entropy:Buffer.alloc(32,0x42) });
+const suite = 1; // or 2 for §6.7
+const f = plant({ label:"kat", seed:0x1234, entropy:Buffer.alloc(32,0x42), suite });
 console.log("gen0", hex(f.rootKey));                          // 6.2
 grow(f, [Buffer.alloc(16,0xAA),Buffer.alloc(16,0xBB),Buffer.alloc(16,0xCC)], 3);
 console.log("gen3", hex(f.rootKey));                          // 6.3
@@ -200,9 +235,25 @@ console.log("mk  ", hex(messageKey(f, nonce)));               // 6.4
 const env = encrypt(f, "attack at dawn", nonce);
 console.log("ct  ", hex(env.ciphertext), "tag", hex(env.tag)); // 6.4
 ```
-Also: `node keyflower.mjs` runs the 8-section self-test (round-trip, tamper
-rejection, forward secrecy, seed-replay resistance, slice-leakage, pollination,
-garden-grown ratchet, pressing/reviving).
+Or simply `node test/kat.mjs --print`. Also: `node keyflower.mjs` runs the
+8-section self-test (round-trip, tamper rejection, forward secrecy, seed-replay
+resistance, slice-leakage, pollination, garden-grown ratchet, pressing/reviving).
+
+### 6.7 Suite v2 (CNSA 2.0) vectors
+Same inputs as §6.1–6.5, with `suite: 2` (HKDF info for 6.1 is
+`"keyflower/v2/root"`, hash SHA-384). For 6.5, each pollen grain is the v2
+genome-only form `{ v: 2, genome }`.
+```
+6.1 hkdf       = 74625b94f17b32dd8820b3637b600317fa1edd664c8b391ae01254ad8c68bfb2
+6.2 gen0       = 26af4fefa31bc9ac66e336fa6ed57324afcea254c95045c1936470e33326102a
+6.3 gen3       = 34fc3a6d37f12f220d11689c9fce462feaddf1b30fe21aeb8c8b20cd6bb090cd
+6.4 messageKey = dfb29b210618a8b73d8ac85806993f834a4f5cfbe636499bf8ea8cdfb0efae90
+    ciphertext = b54ba786853e9e9967aaf4c9692d
+    tag        = 50f3ff19b19ecfcba7c39391dcdc42bb
+6.5 shared     = 7a1688902d05816631c93b8877abe5fdd863881e509618db14f4b3ac2bb6c525
+```
+6.1 was cross-checked against an independent HKDF-SHA384 (Python `hmac` +
+`hashlib`), not only against this code.
 
 ---
 
