@@ -44,6 +44,9 @@ import { makeRng } from "./src/rng.js";
 import { randomGenome, mutate, inputSize, N_OUT } from "./src/genome.js";
 import { serializeGenome } from "./src/checkpoint.js";
 import { World } from "./src/world.js";
+import { assertRuntime } from "./src/runtime.mjs";
+
+assertRuntime(); // clear error on Node < 24 instead of a failure deep in a call
 
 // Small genome config — this is the "seed stock". Bump hidden/channels for a
 // larger keystore; nothing below changes.

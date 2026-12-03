@@ -23,6 +23,7 @@
 // when you want to ratchet forward (after which, by forward secrecy, older files
 // sealed at an earlier root can no longer be opened — that is the point).
 
+import "./src/guard.mjs"; // FIRST: readable exit on Node < 24 (no ML-KEM / ML-DSA)
 import {
   readFileSync, writeFileSync, existsSync, mkdirSync, statSync,
 } from "node:fs";

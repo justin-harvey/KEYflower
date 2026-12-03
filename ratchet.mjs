@@ -19,6 +19,9 @@
 // and honest caveats (this implements a known pattern; it is not audited).
 
 import { generateKeyPairSync, encapsulate, decapsulate, createPublicKey, hkdfSync, createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { assertRuntime } from "./src/runtime.mjs";
+
+assertRuntime(); // clear error on Node < 24 instead of an opaque key-type failure
 
 const KEM = "ml-kem-768";
 const DOMAIN = "keyflower/ratchet/v1";
