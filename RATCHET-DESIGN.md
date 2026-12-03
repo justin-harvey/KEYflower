@@ -64,16 +64,21 @@ No "roll your own," no third-party PQ library. Verified on this machine:
 ```
 node v24.22.3  ·  openssl 3.5.9
 crypto.generateKeyPairSync("ml-kem-768")  → OK   (also 512 / 1024)
-crypto.encapsulate(publicKey)   → { sharedKey: 32B, ciphertext: 1088B }
+crypto.encapsulate(publicKey)   → { sharedKey: 32B, ciphertext: 1088B }   (1024: 1568B)
 crypto.decapsulate(privateKey, ciphertext) → 32B   (matches)
 wrong-key decapsulate → different secret (IND-CCA implicit rejection, no throw)
 SPKI-DER public key round-trips over the wire and still encapsulates
 ```
 
-**Parameter choice: ML-KEM-768** (NIST security category 3, ~AES-192). It is the
-widely-deployed default (Signal, TLS, Apple PQ3), and comfortably clears
-KEYflower's stated ~128-bit post-quantum target. The primitive stays vetted and
-standardized — same discipline as the rest of the scheme (HKDF-SHA256 +
+**Parameter choice (updated 2026-12-03): ML-KEM-1024** (NIST security category 5,
+~AES-256) in suite v2. The first cut used ML-KEM-768 (category 3), the common
+default in Signal, TLS and Apple PQ3. NSA's CNSA 2.0 accepts only ML-KEM-1024 at
+every classification level, and its Dec 2, 2026 guidance says to move now, so
+v2 uses 1024. Suite v1 sessions keep ML-KEM-768 for compatibility; the two never
+interoperate (a v2 session refuses a v1 message and refuses to encapsulate to a
+768 key). Cost: the public key grows 1184 → 1568 bytes and the ciphertext
+1088 → 1568 bytes. The primitive stays vetted and
+standardized — same discipline as the rest of the scheme (HKDF-SHA384 in v2 +
 AES-256-GCM underneath, novel key *management* only).
 
 ## 4. The protocol (KEM double ratchet)
@@ -115,7 +120,7 @@ the peer decapsulates the next step with the private half of the key it last
 published. The **ML-KEM encapsulation happens only on direction changes** (the
 expensive operation, once per turn) — same-direction messages just advance the
 cheap symmetric chain. The resulting public key + ciphertext are then carried on
-*every* message of that chain (~3 KB of base64 header), not only the first, so any
+*every* message of that chain (~4.2 KB of base64 header in v2, ~3 KB in v1), not only the first, so any
 surviving message can drive the receiver's step and reordering/small losses within
 a chain stay decryptable. It is the encapsulation cost we save by only stepping on
 a turn, not the header bytes.
@@ -144,7 +149,7 @@ small gaps within a chain decrypt. Documented limits below.
   message of a chain, *any* surviving message establishes the step — but if
   *every* message of a new chain is dropped, the next chain can't be reached (the
   root never advances past it). Real deployments resend / use sender-keys; out of
-  scope. The per-message header carries the full public key + ciphertext (~3 KB),
+  scope. The per-message header carries the full public key + ciphertext (~4.2 KB in v2),
   the price of that reordering robustness.
 - **Single conversation, single device.** No multi-device fan-out, no session
   export/resumption across processes yet (state is in-memory). The skipped-key
