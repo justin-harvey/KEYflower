@@ -34,10 +34,21 @@
   import scabiosa from "./lib/scabiosa.mjs";
   import lisianthus from "./lib/lisianthus.mjs";
   import periwinkle from "./lib/periwinkle.mjs";
+  import orchid from "./lib/orchid.mjs";
+  import callaLily from "./lib/calla-lily.mjs";
+  import hydrangea from "./lib/hydrangea.mjs";
+  import delphinium from "./lib/delphinium.mjs";
+  import mimosa from "./lib/mimosa.mjs";
+  import babysBreath from "./lib/babys-breath.mjs";
+  import lilyOfTheValley from "./lib/lily-of-the-valley.mjs";
+  import snapdragon from "./lib/snapdragon.mjs";
 
   const registry = { rose, sunflower, tulips, daisy, gerbera, carnation, lilies,
                      cosmos, zinnia, peony, chrysanthemum,
-                     aster, ranunculus, scabiosa, lisianthus, periwinkle };
+                     aster, ranunculus, scabiosa, lisianthus, periwinkle,
+                     orchid, "calla-lily": callaLily, hydrangea, delphinium,
+                     mimosa, "babys-breath": babysBreath,
+                     "lily-of-the-valley": lilyOfTheValley, snapdragon };
   const ALL = Object.keys(registry);
 
   // Which species to bundle. ?mix=rose,sunflower forces a set; ?seed=foo makes the

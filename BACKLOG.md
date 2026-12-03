@@ -61,24 +61,37 @@ the genome page now embeds **one** `bundle.html` that re-blooms as a random draw
   (palette + `wave` + per-flower clock). Species options: `nod`, `budMin`,
   `headScaleY`, `leaf{stops,lenMin,lenMax,wide,splayDeg}`, `stemWidth`.
 - `lib/<species>.mjs` — a species = builders + palette + `buildHead` +
-  `updateHead` (+ optional `tick`). **11 ported:** rose, sunflower, tulips,
-  daisy, gerbera, carnation, lilies, cosmos, zinnia, peony, chrysanthemum.
+  `updateHead` (+ optional `tick`). **All 24 ported:** rose, sunflower, tulips,
+  daisy, gerbera, carnation, lilies, cosmos, zinnia, peony, chrysanthemum,
+  aster, ranunculus, scabiosa, lisianthus, periwinkle, orchid, calla-lily,
+  hydrangea, delphinium, mimosa, babys-breath, lily-of-the-valley, snapdragon.
 - `bundle.html` — one tied frame; `?mix=rose,peony` forces a set, `?seed=foo`
   reproduces a random draw, else every load draws 3–5 random species.
 - `bouquet.html` — `phenotype(genome)` picks the species mix from genome bytes
   and embeds a single `bundle.html?mix=…&seed=<genome fp>`; grow/pollinate swaps
   the mix and re-blooms. (`.bouquet.bundle` CSS = one centred 3/4 frame.)
 
-**TODO — port the remaining 13 species** into `lib/` (same pattern; the heads
-diverge from the rings-on-one-stem mold, so each needs individual attention):
-`snapdragon` (vertical flower spike), `orchid` (waving moth wings), `calla-lily`
-(single spathe), `delphinium` + `hydrangea` (clustered florets),
-`lily-of-the-valley` (hanging bells), `mimosa` + `babys-breath` (sprays of
-puffs), `aster` (needles + disk), `lisianthus`, `periwinkle`, `ranunculus`,
-`scabiosa`. Register each in `bundle.html` + add its display name to the
-`FLOWERS` list in `bouquet.html`. ~20–40 min each. Also optional: thread the
-`?seed` through the engine's `rnd` so per-stem layout/colour is fully genome-
-deterministic (today only the species identity is). Netlify deploys on merge.
+**Non-radial species adapted to the head-at-tip model.** The engine grows one
+head at the stem tip, so forms that aren't a radial head were rendered in
+head-space: `snapdragon`/`delphinium` as upright spikes (florets open bottom-up),
+`orchid` as a hanging phalaenopsis spray, `lily-of-the-valley` as a hanging-bell
+raceme, `mimosa`/`babys-breath` as fanned sprays of puffs over static branch
+threads, `hydrangea` as a mophead cluster, `calla-lily` as a single spathe that
+unfurls on the x-axis. Deliberate simplifications when the original attached
+geometry along the *stem* (not the head): `ranunculus`/`scabiosa` feather foliage
+→ the shared leaf; `lisianthus` dropped its two stalked side-buds; `calla-lily`
+uses the shared leaf, not arrow leaves. All visual-only; the genome mapping is
+unchanged.
+
+**TODO (optional, follow-ups):**
+- Visual tuning pass in the browser — the non-radial forms were geometry-ported
+  but not eyeballed in-engine; spike/spray extents (`columnLen`, `span`, fan
+  spread) and `budMin` may want tweaking so big-`L` stems don't overrun the frame.
+- Restore the per-species flourishes dropped above if wanted (lisianthus buds,
+  feather/arrow foliage) — would need a per-species leaf/stem-extra hook in the
+  engine.
+- Thread `?seed` through the engine's `rnd` so per-stem layout/colour is fully
+  genome-deterministic (today only the species identity is). Netlify deploys on push.
 
 ## Done
 
