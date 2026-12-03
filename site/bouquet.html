@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>KEYflower — evolve a genome</title>
-<meta name="description" content="Watch a KEYflower genome evolve: a seed plants an ancestor, growing descends one generation forward (forward secrecy, never back), and pollination breeds a shared child genome with a peer — no Diffie-Hellman. The bouquet is the genome's phenotype made visible." />
+<title>KEYflower: evolve a genome</title>
+<meta name="description" content="Watch a KEYflower genome grow and change: a seed plants the first ancestor, growing steps one generation forward (you can't go back, so old keys stay safe), and pollination breeds a shared child with a peer, with no Diffie-Hellman. The flowers show what the genome looks like." />
 <style>
   :root {
     --bg: #000; --ink: #e9e9e9; --dim: #ffffff88; --faint: #ffffff55;
@@ -156,58 +156,58 @@
     <div class="controls">
       <button id="plant" class="primary" title="Plant this seed: grow the lineage's ancestor at generation 0">Plant</button>
       <button id="grow" class="grow" title="Descend one generation: forward-only, the ancestor can't be recovered">Grow &rarr;</button>
-      <button id="pollinate" title="Breed a child genome with a peer's pollen — no Diffie-Hellman">Cross-pollinate</button>
+      <button id="pollinate" title="Breed a child genome with a peer's pollen, with no Diffie-Hellman">Cross-pollinate</button>
     </div>
   </header>
 
   <div class="wrap">
     <section class="bluf">
       <p class="kicker">Bottom line</p>
-      <h1>The cipher was never the weak point. <span class="lead">The key exchange
-        was</span> &mdash; and AI-accelerated cryptanalysis plus quantum computing
-        are closing in on exactly that.</h1>
-      <p>The RSA, ECC, and Diffie-Hellman handshakes nearly all encryption leans on
-        are a trapdoor waiting to be sprung, and <b>harvest now, decrypt later</b>
-        means today's intercepted traffic is already banked against the day it
-        falls. KEYflower is a different generation of key material: a <b>localized,
-        evolving PUF</b> &mdash; a physical-unclonable-function-style keystore grown
-        from an artificial-life genome &mdash; whose key agreement never touches the
-        wire and rests only on symmetric primitives that stay strong. Six steps:</p>
+      <h1>The hard part of encryption was never the lock. <span class="lead">It was
+        agreeing on the key</span>, and that is the part AI and quantum computers
+        are breaking.</h1>
+      <p>Almost all encryption agrees on a key with a handshake (RSA, ECC,
+        Diffie-Hellman). AI-assisted attacks and quantum computers are closing in
+        on that handshake, and attackers are already saving today's scrambled
+        traffic to crack once they can. KEYflower skips the handshake. It is a key
+        that lives on your own machine and keeps changing, grown from an
+        artificial-life <b>genome</b>. It never sends a handshake over the wire,
+        and it only uses the kinds of encryption that stay safe. Six steps:</p>
       <ul class="steps">
         <li><span class="verb">Plant</span><span>Start a flower from a <b>seed</b>
-          (non-secret growth dynamics: mutation, speed, migration) plus secret
-          <b>entropy</b>, deriving the initial root key with <code>HKDF-SHA256</code>.</span></li>
-        <li><span class="verb">Grow</span><span>Advance the flower forward with fresh
-          entropy taps so past states can't be re-derived &mdash; <b>forward
+          (the public part: how it grows) plus secret <b>entropy</b> (the part you
+          keep). That gives you a first key, mixed with <code>HKDF-SHA256</code>.</span></li>
+        <li><span class="verb">Grow</span><span>Push the flower forward with fresh
+          randomness so nobody can rewind it to an old key. That is <b>forward
           secrecy</b>.</span></li>
-        <li><span class="verb">Encrypt &amp; decrypt</span><span>Pull a fresh
-          per-message key and nonce from the current state and seal or open data
-          with <code>AES-256-GCM</code>.</span></li>
-        <li><span class="verb">Pollinate</span><span>Exchange <b>pollen</b> out of
-          band to agree a shared root with <b>no classical Diffie-Hellman</b>.</span></li>
-        <li><span class="verb">Heal</span><span>In two-party sessions, advance a
-          symmetric chain per message and run an <code>ML-KEM-768</code> step on
-          direction changes, so security recovers after a compromise (a KEM double
-          ratchet).</span></li>
-        <li><span class="verb">Back up</span><span>Press the flower into a
-          passphrase-encrypted file (<code>scrypt</code> + <code>AES-256-GCM</code>)
-          for an on-disk snapshot.</span></li>
+        <li><span class="verb">Encrypt &amp; decrypt</span><span>Take a fresh key
+          for each message from the flower's current state and lock or unlock your
+          data with <code>AES-256-GCM</code>.</span></li>
+        <li><span class="verb">Pollinate</span><span>Trade <b>pollen</b> off the
+          wire so two people end up with the same key, with <b>no
+          Diffie-Hellman</b> handshake.</span></li>
+        <li><span class="verb">Heal</span><span>In a two-way chat, every message
+          moves the key forward, and now and then it runs an <code>ML-KEM-768</code>
+          step so that even if someone steals your keys once, you recover.</span></li>
+        <li><span class="verb">Back up</span><span>Squeeze the flower into a file
+          locked with a passphrase (<code>scrypt</code> + <code>AES-256-GCM</code>)
+          when you need to save it.</span></li>
       </ul>
     </section>
     <div class="intro">
-      <p>Everything below is one genome, and it is <em>alive</em> in the sense
-        that counts here: it descends. <em>Plant</em> a seed to grow its ancestor,
-        <em>grow</em> it to carry the lineage one generation forward, or
-        <em>cross-pollinate</em> to breed a shared child genome with a peer. The
-        bouquet is that genome's <em>phenotype</em>: which flowers express, how
-        many, and how their colour drifts are all read straight out of the current
-        genome. Advance the lineage and the bunch evolves with it.</p>
-      <p class="lead-note">A full KEYflower genome is a tiny evolved organism from
-        an artificial-life field simulation &mdash; a small recurrent controller
-        plus a bit of chemistry, everything heritable. This page illustrates the
-        heredity with the same primitives the real library uses (Web Crypto:
-        SHA-256 + HKDF), computed live in your browser. It shows the shape of the
-        mechanics, not the production keystore.</p>
+      <p>Everything below is one genome, and it is <em>alive</em> in the way that
+        matters here: it has descendants. <em>Plant</em> a seed to grow the first
+        one, <em>grow</em> it to step one generation forward, or
+        <em>cross-pollinate</em> to breed a shared one with a peer. The bouquet is
+        what that genome looks like when it blooms: which flowers show up, how
+        many, and how their colour shifts all come straight from the genome. Move
+        the genome forward and the bunch changes with it.</p>
+      <p class="lead-note">A real KEYflower genome is a tiny evolved creature from
+        an artificial-life simulation: a small neural controller plus a little
+        chemistry, all of it inherited. This page just shows how that inheritance
+        works, using the same building blocks the real library uses (SHA-256 and
+        HKDF, run live in your browser). It is a picture of how it works, not the
+        real keystore.</p>
     </div>
 
     <div class="genome" id="panel" aria-live="polite"></div>
@@ -219,27 +219,26 @@
       <section>
         <p class="kicker">What a genome is</p>
         <h2>Not a password. <span class="lead">An organism.</span></h2>
-        <p>A KEYflower genome is everything heritable about one artificial-life
-          particle: a small recurrent neural controller plus the <b>chemistry</b>
-          that decides what absorbing its environment does to it. It is a living
-          lineage that evolved in a field simulation, not a string you typed. The
-          flowers here are that genome's <em>phenotype</em> &mdash; the body it
-          grows into &mdash; so changing the genome changes the bloom.</p>
-        <p>Planting a seed runs it through SHA-256 to fix the lineage's
-          <b>ancestor</b>. That step is fully deterministic, so the same seed
-          always grows the same ancestor, and therefore the same bouquet. This is
-          lesson one, made visible: <em>the line of descent is a reproducible
-          function of the seed, worth zero bits of key.</em> An attacker who learns
-          your seed can regrow this exact family tree and still get nowhere.</p>
-        <p class="muted">So where is the secret? In the real library, the secret
-          is the <b>entropy taps</b> folded into each generation as the flower
-          grows: fresh CSPRNG bytes, a peer's pollen, timing. Those are the
-          mutations nobody can replay, and they never appear on this page, because
-          they're the part you keep.</p>
+        <p>A KEYflower genome is everything a single artificial-life creature
+          passes on: a small neural controller plus the <b>chemistry</b> that says
+          what happens when it feeds. It is a living family line that evolved in a
+          simulation, not a word you typed. The flowers here are what that genome
+          grows into, so change the genome and you change the bloom.</p>
+        <p>Planting a seed runs it through SHA-256 to lock in the family's first
+          ancestor. That part is fully predictable: the same seed always grows the
+          same ancestor, and so the same bouquet. That is lesson one in plain
+          sight: <em>the family tree is just a repeatable result of the seed, and
+          it is worth zero bits of key.</em> Someone who steals your seed can
+          regrow the exact same tree and still get nowhere.</p>
+        <p class="muted">So where is the secret? In the real library it is the
+          <b>random entropy</b> folded into each new generation as the flower
+          grows: fresh random bytes, a peer's pollen, timing. Those are the changes
+          nobody can copy, and they never show up on this page, because they are
+          the part you keep.</p>
       </section>
 
       <section>
-        <p class="kicker">Growing = descent with modification</p>
+        <p class="kicker">Growing the flower</p>
         <h2>Forward only. <span class="lead">Never back up the tree.</span></h2>
         <p>Each <code>Grow</code> carries the lineage one generation forward: a
           child descends from the current genome, hashed together with its
@@ -247,65 +246,64 @@
         <ul>
           <li><code>child&#8345;&#8331;&#8321; = SHA-256(parent&#8345; &#8214; n+1)</code></li>
         </ul>
-        <p>In the real organism that step is a <b>mutation</b>: the controller's
-          weights and chemistry take a small heritable perturbation, at a mutation
-          rate that is itself heritable and drifts generation to generation. Here
-          the hash stands in for it &mdash; but the law that matters is the same.
-          Because a hash can't be run backwards, descent is <b>one-way</b>: you can
-          beget children forever, but you can never recover an ancestor from a
-          descendant. That is <b>forward secrecy</b>: if today's flower is
-          compromised, yesterday's messages stay sealed. Watch the generation
-          badge climb, each child diverge completely from its parent, and the
-          bouquet re-bloom as the lineage's new phenotype.</p>
+        <p>In the real creature that step is a <b>mutation</b>: the controller's
+          weights and chemistry shift a little, and even the mutation rate itself
+          is inherited and drifts over time. Here a hash stands in for that, but
+          the important rule is the same. Since you can't run a hash backward, the
+          line only goes <b>one way</b>: you can have children forever, but you can
+          never work back to an ancestor from a descendant. That is <b>forward
+          secrecy</b>: if today's flower is stolen, yesterday's messages stay
+          locked. Watch the generation number climb, each child look nothing like
+          its parent, and the bouquet bloom again as the family's new look.</p>
       </section>
 
       <section>
         <p class="kicker">Where the keys come from</p>
-        <h2>HKDF, not raw weights</h2>
-        <p>The genome is never used as a key directly. Every generation derives a
+        <h2>Never use the genome straight</h2>
+        <p>The genome is never used as a key on its own. Every generation makes a
           fresh <b>per-message key</b> with HKDF-SHA256:</p>
         <ul>
           <li><code>key&#8345; = HKDF(genome&#8345;, salt, "keyflower/msg/&#8230;")</code></li>
         </ul>
-        <p>That key is what would feed AES-256-GCM to encrypt one message. This is
-          lesson two: <em>never slice the raw genome</em>. It is a controller's
-          weight matrices &mdash; highly structured, correlated across every slice
-          &mdash; so raw bytes leak. An HKDF expansion whitens that structure into
-          something that measures as full entropy, and a new <code>info</code>
-          label per generation keeps each message key independent.</p>
+        <p>That key is what would feed AES-256-GCM to lock one message. That is
+          lesson two: <em>never cut keys straight out of the genome</em>. It is a
+          controller's weight tables, full of patterns that repeat across any slice
+          you take, so the raw bytes leak. HKDF scrambles those patterns into
+          something that measures as full-strength randomness, and a fresh
+          <code>info</code> label each generation keeps every message key
+          separate.</p>
       </section>
 
       <section>
         <p class="kicker">Cross-pollination</p>
         <h2>Two lineages, <span class="lead">one child, no handshake on the wire</span></h2>
-        <p>Two flowers can breed a shared genome by exchanging <b>pollen</b>
-          (a serialized genome) out of band. Each side crosses the two ancestors
-          by hashing them together in a fixed order, so both independently arrive
-          at the same <b>offspring genome</b>:</p>
+        <p>Two flowers can breed a shared genome by trading <b>pollen</b>
+          (a saved genome) off the wire. Each side crosses the two ancestors by
+          hashing them together in a set order, so both land on the same
+          <b>child genome</b> on their own:</p>
         <ul>
           <li><code>shared = SHA-256( sort(root_self, root_peer) )</code></li>
         </ul>
-        <p>The ordering makes it <b>commutative</b>: self&#8239;&#10219;&#8239;peer and
-          peer&#8239;&#10219;&#8239;self land on the same offspring. There is no
-          Diffie-Hellman exchange, so there's <b>no transcript to harvest now and
-          decrypt later</b> once quantum computers arrive. That's why KEYflower is
-          post-quantum: the cross is symmetric and happens off the wire. Hit
-          <code>Cross-pollinate</code> to pair with a fresh peer and see two
-          lineages resolve into one.</p>
+        <p>The set order makes it work either way: self then peer, or peer then
+          self, both reach the same child. There is no Diffie-Hellman handshake, so
+          there is <b>no recording for an attacker to save now and crack later</b>
+          once quantum computers show up. That is why KEYflower is post-quantum:
+          the mixing is symmetric and happens off the wire. Hit
+          <code>Cross-pollinate</code> to pair with a fresh peer and watch two
+          family lines merge into one.</p>
       </section>
 
       <section>
         <p class="kicker">Why they bloom as a bunch</p>
         <h2>A body, <span class="lead">not scattered cells</span></h2>
-        <p>The organism these genomes come from did not stop at single cells. Its
-          controller evolved verbs for living together: a cell can <b>adhere</b> to
-          keep its daughter bound into one body, <b>share</b> energy with its
-          bonded kin, <b>signal</b> them, and <b>bud</b> off a whole-body
-          disperser only once the body's pooled surplus clears a threshold.
-          Cooperation had to be earned, never given for free. The bouquet honours
-          that: the flowers a genome expresses grow tied together in a single
-          frame &mdash; one coordinated body &mdash; rather than as a grid of
-          separate blooms.</p>
+        <p>The creature these genomes come from did not stop at single cells. Its
+          controller learned ways to live together: a cell can <b>stick</b> to its
+          child so they stay one body, <b>share</b> energy with the cells it is
+          bonded to, <b>signal</b> them, and <b>bud</b> off a new flyaway only once
+          the whole body has enough energy saved up. Teamwork had to be earned,
+          never handed out free. The bouquet shows that: the flowers a genome grows
+          come up tied together in one frame, as a single body, instead of a grid
+          of separate blooms.</p>
       </section>
     </div>
   </div>
@@ -419,7 +417,7 @@
     const rows = state.lineage.slice(-7);
     const hidden = state.lineage.length - rows.length;
     els.lineage.innerHTML =
-      `<h4>Lineage &mdash; the line of descent${hidden > 0 ? ` (+${hidden} earlier)` : ""}</h4>` +
+      `<h4>Lineage, the family tree${hidden > 0 ? ` (+${hidden} earlier)` : ""}</h4>` +
       `<ol>` + rows.map((e, i) => {
         const now = (state.lineage.indexOf(e) === state.lineage.length - 1);
         return `<li class="${now ? "now" : ""}"><span class="g">gen ${e.gen}</span>` +
@@ -440,16 +438,16 @@
     const root = await sha256(enc.encode(seedStr));
     state = { label: seedStr, gen: 0, genome: root, lineage: [] };
     updateHash(seedStr);
-    await commit(`Planted <b>${escapeHtml(seedStr)}</b> &rarr; the lineage's ancestor at generation 0. ` +
-      `Plant the same seed anywhere and this exact ancestor grows back.`);
+    await commit(`Planted <b>${escapeHtml(seedStr)}</b>. This is the family's first ancestor, at generation 0. ` +
+      `Plant the same seed anywhere and the exact same ancestor grows back.`);
   }
 
   async function grow() {
     if (!state) return;
     state.gen += 1;
     state.genome = await sha256(concat(state.genome, u32(state.gen)));
-    await commit(`Descended to <b>gen ${state.gen}</b>. This child and its message ` +
-      `key diverge completely from the parent, and <b>gen ${state.gen - 1} can't be recovered</b> &mdash; forward secrecy.`);
+    await commit(`Grew to <b>gen ${state.gen}</b>. This child and its message ` +
+      `key look nothing like the parent, and <b>gen ${state.gen - 1} can't be gotten back</b>. That is forward secrecy.`);
   }
 
   function randomSeed() {
@@ -470,8 +468,8 @@
     const selfFp = hex(selfRoot).slice(0, 12), peerFp = hex(peerRoot).slice(0, 12);
     state = { label: `${state.label} ⧛ ${peerSeed}`, gen: 0, genome: shared, lineage: [] };
     await commit(`Crossed with peer <b>${escapeHtml(peerSeed)}</b>. ` +
-      `self&nbsp;fp ${selfFp}&hellip; and peer&nbsp;fp ${peerFp}&hellip; hash in fixed order to one ` +
-      `<b>offspring genome</b> &mdash; both sides compute it identically, with no Diffie-Hellman on the wire.`);
+      `self&nbsp;fp ${selfFp}&hellip; and peer&nbsp;fp ${peerFp}&hellip; hash in a set order to one ` +
+      `<b>child genome</b>, and both sides get the same answer, with no Diffie-Hellman on the wire.`);
   }
 
   function escapeHtml(s) {
