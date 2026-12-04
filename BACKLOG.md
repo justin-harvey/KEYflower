@@ -1,6 +1,6 @@
 # 🌼 KEYflower — Backlog & Handoff
 
-_Last updated: 2026-12-03_
+_Last updated: 2026-12-04_
 
 A software-PUF keystore you grow like a flower: the artificial-life field-sim's
 ever-evolving genome used as **symmetric, post-quantum key material**. Vetted
@@ -12,10 +12,11 @@ copyable file, so a **keyfile threat model**.
 
 - **Location:** `/home/nah/keyflower` — standalone, zero-build, ES modules.
 - **Run:** `npm test` → full gate (agility + library + ratchet + KATs + whole CLI
-  incl. chat + hybrid, 90 checks; `npm run test:cnsa-only` = 80 in CNSA-only mode,
-  all green); `node keyflower.mjs` runs just the library self-test.
-- **Repo:** `justin-harvey/KEYflower`, **PRIVATE**, `main` @ `dca57ad` pushed
-  (CNSA 2.0 M0–M6 via PR #2, then the `kf chat` transport, both landed 2026-12-03).
+  incl. chat + hybrid + live REPL, 98 checks; `npm run test:cnsa-only` = 88 in
+  CNSA-only mode, all green); `node keyflower.mjs` runs just the library self-test.
+- **Repo:** `justin-harvey/KEYflower`, **PRIVATE**, `main` @ `f9df5a2` pushed
+  (CNSA 2.0 M0–M6 via PR #2, the `kf chat` transport, then the X25519+ML-KEM hybrid
+  root step via PR #3 — all landed 2026-12-03). `kf chat live` landed 2026-12-04.
 - Spun out of the field sim (`~/field-sim`, repo `justin-harvey/galapa-git`) on
   2026-12-02, renamed from the old "PUF companion" to the botanical KEYflower.
 
@@ -51,10 +52,23 @@ transport between two already-pollinated flowers (shared `rootKey` = the ratchet
   `--expect`, a prekey altered under the signature is refused, responder-can't-
   send-first, a two-message same-chain round-trip persisted across invocations, a
   direction-change KEM step, consumed-key replay rejection, binary pipe.
-- **Still a first cut** (honest): each message is its own process (no long-lived
-  session loop / socket), single conversation, single device; the session file
-  escrows the live root (same trade-off as a flower backup); inherits the ratchet's
-  "known pattern, NOT audited" caveat.
+- **`kf chat live` SHIPPED (2026-12-04):** a long-lived REPL that holds ONE session
+  in memory and advances the ratchet line by line, so a conversation no longer
+  costs a process per message. A typed line is encrypted and the wire printed to
+  stdout (relay over any channel); a wire line pasted/piped in is decrypted and the
+  plaintext printed to stdout — distinguished by `looksLikeWire` (single-line JSON
+  with a `header`), with `:send`/`:recv` overrides and `:q` to quit. Human notes go
+  to stderr so stdout stays a clean one-line-per-message stream you can pipe. It
+  re-seals the session to disk after every step (same trade-off as `send`/`recv`),
+  so `live` interoperates with the one-shot verbs and a crash can't desync the
+  ratchet. Transport stays channel-agnostic (no socket/network baked in — pipe it
+  over ssh/nc/a file). Gate +8 (§10): multi-message in one process both ways,
+  out-of-order delivery over the REPL (skipped-key cache), and a live direction
+  change. ***Local REPL only*** — no network socket (deliberate), still single
+  conversation / single device.
+- **Still a first cut** (honest): single conversation, single device; the session
+  file escrows the live root (same trade-off as a flower backup); inherits the
+  ratchet's "known pattern, NOT audited" caveat.
 
 The CLI, the self-healing KEM double ratchet, the full CNSA 2.0 suite, and the
 `kf chat` transport have all shipped and are on `main`. Genome-informed displayed
@@ -69,13 +83,15 @@ the default now.
 1. **CNSA 2.0 tail (parallel-session owned):** FIPS-validated module (M6),
    third-party review, and generating the project release key
    (`npm run release:keygen -- --key <path outside the repo>`).
-2. **`kf chat` depth:** a long-lived session loop / socket (today each message is
-   its own process), out-of-order delivery exercised end-to-end through the CLI,
-   and multi-device. Coverage belongs in `test/run.mjs` §8.
+2. **`kf chat` depth (remaining):** a networked session (socket/WebSocket) and
+   multi-device. The long-lived session loop + out-of-order-over-the-CLI are DONE
+   (`kf chat live`, §10); what's left is deliberately out of scope for the
+   channel-agnostic design and would bake in a transport + add surface.
 3. **`pollinate` via QR** — the only remaining smaller-CLI item (needs a QR dep).
 
 **Done since (2026-12-03):** the **X25519 + ML-KEM hybrid** root step shipped as
-an opt-in (`kf chat start --hybrid`) — see "Hybrid root step" under Done below.
+an opt-in (`kf chat start --hybrid`, PR #3, now merged to `main`); and **`kf chat
+live`** (2026-12-04) — the long-lived in-memory REPL — see above and "Done" below.
 
 **Coordination:** Justin runs parallel Claude sessions on this repo; `main` moved
 mid-task on 2026-12-03 (the CNSA 2.0 PR #2 landed under an in-flight branch).
