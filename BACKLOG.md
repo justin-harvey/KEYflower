@@ -16,10 +16,10 @@ copyable file, so a **keyfile threat model**.
   test:cnsa-only` = 97 in CNSA-only mode, all green); `node keyflower.mjs` runs
   just the library self-test. `npm run fips:check` runs the M6 readiness probes;
   `npm run test:fips` runs the gate under a FIPS provider (SKIPPED if none).
-- **Repo:** `justin-harvey/KEYflower`, **PRIVATE**, `main` @ `8d6944a` pushed
+- **Repo:** `justin-harvey/KEYflower`, **PRIVATE**. Latest code change @ `12ac432`
   (CNSA 2.0 M0–M6 via PR #2, the `kf chat` transport, then the X25519+ML-KEM hybrid
-  root step via PR #3 — all landed 2026-12-03; `kf chat live` via PR #4 2026-12-04).
-  M6 FIPS-readiness tooling landed 2026-12-04.
+  root step via PR #3 — all landed 2026-12-03; `kf chat live` via PR #4 2026-12-04;
+  M6 FIPS-readiness tooling 2026-12-04). `main` is pushed and the tree is clean.
 - Spun out of the field sim (`~/field-sim`, repo `justin-harvey/galapa-git`) on
   2026-12-02, renamed from the old "PUF companion" to the botanical KEYflower.
 
@@ -30,8 +30,10 @@ Dec 2, 2026 advisory to move to post-quantum crypto now. New flowers are suite
 v2; `src/suite.mjs` is the only file that names an algorithm (`npm test`
 enforces it); `kf migrate` + `kf reseal` upgrade v1 flowers and files; pollen,
 prekeys and releases are signed with ML-DSA-87. Node 24+ is now required.
-Still open: FIPS-validated module (M6), third-party review, and generating the
-project release key (`npm run release:keygen -- --key <path outside repo>`).
+Still open: M6 on a real FIPS host (the readiness tooling now exists — `npm run
+fips:check` / `npm run test:fips`, see "Open follow-ups" §1), third-party review,
+and generating the project release key (`npm run release:keygen -- --key <path
+outside repo>`).
 
 **`kf chat` SESSION TRANSPORT SHIPPED (2026-12-03), on top of the CNSA 2.0 line.**
 The ML-KEM double ratchet is now a persisted, one-message-per-invocation CLI
