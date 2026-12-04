@@ -45,7 +45,7 @@ const section = (t) => console.log(`\n${t}`);
 section("0. Crypto agility (algorithm names only in src/suite.mjs)");
 {
   const ALLOWED = new Set(["src/suite.mjs", "src/runtime.mjs"]); // runtime.mjs probes key types
-  const ALGO = /(["'`])(sha-?(256|384|512)|sha3-\d+|aes-\d+-gcm|ml-kem-\d+|ml-dsa-\d+|scrypt|pbkdf2)\1/i;
+  const ALGO = /(["'`])(sha-?(256|384|512)|sha3-\d+|aes-\d+-gcm|ml-kem-\d+|ml-dsa-\d+|scrypt|pbkdf2|x25519|x448|ed25519|ecdh)\1/i;
   const CRYPTO_IMPORT = /from\s+["'](node:)?crypto["']|require\(\s*["'](node:)?crypto["']\s*\)/;
   const files = ["keyflower.mjs", "ratchet.mjs", "cli.mjs", "session.mjs"];
   for (const d of ["src", "scripts"]) {
@@ -353,6 +353,39 @@ try {
   check(sent.status === 0 && sent.stdout.length > 0, "Alice sends raw bytes via stdin → wire on stdout");
   const got = kfRaw(["chat", "recv", "-", "-s", bSession], sent.stdout);
   check(got.status === 0 && got.stdout.equals(chatBlob), "Bob receives raw bytes byte-identical (binary-safe)");
+
+  // -------------------------------------------------------------------------
+  // 9. hybrid chat: --hybrid folds an X25519 leg into every root step. Reuses
+  //    the same pollinated flowers, with fresh sessions.
+  // -------------------------------------------------------------------------
+  section("9. hybrid chat (--hybrid: X25519 + ML-KEM root step)");
+  const haSession = join(dir, "alice.hybrid.session"), hbSession = join(dir, "bob.hybrid.session");
+  const hInvite = join(dir, "bob.hybrid.invite.json");
+
+  check(kf(["chat", "start", "--role", "responder", "-f", bFile, "-s", hbSession, "--invite", hInvite, "--hybrid"]).status === 0,
+    "Bob starts a hybrid responder session");
+  const hInviteJson = JSON.parse(readFileSync(hInvite, "utf8"));
+  check(hInviteJson.hybrid === true && typeof hInviteJson.dhPrekey === "string" && typeof hInviteJson.sig === "string",
+    "the hybrid invite carries a signed X25519 prekey");
+
+  // A swapped X25519 prekey must break the signature just like the ML-KEM one.
+  const hForged = { ...hInviteJson, dhPrekey: hInviteJson.dhPrekey.slice(0, -2) + (hInviteJson.dhPrekey.endsWith("AA") ? "BB" : "AA") };
+  const hForgedFile = join(dir, "forged.hybrid.invite.json");
+  writeFileSync(hForgedFile, JSON.stringify(hForged));
+  check(kf(["chat", "start", "--role", "initiator", "-f", aFile, "-s", join(dir, "hx.session"), "--invite", hForgedFile]).status === 1,
+    "a hybrid invite whose X25519 prekey was altered under the signature is refused");
+
+  check(kf(["chat", "start", "--role", "initiator", "-f", aFile, "-s", haSession, "--invite", hInvite, "--expect", bFp]).status === 0,
+    "Alice starts a hybrid initiator session (auto-detected from the signed bundle)");
+
+  const hc1 = join(dir, "hc1.kfmsg"), hc2 = join(dir, "hc2.kfmsg");
+  const ho1 = join(dir, "hc1.txt"), ho2 = join(dir, "hc2.txt");
+  check(sendTo(haSession, "hybrid hi", hc1).status === 0, "Alice sends a hybrid message");
+  const hc1Json = JSON.parse(readFileSync(hc1, "utf8"));
+  check(typeof hc1Json.header.dh === "string", "the wire header carries the sender's fresh X25519 key");
+  check(recvTo(hbSession, hc1, ho1).status === 0 && readFileSync(ho1, "utf8") === "hybrid hi", "Bob receives the hybrid message");
+  check(sendTo(hbSession, "hybrid reply", hc2).status === 0, "Bob replies (direction change → fresh ML-KEM + X25519)");
+  check(recvTo(haSession, hc2, ho2).status === 0 && readFileSync(ho2, "utf8") === "hybrid reply", "Alice receives the hybrid reply across a KEM+DH step");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

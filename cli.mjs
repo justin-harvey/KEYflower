@@ -209,6 +209,7 @@ function parse(argv) {
   for (let i = 0; i < argv.length; i++) {
     let a = argv[i];
     if (a === "--force") { opts.force = true; continue; }
+    if (a === "--hybrid") { opts.hybrid = true; continue; }
     if (a.startsWith("--")) { const k = a.slice(2); opts[k] = argv[++i]; continue; }
     if (a.startsWith("-") && a.length === 2) { const k = alias[a[1]] || a[1]; opts[k] = argv[++i]; continue; }
     pos.push(a);
@@ -232,9 +233,10 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
   kf reseal <file.kf>... [-o OUT] [-f FILE]                 re-encrypt sealed files under the flower's suite
 
   kf chat start --role initiator|responder [-f FILE] [-s SESSION]
-        responder also: --invite OUT.json  (the ML-DSA-signed prekey; give it to the initiator)
+        responder also: --invite OUT.json [--hybrid]  (the ML-DSA-signed prekey; give it to the initiator)
         initiator  also: --invite PEER.json [--expect FPR]  (--expect pins the signer's fingerprint)
                                                             open a self-healing ratchet session
+        --hybrid: fold an extra X25519 leg into each root step (v2+, defense-in-depth)
   kf chat send [MSG | -] [--text STR] [-s SESSION] [-o OUT.kfmsg]
                                                             encrypt one message, advance the ratchet
   kf chat recv [IN.kfmsg | -] [-s SESSION] [-o OUT]         decrypt one message, advance the ratchet
@@ -403,19 +405,26 @@ async function main() {
           const s = getSuite(f.suite);
           const sharedRoot = f.rootKey;
 
+          // --hybrid: fold an extra X25519 leg into every root step (defense-in-
+          // depth). It needs the signed bundle to carry the intent, so it requires
+          // a suite with signatures (v2+); the initiator picks it up automatically.
+          const hybrid = !!opts.hybrid;
+          if (hybrid && !s.sig) die(`--hybrid needs a signed suite (v2+); ${s.label} has no signatures. Migrate the flower first: kf migrate -f ${file}`);
+
           if (role === "responder") {
             // Publish a one-time ML-KEM prekey out-of-band; a v2 responder SIGNS it
             // with its ML-DSA-87 identity so the initiator can bind the first KEM
-            // step to the flower it pollinated with.
-            const prekey = responderPrekey(s.id);
+            // step to the flower it pollinated with. --hybrid also mints a signed
+            // X25519 prekey in the same bundle.
+            const prekey = responderPrekey(s.id, { hybrid });
             const st = initResponder(sharedRoot, prekey, { suite: s.id });
             const invite = opts.invite || `${sessionFile}.invite.json`;
             const bundle = s.sig
-              ? prekeyBundle(f.identity, prekey, s.id)
+              ? prekeyBundle(f.identity, prekey, s.id, { hybrid })
               : { v: s.id, prekey: pubToWire(prekey.publicKey) }; // v1: unsigned
             writeFileSync(invite, JSON.stringify(bundle, null, 2));
             saveSession(st, sessionFile, pass);
-            ok(`chat session (responder, ${s.label}) ready → ${sessionFile}`);
+            ok(`chat session (responder, ${s.label}${hybrid ? ", hybrid X25519+ML-KEM" : ""}) ready → ${sessionFile}`);
             ok(`${s.sig ? "signed " : ""}invite for the initiator → ${invite} (responder must receive before it can send)`);
             if (s.sig) note(false, `your identity fingerprint: ${identityFingerprint(f)} — read it to your peer so they can --expect it`);
           } else {
@@ -432,7 +441,7 @@ async function main() {
             try { st = initInitiator(sharedRoot, peerPrekey, { suite: s.id }); }
             catch (e) { die(e.message); }
             saveSession(st, sessionFile, pass);
-            ok(`chat session (initiator, ${s.label}) ready → ${sessionFile} (send the first message)`);
+            ok(`chat session (initiator, ${s.label}${st.hybrid ? ", hybrid X25519+ML-KEM" : ""}) ready → ${sessionFile} (send the first message)`);
             if (s.sig && opts.expect == null) {
               note(false, `invite signed by ${identityFingerprint(inv)} — confirm it out-of-band, or re-run with --expect "<fingerprint>"`);
             }

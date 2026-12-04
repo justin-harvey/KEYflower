@@ -125,7 +125,16 @@ ML-DSA-87 identity, all native in Node 24: post-quantum, no Diffie-Hellman, no
 new dependency. Drive it from the terminal with `kf chat start|send|recv` (above):
 the signed prekey is the invite, `--expect` pins the peer's fingerprint, and the
 session is pressed to disk between messages with the same passphrase envelope as a
-flower. Design and honest caveats:
+flower.
+
+Add `--hybrid` to `kf chat start --role responder` for belt-and-suspenders: each
+root step then also folds an **X25519** ECDH secret in alongside the ML-KEM one
+(concatenated into the root HKDF, never XOR), so the session survives a future
+break of *either* primitive. It is opt-in and advertised inside the responder's
+signed prekey bundle, so both ends agree over an authenticated channel; the
+default stays pure ML-KEM (X25519 is not a CNSA 2.0 algorithm). This strengthens,
+never weakens, the post-quantum claim — security is the max of the two legs.
+Design and honest caveats:
 **[RATCHET-DESIGN.md](./RATCHET-DESIGN.md)**. It implements a known pattern and is
 **not an audited protocol**.
 

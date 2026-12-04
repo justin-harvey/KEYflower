@@ -46,16 +46,24 @@ attacker who holds your state sees everything you send, so recovery has to come
 from key material they can't derive — which is what public-key (here, a KEM)
 buys. Hence a KEM is not a nicety, it is the minimum.
 
-### Why not hybrid (X25519 + ML-KEM)?
+### Hybrid (X25519 + ML-KEM) — available, opt-in, not the default
 
 Apple PQ3 and Signal's PQXDH use a **hybrid** so a future break of the ML-KEM
-*implementation* still leaves classical security standing. Hybrid would **not**
-void our PQ claim (security is the max of the two legs). We still choose
-**pure ML-KEM** because KEYflower's entire identity is "no DH anywhere, so the PQ
-argument needs no asterisk," and FIPS 203 is a standardized, vetted primitive
-shipped by OpenSSL. Hybrid is recorded as an explicit future hardening, not the
-default. If adopted, combine the two secrets by concatenation into the root HKDF
-(`ikm = kem_ss || dh_ss`), never XOR.
+*implementation* still leaves classical security standing. Hybrid does **not**
+void our PQ claim (security is the max of the two legs). The **default stays pure
+ML-KEM** because KEYflower's identity is "no DH anywhere, so the PQ argument needs
+no asterisk," and FIPS 203 is a standardized, vetted primitive shipped by OpenSSL.
+
+The hybrid is now **implemented as an explicit opt-in** (`kf chat start --hybrid`,
+or `responderPrekey(.., { hybrid:true })`). Each root step folds a fresh X25519
+ECDH secret in alongside the ML-KEM secret, by **concatenation** into the root
+HKDF (`ikm = kem_ss || dh_ss`), **never XOR**. Both ends agree on hybrid over the
+responder's **ML-DSA-87-signed prekey bundle** (the `hybrid` flag and the X25519
+prekey ride inside the signed body), so a downgrade or a swapped X25519 key is
+caught. A hybrid receiver refuses a step with no X25519 key, so there is no silent
+fall-back to KEM-only. When hybrid is off the wire is byte-for-byte unchanged.
+X25519 is not a CNSA 2.0 algorithm, so it is the one classical primitive in the
+codebase and lives — like every algorithm name — only in `src/suite.mjs`.
 
 ## 3. The enabling finding: ML-KEM is native in Node 24
 

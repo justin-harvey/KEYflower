@@ -12,8 +12,8 @@ copyable file, so a **keyfile threat model**.
 
 - **Location:** `/home/nah/keyflower` — standalone, zero-build, ES modules.
 - **Run:** `npm test` → full gate (agility + library + ratchet + KATs + whole CLI
-  incl. chat, 81 checks; `npm run test:cnsa-only` = 71 in CNSA-only mode, all
-  green); `node keyflower.mjs` runs just the library self-test.
+  incl. chat + hybrid, 90 checks; `npm run test:cnsa-only` = 80 in CNSA-only mode,
+  all green); `node keyflower.mjs` runs just the library self-test.
 - **Repo:** `justin-harvey/KEYflower`, **PRIVATE**, `main` @ `dca57ad` pushed
   (CNSA 2.0 M0–M6 via PR #2, then the `kf chat` transport, both landed 2026-12-03).
 - Spun out of the field sim (`~/field-sim`, repo `justin-harvey/galapa-git`) on
@@ -72,10 +72,10 @@ the default now.
 2. **`kf chat` depth:** a long-lived session loop / socket (today each message is
    its own process), out-of-order delivery exercised end-to-end through the CLI,
    and multi-device. Coverage belongs in `test/run.mjs` §8.
-3. **Hybrid step** — optional X25519+ML-KEM combined secret (strictly stronger;
-   does NOT void the PQ claim, security is the max of the two legs). Combine by
-   concatenation into the root HKDF, never XOR. Regenerate the KATs after.
-4. **`pollinate` via QR** — the only remaining smaller-CLI item (needs a QR dep).
+3. **`pollinate` via QR** — the only remaining smaller-CLI item (needs a QR dep).
+
+**Done since (2026-12-03):** the **X25519 + ML-KEM hybrid** root step shipped as
+an opt-in (`kf chat start --hybrid`) — see "Hybrid root step" under Done below.
 
 **Coordination:** Justin runs parallel Claude sessions on this repo; `main` moved
 mid-task on 2026-12-03 (the CNSA 2.0 PR #2 landed under an in-flight branch).
@@ -162,6 +162,25 @@ pushed, Netlify auto-deploys).
 
 ## Done
 
+- **Hybrid root step (X25519 + ML-KEM), opt-in (2026-12-03).** `kf chat start
+  --hybrid` (and `responderPrekey(.., { hybrid:true })`) folds a fresh X25519 ECDH
+  secret into each ratchet root step alongside the ML-KEM secret, **concatenated**
+  into the root HKDF (`ikm = kem_ss || dh_ss`), never XOR. Strictly stronger
+  defense-in-depth: the root survives a break of *either* primitive (security =
+  max of the two legs), and it does NOT void the PQ claim because the ML-KEM leg
+  still carries it alone. Opt-in only; default stays pure ML-KEM (X25519 is not a
+  CNSA 2.0 algorithm). Both ends negotiate hybrid over the responder's
+  **ML-DSA-87-signed prekey bundle** (the `hybrid` flag + X25519 prekey ride inside
+  the signed body, so a downgrade or swapped X25519 key is caught); a hybrid
+  receiver refuses a step with no X25519 key (no silent KEM-only fallback). When
+  off the wire is byte-for-byte unchanged, so existing v1/v2 sessions and KATs are
+  untouched — **no KAT regeneration needed** (the ratchet uses fresh random keys,
+  it has no pinned vectors). Touched `src/suite.mjs` (the one `x25519` home:
+  `HYBRID_DH`/`dhKeypair`/`dhDerive`), `ratchet.mjs` (fold + header `dh` + signed
+  bundle), `session.mjs` (persist the X25519 half + flags), `cli.mjs` (`--hybrid`).
+  Gate +9 CLI checks + a ratchet self-test §9 (→ **90 checks**, 80 CNSA-only, green
+  both modes); agility regex §0 extended to cover `x25519`. CRYPTO.md §4/§7 +
+  RATCHET-DESIGN.md §2 + README updated.
 - **`test/run.mjs` — the test gate.** `npm test` now runs three layers, any
   failure → non-zero exit: (1) `keyflower.mjs` + `ratchet.mjs` self-tests as
   subprocesses (their pinned KATs/demos stay untouched — we only assert a clean

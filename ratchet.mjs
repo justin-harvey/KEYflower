@@ -13,7 +13,16 @@
 //
 // The asymmetric step is FIPS 203 ML-KEM (native in Node 24 / OpenSSL 3.5) —
 // NOT Diffie-Hellman. That is the whole point: there is no Shor-breakable
-// trapdoor, so the post-quantum claim in CRYPTO.md stays unqualified. Algorithms
+// trapdoor, so the post-quantum claim in CRYPTO.md stays unqualified.
+//
+// OPTIONAL HYBRID: a session can also fold an X25519 ECDH secret into each root
+// step, ALONGSIDE the ML-KEM secret (concatenated, never XORed). This is strictly
+// stronger defense-in-depth — the root survives unless BOTH the lattice KEM and
+// X25519 fall — and does NOT void the PQ claim, since the ML-KEM leg still carries
+// it alone. It is opt-in (a hybrid responder advertises it in its SIGNED prekey
+// bundle, so both ends agree over an authenticated channel); the default is pure
+// ML-KEM. When off, the wire is byte-for-byte what it was before hybrid existed.
+// Algorithms
 // come from the session's SUITE (src/suite.mjs): v2 (the default, CNSA 2.0) uses
 // ML-KEM-1024 + HKDF-SHA384 + AES-256-GCM; v1 (legacy) uses ML-KEM-768 +
 // HKDF-SHA256. Both ends must run the same suite; a message from another suite
@@ -24,6 +33,7 @@ import {
   suite as getSuite, CURRENT, hkdf as suiteHkdf, seal, open, randomBytes,
   kemKeypair, kemEncapsulate, kemDecapsulate, pubToWire, keyAlgorithm,
   canonical, signWire, verifyWire, identityKeypair, cnsaOnly,
+  dhKeypair, dhDerive,
 } from "./src/suite.mjs"; // also asserts the runtime (Node 24+, ML-KEM)
 
 const MAX_SKIP = 1024; // cap the skipped-message-key cache (memory-exhaustion guard)
@@ -68,11 +78,20 @@ const pubWire = pubToWire;
 // The responder's prekey public half rides out-of-band in the same pollen.
 // `suite` defaults to the current one (v2, ML-KEM-1024); both ends must agree.
 
-export function responderPrekey(suiteId = CURRENT) { return kemKeypair(getSuite(suiteId)); }
+// A one-time prekey the responder publishes. `hybrid` also mints an X25519 half
+// (attached as `.dh`) so the first root step can carry both legs; the pure-KEM
+// shape (`.publicKey`/`.privateKey`) is unchanged, so non-hybrid callers see no
+// difference.
+export function responderPrekey(suiteId = CURRENT, { hybrid = false } = {}) {
+  const kp = kemKeypair(getSuite(suiteId));
+  if (hybrid) kp.dh = dhKeypair();
+  return kp;
+}
 
 function newSession(s, fields) {
   return {
-    suite: s.id, CKs: null, CKr: null, Ns: 0, Nr: 0, PN: 0, skipped: new Map(), ...fields,
+    suite: s.id, CKs: null, CKr: null, Ns: 0, Nr: 0, PN: 0, skipped: new Map(),
+    hybrid: false, peerDhPubWire: null, sendDhPub: null, ...fields,
   };
 }
 
@@ -85,10 +104,14 @@ function newSession(s, fields) {
 // every direction change (decision recorded in the CNSA 2.0 milestone plan).
 const prekeyMessage = (s, body) => Buffer.from(`${s.ratchetDomain}/prekey\n${canonical(body)}`, "utf8");
 
-export function prekeyBundle(identity, prekeyKeypair, suiteId = CURRENT) {
+export function prekeyBundle(identity, prekeyKeypair, suiteId = CURRENT, { hybrid = false } = {}) {
   const s = getSuite(suiteId);
   if (!s.sig) throw new Error(`suite v${s.id} has no signed prekeys; pass the prekey public key directly`);
+  if (hybrid && !prekeyKeypair.dh) throw new Error("hybrid prekey bundle needs a prekey from responderPrekey(.., { hybrid: true })");
   const body = { v: s.id, prekey: pubWire(prekeyKeypair.publicKey), identity: identity.pub };
+  // The hybrid intent and the X25519 prekey ride INSIDE the signed body, so both
+  // ends agree on hybrid over an authenticated channel and a swap is caught.
+  if (hybrid) { body.hybrid = true; body.dhPrekey = pubWire(prekeyKeypair.dh.publicKey); }
   return { ...body, sig: signWire(s, identity.priv, prekeyMessage(s, body)) };
 }
 
@@ -102,14 +125,19 @@ export function verifyPrekeyBundle(bundle, suiteId = CURRENT) {
 // `peerPrekey`: v1 = the prekey public wire string; v2+ = a signed bundle.
 export function initInitiator(sharedRoot, peerPrekey, { suite = CURRENT, peerIdentity } = {}) {
   const s = getSuite(suite);
-  let peerPubWire = peerPrekey;
+  let peerPubWire = peerPrekey, hybrid = false, peerDhPubWire = null;
   if (s.sig) {
     if (!verifyPrekeyBundle(peerPrekey, s.id)) throw new Error("peer prekey bundle is missing or its signature is invalid");
     if (peerIdentity != null && peerPrekey.identity !== peerIdentity) throw new Error("peer prekey is signed by an unexpected identity");
     peerPubWire = peerPrekey.prekey;
+    if (peerPrekey.hybrid) { // the responder asked for a hybrid session (authenticated)
+      if (!peerPrekey.dhPrekey) throw new Error("hybrid prekey bundle is missing its X25519 prekey");
+      hybrid = true; peerDhPubWire = peerPrekey.dhPrekey;
+    }
   }
   return newSession(s, {
     rootKey: Buffer.from(sharedRoot), self: null, peerPubWire, peerPrekeyPriv: null, needSendStep: true,
+    hybrid, peerDhPubWire,
   });
 }
 
@@ -120,6 +148,7 @@ export function initResponder(sharedRoot, prekeyKeypair, { suite = CURRENT } = {
   }
   return newSession(s, {
     rootKey: Buffer.from(sharedRoot), self: prekeyKeypair, peerPubWire: null, peerPrekeyPriv: prekeyKeypair.privateKey, needSendStep: false,
+    hybrid: !!prekeyKeypair.dh, // the X25519 half rides on the prekey (self.dh)
   });
 }
 
@@ -137,9 +166,19 @@ function sendStep(s, st) {
   // — reordering and small losses within a chain stay decryptable.
   // kemEncapsulate refuses a peer key that isn't this suite's KEM (no downgrade).
   const { sharedKey, ciphertext } = kemEncapsulate(s, st.peerPubWire);
-  const r = rootKDF(s, st.rootKey, sharedKey);
-  st.rootKey = r.rootKey; st.CKs = r.chainKey;
   st.self = kemKeypair(s);
+  let secret = sharedKey;
+  if (st.hybrid) {
+    // Fold a fresh X25519 ECDH secret in ALONGSIDE the KEM secret (concatenated,
+    // never XORed): DH our new private half against the peer's current public one,
+    // and publish our new public half for the peer to answer on the next turn.
+    const dh = dhKeypair();
+    secret = Buffer.concat([sharedKey, dhDerive(dh.privateKey, st.peerDhPubWire)]);
+    st.self.dh = dh;
+    st.sendDhPub = pubToWire(dh.publicKey);
+  }
+  const r = rootKDF(s, st.rootKey, secret);
+  st.rootKey = r.rootKey; st.CKs = r.chainKey;
   st.sendCt = ciphertext.toString("base64");
   st.PN = st.Ns; st.Ns = 0;
 }
@@ -151,6 +190,7 @@ export function ratchetEncrypt(st, plaintext) {
   const { messageKey, next } = chainKDF(s, st.CKs);
   st.CKs = next;
   const base = { pub: pubWire(st.self.publicKey), ct: st.sendCt, pn: st.PN, n: st.Ns };
+  if (st.hybrid) base.dh = st.sendDhPub; // our fresh X25519 public half (bound by the GCM tag via AAD)
   const header = s.id === 1 ? base : { v: s.id, ...base };
   st.Ns++;
   const { key, nonce } = aead(s, messageKey);
@@ -186,7 +226,16 @@ function recvStep(s, st, header) {
   skipRecv(s, st, header.pn); // finish out the previous receiving chain
   const privKey = st.self ? st.self.privateKey : st.peerPrekeyPriv;
   const sharedKey = kemDecapsulate(privKey, Buffer.from(header.ct, "base64"));
-  const r = rootKDF(s, st.rootKey, sharedKey);
+  let secret = sharedKey;
+  if (st.hybrid) {
+    // Mirror of sendStep: DH our last-published private half (self.dh) against the
+    // sender's fresh public half. A hybrid session refuses a step with no X25519
+    // key — there is no silent fallback to KEM-only.
+    if (!header.dh) throw new Error("hybrid ratchet step is missing its X25519 public key");
+    secret = Buffer.concat([sharedKey, dhDerive(st.self.dh.privateKey, header.dh)]);
+    st.peerDhPubWire = header.dh;
+  }
+  const r = rootKDF(s, st.rootKey, secret);
   st.rootKey = r.rootKey; st.CKr = r.chainKey;
   st.peerPubWire = header.pub;
   st.Nr = 0;
@@ -319,6 +368,35 @@ function demo() {
   const malBundle = prekeyBundle(malId, evilPre); // validly signed by Mallory
   ok(tries(() => initInitiator(sharedRoot, malBundle, { peerIdentity: bobId.pub })) === null,
      "a validly signed prekey from the wrong identity is refused when Bob's identity is pinned");
+
+  // 9. Hybrid root step (X25519 + ML-KEM): opt-in, authenticated, strictly stronger.
+  console.log("\n9. Hybrid X25519 + ML-KEM root step (opt-in defense-in-depth)");
+  const hPrekey = responderPrekey(CURRENT, { hybrid: true });
+  const hBundle = prekeyBundle(bobId, hPrekey, CURRENT, { hybrid: true });
+  ok(hBundle.hybrid === true && typeof hBundle.dhPrekey === "string", "a hybrid prekey bundle carries a signed X25519 prekey");
+  ok(verifyPrekeyBundle(hBundle), "the hybrid bundle verifies under Bob's identity");
+  const makeHybrid = () => [initInitiator(sharedRoot, hBundle, { peerIdentity: bobId.pub }), initResponder(sharedRoot, hPrekey)];
+  let [ha, hb] = makeHybrid();
+  ok(ha.hybrid && hb.hybrid, "both ends negotiated hybrid from the signed bundle");
+  const hm = ratchetEncrypt(ha, "hybrid hello");
+  ok(typeof hm.header.dh === "string", "a hybrid message header carries the sender's fresh X25519 key");
+  ok(ratchetDecrypt(hb, hm) === "hybrid hello", "A→B hybrid round-trips");
+  ok(ratchetDecrypt(ha, ratchetEncrypt(hb, "hi back")) === "hi back", "B→A hybrid (direction change → fresh ML-KEM + X25519)");
+
+  // Self-healing still holds with both legs.
+  [ha, hb] = makeHybrid();
+  ratchetDecrypt(hb, ratchetEncrypt(ha, "pre-compromise"));
+  const hStolen = cloneState(hb);
+  ratchetDecrypt(ha, ratchetEncrypt(hb, "my turn"));
+  const hHealed = ratchetEncrypt(ha, "post-heal secret");
+  ok(ratchetDecrypt(hb, hHealed) === "post-heal secret", "the real Bob follows the hybrid conversation after the heal");
+  ok(tries(() => ratchetDecrypt(hStolen, hHealed)) === null, "a stolen hybrid snapshot cannot decrypt after the heal");
+
+  // No silent downgrade: a step with its X25519 key stripped is refused.
+  [ha, hb] = makeHybrid();
+  const good9 = ratchetEncrypt(ha, "x");
+  const noDh = { ...good9, header: { ...good9.header } }; delete noDh.header.dh;
+  ok(tries(() => ratchetDecrypt(cloneState(hb), noDh)) === null, "a hybrid step with its X25519 key removed is refused (no KEM-only fallback)");
 
   console.log(`\nDone.${process.exitCode ? " (some checks FAILED)" : " all checks passed."}`);
 }

@@ -131,6 +131,31 @@ export function kemEncapsulate(s, peerPubWire) {
 
 export const kemDecapsulate = (privateKey, ciphertext) => nc.decapsulate(privateKey, ciphertext);
 
+// --- hybrid classical leg (X25519) ----------------------------------------------
+//
+// OPTIONAL defense-in-depth for the ratchet's root step: an X25519 ECDH secret
+// folded in ALONGSIDE the ML-KEM secret (concatenated into the root HKDF, never
+// XORed). The root then stays secret unless BOTH the lattice KEM and X25519 are
+// broken — security is the max of the two legs. It does NOT weaken the post-
+// quantum claim, because the ML-KEM leg is still there and still carries the
+// whole burden on its own; the classical leg only adds a second lock.
+//
+// X25519 is NOT a CNSA 2.0 algorithm (CNSA wants PQ-only), so this is the one
+// classical primitive in the codebase. It lives here like every other algorithm
+// name, and a hybrid session is strictly opt-in (`kf chat start --hybrid`); the
+// default stays pure CNSA 2.0. Key material travels as the same SPKI/PKCS#8 wire
+// the KEM and signature keys use. The 32-byte ECDH secret comes from
+// crypto.diffieHellman over two X25519 KeyObjects.
+export const HYBRID_DH = "x25519";
+
+export const dhKeypair = () => nc.generateKeyPairSync(HYBRID_DH);
+
+export function dhDerive(privateKey, peerPubWire) {
+  const pub = pubFromWire(peerPubWire);
+  if (keyAlgorithm(pub) !== HYBRID_DH) throw new Error(`peer hybrid key is ${keyAlgorithm(pub)}, hybrid requires ${HYBRID_DH}`);
+  return nc.diffieHellman({ privateKey, publicKey: pub });
+}
+
 // --- signatures (ML-DSA) --------------------------------------------------------
 
 function needSig(s) {

@@ -36,10 +36,18 @@ export function serializeSession(st) {
     peerPubWire: st.peerPubWire ?? null,
     sendCt: st.sendCt ?? null,
     self: st.self
-      ? { pub: pubToWire(st.self.publicKey), priv: privToWire(st.self.privateKey) }
+      ? {
+          pub: pubToWire(st.self.publicKey), priv: privToWire(st.self.privateKey),
+          // the X25519 half (hybrid sessions only) rides on the same keypair
+          ...(st.self.dh ? { dhPub: pubToWire(st.self.dh.publicKey), dhPriv: privToWire(st.self.dh.privateKey) } : {}),
+        }
       : null,
     peerPrekeyPriv: st.peerPrekeyPriv ? privToWire(st.peerPrekeyPriv) : null,
     skipped: [...st.skipped.entries()].map(([k, v]) => [k, v.toString("hex")]),
+    // hybrid (X25519 + ML-KEM) root-step state; absent/false on a pure-KEM session
+    hybrid: !!st.hybrid,
+    peerDhPubWire: st.peerDhPubWire ?? null,
+    sendDhPub: st.sendDhPub ?? null,
   };
 }
 
@@ -54,10 +62,16 @@ export function deserializeSession(o) {
     peerPubWire: o.peerPubWire ?? null,
     sendCt: o.sendCt ?? undefined,
     self: o.self
-      ? { publicKey: pubFromWire(o.self.pub), privateKey: privFromWire(o.self.priv) }
+      ? {
+          publicKey: pubFromWire(o.self.pub), privateKey: privFromWire(o.self.priv),
+          ...(o.self.dhPub ? { dh: { publicKey: pubFromWire(o.self.dhPub), privateKey: privFromWire(o.self.dhPriv) } } : {}),
+        }
       : null,
     peerPrekeyPriv: o.peerPrekeyPriv ? privFromWire(o.peerPrekeyPriv) : null,
     skipped: new Map((o.skipped ?? []).map(([k, v]) => [k, Buffer.from(v, "hex")])),
+    hybrid: !!o.hybrid,
+    peerDhPubWire: o.peerDhPubWire ?? null,
+    sendDhPub: o.sendDhPub ?? null,
   };
 }
 
