@@ -17,6 +17,7 @@
     "release:sign": "node scripts/release.mjs sign",
     "release:verify": "node scripts/release.mjs verify",
     "test:cnsa-only": "KEYFLOWER_REQUIRE_CNSA2=1 node test/run.mjs",
-    "test:fips": "NODE_OPTIONS=--force-fips node test/run.mjs"
+    "test:fips": "node scripts/test-fips.mjs",
+    "fips:check": "node scripts/fips-check.mjs"
   }
 }

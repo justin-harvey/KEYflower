@@ -12,11 +12,14 @@ copyable file, so a **keyfile threat model**.
 
 - **Location:** `/home/nah/keyflower` — standalone, zero-build, ES modules.
 - **Run:** `npm test` → full gate (agility + library + ratchet + KATs + whole CLI
-  incl. chat + hybrid + live REPL, 98 checks; `npm run test:cnsa-only` = 88 in
-  CNSA-only mode, all green); `node keyflower.mjs` runs just the library self-test.
-- **Repo:** `justin-harvey/KEYflower`, **PRIVATE**, `main` @ `f9df5a2` pushed
+  incl. chat + hybrid + live REPL + FIPS readiness, 107 checks; `npm run
+  test:cnsa-only` = 97 in CNSA-only mode, all green); `node keyflower.mjs` runs
+  just the library self-test. `npm run fips:check` runs the M6 readiness probes;
+  `npm run test:fips` runs the gate under a FIPS provider (SKIPPED if none).
+- **Repo:** `justin-harvey/KEYflower`, **PRIVATE**, `main` @ `8d6944a` pushed
   (CNSA 2.0 M0–M6 via PR #2, the `kf chat` transport, then the X25519+ML-KEM hybrid
-  root step via PR #3 — all landed 2026-12-03). `kf chat live` landed 2026-12-04.
+  root step via PR #3 — all landed 2026-12-03; `kf chat live` via PR #4 2026-12-04).
+  M6 FIPS-readiness tooling landed 2026-12-04.
 - Spun out of the field sim (`~/field-sim`, repo `justin-harvey/galapa-git`) on
   2026-12-02, renamed from the old "PUF companion" to the botanical KEYflower.
 
@@ -80,9 +83,16 @@ the default now.
 
 **Open follow-ups (all non-blocking):**
 
-1. **CNSA 2.0 tail (parallel-session owned):** FIPS-validated module (M6),
-   third-party review, and generating the project release key
-   (`npm run release:keygen -- --key <path outside the repo>`).
+1. **CNSA 2.0 tail:** third-party review, and generating the project release key
+   (`npm run release:keygen -- --key <path outside the repo>`). **M6 FIPS
+   readiness is now tooled** (2026-12-04): `npm run fips:check` runs the §M6
+   checklist as three probes (FIPS-mode status, ML-KEM-1024 + ML-DSA-87 usable
+   under the active provider, externally-supplied AES-GCM IV per FIPS 140-3 IG
+   C.H), `npm run test:fips` runs the whole gate under `--force-fips` and SKIPs
+   cleanly where no provider is linked, and `npm test` §11 keeps both honest.
+   What remains for M6 is a real FIPS host: run `fips:check`/`test:fips` there,
+   confirm the provider's CMVP boundary covers ML-KEM/ML-DSA, and resolve the
+   external-IV question. Validation itself is OpenSSL's, not KEYflower's.
 2. **`kf chat` depth (remaining):** a networked session (socket/WebSocket) and
    multi-device. The long-lived session loop + out-of-order-over-the-CLI are DONE
    (`kf chat live`, §10); what's left is deliberately out of scope for the

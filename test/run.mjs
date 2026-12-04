@@ -436,4 +436,31 @@ try {
   rmSync(dir, { recursive: true, force: true });
 }
 
+// ---------------------------------------------------------------------------
+// 11. FIPS readiness (M6): the §M6 checklist is executable and self-consistent
+// ---------------------------------------------------------------------------
+// We can't give this host a FIPS provider, but we CAN prove the checklist script
+// runs, exits clean when the required PQ-primitive probes pass, and reports a
+// verdict that matches the host's actual FIPS state — so M6's readiness tooling
+// can't silently rot.
+section("11. FIPS readiness check (CRYPTO-INVENTORY.md §M6)");
+{
+  const r = spawnSync(process.execPath, [join(ROOT, "scripts", "fips-check.mjs")], { encoding: "utf8" });
+  const out = r.stdout || "";
+  check(r.status === 0, "fips:check exits clean when the PQ-primitive probes pass");
+  check(/ml-kem-\d+ encapsulate\/decapsulate round-trip/.test(out), "fips:check proves the KEM primitive is usable");
+  check(/ml-dsa-\d+ sign\/verify round-trip/.test(out), "fips:check proves the signature primitive is usable");
+  check(/FIPS 140-3 IG C\.H/.test(out), "fips:check surfaces the external-IV (IG C.H) question");
+  // Verdict must agree with this process's actual FIPS state.
+  const verdictFips = /running under FIPS and all probes passed/.test(out);
+  check(verdictFips === (getFips() === 1), "fips:check verdict matches the host's real FIPS state");
+  if (r.status !== 0) process.stderr.write(out + (r.stderr || ""));
+
+  // The graceful test:fips wrapper never crashes with the raw OpenSSL error.
+  const w = spawnSync(process.execPath, [join(ROOT, "scripts", "test-fips.mjs")], { encoding: "utf8" });
+  const wout = (w.stdout || "") + (w.stderr || "");
+  check(w.status === 0 && (getFips() === 1 || /SKIPPED/.test(wout)), "test:fips skips cleanly on a non-FIPS build (no raw provider error)");
+  check(!/requires an active OpenSSL provider/i.test(wout), "test:fips does not surface the cryptic OpenSSL FIPS error");
+}
+
 console.log(`\n${fail ? "✗" : "✓"} ${pass} passed, ${fail} failed.`);
