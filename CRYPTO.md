@@ -131,13 +131,22 @@ The scheme is quantum-resistant **because it is symmetric**, not because it is
   as an **out-of-band pollen exchange** (`pollinate`), so there is no DH
   transcript for a quantum computer to harvest-now-decrypt-later.
 
-Caveat kept honest: this PQ argument holds **only as long as no DH/ECC step is
-introduced.** The self-healing ratchet (`ratchet.mjs`) honors this: its
-asymmetric step is **FIPS 203 ML-KEM** (ML-KEM-1024 in v2; native in Node 24 /
-OpenSSL 3.5), a standardized post-quantum KEM — *not* X25519 DH, which would
-silently void this entire section. The only public-key primitives in the
-project are ML-KEM and ML-DSA, both post-quantum, so §4 stays unqualified. See
-§7 and RATCHET-DESIGN.md.
+Caveat kept honest: this PQ argument holds **only as long as the root's secrecy
+never *rests on* a DH/ECC step.** The self-healing ratchet (`ratchet.mjs`) honors
+this: its asymmetric step is **FIPS 203 ML-KEM** (ML-KEM-1024 in v2; native in
+Node 24 / OpenSSL 3.5), a standardized post-quantum KEM. The default uses *only*
+ML-KEM, with no DH anywhere.
+
+The **optional hybrid** (`kf chat start --hybrid`) adds an X25519 leg, but does
+**not** qualify §4: the two secrets are **concatenated** into the root HKDF
+(`ikm = kem_ss || dh_ss`), so the root stays secret unless **both** the lattice
+KEM **and** X25519 are broken. A quantum break of X25519 alone reveals nothing,
+because the ML-KEM leg still carries the whole claim on its own — security is the
+*max* of the two legs. What *would* void §4 is a scheme whose root secrecy
+*depends* on DH (DH-only, or XOR-combining such that the DH leg can be cancelled);
+KEYflower does neither. The only public-key primitives are ML-KEM, ML-DSA (both
+post-quantum) and, when hybrid is on, X25519 as a strictly-additive second lock.
+See §7 and RATCHET-DESIGN.md.
 
 **CNSA 2.0.** NSA's Dec 2, 2026 guidance tells National Security System owners to
 move to CNSA 2.0 now. Suite v2 uses only CNSA 2.0 algorithms (AES-256,
@@ -286,11 +295,14 @@ identity and a randomized signature, so 6.5 pins the root derivation itself:
 
 **Remaining follow-ups:** a FIPS 140-3 validated OpenSSL provider deployment
 (the code is ready; the module is not ours to validate); third-party review of
-the v2 protocol and ratchet before any non-toy use; wire the ratchet into the
-CLI as a session transport; on-disk session persistence / resumption; QR
-transport for pollen + prekey; richer out-of-order / skipped-key handling and
-replay windows; generate and publish the project release key. The X25519 +
-ML-KEM hybrid idea is **dropped for v2**: X25519 is not a CNSA 2.0 algorithm.
+the v2 protocol and ratchet before any non-toy use; QR transport for pollen +
+prekey; richer out-of-order / skipped-key handling and replay windows; generate
+and publish the project release key. The X25519 + ML-KEM hybrid is now
+**implemented as an opt-in** (`kf chat start --hybrid`), not the default: it is a
+strictly-additive classical leg concatenated into the root HKDF (see §4). It is
+off by default precisely because X25519 is not a CNSA 2.0 algorithm, so a pure
+CNSA 2.0 deployment leaves it off; a deployment that wants belt-and-suspenders
+defense-in-depth during the transition turns it on.
 
 Explicitly out of scope for the crypto track: genome-informed displayed artwork
 (a later milestone; it reads the same `serializeGenome` state and changes no
