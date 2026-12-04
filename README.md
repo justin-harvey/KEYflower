@@ -64,6 +64,12 @@ node cli.mjs pollinate --peer them.pollen.json --expect "<their fingerprint>"  #
 node cli.mjs passwd                              # re-wrap under a new passphrase
 node cli.mjs migrate                             # upgrade a v1 flower to suite v2 (CNSA 2.0)
 node cli.mjs reseal old.kf                       # re-encrypt a sealed file under the flower's suite
+
+# a two-party self-healing conversation (both flowers must have pollinated first)
+node cli.mjs chat start --role responder --invite bob.invite.json   # Bob: ML-DSA-signed prekey invite
+node cli.mjs chat start --role initiator --invite bob.invite.json --expect "<Bob's fingerprint>"
+node cli.mjs chat send --text "hello bob" -o m1.kfmsg               # encrypt + advance the ratchet
+node cli.mjs chat recv m1.kfmsg                                      # decrypt + advance the ratchet
 ```
 
 **Upgrading a v1 flower:** `kf migrate`, then `kf reseal` every `.kf` file
@@ -116,7 +122,10 @@ root ratchet on every direction change** (post-compromise security — after a f
 state theft, one clean round-trip locks the attacker back out). The asymmetric
 step is **FIPS 203 ML-KEM-1024** (v2), with the responder's prekey signed by its
 ML-DSA-87 identity, all native in Node 24: post-quantum, no Diffie-Hellman, no
-new dependency. Design and honest caveats:
+new dependency. Drive it from the terminal with `kf chat start|send|recv` (above):
+the signed prekey is the invite, `--expect` pins the peer's fingerprint, and the
+session is pressed to disk between messages with the same passphrase envelope as a
+flower. Design and honest caveats:
 **[RATCHET-DESIGN.md](./RATCHET-DESIGN.md)**. It implements a known pattern and is
 **not an audited protocol**.
 

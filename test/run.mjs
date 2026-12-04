@@ -47,7 +47,7 @@ section("0. Crypto agility (algorithm names only in src/suite.mjs)");
   const ALLOWED = new Set(["src/suite.mjs", "src/runtime.mjs"]); // runtime.mjs probes key types
   const ALGO = /(["'`])(sha-?(256|384|512)|sha3-\d+|aes-\d+-gcm|ml-kem-\d+|ml-dsa-\d+|scrypt|pbkdf2)\1/i;
   const CRYPTO_IMPORT = /from\s+["'](node:)?crypto["']|require\(\s*["'](node:)?crypto["']\s*\)/;
-  const files = ["keyflower.mjs", "ratchet.mjs", "cli.mjs"];
+  const files = ["keyflower.mjs", "ratchet.mjs", "cli.mjs", "session.mjs"];
   for (const d of ["src", "scripts"]) {
     if (existsSync(join(ROOT, d))) for (const f of readdirSync(join(ROOT, d))) if (f.endsWith(".mjs")) files.push(`${d}/${f}`);
   }
@@ -301,6 +301,58 @@ try {
     r = kf(["reseal", join(FIX, "v1-file.kf"), "-o", join(dir, "late.kf"), "-f", mFlower], V1PASS);
     check(r.status === 1 && /forward secrecy/.test(r.stderr), "a v1 file not resealed before grow is locked out (documented order)");
   }
+  // -------------------------------------------------------------------------
+  // 8. chat transport: ML-KEM double ratchet over persisted sessions, with the
+  //    v2 responder's ML-DSA-87-signed prekey invite. Reuses the pollinated
+  //    Alice/Bob flowers (and their fingerprints) from sections 3 and 6.
+  // -------------------------------------------------------------------------
+  section("8. chat transport (signed invite + ratchet over persisted sessions)");
+  const aSession = join(dir, "alice.session"), bSession = join(dir, "bob.session");
+  const invite = join(dir, "bob.invite.json");
+
+  check(kf(["chat", "start", "--role", "responder", "-f", bFile, "-s", bSession, "--invite", invite]).status === 0,
+    "Bob starts a responder session + signed prekey invite");
+  const inviteJson = JSON.parse(readFileSync(invite, "utf8"));
+  check(inviteJson.v === 2 && typeof inviteJson.sig === "string" && typeof inviteJson.prekey === "string",
+    "the invite is a signed v2 prekey bundle");
+  check((statSync(bSession).mode & 0o777) === 0o600, "session file is mode 0600");
+
+  // Alice (initiator) pins Bob's fingerprint: the wrong one is refused, the right one works.
+  check(kf(["chat", "start", "--role", "initiator", "-f", aFile, "-s", aSession, "--invite", invite, "--expect", aFp]).status === 1,
+    "initiator --expect with the wrong fingerprint is refused (before any session is written)");
+  check(kf(["chat", "start", "--role", "initiator", "-f", aFile, "-s", aSession, "--invite", invite, "--expect", bFp]).status === 0,
+    "Alice starts an initiator session, pinned to Bob's fingerprint");
+
+  // A prekey swapped under Bob's signature must fail verification.
+  const forged = { ...inviteJson, prekey: inviteJson.prekey.slice(0, -2) + (inviteJson.prekey.endsWith("AA") ? "BB" : "AA") };
+  const forgedFile = join(dir, "forged.invite.json");
+  writeFileSync(forgedFile, JSON.stringify(forged));
+  check(kf(["chat", "start", "--role", "initiator", "-f", aFile, "-s", join(dir, "x.session"), "--invite", forgedFile]).status === 1,
+    "an invite whose prekey was altered under the signature is refused");
+
+  check(kf(["chat", "send", "--text", "too early", "-s", bSession]).status === 1,
+    "Bob sending before receiving is refused (by design)");
+
+  const sendTo = (session, text, outFile) => kf(["chat", "send", "--text", text, "-s", session, "-o", outFile]);
+  const recvTo = (session, inFile, outFile) => kf(["chat", "recv", inFile, "-s", session, "-o", outFile]);
+  const c1 = join(dir, "c1.kfmsg"), c2 = join(dir, "c2.kfmsg"), c3 = join(dir, "c3.kfmsg");
+  const o1 = join(dir, "c1.txt"), o2 = join(dir, "c2.txt"), o3 = join(dir, "c3.txt");
+
+  check(sendTo(aSession, "hello bob", c1).status === 0, "Alice sends message #1");
+  check(sendTo(aSession, "still alice", c2).status === 0, "Alice sends message #2 (same chain)");
+  check(recvTo(bSession, c1, o1).status === 0 && readFileSync(o1, "utf8") === "hello bob", "Bob receives #1");
+  check(recvTo(bSession, c2, o2).status === 0 && readFileSync(o2, "utf8") === "still alice", "Bob receives #2");
+  check(sendTo(bSession, "hi alice", c3).status === 0, "Bob replies (direction change → fresh KEM step)");
+  check(recvTo(aSession, c3, o3).status === 0 && readFileSync(o3, "utf8") === "hi alice", "Alice receives the reply");
+
+  check(kf(["chat", "recv", c1, "-s", bSession, "-o", join(dir, "replay")]).status === 1,
+    "replaying a consumed message fails (forward secrecy)");
+
+  const chatBlob = randomBytes(64);
+  const sent = kfRaw(["chat", "send", "-", "-s", aSession], chatBlob);
+  check(sent.status === 0 && sent.stdout.length > 0, "Alice sends raw bytes via stdin → wire on stdout");
+  const got = kfRaw(["chat", "recv", "-", "-s", bSession], sent.stdout);
+  check(got.status === 0 && got.stdout.equals(chatBlob), "Bob receives raw bytes byte-identical (binary-safe)");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

@@ -11,9 +11,11 @@ symmetric** (no Shor-breakable DH/ECC trapdoor), NOT because "physical" — it's
 copyable file, so a **keyfile threat model**.
 
 - **Location:** `/home/nah/keyflower` — standalone, zero-build, ES modules.
-- **Run:** `npm test` → full gate (library + ratchet + CLI, 27 checks, all green);
-  `node keyflower.mjs` runs just the 8-section library self-test.
-- **Repo:** `justin-harvey/KEYflower`, **PRIVATE**, `main` @ `2fd24fc` pushed.
+- **Run:** `npm test` → full gate (agility + library + ratchet + KATs + whole CLI
+  incl. chat, 81 checks; `npm run test:cnsa-only` = 71 in CNSA-only mode, all
+  green); `node keyflower.mjs` runs just the library self-test.
+- **Repo:** `justin-harvey/KEYflower`, **PRIVATE**, `main` pushed (CNSA 2.0 M0–M6
+  via PR #2, then the `kf chat` transport, both landed 2026-12-03).
 - Spun out of the field sim (`~/field-sim`, repo `justin-harvey/galapa-git`) on
   2026-12-02, renamed from the old "PUF companion" to the botanical KEYflower.
 
@@ -26,6 +28,33 @@ enforces it); `kf migrate` + `kf reseal` upgrade v1 flowers and files; pollen,
 prekeys and releases are signed with ML-DSA-87. Node 24+ is now required.
 Still open: FIPS-validated module (M6), third-party review, and generating the
 project release key (`npm run release:keygen -- --key <path outside repo>`).
+
+**`kf chat` SESSION TRANSPORT SHIPPED (2026-12-03), on top of the CNSA 2.0 line.**
+The ML-KEM double ratchet is now a persisted, one-message-per-invocation CLI
+transport between two already-pollinated flowers (shared `rootKey` = the ratchet
+`sharedRoot`). Verbs: `kf chat start --role initiator|responder`, `kf chat send`,
+`kf chat recv`.
+- A v2 responder's `--invite` is the suite's **ML-DSA-87-signed `prekeyBundle`**
+  (`{v,prekey,identity,sig}`); the initiator calls `initInitiator`, which verifies
+  the signature, and `--expect <fingerprint>` pins the signer (reuses
+  `identityFingerprint`). So the first KEM step is bound to the pollinated peer —
+  this is exactly the "sign the invite with ML-DSA" ask, done via the existing
+  suite machinery rather than a second scheme. v1 falls back to an unsigned invite.
+- New **`session.mjs`** presses the live ratchet session to disk: KEM KeyObjects →
+  DER wire (suite `pubToWire`/`privToWire`), Buffers → hex, skipped-key Map →
+  array, sealed with the **same suite envelope as `backup()`** (v2 = PBKDF2-SHA384
+  + AES-256-GCM, authenticated `{v,kdf}` header, mode 0600 / dir 0700). It names no
+  algorithm and imports no `node:crypto` (agility check now covers it too).
+- CLI base64-wraps payloads so the ratchet's utf8 contract is binary-safe;
+  `ratchet.mjs` and `keyflower.mjs` were NOT modified for this.
+- Gate +14 chat checks (now 81): signed-invite shape, 0600 perms, wrong/right
+  `--expect`, a prekey altered under the signature is refused, responder-can't-
+  send-first, a two-message same-chain round-trip persisted across invocations, a
+  direction-change KEM step, consumed-key replay rejection, binary pipe.
+- **Still a first cut** (honest): each message is its own process (no long-lived
+  session loop / socket), single conversation, single device; the session file
+  escrows the live root (same trade-off as a flower backup); inherits the ratchet's
+  "known pattern, NOT audited" caveat.
 
 **Both headline milestones have shipped (2026-12-02): the CLI and the self-healing
 KEM double ratchet.** Genome-informed displayed artwork stays explicitly DEFERRED

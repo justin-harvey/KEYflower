@@ -33,7 +33,11 @@ import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { createInterface } from "node:readline";
 import { plant, grow, pollen, pollinate, messageKey, backup, restore, identityFingerprint, migrate } from "./keyflower.mjs";
-import { suite as getSuite, randomBytes, seal, open } from "./src/suite.mjs";
+import { suite as getSuite, randomBytes, seal, open, pubToWire } from "./src/suite.mjs";
+import {
+  responderPrekey, initInitiator, initResponder, ratchetEncrypt, ratchetDecrypt, prekeyBundle,
+} from "./ratchet.mjs";
+import { sealSession, openSession } from "./session.mjs";
 
 // ---------------------------------------------------------------------------
 // paths & small utilities
@@ -41,6 +45,7 @@ import { suite as getSuite, randomBytes, seal, open } from "./src/suite.mjs";
 
 const HOME = process.env.KEYFLOWER_HOME || join(homedir(), ".keyflower");
 const DEFAULT_FILE = join(HOME, "default.flower");
+const DEFAULT_SESSION = join(HOME, "default.session");
 
 const die = (msg) => { console.error(`kf: ${msg}`); process.exit(1); };
 const ok = (msg) => console.log(`🌼 ${msg}`);
@@ -124,6 +129,22 @@ function loadFlower(file, pass) {
   return f;
 }
 
+// Chat sessions press to disk with the same suite envelope and the same
+// 0600/0700 permissions as a flower (see session.mjs). A session carries the
+// LIVE ratchet root, so protect it as you would a flower.
+function saveSession(st, file, pass) {
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  writeFileSync(file, sealSession(st, pass), { mode: 0o600 });
+}
+
+function loadSession(file, pass) {
+  let blob;
+  try { blob = readFileSync(file, "utf8"); }
+  catch { die(`no chat session at ${file} (start one with: kf chat start ...)`); }
+  try { return openSession(blob.trim(), pass); }
+  catch (e) { die(/CNSA-only/.test(e?.message) ? e.message : "wrong passphrase, or the session file is corrupt"); }
+}
+
 // ---------------------------------------------------------------------------
 // binary-safe file envelope  (uses the library's messageKey + AES-256-GCM)
 // ---------------------------------------------------------------------------
@@ -184,7 +205,7 @@ function openFile(flower, buf) {
 
 function parse(argv) {
   const opts = {}, pos = [];
-  const alias = { f: "file", o: "out", n: "num", l: "label" };
+  const alias = { f: "file", o: "out", n: "num", l: "label", s: "session" };
   for (let i = 0; i < argv.length; i++) {
     let a = argv[i];
     if (a === "--force") { opts.force = true; continue; }
@@ -210,8 +231,21 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
   kf migrate [-f FILE]                                      upgrade a v1 flower to suite v2 (CNSA 2.0)
   kf reseal <file.kf>... [-o OUT] [-f FILE]                 re-encrypt sealed files under the flower's suite
 
-Default flower file: ${DEFAULT_FILE}  (override with -f)
-Passphrase: prompted with no echo, or via KEYFLOWER_PASSPHRASE.`;
+  kf chat start --role initiator|responder [-f FILE] [-s SESSION]
+        responder also: --invite OUT.json  (the ML-DSA-signed prekey; give it to the initiator)
+        initiator  also: --invite PEER.json [--expect FPR]  (--expect pins the signer's fingerprint)
+                                                            open a self-healing ratchet session
+  kf chat send [MSG | -] [--text STR] [-s SESSION] [-o OUT.kfmsg]
+                                                            encrypt one message, advance the ratchet
+  kf chat recv [IN.kfmsg | -] [-s SESSION] [-o OUT]         decrypt one message, advance the ratchet
+
+Default flower file:   ${DEFAULT_FILE}  (override with -f)
+Default chat session:  ${DEFAULT_SESSION}  (override with -s)
+Passphrase: prompted with no echo, or via KEYFLOWER_PASSPHRASE.
+Chat needs two flowers that have already pollinated (shared root); a v2 responder
+signs its prekey invite with its ML-DSA-87 identity and the initiator verifies it.
+The ratchet (ratchet.mjs) is forward-secret + self-healing but NOT an audited
+protocol (see CRYPTO.md / RATCHET-DESIGN.md).`;
 
 // ---------------------------------------------------------------------------
 // commands
@@ -353,6 +387,100 @@ async function main() {
       saveFlower(f, file, newPass);
       ok(`re-wrapped ${file} under a new passphrase`);
       return;
+    }
+
+    case "chat": {
+      const sub = pos[0];
+      const sessionFile = opts.session || DEFAULT_SESSION;
+
+      switch (sub) {
+        case "start": {
+          const role = opts.role;
+          if (role !== "initiator" && role !== "responder") die("chat start needs --role initiator|responder");
+          if (existsSync(sessionFile) && !opts.force) die(`${sessionFile} already exists (use --force to replace)`);
+          const pass = await promptHidden("Passphrase: ");
+          const f = loadFlower(file, pass); // its current root is the pollinated shared root
+          const s = getSuite(f.suite);
+          const sharedRoot = f.rootKey;
+
+          if (role === "responder") {
+            // Publish a one-time ML-KEM prekey out-of-band; a v2 responder SIGNS it
+            // with its ML-DSA-87 identity so the initiator can bind the first KEM
+            // step to the flower it pollinated with.
+            const prekey = responderPrekey(s.id);
+            const st = initResponder(sharedRoot, prekey, { suite: s.id });
+            const invite = opts.invite || `${sessionFile}.invite.json`;
+            const bundle = s.sig
+              ? prekeyBundle(f.identity, prekey, s.id)
+              : { v: s.id, prekey: pubToWire(prekey.publicKey) }; // v1: unsigned
+            writeFileSync(invite, JSON.stringify(bundle, null, 2));
+            saveSession(st, sessionFile, pass);
+            ok(`chat session (responder, ${s.label}) ready → ${sessionFile}`);
+            ok(`${s.sig ? "signed " : ""}invite for the initiator → ${invite} (responder must receive before it can send)`);
+            if (s.sig) note(false, `your identity fingerprint: ${identityFingerprint(f)} — read it to your peer so they can --expect it`);
+          } else {
+            if (!opts.invite) die("initiator needs --invite <responder-invite.json>");
+            let inv;
+            try { inv = JSON.parse(readFileSync(opts.invite, "utf8")); }
+            catch { die(`cannot read invite at ${opts.invite}`); }
+            if (s.sig && opts.expect != null && identityFingerprint(inv) !== opts.expect) {
+              die(`invite is signed by ${identityFingerprint(inv) ?? "an unknown identity"}, expected ${opts.expect}`);
+            }
+            // v2: initInitiator verifies the bundle signature; v1: pass the raw key.
+            const peerPrekey = s.sig ? inv : inv.prekey;
+            let st;
+            try { st = initInitiator(sharedRoot, peerPrekey, { suite: s.id }); }
+            catch (e) { die(e.message); }
+            saveSession(st, sessionFile, pass);
+            ok(`chat session (initiator, ${s.label}) ready → ${sessionFile} (send the first message)`);
+            if (s.sig && opts.expect == null) {
+              note(false, `invite signed by ${identityFingerprint(inv)} — confirm it out-of-band, or re-run with --expect "<fingerprint>"`);
+            }
+          }
+          return;
+        }
+
+        case "send": {
+          const src = pos[1];
+          const pass = await promptHidden("Passphrase: ");
+          const st = loadSession(sessionFile, pass);
+          // base64-wrap the payload so the ratchet's utf8 message contract carries
+          // arbitrary bytes losslessly (ratchet.mjs is untouched).
+          let plainBuf;
+          if (opts.text != null) plainBuf = Buffer.from(opts.text, "utf8");
+          else { if (!src) die("chat send needs a message (a file, - for stdin, or --text STR)"); plainBuf = readInput(src); }
+          let msg;
+          try { msg = ratchetEncrypt(st, plainBuf.toString("base64")); }
+          catch (e) { die(e?.message || String(e)); }
+          saveSession(st, sessionFile, pass);
+          const toStdout = opts.out === "-" || opts.out == null;
+          const wire = Buffer.from(JSON.stringify(msg) + "\n");
+          if (toStdout) process.stdout.write(wire); else writeFileSync(opts.out, wire);
+          note(toStdout, `sent message #${msg.header.n} → ${toStdout ? "stdout" : opts.out}`);
+          return;
+        }
+
+        case "recv": {
+          const src = pos[1];
+          const pass = await promptHidden("Passphrase: ");
+          const st = loadSession(sessionFile, pass);
+          const wire = (!src || src === "-") ? readFileSync(0, "utf8") : readFileSync(src, "utf8");
+          let msg;
+          try { msg = JSON.parse(wire); }
+          catch { die("not a KEYflower chat message (bad JSON)"); }
+          let plainB64;
+          try { plainB64 = ratchetDecrypt(st, msg); }
+          catch (e) { die(`cannot decrypt message — ${e?.message || String(e)}`); }
+          saveSession(st, sessionFile, pass); // persist the advanced ratchet
+          const toStdout = opts.out === "-" || opts.out == null;
+          writeOutput(toStdout ? null : opts.out, Buffer.from(plainB64, "base64"));
+          note(toStdout, `received message #${msg.header.n}${toStdout ? "" : ` → ${opts.out}`}`);
+          return;
+        }
+
+        default:
+          die(`unknown chat subcommand "${sub ?? ""}" (try: kf chat start|send|recv)`);
+      }
     }
 
     default:
