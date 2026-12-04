@@ -14,8 +14,8 @@ copyable file, so a **keyfile threat model**.
 - **Run:** `npm test` → full gate (agility + library + ratchet + KATs + whole CLI
   incl. chat, 81 checks; `npm run test:cnsa-only` = 71 in CNSA-only mode, all
   green); `node keyflower.mjs` runs just the library self-test.
-- **Repo:** `justin-harvey/KEYflower`, **PRIVATE**, `main` pushed (CNSA 2.0 M0–M6
-  via PR #2, then the `kf chat` transport, both landed 2026-12-03).
+- **Repo:** `justin-harvey/KEYflower`, **PRIVATE**, `main` @ `dca57ad` pushed
+  (CNSA 2.0 M0–M6 via PR #2, then the `kf chat` transport, both landed 2026-12-03).
 - Spun out of the field sim (`~/field-sim`, repo `justin-harvey/galapa-git`) on
   2026-12-02, renamed from the old "PUF companion" to the botanical KEYflower.
 
@@ -56,36 +56,30 @@ transport between two already-pollinated flowers (shared `rootKey` = the ratchet
   escrows the live root (same trade-off as a flower backup); inherits the ratchet's
   "known pattern, NOT audited" caveat.
 
-**Both headline milestones have shipped (2026-12-02): the CLI and the self-healing
-KEM double ratchet.** Genome-informed displayed artwork stays explicitly DEFERRED
-(it will read the same `serializeGenome` state and change no crypto).
+The CLI, the self-healing KEM double ratchet, the full CNSA 2.0 suite, and the
+`kf chat` transport have all shipped and are on `main`. Genome-informed displayed
+artwork stays explicitly DEFERRED (it reads the same `serializeGenome` state and
+changes no crypto). Full per-feature detail is in the "Done" section below; the
+pre-CNSA entries there (ML-KEM-768, scrypt, 27/41-check gate, the pre-signing
+ratchet) are HISTORICAL — suite v2 (ML-KEM-1024 + ML-DSA-87 + PBKDF2-SHA384) is
+the default now.
 
-The double ratchet (`ratchet.mjs`, design in `RATCHET-DESIGN.md`) is a PQ analog
-of the Signal Double Ratchet: symmetric chain (FS) + **ML-KEM-768 root ratchet on
-each direction change** (PCS / self-healing). Native Node 24 ML-KEM, no DH, no new
-dep. Self-test green. **It is not an audited protocol.**
+**Open follow-ups (all non-blocking):**
 
-**The test suite is now a real gate (2026-12-02):** `npm test` → `node test/run.mjs`
-runs the library self-test, the ratchet self-test, and a scriptable CLI smoke
-test incl. stdin/stdout piping (27 checks, exits non-zero on any failure). Before this, `npm test` ran only
-`keyflower.mjs`, so a ratchet or CLI regression — including the never-covered
-`passwd` — shipped green.
+1. **CNSA 2.0 tail (parallel-session owned):** FIPS-validated module (M6),
+   third-party review, and generating the project release key
+   (`npm run release:keygen -- --key <path outside the repo>`).
+2. **`kf chat` depth:** a long-lived session loop / socket (today each message is
+   its own process), out-of-order delivery exercised end-to-end through the CLI,
+   and multi-device. Coverage belongs in `test/run.mjs` §8.
+3. **Hybrid step** — optional X25519+ML-KEM combined secret (strictly stronger;
+   does NOT void the PQ claim, security is the max of the two legs). Combine by
+   concatenation into the root HKDF, never XOR. Regenerate the KATs after.
+4. **`pollinate` via QR** — the only remaining smaller-CLI item (needs a QR dep).
 
-Pick any of these non-blocking follow-ups next:
-
-1. **Wire the ratchet into the CLI** as a session transport (`kf chat` / message
-   files): persist ratchet session state on disk (reuse the scrypt-wrapped format),
-   handle prekey + pollen exchange, define a message wire format. _(The test
-   harness in `test/run.mjs` is the place to add session-transport coverage.)_
-2. **Hybrid step** — optional X25519+ML-KEM combined secret (strictly stronger;
-   does NOT void the PQ claim since security is the max of the two legs). Combine
-   by concatenation into the root HKDF, never XOR. Regenerate the KATs after.
-3. **Robustness** — richer out-of-order / skipped-key handling, replay windows,
-   multi-device; and get a third-party review before any non-toy use.
-4. **Smaller CLI follow-ups:** `pollinate` via QR (needs a QR dep — the only
-   remaining item here). _(Done: the non-interactive two-passphrase path
-   `KEYFLOWER_NEW_PASSPHRASE`; and stdin/stdout piping — `encrypt`/`decrypt`
-   accept `-` for stdin/stdout, binary-safe, status line on stderr.)_
+**Coordination:** Justin runs parallel Claude sessions on this repo; `main` moved
+mid-task on 2026-12-03 (the CNSA 2.0 PR #2 landed under an in-flight branch).
+ALWAYS `git fetch` before pushing. Push recipe below.
 
 ## Marketing site — bouquet engine (`site/flowers/`)
 
