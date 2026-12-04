@@ -386,6 +386,52 @@ try {
   check(recvTo(hbSession, hc1, ho1).status === 0 && readFileSync(ho1, "utf8") === "hybrid hi", "Bob receives the hybrid message");
   check(sendTo(hbSession, "hybrid reply", hc2).status === 0, "Bob replies (direction change → fresh ML-KEM + X25519)");
   check(recvTo(haSession, hc2, ho2).status === 0 && readFileSync(ho2, "utf8") === "hybrid reply", "Alice receives the hybrid reply across a KEM+DH step");
+
+  // -------------------------------------------------------------------------
+  // 10. chat live: a long-lived REPL holds ONE session in memory and advances
+  //     the ratchet line by line. A typed line → wire on stdout; a pasted wire
+  //     line → plaintext on stdout. Drives the loop end-to-end through the CLI
+  //     and exercises out-of-order delivery (the skipped-key cache) over it.
+  // -------------------------------------------------------------------------
+  section("10. chat live (one in-memory session, multi-message + out-of-order)");
+  const lvInvite = join(dir, "bob.live.invite.json");
+  const lvB = join(dir, "bob.live.session"), lvA = join(dir, "alice.live.session");
+
+  check(kf(["chat", "start", "--role", "responder", "-f", bFile, "-s", lvB, "--invite", lvInvite]).status === 0,
+    "Bob starts a live responder session");
+  // Snapshot Bob's fresh responder session BEFORE it consumes anything, so a
+  // second reader can take Alice's two wires in the opposite order.
+  const lvB2 = join(dir, "bob.live.reorder.session");
+  copyFileSync(lvB, lvB2);
+  check(kf(["chat", "start", "--role", "initiator", "-f", aFile, "-s", lvA, "--invite", lvInvite, "--expect", bFp]).status === 0,
+    "Alice starts a live initiator session");
+
+  // Alice sends two messages in ONE live process; stdout is one wire per line.
+  const aliceOut = kfRaw(["chat", "live", "-s", lvA], Buffer.from("first up\nsecond up\n:q\n"));
+  const wires = aliceOut.stdout.toString("utf8").split("\n").filter((l) => l.startsWith("{"));
+  check(aliceOut.status === 0 && wires.length === 2, "Alice's live session emits one wire per typed line");
+  check(wires.every((w) => { try { return !!JSON.parse(w).header; } catch { return false; } }), "each emitted line is a valid chat wire message");
+
+  // Bob reads both wires in ONE live process, in order → two plaintext lines.
+  const bobIn = Buffer.from(wires.join("\n") + "\n:q\n");
+  const bobOut = kfRaw(["chat", "live", "-s", lvB], bobIn);
+  check(bobOut.status === 0 && bobOut.stdout.toString("utf8").trimEnd() === "first up\nsecond up",
+    "Bob's live session receives both messages across invocations of one process");
+
+  // Out-of-order: the snapshot Bob reads wire #2 before wire #1 and still decrypts
+  // both (the ratchet's skipped-message-key cache), surfaced in received order.
+  const reorderIn = Buffer.from(wires[1] + "\n" + wires[0] + "\n:q\n");
+  const reorderOut = kfRaw(["chat", "live", "-s", lvB2], reorderIn);
+  check(reorderOut.status === 0 && reorderOut.stdout.toString("utf8").trimEnd() === "second up\nfirst up",
+    "a live session decrypts out-of-order messages (skipped-key cache over the REPL)");
+
+  // Direction change in live mode: Bob replies, Alice receives it live.
+  const bobReply = kfRaw(["chat", "live", "-s", lvB], Buffer.from("live reply\n:q\n"));
+  const replyWire = bobReply.stdout.toString("utf8").split("\n").find((l) => l.startsWith("{"));
+  check(bobReply.status === 0 && !!replyWire, "Bob replies live (direction change → fresh KEM step)");
+  const aliceRecv = kfRaw(["chat", "live", "-s", lvA], Buffer.from(replyWire + "\n:q\n"));
+  check(aliceRecv.status === 0 && aliceRecv.stdout.toString("utf8").trimEnd() === "live reply",
+    "Alice receives Bob's reply in her live session");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

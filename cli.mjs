@@ -145,6 +145,16 @@ function loadSession(file, pass) {
   catch (e) { die(/CNSA-only/.test(e?.message) ? e.message : "wrong passphrase, or the session file is corrupt"); }
 }
 
+// A chat wire message is single-line JSON with a `header` object (see `chat
+// send`). `kf chat live` uses this to tell an incoming wire (→ decrypt) from a
+// line of text to send; a `:send`/`:recv` prefix forces the choice for the rare
+// plaintext that is itself wire-shaped JSON.
+function looksLikeWire(line) {
+  if (line[0] !== "{") return false;
+  try { const o = JSON.parse(line); return !!(o && typeof o === "object" && o.header && typeof o.header === "object"); }
+  catch { return false; }
+}
+
 // ---------------------------------------------------------------------------
 // binary-safe file envelope  (uses the library's messageKey + AES-256-GCM)
 // ---------------------------------------------------------------------------
@@ -240,6 +250,8 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
   kf chat send [MSG | -] [--text STR] [-s SESSION] [-o OUT.kfmsg]
                                                             encrypt one message, advance the ratchet
   kf chat recv [IN.kfmsg | -] [-s SESSION] [-o OUT]         decrypt one message, advance the ratchet
+  kf chat live [-s SESSION]                                 live REPL: type to send, paste a wire line to
+                                                            receive; one in-memory session, :q to quit
 
 Default flower file:   ${DEFAULT_FILE}  (override with -f)
 Default chat session:  ${DEFAULT_SESSION}  (override with -s)
@@ -487,8 +499,62 @@ async function main() {
           return;
         }
 
+        case "live": {
+          // A long-lived REPL that holds ONE session in memory and advances the
+          // ratchet line by line, so a conversation no longer costs a process per
+          // message. The transport stays channel-agnostic: a line you type is
+          // encrypted and the wire printed to stdout (relay it over any channel);
+          // a wire line pasted/piped in is decrypted and the plaintext printed to
+          // stdout. Human notes go to stderr so stdout is a clean one-line-per-
+          // message stream you can pipe. The session is re-sealed to disk after
+          // every step (same recoverability/forward-secrecy trade-off as `send`/
+          // `recv`), so `live` interoperates with the one-shot commands and a
+          // crash never desyncs the ratchet.
+          const pass = await promptHidden("Passphrase: ");
+          const st = loadSession(sessionFile, pass);
+          const isTTY = !!process.stdin.isTTY;
+          note(true, `chat live (${getSuite(st.suite).label}${st.hybrid ? ", hybrid X25519+ML-KEM" : ""}) — type to send, paste a wire line to receive, :q to quit`);
+          const rl = createInterface({ input: process.stdin, terminal: false });
+          const prompt = () => { if (isTTY) process.stderr.write("kf> "); };
+          prompt();
+          for await (const raw of rl) {
+            const line = raw.trim();
+            if (line === "") { prompt(); continue; }
+            if (line === ":q" || line === ":quit") break;
+            if (line === ":help") { note(true, "type text to send; paste a wire JSON line to receive; :send TEXT / :recv WIRE force the choice; :q to quit"); prompt(); continue; }
+
+            let mode, payload = line;
+            if (line.startsWith(":send ")) { mode = "send"; payload = line.slice(6); }
+            else if (line.startsWith(":recv ")) { mode = "recv"; payload = line.slice(6); }
+            else mode = looksLikeWire(line) ? "recv" : "send";
+
+            if (mode === "recv") {
+              let msg;
+              try { msg = JSON.parse(payload); }
+              catch { note(true, "not a wire message (bad JSON) — prefix :send to send it as text"); prompt(); continue; }
+              let plainB64;
+              try { plainB64 = ratchetDecrypt(st, msg); }
+              catch (e) { note(true, `cannot decrypt — ${e?.message || String(e)}`); prompt(); continue; }
+              saveSession(st, sessionFile, pass); // persist the advanced ratchet before surfacing plaintext
+              process.stdout.write(Buffer.from(plainB64, "base64").toString("utf8") + "\n");
+              note(true, `recv #${msg.header.n}`);
+            } else {
+              let msg;
+              try { msg = ratchetEncrypt(st, Buffer.from(payload, "utf8").toString("base64")); }
+              catch (e) { note(true, e?.message || String(e)); prompt(); continue; }
+              saveSession(st, sessionFile, pass);
+              process.stdout.write(JSON.stringify(msg) + "\n");
+              note(true, `sent #${msg.header.n} (relay the line above)`);
+            }
+            prompt();
+          }
+          rl.close();
+          note(true, "chat live ended");
+          return;
+        }
+
         default:
-          die(`unknown chat subcommand "${sub ?? ""}" (try: kf chat start|send|recv)`);
+          die(`unknown chat subcommand "${sub ?? ""}" (try: kf chat start|send|recv|live)`);
       }
     }
 
