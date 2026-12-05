@@ -109,11 +109,10 @@
   /* transport sub-panels (QR / BLE) */
   .xport { margin-top: 16px; }
   .xport[hidden] { display: none; }
-  #qr-canvas { width: 100%; max-width: 320px; aspect-ratio: 1; image-rendering: pixelated;
-    background: #fff; border: 1px solid var(--line); border-radius: 8px; display: block; }
-  #qr-video { width: 100%; max-width: 320px; aspect-ratio: 1; object-fit: cover;
-    background: #0d0d0d; border: 1px solid var(--line); border-radius: 8px; display: block;
-    transform: scaleX(-1); }
+  #qr-canvas { width: 100%; max-width: 440px; aspect-ratio: 1; image-rendering: pixelated;
+    background: #fff; padding: 10px; border: 1px solid var(--line); border-radius: 8px; display: block; }
+  #qr-video { width: 100%; max-width: 440px; aspect-ratio: 1; object-fit: cover;
+    background: #0d0d0d; border: 1px solid var(--line); border-radius: 8px; display: block; }
   .progress { height: 8px; border-radius: 999px; background: #0d0d0d; border: 1px solid var(--line);
     overflow: hidden; margin-top: 10px; }
   .progress > div { height: 100%; width: 0; background: var(--leaf); transition: width .2s; }
@@ -156,7 +155,7 @@
       <div class="panel">
         <h3>Show your grain — <span class="who">they scan this</span></h3>
         <p class="hint">animated QR of <b>your grain</b> (loaded on the left, below). ~25 frames cycle.</p>
-        <canvas id="qr-canvas" width="340" height="340"></canvas>
+        <canvas id="qr-canvas" width="560" height="560"></canvas>
         <div class="row">
           <button class="btn" id="qr-play" disabled>▶ Play</button>
           <span class="muted" id="qr-status">load your grain first ↓</span>
