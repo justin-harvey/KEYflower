@@ -193,13 +193,15 @@
         they can. KEYflower skips the handshake. It is a key that lives on your own
         machine and keeps changing, grown from an artificial-life <b>genome</b>. It
         never sends a handshake over the wire, and it only uses the kinds of
-        encryption that stay safe. Six steps:</p>
+        encryption that stay safe: the post-quantum algorithms in the NSA's
+        <span class="term" tabindex="0" data-tip="Commercial National Security Algorithm Suite 2.0: the NSA's required set of post-quantum algorithms. KEYflower's default suite uses only these.">CNSA 2.0</span>
+        suite. Six steps:</p>
       <ul class="steps">
         <li><span class="verb">Plant</span><span>Start a flower from a <b>seed</b>
           (the public part: how it grows) plus secret
           <b><span class="term" tabindex="0" data-tip="True randomness an attacker can't guess or reproduce. This is the real secret.">entropy</span></b>
           (the part you keep). That gives you a first key, mixed with
-          <code><span class="term" tabindex="0" data-tip="A standard key-derivation function. It turns raw secret bytes into clean, full-strength keys.">HKDF-SHA256</span></code>.</span></li>
+          <code><span class="term" tabindex="0" data-tip="A standard key-derivation function, here on SHA-384. It turns raw secret bytes into clean, full-strength keys.">HKDF-SHA384</span></code>.</span></li>
         <li><span class="verb">Grow</span><span>Push the flower forward with fresh
           randomness so nobody can rewind it to an old key. That is
           <b><span class="term" tabindex="0" data-tip="Stealing today's key still can't unlock yesterday's messages.">forward
@@ -209,13 +211,15 @@
           data with <code><span class="term" tabindex="0" data-tip="The standard symmetric cipher that actually scrambles your data, with built-in tamper detection.">AES-256-GCM</span></code>.</span></li>
         <li><span class="verb">Pollinate</span><span>Trade <b>pollen</b> off the
           wire so two people end up with the same key, with <b>no
-          Diffie-Hellman</b> handshake.</span></li>
+          Diffie-Hellman</b> handshake. The pollen is
+          <b><span class="term" tabindex="0" data-tip="Signed with ML-DSA-87, a post-quantum signature standard from NIST (FIPS 204), so you can tell it was not altered and pin who it came from.">signed</span></b>,
+          so you can pin who it came from.</span></li>
         <li><span class="verb">Heal</span><span>In a two-way chat, every message
-          moves the key forward, and now and then it runs a
-          <code><span class="term" tabindex="0" data-tip="A post-quantum key-exchange standard from NIST (also called Kyber), used to re-key the chat.">ML-KEM-768</span></code>
+          moves the key forward, and now and then it runs an
+          <code><span class="term" tabindex="0" data-tip="A post-quantum key-exchange standard from NIST (FIPS 203, also called Kyber), Category 5, used to re-key the chat.">ML-KEM-1024</span></code>
           step so that even if someone steals your keys once, you recover.</span></li>
         <li><span class="verb">Back up</span><span>Squeeze the flower into a file
-          locked with a passphrase (<code><span class="term" tabindex="0" data-tip="A password-based key function built to be slow and memory-hungry, so guessing your passphrase is expensive.">scrypt</span></code>
+          locked with a passphrase (<code><span class="term" tabindex="0" data-tip="A password-based key function (NIST SP 800-132) built to be slow, so guessing your passphrase is expensive.">PBKDF2-HMAC-SHA384</span></code>
           + <code>AES-256-GCM</code>) when you need to save it.</span></li>
       </ul>
     </section>
@@ -230,9 +234,9 @@
       <p class="lead-note">A real KEYflower genome is a tiny evolved creature from
         an artificial-life simulation: a small neural controller plus a little
         chemistry, all of it inherited. This page just shows how that inheritance
-        works, using the same building blocks the real library uses (SHA-256 and
-        HKDF, run live in your browser). It is a picture of how it works, not the
-        real keystore.</p>
+        works, with a simple SHA-256 and HKDF sketch run live in your browser. The
+        real keystore uses the CNSA 2.0 suite (SHA-384, ML-KEM-1024, ML-DSA-87),
+        so this is a picture of how it works, not the real keystore.</p>
     </div>
 
     <div class="genome" id="panel" aria-live="polite"></div>

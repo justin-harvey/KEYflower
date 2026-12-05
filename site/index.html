@@ -148,10 +148,39 @@
         <span class="term" tabindex="0" data-tip="The classic way two parties agree on a shared key over an open line. A quantum computer can break it, so KEYflower avoids it.">Diffie-Hellman</span>
         handshake.</p>
       <p>The genome only feeds and stirs the key. The actual encryption underneath
-        is plain, well-tested stuff:
-        <b><span class="term" tabindex="0" data-tip="A standard key-derivation function. It turns raw secret bytes into clean, full-strength keys.">HKDF-SHA256</span>
-        and <span class="term" tabindex="0" data-tip="The standard symmetric cipher that actually scrambles your data, with built-in tamper detection.">AES-256-GCM</span></b>,
+        is plain, well-tested stuff: the
+        <span class="term" tabindex="0" data-tip="The NSA's Commercial National Security Algorithm Suite 2.0: the post-quantum algorithms the US government is moving to. KEYflower's default suite uses only these.">CNSA 2.0</span>
+        suite
+        (<b><span class="term" tabindex="0" data-tip="The standard symmetric cipher that actually scrambles your data, with built-in tamper detection.">AES-256-GCM</span>,
+        <span class="term" tabindex="0" data-tip="A standard key-derivation function, here on SHA-384. It turns raw secret bytes into clean, full-strength keys.">HKDF-SHA384</span>,
+        <span class="term" tabindex="0" data-tip="A post-quantum key-exchange standard from NIST (FIPS 203, also called Kyber), Category 5 strength.">ML-KEM-1024</span>,
+        <span class="term" tabindex="0" data-tip="A post-quantum signature standard from NIST (FIPS 204). KEYflower signs with it so you can tell data was not altered.">ML-DSA-87</span></b>),
         never a homemade cipher.</p>
+    </section>
+
+    <section>
+      <p class="kicker">Post-quantum by the book</p>
+      <h2>Aligned with <span class="lead">CNSA 2.0</span></h2>
+      <p>On December 2, 2026 the NSA told national-security system owners to move
+        to post-quantum cryptography now. Since that week, every new KEYflower
+        uses only the algorithms in the
+        <span class="term" tabindex="0" data-tip="Commercial National Security Algorithm Suite 2.0: the NSA's required set of post-quantum algorithms for national-security systems.">CNSA 2.0</span>
+        suite. One file names the algorithms, and the test suite fails if any
+        other file reaches for one, so the suite stays swappable in one place.</p>
+      <ul class="garden">
+        <li><b>AES-256-GCM</b> for encryption and <b>SHA-384 / HKDF-SHA384</b> for
+          every key it derives.</li>
+        <li><b>ML-KEM-1024</b> for key establishment and <b>ML-DSA-87</b> for
+          signatures, both native to modern Node, with <b>no RSA, ECC or
+          Diffie-Hellman</b> anywhere in the default suite.</li>
+        <li><b>PBKDF2-HMAC-SHA384</b> (NIST SP 800-132) to stretch your passphrase
+          when a flower is pressed to disk.</li>
+      </ul>
+      <p class="muted">Honest status: the <b>algorithms</b> are aligned with CNSA
+        2.0, but full compliance also needs a FIPS 140-3 validated module and an
+        independent review, and neither is in place yet. Older v1 flowers
+        (SHA-256, scrypt, ML-KEM-768) still open, and <code>kf migrate</code> plus
+        <code>kf reseal</code> upgrade them.</p>
     </section>
 
     <section>
@@ -172,16 +201,41 @@
           peer.</li>
         <li><code>pollinate(flower, own, peer)</code>: turn two pollen grains into
           one shared key. It happens off the wire, with <b>no Diffie-Hellman</b>,
-          so it stays post-quantum.</li>
+          so it stays post-quantum. Each flower carries an
+          <b><span class="term" tabindex="0" data-tip="A post-quantum signature standard from NIST (FIPS 204). Here it proves a pollen grain or invite was not altered after its owner signed it.">ML-DSA-87</span></b>
+          identity, so the pollen and chat invites it hands out are <b>signed</b>,
+          and you can pin a peer by fingerprint.</li>
         <li><code>ratchetEncrypt</code> / <code>ratchetDecrypt</code>: a two-way
           chat that <b>heals</b>. Every message moves the key forward, and an
-          <b><span class="term" tabindex="0" data-tip="A post-quantum key-exchange standard from NIST (also called Kyber), used to re-key the chat.">ML-KEM-768</span></b>
+          <b><span class="term" tabindex="0" data-tip="A post-quantum key-exchange standard from NIST (FIPS 203, also called Kyber), Category 5, used to re-key the chat on each change of direction.">ML-KEM-1024</span></b>
           step on each change of direction means you recover even if your keys are
-          stolen once.</li>
+          stolen once. You can fold in an extra
+          <b><span class="term" tabindex="0" data-tip="A classical elliptic-curve key exchange. Added only as an opt-in extra layer alongside ML-KEM, so the chat survives a break of either one.">X25519</span></b>
+          layer for belt-and-suspenders defense in depth.</li>
         <li><code>backup</code> / <code>restore</code>: squeeze a flower into a
-          file locked with a passphrase (<code><span class="term" tabindex="0" data-tip="A password-based key function built to be slow and memory-hungry, so guessing your passphrase is expensive.">scrypt</span></code>
+          file locked with a passphrase (<code><span class="term" tabindex="0" data-tip="A password-based key function (NIST SP 800-132) built to be slow, so guessing your passphrase is expensive.">PBKDF2-HMAC-SHA384</span></code>
           + AES-256-GCM) and bring it back later.</li>
       </ul>
+    </section>
+
+    <section>
+      <p class="kicker">On the command line</p>
+      <h2><code>kf</code>: <span class="lead">tend a flower, hold a chat</span></h2>
+      <p>The <code>kf</code> command line is a thin wrapper over the library. A
+        flower lives on disk as one passphrase-wrapped file (mode 0600), and no
+        plaintext key ever touches the disk.</p>
+      <pre><span class="c"># plant a flower and lock a file with it</span>
+<span class="k">kf</span> plant --label marigold --grow 5
+<span class="k">kf</span> encrypt secret.pdf        <span class="c"># -> secret.pdf.kf</span>
+
+<span class="c"># a healing, post-quantum chat between two pollinated flowers</span>
+<span class="k">kf</span> chat start --role responder    <span class="c"># prints a signed invite</span>
+<span class="k">kf</span> chat live                       <span class="c"># one long-lived session, pipe it anywhere</span></pre>
+      <p class="muted"><code>kf chat</code> is channel-agnostic on purpose: it
+        prints one line per message and reads one back, so you pipe it over ssh,
+        <code>nc</code>, or a file. <code>kf chat live</code> holds a single
+        session in memory and advances the ratchet line by line. It is a first
+        cut: one conversation, one device, no network socket baked in.</p>
     </section>
 
     <section>
@@ -230,12 +284,17 @@
     <section>
       <p class="kicker">Try it</p>
       <h2>Run the self-test</h2>
-      <pre><span class="c"># the 8-section self-test / demonstration</span>
-<span class="k">node</span> keyflower.mjs</pre>
-      <p class="muted">It demonstrates both lessons plus tamper rejection, forward
-        secrecy, pollination, and pressing then reviving a flower. The full threat
-        model, the precise post-quantum argument, and reproducible known-answer
-        test vectors live in <a href="https://github.com/justin-harvey/KEYflower">the
+      <pre><span class="c"># the library self-test / demonstration</span>
+<span class="k">node</span> keyflower.mjs
+<span class="c"># the full gate: self-tests, vectors, the whole CLI, chat, FIPS readiness</span>
+<span class="k">npm</span> test</pre>
+      <p class="muted">The gate runs over a hundred checks: both lessons, tamper
+        rejection, forward secrecy, pollination, pressing then reviving a flower,
+        the self-healing chat, and a FIPS-readiness probe. Releases are signed
+        with the project's <b>ML-DSA-87</b> key, so a published build can be
+        checked against <code>keys/release.pub</code>. The full threat model, the
+        precise post-quantum argument, and reproducible known-answer test vectors
+        live in <a href="https://github.com/justin-harvey/KEYflower">the
         repository</a> under <code>CRYPTO.md</code>.</p>
     </section>
 
