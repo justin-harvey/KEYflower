@@ -97,7 +97,14 @@ export function stretch(s, passphrase, salt, params = s.stretch) {
 
 // --- authenticated encryption ---------------------------------------------------
 
+function assertNonce(nonce) {
+  if (!(Buffer.isBuffer(nonce) || nonce instanceof Uint8Array) || nonce.byteLength !== 12) {
+    throw new TypeError("AEAD nonce must be a 12-byte Buffer or Uint8Array");
+  }
+}
+
 export function seal(s, key, nonce, plaintext, aad = null) {
+  assertNonce(nonce);
   const c = nc.createCipheriv(s.aead, key, nonce);
   if (aad) c.setAAD(aad);
   const ciphertext = Buffer.concat([c.update(plaintext), c.final()]);
@@ -106,6 +113,7 @@ export function seal(s, key, nonce, plaintext, aad = null) {
 
 // Throws on any tamper / wrong key — never returns wrong plaintext.
 export function open(s, key, nonce, ciphertext, tag, aad = null) {
+  assertNonce(nonce);
   const d = nc.createDecipheriv(s.aead, key, nonce);
   if (aad) d.setAAD(aad);
   d.setAuthTag(tag);

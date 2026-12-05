@@ -1,0 +1,103 @@
+Here is how to wire that serialized tunnel session over a **local `stdio` MCP child process** (or a **TCP/socket relay** using the same newline-delimited JSON framing), while keeping the ratchet state safe.
+
+### 1. Architecture for a Ratcheted `stdio` MCP Bridge
+
+MCP `stdio` uses newline-delimited UTF-8 JSON-RPC messages over `stdin` and `stdout`, reserving `stderr` for logs. Wrapping the bridge means:
+
+* **Host side (initiator):** Takes plaintext JSON-RPC lines from the MCP client, encrypts each with `ratchetEncrypt`, writes one JSON envelope line to the transport (e.g., a TCP socket or relay pipe to the remote/sandboxed tool bridge), reads encrypted lines back, decrypts with `ratchetDecrypt`, and emits plaintext JSON-RPC lines to the MCP host.
+
+
+* **Tool/server side (responder):** Reads encrypted envelope lines from the transport, decrypts with `ratchetDecrypt`, writes plaintext JSON-RPC lines to the MCP server child process's `stdin`, reads plaintext JSON-RPC lines from the child process's `stdout`, encrypts with `ratchetEncrypt`, and writes envelope lines back to the transport.
+
+
+* **Single serialized queue per endpoint:** Every encrypt, decrypt, and `sealSession` call runs sequentially through the promise queue so concurrent JSON-RPC requests, responses, or notifications never mutate the ratchet state in parallel.
+
+
+
+### 2. Example: Wrapping a `stdio` MCP Child Process (Responder Side)
+
+```js
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+import { ratchetEncrypt, ratchetDecrypt } from "./ratchet.mjs";
+import { sealSession, openSession } from "./session.mjs";
+
+export function startRatchetedMcpChild({
+  command,
+  args = [],
+  transportIn,   // readable stream carrying newline-delimited encrypted frames
+  transportOut,  // writable stream receiving newline-delimited encrypted frames
+  sessionState,
+  passphrase,
+  persistSession, // async (sealedBlob) => void
+}) {
+  const child = spawn(command, args, {
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+
+  // Never pollute the encrypted wire stream with logs; route diagnostics to stderr.
+  child.stderr.on("data", (chunk) => {
+    process.stderr.write(chunk);
+  });
+
+  let queue = Promise.resolve();
+  const enqueue = (fn) => {
+    const run = queue.then(fn, fn);
+    queue = run.catch((err) => {
+      process.stderr.write(`kf-mcp: ${err?.message || String(err)}\n`);
+    });
+    return run;
+  };
+
+  // 1. Wire -> Decrypt -> MCP child stdin
+  const wireLines = createInterface({ input: transportIn, crlfDelay: Infinity });
+  for await (const line of wireLines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    await enqueue(async () => {
+      const msg = JSON.parse(trimmed);
+      const plainRpc = ratchetDecrypt(sessionState, msg);
+      await persistSession(sealSession(sessionState, passphrase));
+      child.stdin.write(plainRpc.endsWith("\n") ? plainRpc : `${plainRpc}\n`);
+    });
+  }
+  child.stdin.end();
+
+  // 2. MCP child stdout -> Encrypt -> Wire
+  const rpcLines = createInterface({ input: child.stdout, crlfDelay: Infinity });
+  for await (const rpcLine of rpcLines) {
+    if (!rpcLine) continue;
+    await enqueue(async () => {
+      const frame = ratchetEncrypt(sessionState, rpcLine);
+      await persistSession(sealSession(sessionState, passphrase));
+      transportOut.write(JSON.stringify(frame) + "\n");
+    });
+  }
+
+  return {
+    child,
+    reloadSession(blob) {
+      return enqueue(async () => {
+        sessionState = openSession(blob, passphrase);
+      });
+    },
+  };
+}
+
+```
+
+
+
+### 3. Practical Guardrails for This Bridge
+
+* **Keep non-protocol output off both `stdout` streams:** MCP servers must not write non-JSON-RPC text to `stdout`, and your encrypted wire stream must only receive newline-delimited JSON envelopes.
+
+
+* **Watch ratchet turns and dropped chains:** Because the responder cannot send before receiving its first message from the initiator, the initiator must send the opening JSON-RPC message first. Also, if a transport disconnect drops an entire new chain, handle reconnects cleanly rather than assuming raw stream drops always self-heal.
+
+
+* **Bound envelope size:** Ratchet headers carry ML-KEM public keys/ciphertexts (~4.2 KB in suite v2), so enforce a sensible max line length on `wireLines` to prevent memory spikes from malformed input.
+
+
+
+If you want to take this further, would you like to add **reconnect/session-state handling** across disconnects or **pinning/verification** at tunnel startup using `verifyPrekeyBundle` and `identityFingerprint`?

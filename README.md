@@ -1,22 +1,38 @@
 # 🌼 KEYflower
 
-**A local-first, post-quantum CLI keystore and KEM double-ratchet messenger built
-on Node 24's native ML-KEM-1024, ML-DSA-87, HKDF-SHA384, and AES-256-GCM.**
+**A local-first, zero-dependency post-quantum keystore and self-healing KEM double-ratchet messenger/tunnel built on Node 24's native ML-KEM-1024, ML-DSA-87, HKDF-SHA384, and AES-256-GCM.**
 
-It wraps key-state lifecycle in an artificial-life metaphor — "flowers" you
-*plant*, *grow*, and *pollinate* — while keeping every cryptographic operation
-inside vetted primitives. The genome is the key *state container and mixer*; it
-never does the encryption. Requires **Node 24+** (OpenSSL 3.5, for native ML-KEM /
-ML-DSA). Zero build step, zero third-party crypto dependency.
+KEYflower's goal is practical, auditable post-quantum cryptography with **zero runtime dependencies**: a local keyfile you grow forward for forward secrecy, out-of-band pollination with no interactive Diffie-Hellman transcript, and a self-healing two-party ratchet built to extend into **lightweight PQC message tunnels and agent-to-agent / MCP (`stdio`, Unix socket, TCP) channels**. It wraps key-state lifecycle in an artificial-life metaphor ("flowers" you *plant*, *grow*, and *pollinate*), while keeping every cryptographic operation inside vetted primitives. Requires **Node 24+** (OpenSSL 3.5, for native ML-KEM / ML-DSA). Zero build step.
 
 ```bash
-npm test                # KATs, tamper checks, suite isolation, whole CLI (108 checks)
+npm test                # KATs, tamper checks, suite isolation, whole CLI (120 checks)
 node keyflower.mjs      # proves seed-replay resistance + HKDF-vs-raw-slice entropy
 node ratchet.mjs        # proves forward secrecy + post-compromise self-healing
 ```
 
 Those three commands are the whole trust story: every claim below reproduces from
 one of them, and `test/kat.mjs` pins the exact byte outputs in [CRYPTO.md](./CRYPTO.md).
+
+## Project goals & roadmap
+
+### Shipped today
+- **Post-quantum CLI keystore (`cli.mjs`, `keyflower.mjs`, `src/fs.mjs`):** Passphrase-wrapped keyfiles (`0600`, atomic writes via `writeAtomic`), binary-safe `KFLW` file encryption, explicit forward-secret epoch rotation (`kf grow`), and CNSA 2.0 suite v2 (`kf migrate` / `kf reseal`).
+- **Out-of-band pollination & transports:** Signed `ML-DSA-87` pollen exchange with `--expect` fingerprint pinning via CLI pipes (`kf pollen -o - | kf pollinate --peer -`) or browser transport skins in `site/pollinate.html` (Animated QR fountain, serverless WebRTC LAN, and GGwave acoustic — see [TRANSPORTS.md](./site/lib/TRANSPORTS.md)).
+- **Two-party KEM double ratchet (`ratchet.mjs`, `session.mjs`):** `ML-KEM-1024` + `HKDF-SHA384` + `AES-256-GCM` with `ML-DSA-87`-signed prekeys, opt-in `X25519` hybrid (`--hybrid`), and interactive/piped `kf chat start|send|recv|live`.
+
+### Active messaging & agentic tunnel milestones
+Tracked in [MILESTONES.md](./improvements/messaging%20branch/MILESTONES.md), [tunnel/README.md](./tunnel/README.md), [hydrogen notes.md](./hydrogen%20notes.md), and [BACKLOG.md](./BACKLOG.md):
+- **M0 — Baseline alignment (done):** Scope locked in [tunnel/README.md](./tunnel/README.md), `writeAtomic` extracted to `src/fs.mjs`, and peer pinning standardized on `verifyPrekeyBundle`, `initInitiator(..., { peerIdentity })`, `pollinate(..., { expectPeerFingerprint })`, and `identityFingerprint`.
+- **M1 — Fast serialized session actor (done):** `src/tunnel-session.mjs` wraps `ratchetEncrypt`/`ratchetDecrypt` behind a single-writer async queue with fast `kf2ckpt:` AEAD checkpoints (`seal`/`open`, `0600` atomic writes, sustaining 1,000+ msg/s vs. ~3 msg/s under per-message PBKDF2) and pre-`JSON.parse` frame bounds; `sealSession`/`openSession` stay for cold start and clean shutdown.
+- **M2 — Concurrent `stdio` MCP bridge & local E2E harness (done):** `tunnel/mcp-bridge.mjs` wraps local `stdio` MCP servers and host pipes with concurrent bidirectional pumps over the M1 actor, backpressure, pre-`JSON.parse` line bounds, and strict `stderr` log isolation; `test/mcp-ratchet.mjs` exercises `initialize`, `tools/list`, rapid `tools/call` bursts, bidirectional notifications, pure v2 + `--hybrid` KEM steps, out-of-order `MAX_SKIP`, tampering, and identity pinning.
+- **M3 — Reconnect & chain-loss recovery (done):** `tunnel/reliable-frame.mjs` adds a bounded `msg`/`ack`/`rekey` envelope above the M1 actor with AEAD-checkpointed unacked ciphertext replay (zero key reuse, zero plaintext on disk), `(epoch, header.pub, header.n)` duplicate suppression with GCM tag verification, and ML-DSA-87 authenticated 3-way `rekey` on dropped initial chains or gaps exceeding `MAX_SKIP` (1,024); `tunnel/mcp-bridge.mjs` adds reconnectable `startReliableHostBridge`/`startReliableResponderBridge` verified by `test/reliable-frame.mjs` and fault-injection sections 8–12 of `test/mcp-ratchet.mjs`.
+- **M4 — Local/LAN network adapters (`kf tunnel` / `kf mcp`) (done):** `tunnel/net-transport.mjs` provides a zero-dependency Unix domain socket (`0600`) and TCP (`node:net`) adapter with optional outer TLS/mTLS hook, bounded `line` or 4-byte uint32BE `length` framing, idle timeouts, and immediate disconnect + sliding-window rate limiting on invalid frames (mitigating pre-AEAD `MAX_SKIP` probing); wired into `cli.mjs` as `kf tunnel listen|connect`, `kf mcp serve|connect`, and `kf pollen --prekey` / `kf pollinate --own`, verified by two-process TCP/UDS E2E tests in `test/net-transport.mjs` (`npm run test:net`).
+- **M5 — Policy boundary, key lifecycle & pre-production gates (done; external gates remain open):** `tunnel/mcp-policy.mjs` enforces deny-by-default MCP tool/resource/prompt authorization keyed off verified ML-DSA-87 `identityFingerprint` (post-verification, pre-execution, `--policy` requiring `--expect`); `tunnel/padding.mjs` adds optional fixed-bucket inner frame padding (`--pad-bucket`); `tunnel/lifecycle.mjs` wires `kf grow --task --tenant --retire-session` epoch isolation and session retirement (`npm run test:policy`); and [tunnel/PRODUCTION-GATES.md](./tunnel/PRODUCTION-GATES.md) documents the remaining external pre-production prerequisites (independent crypto audit, real FIPS 140-3 host `npm run test:fips`, operational key-hygiene review, and signed release publication).
+
+### Explicit non-goals
+- **Not a login/SSO or PKI system:** No OIDC/SAML/WebAuthn, user accounts, or multi-device fan-out.
+- **Not a replacement for kernel VPNs or TLS:** Targets lightweight application-layer Node 24+ tunnels, agent bridges, and CLI workflows.
+- **No browser-side PQ crypto yet:** `site/pollinate.html` only transports and fingerprints pollen; all `ML-KEM-1024` / `ML-DSA-87` operations run in Node 24+.
 
 ## What provides the security (metaphor → cryptographic reality)
 
@@ -90,7 +106,19 @@ node cli.mjs chat start --role responder --invite bob.invite.json   # Bob: ML-DS
 node cli.mjs chat start --role initiator --invite bob.invite.json --expect "<Bob's fingerprint>"
 node cli.mjs chat send --text "hello bob" -o m1.kfmsg               # encrypt + advance the ratchet
 node cli.mjs chat recv m1.kfmsg                                      # decrypt + advance the ratchet
+node cli.mjs chat live                                               # line-oriented REPL (one in-memory session)
+
+# two-process PQ network tunnels & MCP stdio bridge over Unix domain sockets or TCP
+node cli.mjs mcp serve --listen unix:///tmp/kf-mcp.sock --invite bob.invite.json --expect "<Alice's fingerprint>" --policy policy.json --pad-bucket 512 -- node my-mcp-server.mjs
+node cli.mjs mcp connect --connect unix:///tmp/kf-mcp.sock --invite bob.invite.json --expect "<Bob's fingerprint>" --pad-bucket 512
+node cli.mjs tunnel listen --listen tcp://127.0.0.1:9443 --invite bob.invite.json --expect "<Alice's fingerprint>"
+node cli.mjs tunnel connect --connect tcp://127.0.0.1:9443 --invite bob.invite.json --expect "<Bob's fingerprint>"
+node cli.mjs grow --tenant acme --task task-b --retire-session ~/.keyflower/task-a.session  # isolate task epoch & retire old session
 ```
+
+For air-gapped or cross-device pollination without copying files manually, open
+`site/pollinate.html` (Animated QR fountain, serverless WebRTC LAN, and acoustic
+GGwave — details in [TRANSPORTS.md](./site/lib/TRANSPORTS.md)).
 
 **Upgrading a v1 flower:** `kf migrate`, then `kf reseal` every `.kf` file
 *before* any `grow`, then `kf grow -n 1`, then re-pollinate with peers (they

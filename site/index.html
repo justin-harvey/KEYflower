@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>KEYflower: a keystore you grow like a garden</title>
-<meta name="description" content="KEYflower turns an evolving artificial-life genome into symmetric, post-quantum key material. Plant a flower, grow it, and each message draws a fresh key from its current state." />
+<title>KEYflower: post-quantum keystore and agentic tunnel</title>
+<meta name="description" content="A local-first, zero-dependency post-quantum keystore, out-of-band pollination tool, and self-healing ML-KEM-1024 double-ratchet messenger built for CLI workflows, agent-to-agent channels, and MCP bridges on Node 24+." />
 <style>
   :root {
     --bg: #000;
@@ -125,10 +125,10 @@
     <div class="scroll-note">click it to replay · scroll to read</div>
     <div class="hero-copy">
       <h1 class="mark">KEY<span class="bud">flower</span></h1>
-      <p class="tag">A keystore you grow like a garden. An evolving genome becomes
-        <span class="term" tabindex="0" data-tip="Both sides use the same shared key, with no public/private key pair. That is what keeps it safe from quantum attacks.">symmetric</span>,
-        <span class="term" tabindex="0" data-tip="Still safe against a future large quantum computer, which would break today's public-key crypto.">post-quantum</span>
-        key material, one fresh key per message.</p>
+      <p class="tag">A local-first, <span class="term" tabindex="0" data-tip="Still safe against a future large quantum computer, which would break today's RSA, ECC, and Diffie-Hellman handshakes.">post-quantum</span>
+        keystore and self-healing
+        <span class="term" tabindex="0" data-tip="A two-party chat protocol that rotates keys on every message and heals after a leak using ML-KEM-1024.">double-ratchet</span>
+        tunnel on Node 24+: grow keys like a garden, pair out of band, and wrap CLI or AI agent streams with zero third-party crypto deps.</p>
       <div class="cta">
         <a class="btn" href="bouquet.html">Open the bouquet demo &rarr;</a>
         <a class="btn ghost" href="pollinate.html">Pollinate two flowers &rarr;</a>
@@ -141,13 +141,14 @@
       <p class="kicker">The idea</p>
       <h2>Plant a seed. <span class="lead">Grow a key.</span></h2>
       <p>KEYflower takes an ever-changing artificial-life genome and turns it into
-        real encryption keys. It is a key that lives on your own machine and keeps
-        changing (a <b>localized, evolving <span class="term" tabindex="0" data-tip="Physical unclonable function: a secret that can't be copied, only regrown by the original holder. KEYflower is a software version that lives on your machine.">PUF</span></b>).
-        You <b>plant</b> a flower, <b>grow</b> it over time, and every message pulls
-        a fresh key from the flower's current state. Two flowers can
-        <b>pollinate</b> off the wire to end up with the same shared key, with no
+        real encryption keys. It is a keyfile that lives on your own machine and
+        keeps changing (a software <span class="term" tabindex="0" data-tip="Physical unclonable function: the metaphor here is how the key evolves and mixes state. Because it is still a file on disk, protect it like a private key.">PUF</span>
+        key-lifecycle model). You <b>plant</b> a flower, <b>grow</b> it over time,
+        and every message pulls a fresh key from the flower's current state. Two
+        flowers can <b>pollinate</b> off the wire to end up with the same shared
+        root, with no
         <span class="term" tabindex="0" data-tip="The classic way two parties agree on a shared key over an open line. A quantum computer can break it, so KEYflower avoids it.">Diffie-Hellman</span>
-        handshake.</p>
+        handshake, then run a self-healing two-way tunnel.</p>
       <p>The genome only feeds and stirs the key. The actual encryption underneath
         is plain, well-tested stuff: the
         <span class="term" tabindex="0" data-tip="The NSA's Commercial National Security Algorithm Suite 2.0: the post-quantum algorithms the US government is moving to. KEYflower's default suite uses only these.">CNSA 2.0</span>
@@ -233,31 +234,73 @@
 <span class="k">kf</span> chat start --role responder    <span class="c"># prints a signed invite</span>
 <span class="k">kf</span> chat live                       <span class="c"># one long-lived session, pipe it anywhere</span></pre>
       <p class="muted"><code>kf chat</code> is channel-agnostic on purpose: it
-        prints one line per message and reads one back, so you pipe it over ssh,
-        <code>nc</code>, or a file. <code>kf chat live</code> holds a single
-        session in memory and advances the ratchet line by line. It is a first
-        cut: one conversation, one device, no network socket baked in.</p>
+        prints one line per message and reads one back, so you can pipe it over
+        ssh, <code>nc</code>, or a file. <code>kf chat live</code> holds a single
+        session in memory and advances the ratchet line by line. Need to move
+        pollen across devices first? <a href="pollinate.html">Pollinate in the
+        browser</a> via paste, Animated QR, serverless WebRTC on a LAN, or
+        acoustic sound (all <span class="term" tabindex="0" data-tip="Your browser only moves the ~23 KB signed pollen grain and checks its SHA-384 fingerprint. All ML-KEM-1024 and ML-DSA-87 cryptography stays in Node 24+.">transport skins</span>
+        only; Node 24+ runs all post-quantum crypto).</p>
+    </section>
+
+    <section>
+      <p class="kicker">Project goals &amp; roadmap</p>
+      <h2>From CLI chat to <span class="lead">agentic tunnels</span></h2>
+      <p>KEYflower's next phase turns the line-by-line ratchet into a lightweight,
+        zero-dependency post-quantum tunnel for <b>agent-to-agent</b> and
+        <b><span class="term" tabindex="0" data-tip="Model Context Protocol: the JSON-RPC protocol AI hosts use to talk to local or remote tool servers over stdio, sockets, or HTTP.">MCP</span></b>
+        tool streams on Node 24+, without standing up a PKI or TLS server.</p>
+      <ul class="garden">
+        <li><b>M0 · Baseline &amp; scope lock (done):</b> shared atomic keyfile
+          writes (<code>src/fs.mjs</code>), standardized
+          <code>ML-DSA-87</code> identity pinning, and a tight Node-to-Node
+          tunnel scope.</li>
+        <li><b>M1 · Fast session actor (next):</b> replace per-message
+          600k-iteration PBKDF2 sealing (made for human CLI speed) with a
+          single-writer async queue and fast AEAD checkpoints for high-rate RPC
+          streams.</li>
+        <li><b>M2 · Concurrent <code>stdio</code> MCP bridge &amp; E2E harness:</b>
+          non-blocking bidirectional pumps wrapping local MCP tool processes,
+          strict <code>stderr</code> log separation, and automated turn/reorder/tamper
+          tests.</li>
+        <li><b>M3 · Reconnect &amp; chain-loss recovery:</b> outbound unacked
+          ciphertext cache, duplicate suppression, and clean authenticated re-keying
+          if a whole ratchet chain drops past <code>MAX_SKIP</code>.</li>
+        <li><b>M4 · Unix socket &amp; TCP adapters (<code>kf tunnel</code> /
+          <code>kf mcp</code>):</b> zero-dependency <code>node:net</code> transports
+          with bounded frame sizes and <code>--expect</code> pinning.</li>
+        <li><b>M5 · Host policy &amp; pre-production gates:</b> keep tool
+          authorization in the MCP host (identity proves <i>who</i>, not
+          <i>what</i>), rotate epochs with <code>kf grow</code>, and complete an
+          independent crypto audit plus a real FIPS 140-3 OpenSSL run.</li>
+      </ul>
+      <p class="muted"><b>Explicit non-goals:</b> not a web login, SSO, or
+        passkey system; not a replacement for kernel VPNs or TLS; no multi-device
+        fan-out; and no browser-side post-quantum crypto.</p>
     </section>
 
     <section>
       <p class="kicker">Why post-quantum</p>
-      <h2>Symmetric, not magic</h2>
+      <h2>Three pillars, not magic</h2>
       <p>The hard part of encryption was never the lock, it is agreeing on the
         key. AI-assisted attacks and quantum computers are both closing in on the
-        handshakes (<span class="term" tabindex="0" data-tip="A widely used public-key system. A quantum computer running Shor's algorithm breaks it.">RSA</span>,
+        classical handshakes (<span class="term" tabindex="0" data-tip="A widely used public-key system. A quantum computer running Shor's algorithm breaks it.">RSA</span>,
         <span class="term" tabindex="0" data-tip="Elliptic-curve cryptography: the public-key crypto used almost everywhere today. Quantum computers break it too.">ECC</span>,
         Diffie-Hellman) that almost all encryption uses to agree on keys, and
         attackers are already saving today's scrambled traffic to crack the day
         those handshakes fall. That is
         <b><span class="term" tabindex="0" data-tip="Attackers record your encrypted traffic today and wait to crack it once quantum computers arrive.">harvest
         now, decrypt later</span></b>.</p>
-      <p>KEYflower is post-quantum because it is <b>symmetric</b>, not because it
-        is "physical" (it's a file, it can be copied). There is no RSA/ECC/DH
-        trapdoor for <span class="term" tabindex="0" data-tip="The quantum algorithm that efficiently breaks RSA, ECC, and Diffie-Hellman.">Shor's algorithm</span>
-        to break, and <span class="term" tabindex="0" data-tip="A quantum search algorithm. Against symmetric keys it only halves the strength, so a 256-bit key still gives about 128-bit security.">Grover's</span>
-        only halves a symmetric key's strength, so 256-bit keys keep roughly
-        128-bit post-quantum security. Key agreement is done out of band on
-        purpose, so there is no DH transcript to harvest now and decrypt later.</p>
+      <p>KEYflower is post-quantum because of three concrete properties, not
+        because a keyfile is "physical" (it is a file and can be copied):
+        (1) <b>256-bit symmetric keys</b> keep roughly 128-bit security against
+        <span class="term" tabindex="0" data-tip="A quantum search algorithm. Against symmetric keys it only halves the strength, so a 256-bit key still gives about 128-bit security.">Grover's</span>
+        algorithm; (2) initial key agreement happens <b>out of band</b> via
+        pollination, leaving no classical DH transcript to harvest; and (3) every
+        public-key step defaults to standardized post-quantum lattice math
+        (<b>ML-KEM-1024</b> and <b>ML-DSA-87</b>), immune to
+        <span class="term" tabindex="0" data-tip="The quantum algorithm that efficiently breaks RSA, ECC, and Diffie-Hellman.">Shor's algorithm</span>,
+        with opt-in <code>--hybrid</code> X25519 added only alongside ML-KEM.</p>
     </section>
 
     <section>
@@ -285,18 +328,22 @@
     <section>
       <p class="kicker">Try it</p>
       <h2>Run the self-test</h2>
-      <pre><span class="c"># the library self-test / demonstration</span>
+      <pre><span class="c"># prove seed-replay resistance + HKDF-vs-raw-slice entropy</span>
 <span class="k">node</span> keyflower.mjs
-<span class="c"># the full gate: self-tests, vectors, the whole CLI, chat, FIPS readiness</span>
+<span class="c"># prove forward secrecy + post-compromise self-healing</span>
+<span class="k">node</span> ratchet.mjs
+<span class="c"># the full gate: KATs, CLI, chat, hybrid, live REPL, FIPS readiness (109 checks)</span>
 <span class="k">npm</span> test</pre>
-      <p class="muted">The gate runs over a hundred checks: both lessons, tamper
+      <p class="muted">The gate runs 109 checks: both lessons, tamper
         rejection, forward secrecy, pollination, pressing then reviving a flower,
-        the self-healing chat, and a FIPS-readiness probe. Releases are signed
-        with the project's <b>ML-DSA-87</b> key, so a published build can be
-        checked against <code>keys/release.pub</code>. The full threat model, the
-        precise post-quantum argument, and reproducible known-answer test vectors
+        the self-healing chat (pure v2, hybrid, and live), and a FIPS-readiness
+        probe. The ratchet is an unaudited implementation of a known pattern.
+        Releases are signed with the project's <b>ML-DSA-87</b> key, so a
+        published build can be checked against <code>keys/release.pub</code>. The
+        full threat model, reproducible known-answer vectors, and tunnel roadmap
         live in <a href="https://github.com/justin-harvey/KEYflower">the
-        repository</a> under <code>CRYPTO.md</code>.</p>
+        repository</a> under <code>CRYPTO.md</code> and
+        <code>tunnel/README.md</code>.</p>
     </section>
 
     <section>
@@ -317,7 +364,8 @@
 
   <footer>
     KEY<span style="color:var(--gold)">flower</span> · grown from an artificial-life
-    field simulation · <a href="bouquet.html">bouquet demo</a>
+    field simulation · <a href="bouquet.html">bouquet demo</a> ·
+    <a href="pollinate.html">pollinate</a>
   </footer>
 
   <script>

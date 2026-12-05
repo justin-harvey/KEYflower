@@ -4,24 +4,25 @@ _Last updated: 2026-12-05_
 
 ## ▶ NEXT SESSION PICKUP
 
-State is clean: `main` @ `64549d6`, working tree clean, fully pushed; gate green
-**108/108 (98 CNSA-only)** re-verified 2026-12-05 on Node 24. The 2026-12-05 docs
-& hardening pass (below) is fully landed and reconciled. Nothing is half-done.
-
-- **ENV GOTCHA (hit 2026-12-05):** Node 24 was *not installed* on the machine this
-  session (prior sessions had it) — reinstalled `v24.23.0` via `nvm install 24`.
-  The gate FAILS on Node 22 (guard refuses + native ML-KEM/ML-DSA absent). Always
-  `nvm use 24` before `npm test` or any crypto work.
-- **Top agent-doable next (do first if revisited):** the two optional crypto/
-  ratchet hardening items under "Open follow-ups" below — (1) 12-byte nonce
-  length/type assert in `seal`/`open` (`src/suite.mjs`), (2) per-receiving-chain
-  scoping of the skipped-key cache (`ratchet.mjs`). Small, self-contained, testable
-  against the existing gate; neither is a defect in shipped crypto.
-- **Human / external track (unchanged, all non-blocking):** publish a signed
-  release artifact + tagged release (ML-DSA-87 key exists offline at
-  `~/Claudia/keyflower-internal-docs/release.key`); real-device acoustic (GGwave)
-  optics via `npm run phone-serve`; 3rd-party crypto review; run M6 fips tooling on
-  a real FIPS host.
+State is clean on branch **`messaging`** (M5 landed at `efeb7f9`; `main` @ `b9cf91e`),
+working tree clean and pushed to `origin/messaging`. Verified 2026-12-05 on Node `v24.23.0`:
+- **Gates green:** `npm test` **120/120**, `npm run test:cnsa-only` **110/110**,
+  `npm run test:tunnel` **41/41**, `npm run test:reliable` **87/87**,
+  `npm run test:mcp` **69/69**, `npm run test:net` **65/65** (default + CNSA-only),
+  `npm run test:policy` **75/75** (default + CNSA-only).
+  Zero §0 agility violations (incl. `tunnel/mcp-policy.mjs`, `tunnel/padding.mjs`, `tunnel/lifecycle.mjs`).
+- **ENV GOTCHA:** Always run on **Node 24+** (`nvm use 24`); Node 22 fails the
+  guard and lacks native ML-KEM/ML-DSA.
+- **Landed on `messaging` (M0–M5 of `improvements/messaging branch/MILESTONES.md`):**
+  - **M0 (`0c02181`, `c7d7ad8`, `cd37ce2`):** scope locked in `tunnel/README.md`; `writeAtomic` in `src/fs.mjs`; standardized peer verification.
+  - **M1 (`514f141`):** `src/tunnel-session.mjs` serialized actor + fast `kf2ckpt:` AEAD checkpoints + bounds + atomic rollback.
+  - **M2 (`aa4ec5c`):** `tunnel/mcp-bridge.mjs` concurrent bidirectional `stdio` MCP bridge + `test/mcp-ratchet.mjs`.
+  - **M3 (`deed39d`) & hardening (`a7c31ab`):** `tunnel/reliable-frame.mjs` `msg`/`ack`/`rekey` envelope, ciphertext-only reconnect replay, ML-DSA-87 authenticated 3-way rekey; 12-byte nonce guard + `MAX_SKIP_CHAINS` pruning.
+  - **M4 (`88aa459`):** `tunnel/net-transport.mjs` UDS `0600` & TCP + optional outer TLS, `line`/`length` framing, disconnect + rate limiting, `kf tunnel`/`kf mcp` CLI & `kf pollen --prekey` (`test/net-transport.mjs`).
+  - **M5 (`efeb7f9`):** `tunnel/mcp-policy.mjs` deny-by-default MCP method/tool/resource/prompt authorization keyed off verified ML-DSA-87 `identityFingerprint` (post-verification, pre-execution, `--policy` requiring `--expect`), `tunnel/padding.mjs` optional fixed-bucket inner padding (`--pad-bucket`), `tunnel/lifecycle.mjs` (`kf grow --task --tenant --retire-session`), `tunnel/PRODUCTION-GATES.md`, and `test/m5-policy-lifecycle.mjs` (`test/run.mjs` §15).
+- **Next concrete step:** Decide whether to merge `messaging` into `main` (PR or `--no-ff` merge) now that all M0–M5 engineering milestones are complete and verified.
+- **Human-only / external gates (blocking regulated-production claims — see `tunnel/PRODUCTION-GATES.md`):**
+  independent crypto audit (`ratchet.mjs` + M1/M3/M5 framing), real FIPS 140-3 OpenSSL host (`npm run test:fips`), operational key/RAM hygiene review, signed release publication (`~/Claudia/keyflower-internal-docs/release.key`), and real-device GGwave test (`npm run phone-serve`).
 
 ## 🔧 Docs & hardening pass (2026-12-05) — `improvements/` reconciled
 
@@ -69,18 +70,14 @@ safe to delete).
 None of these are defects in shipped crypto — they are optional hardening or
 0-bit-mixer sim cleanups. Grouped by value.
 
-**Crypto / ratchet — optional hardening (low risk, do first if revisited)**
+**Crypto / ratchet — optional hardening (CLOSED 2026-12-05)**
 
-- [ ] **Nonce length/type assert in `seal`/`open`** (`src/suite.mjs`). Today the
-  nonce is passed straight to `createCipheriv` with no 12-byte check. No live
-  misuse (ratchet derives the nonce from the one-time `mk`; the file envelope uses
-  fresh `randomBytes(12)`), but a defensive assert would make any future caller
-  fail loudly instead of risking GCM nonce reuse. (from `improvements/gotchas`)
-- [ ] **Per-receiving-chain scoping of the skipped-key cache** (`ratchet.mjs`).
-  Currently one global `Map` bounded to `MAX_SKIP`, keyed `senderPub:n`; works and
-  is now tested across a direction change (ratchet self-test §10). Consider
-  bounding/clearing `st.skipped` per receiving-chain generation for tighter
-  hygiene. (from `improvements/ratchet` #1)
+- [x] **Nonce length/type assert in `seal`/`open`** (`src/suite.mjs`). Added
+  `assertNonce()` enforcing a 12-byte `Buffer`/`Uint8Array` in both `seal()` and
+  `open()` (covered by `ratchet.mjs` self-test §12).
+- [x] **Per-receiving-chain scoping of the skipped-key cache** (`ratchet.mjs`).
+  Added `pruneSkippedChains()` (`MAX_SKIP_CHAINS = 4`) + zeroing of evicted keys
+  in `skipRecv()` / `recvStep()` (covered by `ratchet.mjs` self-test §10 + §12).
 
 **Simulation engine — deliberately untouched (genome = 0-bit mixer)**
 

@@ -190,10 +190,11 @@
         <span class="term" tabindex="0" data-tip="The classic way two parties agree on a shared key over an open line. A quantum computer can break it.">Diffie-Hellman</span>).
         AI-assisted attacks and quantum computers are closing in on that handshake,
         and attackers are already saving today's scrambled traffic to crack once
-        they can. KEYflower skips the handshake. It is a key that lives on your own
-        machine and keeps changing, grown from an artificial-life <b>genome</b>. It
-        never sends a handshake over the wire, and it only uses the kinds of
-        encryption that stay safe: the post-quantum algorithms in the NSA's
+        they can. KEYflower skips the classical handshake. It is a keyfile that
+        lives on your own machine and keeps changing, grown from an
+        artificial-life <b>genome</b> for files, two-way chat, and upcoming
+        agent/MCP tunnels. It never sends a classical handshake over the wire,
+        and its default suite uses only the post-quantum algorithms in the NSA's
         <span class="term" tabindex="0" data-tip="Commercial National Security Algorithm Suite 2.0: the NSA's required set of post-quantum algorithms. KEYflower's default suite uses only these.">CNSA 2.0</span>
         suite. Six steps:</p>
       <ul class="steps">
@@ -214,10 +215,11 @@
           Diffie-Hellman</b> handshake. The pollen is
           <b><span class="term" tabindex="0" data-tip="Signed with ML-DSA-87, a post-quantum signature standard from NIST (FIPS 204), so you can tell it was not altered and pin who it came from.">signed</span></b>,
           so you can pin who it came from.</span></li>
-        <li><span class="verb">Heal</span><span>In a two-way chat, every message
-          moves the key forward, and now and then it runs an
+        <li><span class="verb">Heal</span><span>In a two-way chat or tunnel,
+          every message moves the key forward, and each turn runs an
           <code><span class="term" tabindex="0" data-tip="A post-quantum key-exchange standard from NIST (FIPS 203, also called Kyber), Category 5, used to re-key the chat.">ML-KEM-1024</span></code>
-          step so that even if someone steals your keys once, you recover.</span></li>
+          step so that even if someone steals your keys once, you recover
+          (the ratchet is not yet independently audited).</span></li>
         <li><span class="verb">Back up</span><span>Squeeze the flower into a file
           locked with a passphrase (<code><span class="term" tabindex="0" data-tip="A password-based key function (NIST SP 800-132) built to be slow, so guessing your passphrase is expensive.">PBKDF2-HMAC-SHA384</span></code>
           + <code>AES-256-GCM</code>) when you need to save it.</span></li>
@@ -318,13 +320,15 @@
         <p>The set order makes it work either way: self then peer, or peer then
           self, both reach the same child. There is no Diffie-Hellman handshake, so
           there is <b>no recording for an attacker to save now and crack later</b>
-          once quantum computers show up. That is why KEYflower is
-          <span class="term" tabindex="0" data-tip="Still safe against a future large quantum computer, which would break today's public-key crypto.">post-quantum</span>:
-          the mixing is
-          <span class="term" tabindex="0" data-tip="Both sides use the same shared key, with no public/private key pair, so there is no trapdoor for a quantum computer to crack.">symmetric</span>
-          and happens off the wire. Hit
+          once quantum computers show up. That is why KEYflower stays
+          <span class="term" tabindex="0" data-tip="Still safe against a future large quantum computer, which would break today's RSA, ECC, and Diffie-Hellman handshakes.">post-quantum</span>:
+          the root mixing is
+          <span class="term" tabindex="0" data-tip="Both sides derive the same shared root off the wire, and real v2 pollen is signed with post-quantum ML-DSA-87 rather than RSA/ECC.">symmetric</span>
+          and happens off the wire, while real v2 pollen is signed with
+          <b>ML-DSA-87</b>. Hit
           <code>Cross-pollinate</code> to pair with a fresh peer and watch two
-          family lines merge into one.</p>
+          family lines merge into one (or try the real cross-device swap on the
+          <a href="pollinate.html">pollinate page</a>).</p>
       </section>
 
       <section>
@@ -344,6 +348,7 @@
 
   <footer>
     flowers reused, unmodified, from the open "flowers" ASCII set ·
+    <a href="pollinate.html">pollinate</a> ·
     <a href="index.html">&larr; back to KEYflower</a>
   </footer>
 

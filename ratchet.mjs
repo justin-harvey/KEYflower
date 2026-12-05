@@ -37,6 +37,7 @@ import {
 } from "./src/suite.mjs"; // also asserts the runtime (Node 24+, ML-KEM)
 
 const MAX_SKIP = 1024; // cap the skipped-message-key cache (memory-exhaustion guard)
+const MAX_SKIP_CHAINS = 4; // retain skipped keys across at most 4 receiving-chain generations
 
 // --- primitives -------------------------------------------------------------
 
@@ -213,6 +214,25 @@ function tryDecrypt(s, messageKey, msg) {
 
 const skipKey = (pubWireStr, n) => `${pubWireStr}:${n}`;
 
+// Prune skipped keys from receiving chains older than MAX_SKIP_CHAINS generations
+// so stale chain keys don't linger indefinitely across long-lived sessions.
+function pruneSkippedChains(st) {
+  const chains = [];
+  const seen = new Set();
+  for (const k of st.skipped.keys()) {
+    const pub = k.slice(0, k.lastIndexOf(":"));
+    if (!seen.has(pub)) { seen.add(pub); chains.push(pub); }
+  }
+  if (chains.length <= MAX_SKIP_CHAINS) return;
+  const evict = new Set(chains.slice(0, chains.length - MAX_SKIP_CHAINS));
+  for (const [k, mk] of st.skipped) {
+    if (evict.has(k.slice(0, k.lastIndexOf(":")))) {
+      if (Buffer.isBuffer(mk)) mk.fill(0);
+      st.skipped.delete(k);
+    }
+  }
+}
+
 // Advance the receiving chain, caching keys for messages numbered before `until`
 // that we haven't seen (out-of-order / small gaps).
 function skipRecv(s, st, until) {
@@ -221,7 +241,12 @@ function skipRecv(s, st, until) {
   while (st.Nr < until) {
     const { messageKey, next } = chainKDF(s, st.CKr);
     st.skipped.set(skipKey(st.peerPubWire, st.Nr), messageKey);
-    if (st.skipped.size > MAX_SKIP) st.skipped.delete(st.skipped.keys().next().value);
+    if (st.skipped.size > MAX_SKIP) {
+      const oldestKey = st.skipped.keys().next().value;
+      const oldestVal = st.skipped.get(oldestKey);
+      if (Buffer.isBuffer(oldestVal)) oldestVal.fill(0);
+      st.skipped.delete(oldestKey);
+    }
     st.CKr = next; st.Nr++;
   }
 }
@@ -230,6 +255,7 @@ function recvStep(s, st, header) {
   // Decapsulate with the private half of the key WE last published; re-seed the
   // root into a new receiving chain; adopt the sender's fresh public key.
   skipRecv(s, st, header.pn); // finish out the previous receiving chain
+  pruneSkippedChains(st);
   const privKey = st.self ? st.self.privateKey : st.peerPrekeyPriv;
   const sharedKey = kemDecapsulate(privKey, Buffer.from(header.ct, "base64"));
   let secret = sharedKey;
@@ -428,6 +454,27 @@ function demo() {
   ok(tries(() => ratchetEncrypt(alice, 1234)) === null, "a numeric plaintext is refused (no silent Buffer coercion)");
   ok(tries(() => ratchetEncrypt(alice, { not: "bytes" })) === null, "an object plaintext is refused");
   ok(ratchetEncrypt(alice, Buffer.from("raw bytes")) != null, "a Buffer plaintext is accepted");
+
+  // 12. Per-receiving-chain skipped-key pruning & 12-byte AEAD nonce guard.
+  console.log("\n12. Per-chain skipped-key pruning & AEAD nonce guard");
+  [alice, bob] = makePair();
+  const ancientSkipped = [];
+  for (let gen = 0; gen < MAX_SKIP_CHAINS + 2; gen++) {
+    const dropped = ratchetEncrypt(alice, `gen${gen}-dropped`);
+    const delivered = ratchetEncrypt(alice, `gen${gen}-delivered`);
+    ancientSkipped.push(dropped);
+    ok(ratchetDecrypt(bob, delivered) === `gen${gen}-delivered`, `gen ${gen} delivered (caches skipped #0)`);
+    ratchetDecrypt(alice, ratchetEncrypt(bob, `turn-${gen}`));
+  }
+  ok(tries(() => ratchetDecrypt(cloneState(bob), ancientSkipped[0])) === null,
+    "skipped key older than MAX_SKIP_CHAINS generations is pruned");
+  ok(ratchetDecrypt(bob, ancientSkipped[ancientSkipped.length - 1]) === `gen${MAX_SKIP_CHAINS + 1}-dropped`,
+    "recent skipped key within MAX_SKIP_CHAINS still decrypts");
+  const curSuite = getSuite(CURRENT);
+  const k32 = randomBytes(32);
+  ok(tries(() => seal(curSuite, k32, Buffer.alloc(8), Buffer.from("x"))) === null, "seal() rejects 8-byte nonce");
+  ok(tries(() => seal(curSuite, k32, "123456789012", Buffer.from("x"))) === null, "seal() rejects string nonce");
+  ok(tries(() => open(curSuite, k32, Buffer.alloc(16), Buffer.alloc(1), Buffer.alloc(16))) === null, "open() rejects 16-byte nonce");
 
   console.log(`\nDone.${process.exitCode ? " (some checks FAILED)" : " all checks passed."}`);
 }
