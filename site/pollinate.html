@@ -137,11 +137,12 @@
   <p class="kicker">KEYflower · out-of-band pollination</p>
   <h1>Exchange <span class="bud">pollen</span>, confirm the flower</h1>
   <p class="lead">
-    Two flowers agree a shared root by swapping <b>pollen grains</b> — no
-    Diffie-Hellman, no key agreement over the wire. This page is the meeting point:
+    Two flowers agree on a shared root by swapping <b>pollen grains</b>, with no
+    Diffie-Hellman and no key agreement over the wire. This page is the meeting point:
     it moves the two grains between devices and makes you <b>confirm each other's
-    identity fingerprint</b> before anything is derived. The signing and the root
-    derivation stay in the <code>kf</code> CLI; this page never sees your passphrase.
+    identity fingerprint</b> before anything is derived. Signing, root derivation,
+    and self-healing <code>ML-KEM-1024</code> chat/tunnel sessions stay in the
+    <code>kf</code> CLI on Node 24+; this page never sees your passphrase.
   </p>
 
   <div class="callout">
@@ -293,7 +294,7 @@
     <!-- PEER grain -->
     <div class="panel">
       <h3>Peer's grain — <span class="who">them</span></h3>
-      <p class="hint">paste, load, or (soon) scan / receive</p>
+      <p class="hint">paste, load, or receive via QR / WebRTC / audio above</p>
       <textarea id="peer" placeholder='paste your peer&#39;s pollen grain here' spellcheck="false"></textarea>
       <div class="row">
         <button class="btn" id="peer-load">Load file…</button>
@@ -341,7 +342,10 @@
     </div>
     <p class="muted" style="font-size:12px;margin-bottom:0">
       Do the mirror on your peer's device. Both sides must exchange pollen <b>before</b>
-      either grows — growing past the exchange locks the other out (forward secrecy).
+      either grows: growing past the exchange locks the other out (forward secrecy).
+      Once both flowers share a root, start a self-healing <code>ML-KEM-1024</code>
+      session with <code>kf chat start</code> (and the upcoming Node 24 agent/MCP
+      tunnels build on that same shared root).
     </p>
   </div>
 
@@ -410,8 +414,11 @@
   </p>
 
   <footer>
-    KEYflower · pollinate is a transport + verification surface. The grain is the shared
-    secret: whoever holds both grains holds the root. Hand it over only out-of-band.
+    KEYflower · pollinate is a transport + verification surface (all post-quantum
+    crypto stays in Node 24+). The grain is the shared secret: whoever holds both
+    grains holds the root. Hand it over only out-of-band. ·
+    <a href="bouquet.html">bouquet demo</a> ·
+    <a href="index.html">&larr; back to KEYflower</a>
   </footer>
 </main>
 
