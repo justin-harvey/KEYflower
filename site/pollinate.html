@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KEYflower · pollinate — exchange & confirm pollen</title>
+<meta name="description" content="Exchange two KEYflower pollen grains and confirm identity fingerprints out-of-band before deriving a shared root. QR and Bluetooth transports; the crypto stays in the kf CLI." />
+<style>
+  :root {
+    --bg: #000;
+    --ink: #e9e9e9;
+    --dim: #ffffff88;
+    --faint: #ffffff55;
+    --gold: #f6c62a;
+    --leaf: #8fe07a;
+    --warn: #ff9e6b;
+    --bad: #ff6b6b;
+    --panel: #0b0b0b;
+    --line: #ffffff1a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.6 "SF Mono", Menlo, Consolas, ui-monospace, monospace; }
+  a { color: var(--gold); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  main { max-width: 900px; margin: 0 auto; padding: 56px 24px 120px; }
+  .kicker { color: var(--gold); font-size: 13px; letter-spacing: 0.14em;
+    text-transform: uppercase; margin: 0 0 10px; }
+  h1 { font-size: clamp(28px, 6vw, 46px); font-weight: 700; letter-spacing: -0.02em;
+    margin: 0 0 8px; }
+  h1 .bud { color: var(--gold); }
+  h2 { font-size: clamp(18px, 3.4vw, 24px); margin: 40px 0 6px; }
+  h2 .n { color: var(--gold); }
+  p { color: #d7d7d7; }
+  .muted { color: var(--dim); }
+  .lead { max-width: 680px; color: var(--dim); font-size: clamp(14px, 2.2vw, 17px); }
+
+  .callout { border: 1px solid var(--line); border-left: 3px solid var(--gold);
+    border-radius: 10px; background: #15150d; padding: 12px 16px; margin: 18px 0;
+    font-size: 13px; color: var(--dim); }
+  .callout b { color: #fff; }
+
+  /* transport picker */
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 18px 0 0; }
+  .tab { border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px;
+    background: #000; color: var(--ink); cursor: pointer; font: inherit; font-size: 14px;
+    transition: border-color .2s, color .2s, opacity .2s; }
+  .tab[aria-selected="true"] { border-color: var(--gold); color: var(--gold); }
+  .tab:disabled { opacity: .4; cursor: not-allowed; }
+  .tab .soon { color: var(--faint); font-size: 11px; }
+
+  .caps { margin: 10px 0 0; font-size: 12px; color: var(--faint); }
+  .caps .ok { color: var(--leaf); }
+  .caps .no { color: var(--bad); }
+
+  /* grain panels */
+  .grid { display: grid; gap: 16px; margin-top: 20px; }
+  @media (min-width: 720px) { .grid-2 { grid-template-columns: 1fr 1fr; } }
+  .panel { border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px;
+    background: var(--panel); }
+  .panel h3 { margin: 0 0 4px; font-size: 15px; }
+  .panel h3 .who { color: var(--leaf); }
+  .panel .hint { font-size: 12px; color: var(--faint); margin: 0 0 10px; }
+  textarea { width: 100%; min-height: 110px; resize: vertical; background: #0d0d0d;
+    color: #d7d7d7; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+    font: 12px/1.5 "SF Mono", Menlo, Consolas, ui-monospace, monospace; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .btn { display: inline-block; border: 1px solid var(--line); border-radius: 8px;
+    padding: 7px 14px; color: var(--ink); background: #000; cursor: pointer; font: inherit;
+    font-size: 13px; transition: border-color .2s, color .2s; }
+  .btn:hover { border-color: var(--gold); color: var(--gold); }
+  .btn.primary { border-color: var(--gold); color: var(--gold); }
+  .btn:disabled { opacity: .4; cursor: not-allowed; border-color: var(--line); color: var(--dim); }
+  input[type=file] { display: none; }
+
+  .meta { margin-top: 12px; font-size: 12px; color: var(--dim); display: none; }
+  .meta.show { display: block; }
+  .meta dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; margin: 0; }
+  .meta dt { color: var(--faint); }
+  .meta dd { margin: 0; color: #d7d7d7; }
+  .err { color: var(--bad); font-size: 12px; margin-top: 8px; display: none; }
+  .err.show { display: block; }
+
+  /* fingerprint block */
+  .fp { font-size: clamp(14px, 2.6vw, 18px); letter-spacing: 0.04em; color: var(--gold);
+    word-spacing: 2px; margin: 6px 0; }
+  .fp.pending { color: var(--faint); }
+
+  .confirm { border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
+    padding: 18px; margin-top: 20px; }
+  .confirm label { font-size: 13px; color: var(--dim); display: block; margin-bottom: 6px; }
+  .confirm input[type=text] { width: 100%; background: #0d0d0d; color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+    font: 14px/1.4 "SF Mono", Menlo, Consolas, ui-monospace, monospace; letter-spacing: 0.04em; }
+  .verdict { margin-top: 12px; font-size: 14px; display: none; }
+  .verdict.show { display: block; }
+  .verdict.match { color: var(--leaf); }
+  .verdict.mismatch { color: var(--bad); }
+  .verdict.partial { color: var(--warn); }
+
+  .finish { border: 1px solid var(--line); border-left: 3px solid var(--leaf);
+    border-radius: 12px; background: #0c120b; padding: 18px; margin-top: 20px; display: none; }
+  .finish.show { display: block; }
+  pre { background: #0d0d0d; border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px 14px; overflow-x: auto; color: #d7d7d7; font-size: 12px; margin: 10px 0; }
+  pre .k { color: var(--leaf); }
+
+  footer { border-top: 1px solid var(--line); margin-top: 60px; padding: 24px 0 0;
+    text-align: center; color: var(--faint); font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <p class="kicker">KEYflower · out-of-band pollination</p>
+  <h1>Exchange <span class="bud">pollen</span>, confirm the flower</h1>
+  <p class="lead">
+    Two flowers agree a shared root by swapping <b>pollen grains</b> — no
+    Diffie-Hellman, no key agreement over the wire. This page is the meeting point:
+    it moves the two grains between devices and makes you <b>confirm each other's
+    identity fingerprint</b> before anything is derived. The signing and the root
+    derivation stay in the <code>kf</code> CLI; this page never sees your passphrase.
+  </p>
+
+  <div class="callout">
+    <b>Why not one QR code?</b> A pollen grain is ~23&nbsp;KB (a 13&nbsp;KB genome plus a
+    ~3.5&nbsp;KB ML-DSA-87 public key and a ~6&nbsp;KB signature). A single QR code holds
+    under 3&nbsp;KB, so a grain needs <b>~5+ animated frames</b>. That size is inherent to
+    post-quantum material. Hence two transports below, and paste/file always works.
+  </div>
+
+  <!-- ---------- transport picker ---------- -->
+  <h2><span class="n">1.</span> Pick a transport</h2>
+  <div class="tabs" role="tablist" aria-label="transport">
+    <button class="tab" role="tab" id="tab-paste" aria-selected="true" data-t="paste">Paste / file</button>
+    <button class="tab" role="tab" id="tab-qr"  data-t="qr"  disabled>QR <span class="soon">· Phase 2</span></button>
+    <button class="tab" role="tab" id="tab-ble" data-t="ble" disabled>Bluetooth <span class="soon">· Phase 3</span></button>
+  </div>
+  <p class="caps" id="caps"></p>
+
+  <!-- ---------- grain exchange ---------- -->
+  <h2><span class="n">2.</span> Exchange grains</h2>
+  <p class="muted" style="font-size:13px;margin-top:0">
+    Export yours with <code>kf pollen -o -</code> and paste it on the left. Paste (or
+    load) your peer's grain on the right.
+  </p>
+  <div class="grid grid-2">
+
+    <!-- YOUR grain -->
+    <div class="panel">
+      <h3>Your grain — <span class="who">you</span></h3>
+      <p class="hint">from <code>kf pollen -o -</code> on your flower</p>
+      <textarea id="mine" placeholder='{"v":2,"genome":{…},"identity":{…},"sig":"…"}' spellcheck="false"></textarea>
+      <div class="row">
+        <button class="btn" id="mine-load">Load file…</button>
+        <input type="file" id="mine-file" accept=".json,application/json,text/plain" />
+        <span class="muted" id="mine-size"></span>
+      </div>
+      <div class="err" id="mine-err"></div>
+      <div class="meta" id="mine-meta">
+        <div style="margin-bottom:6px">Your identity fingerprint — <b>read this aloud to your peer</b>:</div>
+        <div class="fp pending" id="mine-fp">— — — —</div>
+        <dl>
+          <dt>suite</dt><dd id="mine-suite"></dd>
+          <dt>genome</dt><dd id="mine-genome"></dd>
+          <dt>signed</dt><dd id="mine-signed"></dd>
+        </dl>
+      </div>
+    </div>
+
+    <!-- PEER grain -->
+    <div class="panel">
+      <h3>Peer's grain — <span class="who">them</span></h3>
+      <p class="hint">paste, load, or (soon) scan / receive</p>
+      <textarea id="peer" placeholder='paste your peer&#39;s pollen grain here' spellcheck="false"></textarea>
+      <div class="row">
+        <button class="btn" id="peer-load">Load file…</button>
+        <input type="file" id="peer-file" accept=".json,application/json,text/plain" />
+        <span class="muted" id="peer-size"></span>
+      </div>
+      <div class="err" id="peer-err"></div>
+      <div class="meta" id="peer-meta">
+        <div style="margin-bottom:6px">Peer's fingerprint — <b>they must read you the same one</b>:</div>
+        <div class="fp pending" id="peer-fp">— — — —</div>
+        <dl>
+          <dt>suite</dt><dd id="peer-suite"></dd>
+          <dt>genome</dt><dd id="peer-genome"></dd>
+          <dt>signed</dt><dd id="peer-signed"></dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <!-- ---------- confirm ---------- -->
+  <h2><span class="n">3.</span> Confirm the fingerprint out-of-band</h2>
+  <p class="muted" style="font-size:13px;margin-top:0">
+    This is the only step that stops a machine-in-the-middle swapping grains. Say your
+    fingerprint to your peer over a channel you trust (a phone call, in person). Type what
+    <b>they read back to you</b>; it must equal the peer fingerprint above.
+  </p>
+  <div class="confirm">
+    <label for="expect">Fingerprint your peer read to you</label>
+    <input type="text" id="expect" placeholder="1474 7652 02ba 5f42 e31e 6078 28d7 e2be" spellcheck="false" autocomplete="off" />
+    <div class="verdict" id="verdict"></div>
+  </div>
+
+  <!-- ---------- finish ---------- -->
+  <div class="finish" id="finish">
+    <b style="color:#fff">Confirmed. Now derive the root in the CLI.</b>
+    <p class="muted" style="font-size:13px">
+      This page does not hold your passphrase, so the shared root is derived locally.
+      Save the peer grain and run <code>kf pollinate</code>, pinning the fingerprint you
+      just confirmed:
+    </p>
+    <pre id="cmd"></pre>
+    <div class="row">
+      <button class="btn primary" id="save-peer">Download peer.pollen.json</button>
+      <button class="btn" id="copy-cmd">Copy command</button>
+    </div>
+    <p class="muted" style="font-size:12px;margin-bottom:0">
+      Do the mirror on your peer's device. Both sides must exchange pollen <b>before</b>
+      either grows — growing past the exchange locks the other out (forward secrecy).
+    </p>
+  </div>
+
+  <footer>
+    KEYflower · pollinate is a transport + verification surface. The grain is the shared
+    secret: whoever holds both grains holds the root. Hand it over only out-of-band.
+  </footer>
+</main>
+
+<script type="module">
+// ---------------------------------------------------------------------------
+// pollinate.html — Phase 1 scaffold.
+//
+// This page does NO post-quantum crypto (browsers have no ML-DSA-87 yet, and the
+// signing key never leaves the CLI). What it *can* do, with plain WebCrypto, is
+// the one security-critical check: compute each grain's identity fingerprint the
+// exact same way the suite does — SHA-384 of the identity's SPKI DER, first 16
+// bytes, as 8 groups of 4 hex digits (v1 grains use SHA-256). Everything else is
+// exchange + a hand-off to `kf pollinate --peer -`.
+// ---------------------------------------------------------------------------
+
+const $ = (id) => document.getElementById(id);
+
+// Fingerprint, byte-for-byte matching src/suite.mjs `fingerprint()`.
+async function fingerprint(grain) {
+  const pub = grain?.identity?.pub ?? grain?.identity;      // v2: {pub,...}; tolerate bare string
+  if (typeof pub !== "string") return null;
+  const der = Uint8Array.from(atob(pub), (c) => c.charCodeAt(0));
+  const v = grain.v ?? grain.suite ?? 2;                    // v2 ⇒ SHA-384, v1 ⇒ SHA-256
+  const algo = v === 1 ? "SHA-256" : "SHA-384";
+  const full = new Uint8Array(await crypto.subtle.digest(algo, der));
+  const hex = [...full.slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return hex.match(/.{4}/g).join(" ");
+}
+
+// A grain is JSON with a genome + identity; v2 also carries a signature.
+function parseGrain(text) {
+  const g = JSON.parse(text);                               // throws → caught by caller
+  if (!g || typeof g !== "object") throw new Error("not a JSON object");
+  if (!g.genome || typeof g.genome !== "object") throw new Error("no genome — is this a pollen grain?");
+  const pub = g.identity?.pub ?? g.identity;
+  if (typeof pub !== "string") throw new Error("no identity public key");
+  const v = g.v ?? g.suite ?? 1;
+  if (v >= 2 && typeof g.sig !== "string") throw new Error("suite v2 grain is missing its signature");
+  return g;
+}
+
+function describeGenome(genome) {
+  const bits = [];
+  if (genome.channels != null) bits.push(`${genome.channels} channels`);
+  if (genome.hidden != null) bits.push(`${genome.hidden} hidden`);
+  if (genome.hue != null) bits.push(`hue ${Math.round(genome.hue)}°`);
+  return bits.join(", ") || "present";
+}
+
+const norm = (s) => s.toLowerCase().replace(/\s+/g, " ").trim();
+
+// A loaded-grain slot: textarea + file input + fingerprint readout + validation.
+function slot(key) {
+  const ta = $(key), err = $(`${key}-err`), meta = $(`${key}-meta`);
+  const fpEl = $(`${key}-fp`), sizeEl = $(`${key}-size`);
+  const state = { grain: null, fp: null };
+
+  async function refresh() {
+    const text = ta.value.trim();
+    err.classList.remove("show"); meta.classList.remove("show");
+    fpEl.classList.add("pending"); fpEl.textContent = "— — — —";
+    state.grain = null; state.fp = null;
+    sizeEl.textContent = text ? `${(new Blob([text]).size / 1024).toFixed(1)} KB` : "";
+    if (!text) { onChange(); return; }
+    let g;
+    try { g = parseGrain(text); }
+    catch (e) { err.textContent = `✗ ${e.message}`; err.classList.add("show"); onChange(); return; }
+    state.grain = g;
+    state.fp = await fingerprint(g);
+    fpEl.textContent = state.fp || "(unsigned v1 grain — no identity to confirm)";
+    fpEl.classList.toggle("pending", !state.fp);
+    $(`${key}-suite`).textContent = (g.v ?? g.suite ?? 1) >= 2 ? "v2 — CNSA 2.0 (ML-KEM-1024 + ML-DSA-87)" : "v1 — legacy, unsigned";
+    $(`${key}-genome`).textContent = describeGenome(g.genome);
+    $(`${key}-signed`).textContent = typeof g.sig === "string" ? "yes (ML-DSA-87)" : "no";
+    meta.classList.add("show");
+    onChange();
+  }
+
+  ta.addEventListener("input", refresh);
+  $(`${key}-load`).addEventListener("click", () => $(`${key}-file`).click());
+  $(`${key}-file`).addEventListener("change", async (e) => {
+    const f = e.target.files?.[0]; if (!f) return;
+    ta.value = (await f.text()).trim(); refresh();
+  });
+  return state;
+}
+
+const mine = slot("mine");
+const peer = slot("peer");
+
+// ---- confirm + finish ------------------------------------------------------
+const expect = $("expect"), verdict = $("verdict"), finish = $("finish");
+
+function onChange() {
+  const want = peer.fp;                 // the peer fingerprint the page computed
+  const typed = expect.value.trim();
+  verdict.classList.remove("show", "match", "mismatch", "partial");
+  finish.classList.remove("show");
+
+  if (!want || !typed) return;          // nothing to compare yet
+  const a = norm(typed), b = norm(want);
+  if (a === b) {
+    verdict.textContent = "✓ Match — this grain is from the flower your peer confirmed.";
+    verdict.classList.add("show", "match");
+    showFinish();
+  } else if (b.startsWith(a) && a.length >= 4) {
+    verdict.textContent = "… so far so good — keep reading the rest of the fingerprint.";
+    verdict.classList.add("show", "partial");
+  } else {
+    verdict.textContent = "✗ MISMATCH — do not pollinate. The peer grain may have been swapped in transit.";
+    verdict.classList.add("show", "mismatch");
+  }
+}
+
+function showFinish() {
+  const fp = peer.fp;
+  $("cmd").innerHTML =
+    `<span class="k">kf</span> pollinate --peer peer.pollen.json \\\n` +
+    `            --expect ${JSON.stringify(fp)}`;
+  finish.classList.add("show");
+}
+
+expect.addEventListener("input", onChange);
+
+$("save-peer").addEventListener("click", () => {
+  if (!peer.grain) return;
+  const blob = new Blob([JSON.stringify(peer.grain)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "peer.pollen.json"; a.click();
+  URL.revokeObjectURL(a.href);
+});
+$("copy-cmd").addEventListener("click", () => {
+  navigator.clipboard?.writeText($("cmd").textContent.replace(/\n\s+/g, " "));
+});
+
+// ---- transport tabs (QR/BLE land in Phases 2–3) ----------------------------
+const tabs = [...document.querySelectorAll(".tab")];
+tabs.forEach((t) => t.addEventListener("click", () => {
+  if (t.disabled) return;
+  tabs.forEach((x) => x.setAttribute("aria-selected", String(x === t)));
+  // Phase 1 only wires the paste/file panels; QR/BLE panels arrive later.
+}));
+
+// ---- capability banner: what THIS browser can do --------------------------
+const hasBLE = !!navigator.bluetooth;                                   // Chromium desktop/Android only
+const hasCam = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+const yn = (ok) => ok ? '<span class="ok">available</span>' : '<span class="no">unavailable</span>';
+$("caps").innerHTML =
+  `This browser — camera (for QR): ${yn(hasCam)} · Web Bluetooth: ${yn(hasBLE)}` +
+  (hasBLE ? "" : " (Chromium only; Firefox and iOS fall back to QR)");
+</script>
+</body>
+</html>
