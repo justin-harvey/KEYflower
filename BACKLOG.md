@@ -40,8 +40,61 @@ gate stays green (108 checks; 98 CNSA-only) and all KAT vectors are byte-identic
   does, and `neighborsOf()` caps its scan ring at half-grid to avoid toroidal
   double-visits (both no-ops for in-bounds coords / normal radii).
 
-Not yet done from the review notes: none outstanding. `improvements/` kept as the
-review record (the empty `Untitled Document` is cruft, safe to delete).
+`improvements/` kept as the review record (the empty `Untitled Document` is cruft,
+safe to delete).
+
+### Open follow-ups from the review notes (deferred, not bugs)
+
+None of these are defects in shipped crypto — they are optional hardening or
+0-bit-mixer sim cleanups. Grouped by value.
+
+**Crypto / ratchet — optional hardening (low risk, do first if revisited)**
+
+- [ ] **Nonce length/type assert in `seal`/`open`** (`src/suite.mjs`). Today the
+  nonce is passed straight to `createCipheriv` with no 12-byte check. No live
+  misuse (ratchet derives the nonce from the one-time `mk`; the file envelope uses
+  fresh `randomBytes(12)`), but a defensive assert would make any future caller
+  fail loudly instead of risking GCM nonce reuse. (from `improvements/gotchas`)
+- [ ] **Per-receiving-chain scoping of the skipped-key cache** (`ratchet.mjs`).
+  Currently one global `Map` bounded to `MAX_SKIP`, keyed `senderPub:n`; works and
+  is now tested across a direction change (ratchet self-test §10). Consider
+  bounding/clearing `st.skipped` per receiving-chain generation for tighter
+  hygiene. (from `improvements/ratchet` #1)
+
+**Simulation engine — deliberately untouched (genome = 0-bit mixer)**
+
+- [ ] **RNG draw-order coupling between `Field` and `World`** — determinism is
+  fragile if particle count/replication order/spatial-query order changes; both
+  draw from the same PRNG stream. (`improvements/gotchas`)
+- [ ] **`step()` in-place mutation order** (`src/world.js`) — the §7b energy-
+  sharing cascade is iteration-order dependent, and the §7c budding loop uses
+  `break` on `maxPop` rather than `continue`. (`improvements/gotchas`)
+- [ ] **`championRecord()` stores a full `cfg` snapshot** (`src/checkpoint.js`) —
+  guard against a stale `cfg` silently overriding a target dish's config on
+  re-import into a different regime. (`improvements/gotchas`)
+- [ ] **`revive()` resets `rng: makeRng(p.seed)`** without fast-forwarding past
+  `generation` ticks (`keyflower.mjs`) — benign for crypto (secrets come from the
+  entropy taps, not the RNG trajectory), but the restored RNG state doesn't match
+  a never-pressed flower. (`improvements/gotchas2`)
+- [ ] **`rng.js` Box-Muller `spare` shared state** — don't share one `makeRng`
+  instance across independent subsystems if isolated streams are wanted.
+  (`improvements/gotchas`, observation only)
+
+**Resolved / by-design during this pass — no action needed (recorded for closure)**
+
+- Session field completeness — VERIFIED: `session.mjs` serialize/deserialize round-
+  trips every ratchet field (`sendCt`, `sendDhPub`, `needSendStep`, `PN`, `Ns`,
+  `Nr`, `peerDhPubWire`, `hybrid`, `self.dh`, `peerPrekeyPriv`), so persisted
+  sessions don't desync. The `cloneState`-subset caveat in `improvements/ratchet`
+  #3 applied only to the in-memory compromise demo, not to disk persistence.
+- `MAX_SKIP` pre-AEAD chain advance — DOCUMENTED in RATCHET-DESIGN §5 (bounded
+  CPU/memory DoS surface, not a confidentiality break).
+- `guard.mjs` `process.exit` on import — INTENTIONAL for entry points; libraries
+  import `assertRuntime()` (throws) instead, so they never kill a test runner.
+- `runtime.mjs` one-time keypair generation on first probe, and `kf chat live`
+  multi-line-JSON handling — EXPECTED behavior, no change.
+- `suite(undefined) → v1` — INTENTIONAL (parse-only for unmarked legacy data); now
+  documented at the function so new material always passes an explicit suite id.
 
 
 A software-PUF keystore you grow like a flower: the artificial-life field-sim's
