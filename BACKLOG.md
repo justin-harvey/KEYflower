@@ -179,6 +179,18 @@ to post-quantum material (the sig/pubkey are ~10 KB of incompressible random byt
 - **Phase 5:** docs — transport matrix, the Chromium/iOS limits, "BLE pairing
   secures the link, the grain signature secures the content," and the zero-dep note.
 
+**NEXT SESSION pickup (QR/BLE):**
+1. **Real-device QR scan test (do first — the one untested gap).** Everything is
+   verified headless, but live `getUserMedia` camera capture is not. Serve `site/`
+   over https/localhost, open `pollinate.html` on a phone, load a real
+   `kf pollen` grain on a laptop screen, and confirm the phone camera actually reads
+   all ~25 cycling frames → reassembles → fills the peer slot → fingerprint matches.
+   Watch frame density (~v20 QR) and cycle speed (200 ms) on a cheap camera; if it
+   misses frames, slow the interval or raise `chunkChars`/lower to smaller QR.
+2. **Phase 3 (BLE)** per the spec above — the biggest remaining build, Chromium-only.
+3. Phase 4 is effectively already shipped by Phase 1's confirm gate; wiring BLE into
+   it is the only work. Phase 5 docs last.
+
 **Done since (2026-12-03):** the **X25519 + ML-KEM hybrid** root step shipped as
 an opt-in (`kf chat start --hybrid`, PR #3, now merged to `main`); and **`kf chat
 live`** (2026-12-04) — the long-lived in-memory REPL — see above and "Done" below.
