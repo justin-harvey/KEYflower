@@ -106,6 +106,18 @@
     padding: 12px 14px; overflow-x: auto; color: #d7d7d7; font-size: 12px; margin: 10px 0; }
   pre .k { color: var(--leaf); }
 
+  /* transport sub-panels (QR / BLE) */
+  .xport { margin-top: 16px; }
+  .xport[hidden] { display: none; }
+  #qr-canvas { width: 100%; max-width: 320px; aspect-ratio: 1; image-rendering: pixelated;
+    background: #fff; border: 1px solid var(--line); border-radius: 8px; display: block; }
+  #qr-video { width: 100%; max-width: 320px; aspect-ratio: 1; object-fit: cover;
+    background: #0d0d0d; border: 1px solid var(--line); border-radius: 8px; display: block;
+    transform: scaleX(-1); }
+  .progress { height: 8px; border-radius: 999px; background: #0d0d0d; border: 1px solid var(--line);
+    overflow: hidden; margin-top: 10px; }
+  .progress > div { height: 100%; width: 0; background: var(--leaf); transition: width .2s; }
+
   footer { border-top: 1px solid var(--line); margin-top: 60px; padding: 24px 0 0;
     text-align: center; color: var(--faint); font-size: 12px; }
 </style>
@@ -133,10 +145,36 @@
   <h2><span class="n">1.</span> Pick a transport</h2>
   <div class="tabs" role="tablist" aria-label="transport">
     <button class="tab" role="tab" id="tab-paste" aria-selected="true" data-t="paste">Paste / file</button>
-    <button class="tab" role="tab" id="tab-qr"  data-t="qr"  disabled>QR <span class="soon">· Phase 2</span></button>
+    <button class="tab" role="tab" id="tab-qr"  data-t="qr">Animated QR</button>
     <button class="tab" role="tab" id="tab-ble" data-t="ble" disabled>Bluetooth <span class="soon">· Phase 3</span></button>
   </div>
   <p class="caps" id="caps"></p>
+
+  <!-- QR transport: display your grain as animated frames, scan the peer's -->
+  <div class="xport" id="xport-qr" hidden>
+    <div class="grid grid-2">
+      <div class="panel">
+        <h3>Show your grain — <span class="who">they scan this</span></h3>
+        <p class="hint">animated QR of <b>your grain</b> (loaded on the left, below). ~25 frames cycle.</p>
+        <canvas id="qr-canvas" width="340" height="340"></canvas>
+        <div class="row">
+          <button class="btn" id="qr-play" disabled>▶ Play</button>
+          <span class="muted" id="qr-status">load your grain first ↓</span>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Scan peer's grain — <span class="who">camera</span></h3>
+        <p class="hint">point at your peer's animated QR until the bar fills</p>
+        <video id="qr-video" playsinline muted></video>
+        <div class="row">
+          <button class="btn" id="qr-scan">● Start camera</button>
+          <span class="muted" id="qr-progress"></span>
+        </div>
+        <div class="progress"><div id="qr-bar"></div></div>
+        <div class="err" id="qr-err"></div>
+      </div>
+    </div>
+  </div>
 
   <!-- ---------- grain exchange ---------- -->
   <h2><span class="n">2.</span> Exchange grains</h2>
@@ -229,17 +267,25 @@
   </footer>
 </main>
 
+<script src="lib/jsQR.js"></script>
 <script type="module">
 // ---------------------------------------------------------------------------
-// pollinate.html — Phase 1 scaffold.
+// pollinate.html — Phases 1–2.
 //
 // This page does NO post-quantum crypto (browsers have no ML-DSA-87 yet, and the
 // signing key never leaves the CLI). What it *can* do, with plain WebCrypto, is
 // the one security-critical check: compute each grain's identity fingerprint the
 // exact same way the suite does — SHA-384 of the identity's SPKI DER, first 16
 // bytes, as 8 groups of 4 hex digits (v1 grains use SHA-256). Everything else is
-// exchange + a hand-off to `kf pollinate --peer -`.
+// transport (paste/file, animated QR) + a hand-off to `kf pollinate --peer -`.
+//
+// Transports: paste/file (always), and animated QR — a grain is gzipped + cut
+// into ~25 frames (qr-transport.mjs), rendered with the vendored qrcode-generator
+// and scanned with vendored jsQR. All offline; see lib/VENDOR.md.
 // ---------------------------------------------------------------------------
+
+import qrcode from "./lib/qrcode.mjs";
+import { encodeGrain, createReassembler } from "./lib/qr-transport.mjs";
 
 const $ = (id) => document.getElementById(id);
 
@@ -278,21 +324,24 @@ function describeGenome(genome) {
 const norm = (s) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
 // A loaded-grain slot: textarea + file input + fingerprint readout + validation.
-function slot(key) {
+// `onParsed(state)` fires after every (re)parse so transports can react.
+function slot(key, onParsed) {
   const ta = $(key), err = $(`${key}-err`), meta = $(`${key}-meta`);
   const fpEl = $(`${key}-fp`), sizeEl = $(`${key}-size`);
-  const state = { grain: null, fp: null };
+  const state = { grain: null, fp: null, text: "" };
+  const done = () => { onParsed && onParsed(state); onChange(); };
 
   async function refresh() {
     const text = ta.value.trim();
+    state.text = text;
     err.classList.remove("show"); meta.classList.remove("show");
     fpEl.classList.add("pending"); fpEl.textContent = "— — — —";
     state.grain = null; state.fp = null;
     sizeEl.textContent = text ? `${(new Blob([text]).size / 1024).toFixed(1)} KB` : "";
-    if (!text) { onChange(); return; }
+    if (!text) { done(); return; }
     let g;
     try { g = parseGrain(text); }
-    catch (e) { err.textContent = `✗ ${e.message}`; err.classList.add("show"); onChange(); return; }
+    catch (e) { err.textContent = `✗ ${e.message}`; err.classList.add("show"); done(); return; }
     state.grain = g;
     state.fp = await fingerprint(g);
     fpEl.textContent = state.fp || "(unsigned v1 grain — no identity to confirm)";
@@ -301,9 +350,11 @@ function slot(key) {
     $(`${key}-genome`).textContent = describeGenome(g.genome);
     $(`${key}-signed`).textContent = typeof g.sig === "string" ? "yes (ML-DSA-87)" : "no";
     meta.classList.add("show");
-    onChange();
+    done();
   }
 
+  // Let a transport inject a received grain as if pasted.
+  state.set = (text) => { ta.value = text; refresh(); };
   ta.addEventListener("input", refresh);
   $(`${key}-load`).addEventListener("click", () => $(`${key}-file`).click());
   $(`${key}-file`).addEventListener("change", async (e) => {
@@ -313,7 +364,7 @@ function slot(key) {
   return state;
 }
 
-const mine = slot("mine");
+const mine = slot("mine", (s) => qrSource(s));   // your grain feeds the animated QR
 const peer = slot("peer");
 
 // ---- confirm + finish ------------------------------------------------------
@@ -361,12 +412,120 @@ $("copy-cmd").addEventListener("click", () => {
   navigator.clipboard?.writeText($("cmd").textContent.replace(/\n\s+/g, " "));
 });
 
-// ---- transport tabs (QR/BLE land in Phases 2–3) ----------------------------
+// ===========================================================================
+// QR transport — display your grain as cycling frames, scan the peer's.
+// ===========================================================================
+
+// --- draw one QR frame onto the canvas (vendored qrcode-generator) ---
+function drawQR(canvas, text) {
+  const qr = qrcode(0, "L");          // type 0 = auto-fit; ECC-L = max capacity
+  qr.addData(text, "Byte");           // base64 payload → 8-bit byte mode
+  qr.make();
+  const n = qr.getModuleCount();
+  const quiet = 4;                    // required light border
+  const dim = n + quiet * 2;
+  const px = Math.max(1, Math.floor(canvas.width / dim));
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#000";
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (qr.isDark(r, c)) ctx.fillRect((c + quiet) * px, (r + quiet) * px, px, px);
+    }
+  }
+}
+
+// --- sender: (re)build frames whenever your grain changes, then cycle them ---
+let qrFrames = [], qrIdx = 0, qrTimer = null;
+const qrCanvas = $("qr-canvas"), qrPlay = $("qr-play"), qrStatus = $("qr-status");
+
+async function qrSource(state) {
+  qrStop();
+  qrFrames = [];
+  if (!state.grain) {
+    qrPlay.disabled = true;
+    qrStatus.textContent = state.text ? "fix the grain on the left ↓" : "load your grain first ↓";
+    const ctx = qrCanvas.getContext("2d");
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, qrCanvas.width, qrCanvas.height);
+    return;
+  }
+  qrStatus.textContent = "encoding…";
+  const { frames, total, gzBytes } = await encodeGrain(state.text);
+  qrFrames = frames; qrIdx = 0;
+  qrPlay.disabled = false;
+  qrStatus.textContent = `${total} frames · ${(gzBytes / 1024).toFixed(1)} KB gzip — press play`;
+  drawQR(qrCanvas, qrFrames[0]);      // show the first frame as a still preview
+}
+
+function qrStep() {
+  drawQR(qrCanvas, qrFrames[qrIdx]);
+  qrStatus.textContent = `frame ${qrIdx + 1} / ${qrFrames.length} — keep this in view`;
+  qrIdx = (qrIdx + 1) % qrFrames.length;   // loop forever so the receiver can catch up
+}
+function qrStart() { if (!qrFrames.length) return; qrPlay.textContent = "⏸ Pause"; qrTimer = setInterval(qrStep, 200); qrStep(); }
+function qrStop() { if (qrTimer) { clearInterval(qrTimer); qrTimer = null; } qrPlay.textContent = "▶ Play"; }
+qrPlay.addEventListener("click", () => (qrTimer ? qrStop() : qrStart()));
+
+// --- receiver: camera → jsQR → reassemble → fill the peer slot ---
+const qrVideo = $("qr-video"), qrScan = $("qr-scan"), qrBar = $("qr-bar");
+const qrProgress = $("qr-progress"), qrErr = $("qr-err");
+let camStream = null, scanning = false, reasm = null;
+const scanCanvas = document.createElement("canvas"), scanCtx = scanCanvas.getContext("2d", { willReadFrequently: true });
+
+async function startScan() {
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) {
+    qrErr.textContent = "✗ this browser can't open a camera; use paste/file, or scan from a Chromium browser."; qrErr.classList.add("show"); return;
+  }
+  if (typeof jsQR !== "function") { qrErr.textContent = "✗ QR decoder failed to load (lib/jsQR.js)."; qrErr.classList.add("show"); return; }
+  qrErr.classList.remove("show");
+  try { camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }); }
+  catch (e) { qrErr.textContent = `✗ camera blocked: ${e.message}`; qrErr.classList.add("show"); return; }
+  qrVideo.srcObject = camStream; await qrVideo.play();
+  reasm = createReassembler(); scanning = true; qrScan.textContent = "■ Stop";
+  qrProgress.textContent = "looking for frames…";
+  requestAnimationFrame(scanTick);
+}
+function stopScan() {
+  scanning = false; qrScan.textContent = "● Start camera";
+  if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
+  qrVideo.srcObject = null;
+}
+function scanTick() {
+  if (!scanning) return;
+  if (qrVideo.readyState === qrVideo.HAVE_ENOUGH_DATA) {
+    scanCanvas.width = qrVideo.videoWidth; scanCanvas.height = qrVideo.videoHeight;
+    scanCtx.drawImage(qrVideo, 0, 0, scanCanvas.width, scanCanvas.height);
+    const img = scanCtx.getImageData(0, 0, scanCanvas.width, scanCanvas.height);
+    const code = jsQR(img.data, img.width, img.height);
+    if (code) {
+      const st = reasm.push(code.data);
+      if (st.ok && st.total) {
+        qrBar.style.width = `${Math.round((st.have / st.total) * 100)}%`;
+        qrProgress.textContent = `${st.have} / ${st.total} frames`;
+        if (st.done) return finishScan();
+      }
+    }
+  }
+  requestAnimationFrame(scanTick);
+}
+async function finishScan() {
+  let json;
+  try { json = await reasm.result(); }
+  catch (e) { qrErr.textContent = `✗ reassembly failed: ${e.message}`; qrErr.classList.add("show"); return; }
+  stopScan();
+  qrProgress.textContent = "✓ grain received — see the peer panel + fingerprint below";
+  peer.set(json);                     // inject into the peer slot → fingerprint + confirm flow
+}
+qrScan.addEventListener("click", () => (scanning ? stopScan() : startScan()));
+
+// ---- transport tabs --------------------------------------------------------
 const tabs = [...document.querySelectorAll(".tab")];
 tabs.forEach((t) => t.addEventListener("click", () => {
   if (t.disabled) return;
   tabs.forEach((x) => x.setAttribute("aria-selected", String(x === t)));
-  // Phase 1 only wires the paste/file panels; QR/BLE panels arrive later.
+  const qrOn = t.dataset.t === "qr";
+  $("xport-qr").hidden = !qrOn;
+  if (!qrOn) { qrStop(); stopScan(); }         // leaving QR → release camera + timer
 }));
 
 // ---- capability banner: what THIS browser can do --------------------------
@@ -374,7 +533,7 @@ const hasBLE = !!navigator.bluetooth;                                   // Chrom
 const hasCam = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 const yn = (ok) => ok ? '<span class="ok">available</span>' : '<span class="no">unavailable</span>';
 $("caps").innerHTML =
-  `This browser — camera (for QR): ${yn(hasCam)} · Web Bluetooth: ${yn(hasBLE)}` +
+  `This browser — camera (for QR scan): ${yn(hasCam)} · Web Bluetooth: ${yn(hasBLE)}` +
   (hasBLE ? "" : " (Chromium only; Firefox and iOS fall back to QR)");
 </script>
 </body>

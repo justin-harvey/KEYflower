@@ -155,10 +155,19 @@ to post-quantum material (the sig/pubkey are ~10 KB of incompressible random byt
   Transport picker scaffolded (Paste live; QR/BLE disabled) + capability banner.
   Linked from index.html. NOTE: the page does no PQ crypto — signing/root derivation
   stay in the CLI; it is a transport + verification surface only.
-- **Phase 2 (QR, do first — universal):** animated multi-frame encode of the
-  gzipped grain (fountain/BC-UR-style chunking so the receiver reconstructs from
-  any sufficient subset) + `getUserMedia` camera decode. One vetted in-browser QR
-  lib, isolated to the page.
+- **Phase 2 (QR): DONE** (this session) — `site/lib/qr-transport.mjs` (ours):
+  gzip via native `CompressionStream` → base64 → ~25 indexed frames
+  (`KF2Q:<seq>:<total>:<b64>`); the reassembler buckets by declared total so a
+  stray/foreign QR (even scanned first) never blocks the real grain. Rendering uses
+  vendored **qrcode-generator@2.0.4** (`qrcode.mjs`, auto-fit ~v20, ECC-L); scanning
+  uses vendored **jsQR@1.4.0** (pure JS → works incl. iOS, not just BarcodeDetector
+  browsers). Both committed in `site/lib/` (offline/air-gap; `VENDOR.md` has
+  provenance + shasums); the npm package stays zero-dep. UI: a QR tab reveals
+  display (cycle your grain) + scan (camera → fills the peer slot → the Phase-1
+  confirm flow). Verified headless: protocol round-trips out-of-order/with
+  repeats/foreign frames, and all 25 real frames render→jsQR-decode→reassemble
+  byte-exact. NOTE: camera decode needs `getUserMedia` (https/localhost + a camera);
+  the decode *pipeline* is tested, live camera capture is not.
 - **Phase 3 (BLE, where available):** Web Bluetooth GATT — a KEYflower service +
   characteristic, chunked writes with MTU negotiation (BLE packets ~180–512 B);
   require encrypted pairing (BLE Security Mode 1 Level 2/3) as the FIDO-style link
