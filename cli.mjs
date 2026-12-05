@@ -27,10 +27,11 @@
 
 import "./src/guard.mjs"; // FIRST: readable exit on Node < 24 (no ML-KEM / ML-DSA)
 import {
-  readFileSync, writeFileSync, existsSync, mkdirSync, statSync, renameSync, unlinkSync,
+  readFileSync, writeFileSync, existsSync, statSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join, dirname } from "node:path";
+import { join } from "node:path";
+import { writeAtomic } from "./src/fs.mjs";
 import { createInterface } from "node:readline";
 import { plant, grow, pollen, pollinate, messageKey, backup, restore, identityFingerprint, migrate } from "./keyflower.mjs";
 import { suite as getSuite, randomBytes, seal, open, pubToWire } from "./src/suite.mjs";
@@ -110,25 +111,6 @@ async function newPassphrase() {
 // ---------------------------------------------------------------------------
 // at-rest flower persistence  (reuses backup()/restore() verbatim)
 // ---------------------------------------------------------------------------
-
-// Crash-safe write: stage the bytes in a sibling temp file in the SAME directory,
-// then renameSync over the target. On any POSIX filesystem the rename is atomic,
-// so `file` is only ever the previous complete blob or the new complete blob —
-// never a truncated half-write. The temp name carries the pid so two processes
-// touching one path don't collide, and it is unlinked on error so a failed write
-// leaves no stray file. Both flowers and sessions hold live key material, so the
-// mode defaults to 0600 even when `file` did not exist before.
-function writeAtomic(file, data, mode = 0o600) {
-  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
-  try {
-    writeFileSync(tmp, data, { mode });
-    renameSync(tmp, file);
-  } catch (err) {
-    try { unlinkSync(tmp); } catch {}
-    throw err;
-  }
-}
 
 function saveFlower(flower, file, pass) {
   writeAtomic(file, backup(flower, pass), 0o600);
