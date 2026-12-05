@@ -4,8 +4,8 @@ _Last updated: 2026-12-05_
 
 ## ▶ NEXT SESSION PICKUP
 
-State is on branch **`messaging`** (pushed through `aa4ec5c`; `main` @ `b9cf91e`),
-with M3 implemented and verified 2026-12-05 on Node `v24.23.0`:
+State is clean on branch **`messaging`** (pushed through `a7c31ab`; `main` @ `b9cf91e`),
+working tree clean. Verified 2026-12-05 on Node `v24.23.0`:
 - **Gates green:** `npm test` **115/115**, `npm run test:cnsa-only` **105/105**,
   `npm run test:tunnel` **41/41** (1,139 msg/s steady-state atomic ckpts),
   `npm run test:reliable` **87/87**, `npm run test:mcp` **69/69** (default + CNSA-only).
@@ -22,18 +22,20 @@ with M3 implemented and verified 2026-12-05 on Node `v24.23.0`:
     `test/fixtures/mock-mcp-server.mjs` — concurrent bidirectional `stdio` MCP
     host/responder bridges, `stdin` backpressure, newline-less byte-bound guard,
     strict `stderr` isolation, pure v2 + `--hybrid` E2E harness.
-  - **M3:** `tunnel/reliable-frame.mjs` +
+  - **M3 (`deed39d`) & hardening (`a7c31ab`):** `tunnel/reliable-frame.mjs` +
     `test/reliable-frame.mjs` + `src/tunnel-session.mjs` atomic `_meta` checkpoint
     extension + reconnectable `startReliableHostBridge` / `startReliableResponderBridge`
     in `tunnel/mcp-bridge.mjs` + fault-injection sections 8–12 in `test/mcp-ratchet.mjs`
     (mid-turn drop + byte-identical ciphertext replay, 3x duplicate flood suppression,
     dropped initial chain + gap > `MAX_SKIP` authenticated ML-DSA-87 `rekey`, and
-    host/responder crash-restart from `.ckpt`).
+    host/responder crash-restart from `.ckpt`); plus 12-byte AEAD nonce assert
+    (`src/suite.mjs`) and `MAX_SKIP_CHAINS` per-chain skipped pruning (`ratchet.mjs`).
 - **Next concrete step — M4 (Network transport adapter & CLI `kf tunnel` / `kf mcp`):**
-  Zero-dep Unix domain socket & TCP (`node:net`) transport adapter with bounded
-  framing, idle timeouts, and immediate disconnect on invalid frames (mitigating
-  pre-AEAD `MAX_SKIP` probing), plus `kf tunnel` / `kf mcp` CLI subcommands in
-  `cli.mjs` (and optional `kf pollen --prekey`) with two-process TCP/UDS E2E tests.
+  Start on a new `tunnel/net-transport.mjs` (zero-dep Unix domain socket & TCP
+  `node:net` adapter with bounded framing, idle timeouts, and immediate disconnect
+  on invalid frames to mitigate pre-AEAD `MAX_SKIP` probing), wire `kf tunnel` /
+  `kf mcp` (and optional `kf pollen --prekey`) into `cli.mjs`, and add two-process
+  TCP/UDS E2E tests with `--expect` pinning.
 - **Human-only / external track (non-blocking):** signed release artifact
   (`~/Claudia/keyflower-internal-docs/release.key`), real-device GGwave test
   (`npm run phone-serve`), independent crypto audit, real FIPS host
