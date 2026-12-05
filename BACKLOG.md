@@ -16,11 +16,13 @@ copyable file, so a **keyfile threat model**.
   test:cnsa-only` = 97 in CNSA-only mode, all green); `node keyflower.mjs` runs
   just the library self-test. `npm run fips:check` runs the M6 readiness probes;
   `npm run test:fips` runs the gate under a FIPS provider (SKIPPED if none).
-- **Repo:** `justin-harvey/KEYflower`, **PRIVATE**. Latest code change @ `12ac432`
+- **Repo:** `justin-harvey/KEYflower`, **PRIVATE**. `main` @ `eddc0eb`
   (CNSA 2.0 M0–M6 via PR #2, the `kf chat` transport, then the X25519+ML-KEM hybrid
   root step via PR #3 — all landed 2026-12-03; `kf chat live` via PR #4 2026-12-04;
   M6 FIPS-readiness tooling 2026-12-04; the ML-DSA-87 release key generated +
-  `keys/release.pub` committed 2026-12-04). `main` is pushed and the tree is clean.
+  `keys/release.pub` committed `2dd6c5f` 2026-12-04; the marketing site brought
+  current to the CNSA 2.0 line `eddc0eb` 2026-12-04). `main` is pushed and the tree
+  is clean.
 - Spun out of the field sim (`~/field-sim`, repo `justin-harvey/galapa-git`) on
   2026-12-02, renamed from the old "PUF companion" to the botanical KEYflower.
 
@@ -189,9 +191,22 @@ pushed, Netlify auto-deploys).
   scrypt, RSA, ECC, Shor's, Grover's, harvest-now-decrypt-later, CSPRNG, SHA-256,
   symmetric, post-quantum (16 on landing, 12 on demo; first prominent use only).
 
+**UPDATE 2026-12-04 (`eddc0eb`, pushed):** both pages brought CURRENT to the CNSA
+2.0 line, closing the crypto drift (they still said HKDF-SHA256 / ML-KEM-768 /
+scrypt and named no CNSA 2.0 / chat / signatures / hybrid). Landing gained an
+"Aligned with CNSA 2.0" section (honest status: algorithms met, FIPS-validated
+module + independent review still open) and a `kf` CLI section incl. `kf chat` /
+`kf chat live`; the garden verbs now name ML-KEM-1024, PBKDF2-HMAC-SHA384, the
+ML-DSA-87-signed pollen/invites and the opt-in X25519 hybrid; the try-it block
+points at `npm test` + signed releases. The demo's six-step BLUF uses HKDF-SHA384 /
+ML-KEM-1024 / PBKDF2-SHA384 + signed pollen, and its "picture, not the real thing"
+note is honest that the in-browser sketch stays SHA-256 while the real suite is
+CNSA 2.0. Claim discipline kept (aligned-with, not certified); no em dashes;
+HTML tag-balance checked.
+
 **TODO (optional):**
-- Verify the tooltips render where intended on the live deploy (not eyeballed in a
-  browser here) — especially the two in the hero tagline, which open upward.
+- Eyeball the deploy in a real browser (not possible headlessly here): the
+  hero-tagline tooltips that open upward, and the new CNSA 2.0 + CLI tooltips.
 - If wanted, dial the BLUF headline more provocative, add tooltips to the two
   "lessons" cards, and/or a one-line "ratchet not yet independently audited" note
   near the demo's Heal step to match CRYPTO.md.
