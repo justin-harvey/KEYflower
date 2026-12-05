@@ -241,8 +241,12 @@ drop) + reordered + duplicating channel, foreign-stream rejection, K=1 / single-
 / exact-multiple degenerate sizes, the CRC guard, and a crc32 KAT. It is zero-dep so
 it *could* fold into the main gate; kept standalone like `test:camera` for now.
 
-**▶ STATUS 2026-12-04 (later): steps 1 + 2 DONE + browser-verified (uncommitted).**
-GGwave (step 3) is the only transport left, then Phase 5 docs.
+**▶ STATUS 2026-12-04 (later): steps 1 + 2 DONE + browser-verified + PUSHED (`main` @ `b9740fb`).**
+GGwave (step 3) is the only transport left, then Phase 5 docs. **▶ NEXT SESSION STARTS AT STEP 3
+BELOW.** Added npm scripts: `test:qr-fountain`, `test:webrtc`. Full test roster now =
+`npm test` (108, zero-dep gate) · `test:fountain` · `test:qr-fountain` · `test:camera` (browser) ·
+`test:webrtc` (browser). The two browser tests reuse the qr-camera playwright/Chromium discovery
+and skip cleanly if playwright-core is absent.
 
 1. **Migrate QR onto the fountain core — ✅ DONE + VERIFIED.** New skin
    `site/lib/qr-fountain.mjs` (frame tag `KF2F:`, blockSize 580 ⇒ ~800 base64
@@ -283,6 +287,19 @@ GGwave (step 3) is the only transport left, then Phase 5 docs.
 reality (QR+WebRTC+GGwave all work on iOS; only BLE didn't, which is why it's gone),
 "the link transport is swappable, the grain's signature + fingerprint confirm secure
 the content," and the zero-dep note (browser-vendored libs isolated to the page).
+
+**Carry-forward findings from steps 1–2 (read before step 3):**
+- **Robust-soliton overhead is wide at small K.** At the shipping QR size (gz grain
+  ~16.7 KB, blockSize 580 ⇒ K≈30) a clean decode usually lands in ~1.2–1.4·K droplets but
+  occasionally ~2.8·K (≈80 frames ≈ 16 s at the 200 ms cadence). Always succeeds; just slow
+  in the unlucky case. Two consequences already handled: `test/qr-fountain.mjs` uses a loose
+  5·K catastrophe ceiling (not a tight bound), and `test/qr-camera.mjs` bakes 4·K DISTINCT
+  droplets into the looping Y4M (looping replays the same seeds — dupes are deduped — so a
+  too-small fixed pool can fail to decode). **GGwave's smaller blockSize (~140 ⇒ larger K)
+  tightens this variance**, so it's less of a concern there, but if QR worst-case latency ever
+  matters, a larger blockSize or a tuned degree distribution is the lever.
+- **Fountain tests pick droplet counts with a guard loop, never a fixed pool** — mirror that
+  pattern for the GGwave test.
 
 **Original BLE plan (SUPERSEDED 2026-12-04, kept for the record):**
 
