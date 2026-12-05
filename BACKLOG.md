@@ -4,23 +4,24 @@ _Last updated: 2026-12-05_
 
 ## ▶ NEXT SESSION PICKUP
 
-State is clean on branch **`messaging`** (M5 landed at `efeb7f9`; `main` @ `b9cf91e`),
-working tree clean and pushed to `origin/messaging`. Verified 2026-12-05 on Node `v24.23.0`:
-- **Gates green:** `npm test` **120/120**, `npm run test:cnsa-only` **110/110**,
+State is clean on branch **`main`** (`messaging` M0–M5 merged via `--no-ff` at `5c33012`),
+working tree clean and pushed to `origin/main`. Verified 2026-12-05 on Node `v24.23.0`:
+- **Gates green on `main`:** `npm test` **120/120**, `npm run test:cnsa-only` **110/110**,
   `npm run test:tunnel` **41/41**, `npm run test:reliable` **87/87**,
   `npm run test:mcp` **69/69**, `npm run test:net` **65/65** (default + CNSA-only),
-  `npm run test:policy` **75/75** (default + CNSA-only).
+  `npm run test:policy` **75/75** (default + CNSA-only), plus `test:fountain`, `test:qr-fountain`, `test:audio`, `fips:check`, and `test:fips` (clean SKIP).
   Zero §0 agility violations (incl. `tunnel/mcp-policy.mjs`, `tunnel/padding.mjs`, `tunnel/lifecycle.mjs`).
 - **ENV GOTCHA:** Always run on **Node 24+** (`nvm use 24`); Node 22 fails the
   guard and lacks native ML-KEM/ML-DSA.
-- **Landed on `messaging` (M0–M5 of `improvements/messaging branch/MILESTONES.md`):**
+- **Landed on `main` (M0–M5 of `improvements/messaging branch/MILESTONES.md`):**
   - **M0 (`0c02181`, `c7d7ad8`, `cd37ce2`):** scope locked in `tunnel/README.md`; `writeAtomic` in `src/fs.mjs`; standardized peer verification.
   - **M1 (`514f141`):** `src/tunnel-session.mjs` serialized actor + fast `kf2ckpt:` AEAD checkpoints + bounds + atomic rollback.
   - **M2 (`aa4ec5c`):** `tunnel/mcp-bridge.mjs` concurrent bidirectional `stdio` MCP bridge + `test/mcp-ratchet.mjs`.
   - **M3 (`deed39d`) & hardening (`a7c31ab`):** `tunnel/reliable-frame.mjs` `msg`/`ack`/`rekey` envelope, ciphertext-only reconnect replay, ML-DSA-87 authenticated 3-way rekey; 12-byte nonce guard + `MAX_SKIP_CHAINS` pruning.
   - **M4 (`88aa459`):** `tunnel/net-transport.mjs` UDS `0600` & TCP + optional outer TLS, `line`/`length` framing, disconnect + rate limiting, `kf tunnel`/`kf mcp` CLI & `kf pollen --prekey` (`test/net-transport.mjs`).
   - **M5 (`efeb7f9`):** `tunnel/mcp-policy.mjs` deny-by-default MCP method/tool/resource/prompt authorization keyed off verified ML-DSA-87 `identityFingerprint` (post-verification, pre-execution, `--policy` requiring `--expect`), `tunnel/padding.mjs` optional fixed-bucket inner padding (`--pad-bucket`), `tunnel/lifecycle.mjs` (`kf grow --task --tenant --retire-session`), `tunnel/PRODUCTION-GATES.md`, and `test/m5-policy-lifecycle.mjs` (`test/run.mjs` §15).
-- **Next concrete step:** Decide whether to merge `messaging` into `main` (PR or `--no-ff` merge) now that all M0–M5 engineering milestones are complete and verified.
+- **Next concrete steps:**
+  Choose the next track: publish a signed release artifact (`npm pack` + `release:sign`), begin the `origin/living` track (**L1–L3** rebase + **L4** hardware binding per `HANDOFF-L4.md`), optionally prune the merged `messaging` branch, or work an optional follow-up below.
 - **Human-only / external gates (blocking regulated-production claims — see `tunnel/PRODUCTION-GATES.md`):**
   independent crypto audit (`ratchet.mjs` + M1/M3/M5 framing), real FIPS 140-3 OpenSSL host (`npm run test:fips`), operational key/RAM hygiene review, signed release publication (`~/Claudia/keyflower-internal-docs/release.key`), and real-device GGwave test (`npm run phone-serve`).
 

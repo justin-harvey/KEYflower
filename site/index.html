@@ -244,9 +244,9 @@
     </section>
 
     <section>
-      <p class="kicker">Project goals &amp; roadmap</p>
+      <p class="kicker">Agentic &amp; MCP tunnels</p>
       <h2>From CLI chat to <span class="lead">agentic tunnels</span></h2>
-      <p>KEYflower's next phase turns the line-by-line ratchet into a lightweight,
+      <p>KEYflower extends its line-by-line ratchet into a lightweight,
         zero-dependency post-quantum tunnel for <b>agent-to-agent</b> and
         <b><span class="term" tabindex="0" data-tip="Model Context Protocol: the JSON-RPC protocol AI hosts use to talk to local or remote tool servers over stdio, sockets, or HTTP.">MCP</span></b>
         tool streams on Node 24+, without standing up a PKI or TLS server.</p>
@@ -255,24 +255,33 @@
           writes (<code>src/fs.mjs</code>), standardized
           <code>ML-DSA-87</code> identity pinning, and a tight Node-to-Node
           tunnel scope.</li>
-        <li><b>M1 · Fast session actor (next):</b> replace per-message
-          600k-iteration PBKDF2 sealing (made for human CLI speed) with a
-          single-writer async queue and fast AEAD checkpoints for high-rate RPC
-          streams.</li>
-        <li><b>M2 · Concurrent <code>stdio</code> MCP bridge &amp; E2E harness:</b>
-          non-blocking bidirectional pumps wrapping local MCP tool processes,
-          strict <code>stderr</code> log separation, and automated turn/reorder/tamper
-          tests.</li>
-        <li><b>M3 · Reconnect &amp; chain-loss recovery:</b> outbound unacked
-          ciphertext cache, duplicate suppression, and clean authenticated re-keying
-          if a whole ratchet chain drops past <code>MAX_SKIP</code>.</li>
-        <li><b>M4 · Unix socket &amp; TCP adapters (<code>kf tunnel</code> /
-          <code>kf mcp</code>):</b> zero-dependency <code>node:net</code> transports
-          with bounded frame sizes and <code>--expect</code> pinning.</li>
-        <li><b>M5 · Host policy &amp; pre-production gates:</b> keep tool
-          authorization in the MCP host (identity proves <i>who</i>, not
-          <i>what</i>), rotate epochs with <code>kf grow</code>, and complete an
-          independent crypto audit plus a real FIPS 140-3 OpenSSL run.</li>
+        <li><b>M1 · Fast session actor (done):</b> single-writer async queue
+          (<code>src/tunnel-session.mjs</code>) with fast <code>kf2ckpt:</code>
+          AEAD checkpoints for high-rate RPC streams instead of per-message
+          600k-iteration PBKDF2 sealing.</li>
+        <li><b>M2 · Concurrent <code>stdio</code> MCP bridge &amp; E2E harness (done):</b>
+          non-blocking bidirectional pumps (<code>tunnel/mcp-bridge.mjs</code>)
+          wrapping local MCP tool processes, strict <code>stderr</code> log
+          separation, and automated turn, reorder, and tamper tests.</li>
+        <li><b>M3 · Reconnect &amp; chain-loss recovery (done):</b> bounded
+          <code>msg</code>/<code>ack</code>/<code>rekey</code> framing
+          (<code>tunnel/reliable-frame.mjs</code>) with unacked ciphertext
+          replay, duplicate suppression, and <code>ML-DSA-87</code>
+          authenticated 3-way re-keying past <code>MAX_SKIP</code>.</li>
+        <li><b>M4 · Unix socket &amp; TCP adapters (done):</b> zero-dependency
+          <code>node:net</code> and optional outer TLS/mTLS transports
+          (<code>tunnel/net-transport.mjs</code>) wired into
+          <code>kf tunnel</code>, <code>kf mcp</code>, and
+          <code>kf pollen --prekey</code> with bounded frames and
+          <code>--expect</code> pinning.</li>
+        <li><b>M5 · Host policy, padding &amp; lifecycle (done; external gates open):</b>
+          deny-by-default MCP authorization (<code>tunnel/mcp-policy.mjs</code>)
+          keyed off verified identity fingerprints, optional fixed-bucket
+          padding (<code>--pad-bucket</code>), and task epoch rotation via
+          <code>kf grow --retire-session</code>. External pre-production gates
+          (independent crypto audit, real FIPS 140-3 OpenSSL run, ops hygiene
+          review, and signed release publication) remain open in
+          <code>tunnel/PRODUCTION-GATES.md</code>.</li>
       </ul>
       <p class="muted"><b>Explicit non-goals:</b> not a web login, SSO, or
         passkey system; not a replacement for kernel VPNs or TLS; no multi-device
@@ -332,18 +341,20 @@
 <span class="k">node</span> keyflower.mjs
 <span class="c"># prove forward secrecy + post-compromise self-healing</span>
 <span class="k">node</span> ratchet.mjs
-<span class="c"># the full gate: KATs, CLI, chat, hybrid, live REPL, FIPS readiness (109 checks)</span>
+<span class="c"># the full gate: KATs, CLI, chat, hybrid, tunnels, MCP, policy, FIPS readiness (120 checks)</span>
 <span class="k">npm</span> test</pre>
-      <p class="muted">The gate runs 109 checks: both lessons, tamper
+      <p class="muted">The gate runs 120 checks: both lessons, tamper
         rejection, forward secrecy, pollination, pressing then reviving a flower,
-        the self-healing chat (pure v2, hybrid, and live), and a FIPS-readiness
-        probe. The ratchet is an unaudited implementation of a known pattern.
+        the self-healing chat (pure v2, hybrid, and live), the agent/MCP tunnel
+        and policy suites, and a FIPS-readiness probe. The ratchet and reliable
+        framing are unaudited implementations of known patterns.
         Releases are signed with the project's <b>ML-DSA-87</b> key, so a
         published build can be checked against <code>keys/release.pub</code>. The
-        full threat model, reproducible known-answer vectors, and tunnel roadmap
+        full threat model, reproducible known-answer vectors, and tunnel gates
         live in <a href="https://github.com/justin-harvey/KEYflower">the
-        repository</a> under <code>CRYPTO.md</code> and
-        <code>tunnel/README.md</code>.</p>
+        repository</a> under <code>CRYPTO.md</code>,
+        <code>tunnel/README.md</code>, and
+        <code>tunnel/PRODUCTION-GATES.md</code>.</p>
     </section>
 
     <section>
