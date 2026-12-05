@@ -6,8 +6,8 @@
 //   kf grow  -n N [-f FILE]
 //   kf encrypt <in> [-o OUT] [-f FILE]
 //   kf decrypt <in> [-o OUT] [-f FILE]
-//   kf pollen [-o OUT.json] [-f FILE]
-//   kf pollinate --peer PEER.json [--expect FINGERPRINT] [-f FILE]
+//   kf pollen [-o OUT.json | -o -] [-f FILE]
+//   kf pollinate --peer PEER.json|- [--expect FINGERPRINT] [-f FILE]
 //   kf passwd [-f FILE]
 //   kf migrate [-f FILE]
 //   kf reseal <file.kf>... [-o OUT] [-f FILE]
@@ -235,8 +235,8 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
   kf encrypt <in> [-o OUT] [-f FILE]                        seal a file to the flower
   kf decrypt <in> [-o OUT] [-f FILE]                        open a sealed file
       (<in> or -o may be "-" for stdin/stdout; piping needs KEYFLOWER_PASSPHRASE)
-  kf pollen [-o OUT.json] [-f FILE]                         export this flower's pollen
-  kf pollinate --peer PEER.json [--expect FPR] [-f FILE]    agree a shared root (no DH);
+  kf pollen [-o OUT.json | -o -] [-f FILE]                  export this flower's pollen (-o - streams to stdout)
+  kf pollinate --peer PEER.json|- [--expect FPR] [-f FILE]  agree a shared root (no DH); --peer - reads stdin,
                                                             --expect pins the peer's identity fingerprint
   kf passwd [-f FILE]                                       re-wrap under a new passphrase
   kf migrate [-f FILE]                                      upgrade a v1 flower to suite v2 (CNSA 2.0)
@@ -332,28 +332,33 @@ async function main() {
     case "pollen": {
       const pass = await promptHidden("Passphrase: ");
       const f = loadFlower(file, pass);
-      const grain = JSON.stringify(pollen(f), null, 2);
       const fp = identityFingerprint(f);
-      // Pollen is the shared SECRET (whoever holds both grains has the root):
-      // write it 0600 and hand it over out-of-band only.
-      if (opts.out) { writeFileSync(opts.out, grain, { mode: 0o600 }); ok(`pollen → ${opts.out}`); }
+      // `-o -` streams the grain to stdout (single-line JSON, newline-terminated)
+      // so it can be piped into another tool or `kf pollinate --peer -`; status and
+      // fingerprint then go to stderr to keep the pipe clean. Default (no -o) still
+      // pretty-prints to stdout. Pollen is the shared SECRET (whoever holds both
+      // grains has the root): a real file is written 0600, handed over out-of-band.
+      const toStdout = opts.out == null || opts.out === "-";
+      const grain = JSON.stringify(pollen(f), null, toStdout && opts.out === "-" ? 0 : 2);
+      if (opts.out === "-") process.stdout.write(grain + "\n");
+      else if (opts.out) { writeFileSync(opts.out, grain, { mode: 0o600 }); ok(`pollen → ${opts.out}`); }
       else console.log(grain);
-      if (fp) note(!opts.out, `your identity fingerprint: ${fp} (read it to your peer out-of-band)`);
+      if (fp) note(toStdout, `your identity fingerprint: ${fp} (read it to your peer out-of-band)`);
       return;
     }
 
     case "pollinate": {
-      if (!opts.peer) die("pollinate needs --peer <peer-pollen.json>");
+      if (!opts.peer) die("pollinate needs --peer <peer-pollen.json> (or --peer - for stdin)");
       const pass = await promptHidden("Passphrase: ");
       const f = loadFlower(file, pass);
       let peer;
-      try { peer = JSON.parse(readFileSync(opts.peer, "utf8")); }
-      catch { die(`cannot read peer pollen at ${opts.peer}`); }
+      try { peer = JSON.parse(readInput(opts.peer).toString("utf8")); }
+      catch { die(`cannot read peer pollen at ${srcName(opts.peer)}`); }
       const peerFp = identityFingerprint(peer);
       try { pollinate(f, pollen(f), peer, { expectPeerFingerprint: opts.expect }); }
       catch (e) { die(e.message); }
       saveFlower(f, file, pass);
-      ok(`pollinated "${f.label}" with ${opts.peer} — both sides now share a root (exchange pollen BEFORE either grows)`);
+      ok(`pollinated "${f.label}" with ${srcName(opts.peer)} — both sides now share a root (exchange pollen BEFORE either grows)`);
       if (peerFp && opts.expect == null) {
         note(false, `peer identity fingerprint: ${peerFp} — confirm it with your peer out-of-band, or re-run with --expect "<fingerprint>" to enforce it`);
       }

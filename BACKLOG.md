@@ -109,7 +109,62 @@ the default now.
    multi-device. The long-lived session loop + out-of-order-over-the-CLI are DONE
    (`kf chat live`, §10); what's left is deliberately out of scope for the
    channel-agnostic design and would bake in a transport + add surface.
-3. **`pollinate` via QR** — the only remaining smaller-CLI item (needs a QR dep).
+3. **`pollinate` via QR + BLE** — see the dedicated section below. No longer a
+   "small CLI item": a pollen grain is ~23 KB, which no single QR code can hold,
+   so this is a browser-side transport tool, not a CLI flag.
+
+## QR + BLE pollination (planned 2026-12-04)
+
+Pollen exchange is already transport-independent ("out-of-band pollen exchange,
+no DH"), so QR and BLE are just two transport *skins* over the same signed grain,
+exactly the way FIDO treats BLE as a transport for a transport-independent
+credential. The crypto does not change; only how the two grains meet.
+
+**The sizing fact that shapes everything:** a v2 pollen grain is ~23 KB of JSON
+(genome 13.3 KB + ML-DSA-87 identity pubkey 3.5 KB + ML-DSA-87 sig 6.2 KB;
+gzip -9 ≈ 14.7 KB). A single QR code tops out near 2,953 bytes (v40, binary,
+ECC-L) and far less at phone-scannable density. So **one QR code is impossible —
+~5+ frames minimum** → animated/chunked QR is mandatory. These sizes are inherent
+to post-quantum material (the sig/pubkey are ~10 KB of incompressible random bytes).
+
+**Decisions already made (2026-12-04):**
+- QR/BLE live in a **browser tool** (`site/pollinate.html`), NOT the Node CLI. The
+  CLI has no camera and Node has no built-in Bluetooth; CLI-native BLE would need a
+  native module and break the zero-dep package. So "CLI or desktop" means *open the
+  page on desktop Chrome*, which can use Web Bluetooth. **The `keyflower` npm
+  package stays zero-dep**; any QR lib is loaded in-browser only, isolated to the page.
+- Two transports, by capability:
+
+  | Transport | Works on | Role |
+  |-----------|----------|------|
+  | BLE (Web Bluetooth) | Desktop Chrome ↔ Android, Android ↔ Android | Primary — 23 KB clean, bidirectional, one pairing |
+  | Animated QR | Any camera incl. iOS, offline, any browser | Universal fallback — multi-frame, slower |
+  | File / paste / stdin | CLI, everything | Base case — already shipped (Phase 0) |
+
+  Web Bluetooth is **Chromium-only**: no Firefox, no iOS/Safari. iPhones always
+  fall back to QR. That split is *why* both transports exist.
+
+**Phases:**
+- **Phase 0 (core, in-repo, zero-dep):** make the CLI grain pipe cleanly to a
+  browser — `kf pollen -o -` to stdout and `kf pollinate --peer -` from stdin.
+  This is the read/write hook the web tool uses. *(doing now.)*
+- **Phase 1:** `site/pollinate.html` scaffold — load/paste/generate a grain, show
+  `identityFingerprint` prominently, transport picker. Zero build, matches the
+  existing static site.
+- **Phase 2 (QR, do first — universal):** animated multi-frame encode of the
+  gzipped grain (fountain/BC-UR-style chunking so the receiver reconstructs from
+  any sufficient subset) + `getUserMedia` camera decode. One vetted in-browser QR
+  lib, isolated to the page.
+- **Phase 3 (BLE, where available):** Web Bluetooth GATT — a KEYflower service +
+  characteristic, chunked writes with MTU negotiation (BLE packets ~180–512 B);
+  require encrypted pairing (BLE Security Mode 1 Level 2/3) as the FIDO-style link
+  security, with the grain's ML-DSA-87 sig as the end-to-end integrity check on
+  top. Capability-detect `navigator.bluetooth`; hide + steer to QR when absent.
+- **Phase 4 (MITM defense — the real risk):** both transports must surface the
+  identity fingerprint and force an out-of-band confirm (the web equivalent of
+  `--expect`). Without this, any transport is swap-able by a MITM.
+- **Phase 5:** docs — transport matrix, the Chromium/iOS limits, "BLE pairing
+  secures the link, the grain signature secures the content," and the zero-dep note.
 
 **Done since (2026-12-03):** the **X25519 + ML-KEM hybrid** root step shipped as
 an opt-in (`kf chat start --hybrid`, PR #3, now merged to `main`); and **`kf chat
