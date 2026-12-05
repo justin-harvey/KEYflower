@@ -25,11 +25,15 @@ import { PassThrough } from "node:stream";
 import { createInterface } from "node:readline";
 import { plant, pollen, pollinate, identityFingerprint } from "../keyflower.mjs";
 import { openSession } from "../session.mjs";
+import { openTunnelSession } from "../src/tunnel-session.mjs";
 import {
   createResponderBridgeSession,
   createInitiatorBridgeSession,
+  createReliableSession,
   startHostBridge,
   startResponderBridge,
+  startReliableHostBridge,
+  startReliableResponderBridge,
 } from "../tunnel/mcp-bridge.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -585,6 +589,530 @@ try {
     await Promise.all([hostBridge.done, respBridge.done]);
     await init.actor.close();
     await resp.actor.close();
+  }
+
+  // -------------------------------------------------------------------------
+  // 8. M3 Fault Injection: mid-turn stream drop & reconnect (ciphertext replay)
+  // -------------------------------------------------------------------------
+  for (const hybrid of [false, true]) {
+    console.log(`\n8. M3 Fault Injection: mid-turn drop & reconnect (hybrid=${hybrid})`);
+    const { alice, bob } = makePollinatedPair();
+    const aliceFp = identityFingerprint(alice);
+    const bobFp = identityFingerprint(bob);
+    const resp = createResponderBridgeSession({ flower: bob, hybrid });
+    const init = createInitiatorBridgeSession({ flower: alice, invite: resp.invite, expectPeerFingerprint: bobFp });
+    const relHost = createReliableSession({ actor: init.actor, role: "initiator", flower: alice, expectPeerFingerprint: bobFp, hybrid });
+    const relResp = createReliableSession({ actor: resp.actor, role: "responder", flower: bob, expectPeerFingerprint: aliceFp, hybrid });
+
+    const hostIn = new PassThrough();
+    const hostOut = new PassThrough();
+    let respErr = "";
+    const respStderr = new PassThrough();
+    respStderr.on("data", (c) => { respErr += c.toString("utf8"); });
+
+    // Transport 1: drops host->resp msg frames after seq 3 (mid-turn during 6-call burst)
+    const c2sOut1 = new PassThrough();
+    const c2sIn1 = new PassThrough();
+    const s2cOut1 = new PassThrough();
+    const s2cIn1 = new PassThrough();
+
+    const droppedWireBySeq = new Map();
+    let droppedCount = 0;
+    let resolveDropHit;
+    const dropHit = new Promise((r) => { resolveDropHit = r; });
+
+    createLineRelay(c2sOut1, c2sIn1, {
+      onFrame(line, dst) {
+        const env = JSON.parse(line);
+        if (env.type === "msg" && env.seq >= 4) {
+          droppedWireBySeq.set(env.seq, JSON.stringify(env.frame));
+          droppedCount++;
+          if (droppedCount === 4) {
+            // Simulate abrupt socket drop mid-turn
+            c2sIn1.end();
+            s2cIn1.end();
+            resolveDropHit();
+          }
+          return; // drop frame on the wire!
+        }
+        if (!dst.writableEnded && !dst.destroyed) dst.write(line + "\n");
+      },
+    });
+    createLineRelay(s2cOut1, s2cIn1, {
+      onFrame(line, dst) {
+        if (!dst.writableEnded && !dst.destroyed) dst.write(line + "\n");
+      },
+    });
+
+    const hostBridge = startReliableHostBridge({
+      reliable: relHost,
+      hostIn,
+      hostOut,
+      transportIn: s2cIn1,
+      transportOut: c2sOut1,
+      stderr: new PassThrough(),
+      closeActorOnExit: true,
+    });
+    const respBridge = startReliableResponderBridge({
+      reliable: relResp,
+      command: process.execPath,
+      args: [MOCK_SERVER],
+      transportIn: c2sIn1,
+      transportOut: s2cOut1,
+      stderr: respStderr,
+      closeActorOnExit: true,
+    });
+    const mcp = createMockMcpHost(hostIn, hostOut);
+
+    await mcp.request("initialize", { clientInfo: { name: "m3-drop-test" } });
+    await mcp.request("tools/list");
+
+    // Fire a 6-call burst: seq 3 arrives, seq 4..7 are dropped and transport 1 dies!
+    const burstPromises = Array.from({ length: 5 }, (_, i) =>
+      mcp.request("tools/call", { name: "add", arguments: { a: (i + 1) * 10, b: i + 1 } })
+    );
+    await dropHit;
+
+    // Attach fresh transport 2 and verify exact byte-for-byte ciphertext replay
+    const c2sOut2 = new PassThrough();
+    const c2sIn2 = new PassThrough();
+    const s2cOut2 = new PassThrough();
+    const s2cIn2 = new PassThrough();
+    const replayedWireBySeq = new Map();
+    createLineRelay(c2sOut2, c2sIn2, {
+      onFrame(line, dst) {
+        const env = JSON.parse(line);
+        if (env.type === "msg" && droppedWireBySeq.has(env.seq) && !replayedWireBySeq.has(env.seq)) {
+          replayedWireBySeq.set(env.seq, JSON.stringify(env.frame));
+        }
+        if (!dst.writableEnded && !dst.destroyed) dst.write(line + "\n");
+      },
+    });
+    createLineRelay(s2cOut2, s2cIn2, {
+      onFrame(line, dst) {
+        if (!dst.writableEnded && !dst.destroyed) dst.write(line + "\n");
+      },
+    });
+
+    hostBridge.attachTransport(s2cIn2, c2sOut2);
+    respBridge.attachTransport(c2sIn2, s2cOut2);
+
+    const burstRes = await Promise.all(burstPromises);
+    check(burstRes.every((r, i) => r.sum === (i + 1) * 11),
+      `all 5 mid-turn RPC calls recovered cleanly after drop+reconnect (hybrid=${hybrid})`);
+
+    const exactReplay = [...droppedWireBySeq.entries()].every(
+      ([seq, origFrame]) => replayedWireBySeq.get(seq) === origFrame
+    );
+    check(exactReplay && droppedWireBySeq.size === 4,
+      `all 4 dropped frames replayed with byte-identical ciphertext (zero key reuse, hybrid=${hybrid})`);
+
+    // Post-reconnect follow-up turn
+    const post = await mcp.request("tools/call", { name: "echo", arguments: { text: "after-reconnect" } });
+    check(post.content?.[0]?.text === "after-reconnect", `post-reconnect RPC succeeded (hybrid=${hybrid})`);
+
+    await hostBridge.shutdown();
+    await respBridge.shutdown();
+    const [hM, rM] = await Promise.all([hostBridge.done, respBridge.done]);
+    // Verify mock MCP server never double-executed any tools/call (checked via callNumber + drained stderr)
+    check(post.callNumber === 6 && respErr.includes("stdin closed after 6 tool calls"),
+      `mock MCP server executed exact 6 tools/call (zero double-exec; callNumber=${post.callNumber})`);
+    check(hM.reconnects === 1 && rM.reconnects === 1 && rM.childExit.code === 0,
+      `both bridges recorded 1 reconnect and child exited cleanly (code=${rM.childExit.code})`);
+  }
+
+  // -------------------------------------------------------------------------
+  // 9. M3 Fault Injection: duplicate frame replay flood
+  // -------------------------------------------------------------------------
+  console.log("\n9. M3 Fault Injection: duplicate frame replay flood");
+  {
+    const { alice, bob } = makePollinatedPair();
+    const aliceFp = identityFingerprint(alice);
+    const bobFp = identityFingerprint(bob);
+    const resp = createResponderBridgeSession({ flower: bob });
+    const init = createInitiatorBridgeSession({ flower: alice, invite: resp.invite, expectPeerFingerprint: bobFp });
+    const relHost = createReliableSession({ actor: init.actor, role: "initiator", flower: alice, expectPeerFingerprint: bobFp });
+    const relResp = createReliableSession({ actor: resp.actor, role: "responder", flower: bob, expectPeerFingerprint: aliceFp });
+
+    const hostIn = new PassThrough();
+    const hostOut = new PassThrough();
+    const c2sOut = new PassThrough();
+    const c2sIn = new PassThrough();
+    const s2cOut = new PassThrough();
+    const s2cIn = new PassThrough();
+    let respErr = "";
+    const respStderr = new PassThrough();
+    respStderr.on("data", (c) => { respErr += c.toString("utf8"); });
+
+    // Duplicate every msg frame 3x in BOTH directions!
+    const dupRelay = (src, dst) => createLineRelay(src, dst, {
+      onFrame(line, target) {
+        if (target.writableEnded || target.destroyed) return;
+        const env = JSON.parse(line);
+        target.write(line + "\n");
+        if (env.type === "msg") {
+          target.write(line + "\n");
+          target.write(line + "\n");
+        }
+      },
+    });
+    dupRelay(c2sOut, c2sIn);
+    dupRelay(s2cOut, s2cIn);
+
+    const hostBridge = startReliableHostBridge({
+      reliable: relHost,
+      hostIn,
+      hostOut,
+      transportIn: s2cIn,
+      transportOut: c2sOut,
+      stderr: new PassThrough(),
+      closeActorOnExit: true,
+    });
+    const respBridge = startReliableResponderBridge({
+      reliable: relResp,
+      command: process.execPath,
+      args: [MOCK_SERVER],
+      transportIn: c2sIn,
+      transportOut: s2cOut,
+      stderr: respStderr,
+      closeActorOnExit: true,
+    });
+    const mcp = createMockMcpHost(hostIn, hostOut);
+
+    await mcp.request("initialize", { clientInfo: { name: "m3-dup-test" } });
+    const results = await Promise.all(
+      Array.from({ length: 8 }, (_, i) => mcp.request("tools/call", { name: "add", arguments: { a: i, b: 100 } }))
+    );
+    check(results.every((r, i) => r.sum === i + 100), "all 8 RPCs succeeded under 3x duplicate wire flood");
+
+    await hostBridge.shutdown();
+    await respBridge.shutdown();
+    const [hM, rM] = await Promise.all([hostBridge.done, respBridge.done]);
+    const uniqueCallNums = new Set(results.map((r) => r.callNumber));
+    check(uniqueCallNums.size === 8 && Math.max(...uniqueCallNums) === 8 && respErr.includes("stdin closed after 8 tool calls"),
+      `mock MCP server executed each call exactly once (unique=${uniqueCallNums.size}/8, max=${Math.max(...uniqueCallNums)})`);
+    check(hM.duplicatesSuppressed >= 16 && rM.duplicatesSuppressed >= 16,
+      `both bridges suppressed 2x duplicate copies (host=${hM.duplicatesSuppressed}, resp=${rM.duplicatesSuppressed})`);
+  }
+
+  // -------------------------------------------------------------------------
+  // 10. M3 Fault Injection: dropped initial chain -> authenticated ML-DSA-87 rekey
+  // -------------------------------------------------------------------------
+  console.log("\n10. M3 Fault Injection: dropped initial chain -> authenticated ML-DSA-87 rekey");
+  {
+    const { alice, bob } = makePollinatedPair();
+    const aliceFp = identityFingerprint(alice);
+    const bobFp = identityFingerprint(bob);
+    const resp = createResponderBridgeSession({ flower: bob, hybrid: true });
+    const init = createInitiatorBridgeSession({ flower: alice, invite: resp.invite, expectPeerFingerprint: bobFp });
+    const relHost = createReliableSession({ actor: init.actor, role: "initiator", flower: alice, expectPeerFingerprint: bobFp, hybrid: true });
+    const relResp = createReliableSession({ actor: resp.actor, role: "responder", flower: bob, expectPeerFingerprint: aliceFp, hybrid: true });
+
+    const hostIn = new PassThrough();
+    const hostOut = new PassThrough();
+    const c2sOut = new PassThrough();
+    const c2sIn = new PassThrough();
+    const s2cOut = new PassThrough();
+    const s2cIn = new PassThrough();
+
+    let droppedInitMsg = 0;
+    let resolveInitDropped;
+    const initDropped = new Promise((r) => { resolveInitDropped = r; });
+
+    // Permanently drop ALL epoch-0 msg frames from initiator -> responder!
+    createLineRelay(c2sOut, c2sIn, {
+      onFrame(line, dst) {
+        if (dst.writableEnded || dst.destroyed) return;
+        const env = JSON.parse(line);
+        if (env.type === "msg" && env.epoch === 0) {
+          droppedInitMsg++;
+          if (droppedInitMsg === 1) resolveInitDropped();
+          return; // initial chain completely lost!
+        }
+        dst.write(line + "\n");
+      },
+    });
+    createLineRelay(s2cOut, s2cIn, {
+      onFrame(line, dst) {
+        if (!dst.writableEnded && !dst.destroyed) dst.write(line + "\n");
+      },
+    });
+
+    const hostBridge = startReliableHostBridge({
+      reliable: relHost,
+      hostIn,
+      hostOut,
+      transportIn: s2cIn,
+      transportOut: c2sOut,
+      stderr: new PassThrough(),
+      closeActorOnExit: true,
+    });
+    const respBridge = startReliableResponderBridge({
+      reliable: relResp,
+      command: process.execPath,
+      args: [MOCK_SERVER],
+      transportIn: c2sIn,
+      transportOut: s2cOut,
+      stderr: new PassThrough(),
+      closeActorOnExit: true,
+    });
+    const mcp = createMockMcpHost(hostIn, hostOut);
+
+    const initPromise = mcp.request("initialize", { clientInfo: { name: "m3-init-loss" } });
+    await initDropped;
+
+    // Trigger authenticated ML-DSA-87 rekey to recover from lost initial chain
+    await hostBridge.triggerRekey("initial_chain_lost");
+
+    const initRes = await initPromise;
+    check(initRes.serverInfo?.name === "mock-mcp-server",
+      "initialize succeeded via epoch-1 authenticated rekey after initial chain was completely dropped");
+
+    const callRes = await mcp.request("tools/call", { name: "echo", arguments: { text: "epoch1-alive" } });
+    check(callRes.content?.[0]?.text === "epoch1-alive", "subsequent tools/call works cleanly on epoch 1");
+
+    const stH = await relHost.stats();
+    const stR = await relResp.stats();
+    check(stH.epoch === 1 && stR.epoch === 1 && stH.rekeysCompleted === 1 && stR.rekeysCompleted === 1,
+      `both sides advanced cleanly to epoch 1 (hybrid preserved: ${stH.hybrid && stR.hybrid})`);
+
+    await hostBridge.shutdown();
+    await respBridge.shutdown();
+    await Promise.all([hostBridge.done, respBridge.done]);
+  }
+
+  // -------------------------------------------------------------------------
+  // 11. M3 Fault Injection: gap > MAX_SKIP -> automatic authenticated rekey
+  // -------------------------------------------------------------------------
+  console.log("\n11. M3 Fault Injection: gap > MAX_SKIP -> automatic authenticated rekey");
+  {
+    const { alice, bob } = makePollinatedPair();
+    const aliceFp = identityFingerprint(alice);
+    const bobFp = identityFingerprint(bob);
+    const resp = createResponderBridgeSession({ flower: bob });
+    const init = createInitiatorBridgeSession({ flower: alice, invite: resp.invite, expectPeerFingerprint: bobFp });
+    const relHost = createReliableSession({ actor: init.actor, role: "initiator", flower: alice, expectPeerFingerprint: bobFp, maxUnacked: 2048 });
+    const relResp = createReliableSession({ actor: resp.actor, role: "responder", flower: bob, expectPeerFingerprint: aliceFp, maxUnacked: 2048 });
+
+    const hostIn = new PassThrough();
+    const hostOut = new PassThrough();
+    const c2sOut = new PassThrough();
+    const c2sIn = new PassThrough();
+    const s2cOut = new PassThrough();
+    const s2cIn = new PassThrough();
+
+    let rekeyFired = false;
+    createLineRelay(c2sOut, c2sIn, {
+      onFrame(line, dst) {
+        if (!dst.writableEnded && !dst.destroyed) dst.write(line + "\n");
+      },
+    });
+    createLineRelay(s2cOut, s2cIn, {
+      onFrame(line, dst) {
+        if (!dst.writableEnded && !dst.destroyed) dst.write(line + "\n");
+      },
+    });
+
+    const hostBridge = startReliableHostBridge({
+      reliable: relHost,
+      hostIn,
+      hostOut,
+      transportIn: s2cIn,
+      transportOut: c2sOut,
+      stderr: new PassThrough(),
+      closeActorOnExit: true,
+    });
+    const respBridge = startReliableResponderBridge({
+      reliable: relResp,
+      command: process.execPath,
+      args: [MOCK_SERVER],
+      transportIn: c2sIn,
+      transportOut: s2cOut,
+      stderr: new PassThrough(),
+      onRekey(res) {
+        if (res.kind === "rekey_triggered" && res.reason === "max_skip_exceeded") rekeyFired = true;
+      },
+      closeActorOnExit: true,
+    });
+    const mcp = createMockMcpHost(hostIn, hostOut);
+
+    await mcp.request("initialize", { clientInfo: { name: "m3-maxskip-test" } });
+
+    // Advance host's ratchet chain by 1,026 frames WITHOUT delivering them to responder,
+    // leaving responder's Nr > 1,024 behind on the very next delivered frame!
+    for (let i = 0; i < 1026; i++) {
+      await relHost.actor.send(`dropped-gap-${i}`);
+    }
+
+    // Next real MCP request triggers gap > MAX_SKIP at responder -> auto ML-DSA-87 rekey -> recovers!
+    const healed = await mcp.request("tools/call", { name: "add", arguments: { a: 7, b: 35 } });
+    check(healed.sum === 42 && rekeyFired,
+      `gap > MAX_SKIP automatically triggered ML-DSA-87 rekey and delivered tools/call (7+35=${healed.sum})`);
+    check((await relHost.stats()).epoch === 1 && (await relResp.stats()).epoch === 1,
+      "both sides healed onto epoch 1 after MAX_SKIP breach");
+
+    await hostBridge.shutdown();
+    await respBridge.shutdown();
+    await Promise.all([hostBridge.done, respBridge.done]);
+  }
+
+  // -------------------------------------------------------------------------
+  // 12. M3 Fault Injection: crash-restart from atomic .ckpt (host & responder)
+  // -------------------------------------------------------------------------
+  console.log("\n12. M3 Fault Injection: crash-restart from atomic .ckpt");
+  {
+    const { alice, bob } = makePollinatedPair();
+    const aliceFp = identityFingerprint(alice);
+    const bobFp = identityFingerprint(bob);
+    const aSessFile = join(dir, "m3-crash-host.session");
+    const bSessFile = join(dir, "m3-crash-resp.session");
+
+    const resp1 = createResponderBridgeSession({ flower: bob, sessionFile: bSessFile, passphrase: PASS, persist: "every" });
+    const init1 = createInitiatorBridgeSession({ flower: alice, invite: resp1.invite, expectPeerFingerprint: bobFp, sessionFile: aSessFile, passphrase: PASS, persist: "every" });
+    const relHost1 = createReliableSession({ actor: init1.actor, role: "initiator", flower: alice, expectPeerFingerprint: bobFp });
+    const relResp1 = createReliableSession({ actor: resp1.actor, role: "responder", flower: bob, expectPeerFingerprint: aliceFp });
+
+    const hostIn1 = new PassThrough();
+    const hostOut1 = new PassThrough();
+    const c2sOut1 = new PassThrough();
+    const c2sIn1 = new PassThrough();
+    const s2cOut1 = new PassThrough();
+    const s2cIn1 = new PassThrough();
+
+    let resolveCrashFrameDropped;
+    const crashFrameDropped = new Promise((r) => { resolveCrashFrameDropped = r; });
+
+    // Deliver seq 1..2, then DROP seq 3 (host writes .ckpt before wire drop!)
+    createLineRelay(c2sOut1, c2sIn1, {
+      onFrame(line, dst) {
+        if (dst.writableEnded || dst.destroyed) return;
+        const env = JSON.parse(line);
+        if (env.type === "msg" && env.seq === 3) {
+          resolveCrashFrameDropped();
+          return; // drop seq 3!
+        }
+        dst.write(line + "\n");
+      },
+    });
+    createLineRelay(s2cOut1, s2cIn1, {
+      onFrame(line, dst) {
+        if (!dst.writableEnded && !dst.destroyed) dst.write(line + "\n");
+      },
+    });
+
+    const hostBridge1 = startReliableHostBridge({
+      reliable: relHost1,
+      hostIn: hostIn1,
+      hostOut: hostOut1,
+      transportIn: s2cIn1,
+      transportOut: c2sOut1,
+      stderr: new PassThrough(),
+      closeActorOnExit: false, // simulate hard crash: do NOT call actor.close()!
+    });
+    const respBridge1 = startReliableResponderBridge({
+      reliable: relResp1,
+      command: process.execPath,
+      args: [MOCK_SERVER],
+      transportIn: c2sIn1,
+      transportOut: s2cOut1,
+      stderr: new PassThrough(),
+      closeActorOnExit: false,
+    });
+    const mcp1 = createMockMcpHost(hostIn1, hostOut1);
+
+    await mcp1.request("initialize", { clientInfo: { name: "m3-crash-test" } });
+    const preCrash = await mcp1.request("tools/call", { name: "echo", arguments: { text: "BEFORE_HOST_CRASH" } });
+    check(preCrash.content?.[0]?.text === "BEFORE_HOST_CRASH", "pre-crash RPC succeeded");
+
+    // Send seq 3 (dropped on wire) -> wait for drop -> hard-crash host bridge (leaving .ckpt!)
+    mcp1.request("tools/call", { name: "echo", arguments: { text: "SURVIVED_HOST_CRASH_CKPT" } }).catch(() => {});
+    await crashFrameDropped;
+    hostBridge1.stop();
+    await hostBridge1.done.catch(() => {});
+    c2sIn1.end();
+
+    const hostCkptRaw = readFileSync(`${aSessFile}.ckpt`, "utf8");
+    check(hostCkptRaw.startsWith("kf2ckpt:") && !hostCkptRaw.includes("SURVIVED_HOST_CRASH_CKPT"),
+      "host .ckpt exists on disk and leaks zero plaintext");
+
+    // 12a. Restart host strictly from disk (.ckpt) and reconnect to the SAME live responder
+    const reopenedHostActor = openTunnelSession({ sessionFile: aSessFile, passphrase: PASS, persist: "every" });
+    const relHost2 = createReliableSession({ actor: reopenedHostActor, role: "initiator", flower: alice, expectPeerFingerprint: bobFp });
+    const hostIn2 = new PassThrough();
+    const hostOut2 = new PassThrough();
+    const c2sOut2 = new PassThrough();
+    const c2sIn2 = new PassThrough();
+    const s2cOut2 = new PassThrough();
+    const s2cIn2 = new PassThrough();
+
+    // Capture the response to the pre-crash seq 3 replayed from .ckpt
+    let replayedReply = null;
+    let resolveReplayedReply;
+    const gotReplayedReply = new Promise((r) => { resolveReplayedReply = r; });
+    const hostOut2Tap = new PassThrough();
+    const hostOut2Rl = createInterface({ input: hostOut2, crlfDelay: Infinity });
+    hostOut2Rl.on("line", (l) => {
+      const m = JSON.parse(l);
+      if (m.result?.content?.[0]?.text === "SURVIVED_HOST_CRASH_CKPT") {
+        replayedReply = m.result;
+        resolveReplayedReply();
+      }
+      hostOut2Tap.write(l + "\n");
+    });
+
+    createLineRelay(c2sOut2, c2sIn2);
+    createLineRelay(s2cOut2, s2cIn2);
+
+    const hostBridge2 = startReliableHostBridge({
+      reliable: relHost2,
+      hostIn: hostIn2,
+      hostOut: hostOut2,
+      transportIn: s2cIn2,
+      transportOut: c2sOut2,
+      stderr: new PassThrough(),
+      closeActorOnExit: true,
+    });
+    respBridge1.attachTransport(c2sIn2, s2cOut2);
+
+    await gotReplayedReply;
+    check(replayedReply?.content?.[0]?.text === "SURVIVED_HOST_CRASH_CKPT",
+      "crash-restarted host replayed cached ciphertext from .ckpt and received responder reply");
+
+    const mcp2 = createMockMcpHost(hostIn2, hostOut2Tap);
+    const afterHostRestart = await mcp2.request("tools/call", { name: "add", arguments: { a: 20, b: 22 } });
+    check(afterHostRestart.sum === 42, "new RPC succeeded after host crash-restart");
+
+    // 12b. Now hard-crash RESPONDER (leaving Bob's .ckpt on disk), restart responder from .ckpt, reconnect!
+    respBridge1.stop();
+    await respBridge1.done.catch(() => {});
+
+    const reopenedRespActor = openTunnelSession({ sessionFile: bSessFile, passphrase: PASS, persist: "every" });
+    const relResp2 = createReliableSession({ actor: reopenedRespActor, role: "responder", flower: bob, expectPeerFingerprint: aliceFp });
+    const c2sOut3 = new PassThrough();
+    const c2sIn3 = new PassThrough();
+    const s2cOut3 = new PassThrough();
+    const s2cIn3 = new PassThrough();
+    createLineRelay(c2sOut3, c2sIn3);
+    createLineRelay(s2cOut3, s2cIn3);
+
+    const respBridge2 = startReliableResponderBridge({
+      reliable: relResp2,
+      command: process.execPath,
+      args: [MOCK_SERVER],
+      transportIn: c2sIn3,
+      transportOut: s2cOut3,
+      stderr: new PassThrough(),
+      closeActorOnExit: true,
+    });
+    hostBridge2.attachTransport(s2cIn3, c2sOut3);
+
+    const afterRespRestart = await mcp2.request("tools/call", { name: "echo", arguments: { text: "SURVIVED_RESPONDER_CRASH" } });
+    check(afterRespRestart.content?.[0]?.text === "SURVIVED_RESPONDER_CRASH",
+      "RPC succeeded cleanly after responder crash-restart from .ckpt");
+
+    await hostBridge2.shutdown();
+    await respBridge2.shutdown();
+    await Promise.all([hostBridge2.done, respBridge2.done]);
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });

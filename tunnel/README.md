@@ -13,8 +13,9 @@ This directory is built out across the milestones in
 `../improvements/messaging branch/MILESTONES.md`.
 
 ### Current modules
-- `../src/tunnel-session.mjs` (**M1**): single-writer serialized session actor, pre-`JSON.parse` frame bounds, and fast `kf2ckpt:` atomic checkpoints (`npm run test:tunnel`).
-- `mcp-bridge.mjs` (**M2**): concurrent bidirectional `stdio` MCP bridge (initiator host bridge + responder MCP child wrapper) with stream backpressure, pre-`JSON.parse` byte bounds, strict `stderr` isolation, and standardized `verifyPrekeyBundle`/`identityFingerprint` pinning (`npm run test:mcp`).
+- `../src/tunnel-session.mjs` (**M1**, extended in **M3**): single-writer serialized session actor, pre-`JSON.parse` frame bounds, and fast `kf2ckpt:` atomic checkpoints with optional AEAD-encrypted metadata (`npm run test:tunnel`).
+- `reliable-frame.mjs` (**M3**): reliable `msg`/`ack`/`rekey` framing envelope above the ratchet; caches outbound encrypted wire frames until ACKed (persisted in `kf2ckpt:`, never plaintext on disk) for ciphertext-only reconnect replay without key reuse, suppresses duplicates by `(epoch, header.pub, header.n)` with GCM tag verification, and performs ML-DSA-87 authenticated 3-way `rekey` (`request` -> `offer` -> `confirm`) pinned to `expectPeerFingerprint` with monotonic epochs and hybrid-downgrade protection (`npm run test:reliable`).
+- `mcp-bridge.mjs` (**M2** + **M3**): concurrent bidirectional `stdio` MCP bridge (raw M2 + reconnectable M3 `startReliableHostBridge`/`startReliableResponderBridge` with `attachTransport` and `triggerRekey`), stream backpressure, pre-`JSON.parse` byte bounds, strict `stderr` isolation, and standardized `verifyPrekeyBundle`/`identityFingerprint` pinning (`npm run test:mcp`).
 
 ## The cryptographic envelope (unchanged primitives)
 

@@ -26,9 +26,10 @@ import {
 import {
   DEFAULT_MAX_FRAME_BYTES, createTunnelActor, openTunnelSession,
 } from "../src/tunnel-session.mjs";
+import { createReliableSession } from "./reliable-frame.mjs";
 
 export const DEFAULT_MAX_LINE_BYTES = 512 * 1024; // 512 KiB plaintext JSON-RPC ceiling
-export { DEFAULT_MAX_FRAME_BYTES };
+export { DEFAULT_MAX_FRAME_BYTES, createReliableSession };
 
 function normalizeFingerprint(fp) {
   return String(fp).replace(/\s+/g, "").toLowerCase();
@@ -479,6 +480,466 @@ export function startResponderBridge({
     actor,
     child,
     done,
+    stop,
+    metrics: bridge.metrics,
+  };
+}
+
+// --- M3: reconnectable reliable stream & MCP bridges ------------------------
+//
+// Wraps `createReliableSession` (tunnel/reliable-frame.mjs) over detachable
+// transport streams. Unlike the raw M2 bridge, a transport EOF/drop does NOT
+// terminate `plainIn`/`plainOut` or the MCP server child when `reconnectable`
+// is true: call `attachTransport(nextIn, nextOut)` to resume and replay any
+// unacked outbound ciphertext frames (or pending authenticated rekeys).
+
+export function startReliableStreamBridge({
+  reliable,
+  plainIn,
+  plainOut,
+  transportIn = null,
+  transportOut = null,
+  label = "reliable-bridge",
+  maxLineBytes = DEFAULT_MAX_LINE_BYTES,
+  maxFrameBytes = DEFAULT_MAX_FRAME_BYTES,
+  validateJson = true,
+  abortOnDecryptError = true,
+  reconnectable = true,
+  closeTransportOnPlainEnd = true,
+  closePlainOnTransportEnd = !reconnectable,
+  closeActorOnExit = false,
+  stderr = process.stderr,
+  onError = null,
+  onDisconnect = null,
+  onRekey = null,
+} = {}) {
+  if (!reliable || typeof reliable.send !== "function" || typeof reliable.recv !== "function") {
+    throw new TypeError("startReliableStreamBridge requires a reliable session from tunnel/reliable-frame.mjs");
+  }
+  if (!plainIn || !plainOut) {
+    throw new TypeError("startReliableStreamBridge requires plainIn and plainOut streams");
+  }
+
+  let stopped = false;
+  let shuttingDown = false;
+  let fatalError = null;
+  let framesSent = 0;
+  let framesReceived = 0;
+  let decryptErrors = 0;
+  let duplicatesSuppressed = 0;
+  let rekeys = 0;
+  let reconnects = 0;
+
+  let activeConn = null; // { id, in, out, done }
+  let connSeq = 0;
+  let writeQueue = Promise.resolve();
+  let resolveFinish = null;
+  let rejectFinish = null;
+
+  const swallowLateError = () => {};
+  plainOut.on("error", swallowLateError);
+
+  const safeEnd = (s) => {
+    try {
+      if (s && !s.destroyed && !s.writableEnded) s.end();
+    } catch {}
+  };
+
+  const detachActiveConn = (conn) => {
+    if (!conn) return;
+    if (activeConn && activeConn.id === conn.id) {
+      activeConn = null;
+    }
+    try { conn.out.off("error", swallowLateError); } catch {}
+  };
+
+  const writeLinesToConn = (conn, lines) => {
+    if (!lines || lines.length === 0) return Promise.resolve();
+    const targetId = conn ? conn.id : activeConn?.id;
+    const run = writeQueue.then(async () => {
+      if (stopped) return;
+      const cur = conn || activeConn;
+      if (!cur || (targetId != null && (!activeConn || activeConn.id !== targetId))) return;
+      for (const line of lines) {
+        if (stopped || !activeConn || activeConn.id !== cur.id) return;
+        try {
+          await writeWithBackpressure(cur.out, line);
+        } catch (err) {
+          // Transport dropped mid-write; frame is already cached in `reliable` unacked buffer.
+          writeDiag(stderr, label, `transport write interrupted: ${err?.message || String(err)}`);
+          detachActiveConn(cur);
+          onDisconnect?.(err);
+          return;
+        }
+      }
+    });
+    writeQueue = run.catch(() => {});
+    return run;
+  };
+
+  const abortBridge = (err) => {
+    if (!fatalError) fatalError = err;
+    stopped = true;
+    const cur = activeConn;
+    detachActiveConn(cur);
+    for (const s of [plainIn, cur?.in]) {
+      try { if (s && !s.destroyed) s.destroy(); } catch {}
+    }
+    safeEnd(plainOut);
+    safeEnd(cur?.out);
+    if (rejectFinish) {
+      const rej = rejectFinish;
+      rejectFinish = null;
+      resolveFinish = null;
+      rej(fatalError);
+    }
+  };
+
+  const maybeResolveClean = () => {
+    if (!shuttingDown && !stopped) return;
+    if (resolveFinish) {
+      const res = resolveFinish;
+      resolveFinish = null;
+      rejectFinish = null;
+      res();
+    }
+  };
+
+  // Outbound plaintext pump: stays alive across transport reconnects.
+  const plainToWire = (async () => {
+    try {
+      await pumpBoundedLines(plainIn, {
+        maxBytes: maxLineBytes,
+        shouldStop: () => stopped,
+        onLine: async (line) => {
+          if (validateJson) validatePlainJsonLine(line, "outbound JSON-RPC line");
+          const { line: envLine } = await reliable.send(line);
+          framesSent++;
+          await writeLinesToConn(null, [envLine]);
+        },
+      });
+      if (!stopped && closeTransportOnPlainEnd && activeConn) {
+        await writeQueue;
+        safeEnd(activeConn?.out);
+      }
+      if (!stopped && !reconnectable) {
+        shuttingDown = true;
+        if (!activeConn) maybeResolveClean();
+      }
+    } catch (err) {
+      if (stopped) return;
+      writeDiag(stderr, label, `outbound error: ${err?.message || String(err)}`);
+      onError?.(err, "outbound");
+      abortBridge(err);
+    }
+  })();
+
+  function attachTransport(nextIn, nextOut) {
+    if (stopped) throw new Error("reliable bridge is stopped");
+    if (!nextIn || !nextOut) {
+      throw new TypeError("attachTransport requires both transportIn and transportOut streams");
+    }
+    const prev = activeConn;
+    if (prev) {
+      detachActiveConn(prev);
+      try { if (!prev.in.destroyed) prev.in.destroy(); } catch {}
+      safeEnd(prev.out);
+    }
+
+    nextOut.on("error", swallowLateError);
+    const conn = { id: ++connSeq, in: nextIn, out: nextOut, done: null };
+    const isReconnect = conn.id > 1;
+    if (isReconnect) reconnects++;
+    activeConn = conn;
+
+    // Queue reconnect flush (pending rekeys -> ACK -> unacked ciphertext replays)
+    // BEFORE reading inbound lines on the new transport.
+    const flushPromise = writeQueue.then(async () => {
+      if (stopped || !activeConn || activeConn.id !== conn.id) return;
+      const { outboundLines, replayedFrames } = await reliable.onReconnect();
+      if (isReconnect) {
+        writeDiag(stderr, label, `reconnected (conn=${conn.id}, replaying ${replayedFrames} unacked frames)`);
+      }
+      for (const line of outboundLines) {
+        if (stopped || !activeConn || activeConn.id !== conn.id) return;
+        try {
+          await writeWithBackpressure(conn.out, line);
+        } catch (err) {
+          writeDiag(stderr, label, `reconnect flush interrupted: ${err?.message || String(err)}`);
+          detachActiveConn(conn);
+          onDisconnect?.(err);
+          return;
+        }
+      }
+    });
+    writeQueue = flushPromise.catch(() => {});
+
+    conn.done = (async () => {
+      try {
+        await flushPromise;
+        await pumpBoundedLines(nextIn, {
+          maxBytes: maxFrameBytes,
+          shouldStop: () => stopped || !activeConn || activeConn.id !== conn.id,
+          onLine: async (wireLine) => {
+            let res;
+            try {
+              res = await reliable.recv(wireLine);
+            } catch (err) {
+              decryptErrors++;
+              writeDiag(stderr, label, `decrypt/envelope rejected: ${err?.message || String(err)}`);
+              onError?.(err, "inbound");
+              if (abortOnDecryptError) throw err;
+              return;
+            }
+
+            if (res.outboundLines && res.outboundLines.length > 0) {
+              await writeLinesToConn(conn, res.outboundLines);
+            }
+
+            if (res.kind === "msg") {
+              const clean = normalizeDecryptedLine(res.plaintext, maxLineBytes, validateJson);
+              await writeWithBackpressure(plainOut, `${clean}\n`);
+              framesReceived++;
+            } else if (res.kind === "duplicate") {
+              duplicatesSuppressed++;
+              writeDiag(stderr, label, `suppressed duplicate frame (epoch=${res.epoch}, seq=${res.seq ?? "?"})`);
+            } else if (res.kind === "rekey_committed") {
+              rekeys++;
+              writeDiag(stderr, label, `rekey committed (epoch=${res.epoch}, replayed=${res.replayedCount ?? 0})`);
+              onRekey?.(res);
+            } else if (res.kind === "rekey_triggered" || res.kind === "rekey_offer") {
+              writeDiag(stderr, label, `${res.kind} (epoch=${res.epoch}${res.reason ? `, reason=${res.reason}` : ""})`);
+              onRekey?.(res);
+            }
+          },
+        });
+      } catch (err) {
+        if (stopped) return;
+        if (!activeConn || activeConn.id !== conn.id) return; // superseded by new transport
+        // Distinguish fatal crypto/frame errors from a plain transport drop
+        const isTransportStreamErr = err && (err.code === "ECONNRESET" || err.code === "EPIPE" || err.code === "ERR_STREAM_PREMATURE_CLOSE");
+        if (!isTransportStreamErr) {
+          writeDiag(stderr, label, `inbound error: ${err?.message || String(err)}`);
+          onError?.(err, "inbound");
+          abortBridge(err);
+          return;
+        }
+        writeDiag(stderr, label, `transport dropped: ${err.message}`);
+      } finally {
+        const wasActive = activeConn && activeConn.id === conn.id;
+        detachActiveConn(conn);
+        if (!stopped && wasActive) {
+          if (shuttingDown || !reconnectable) {
+            if (closePlainOnTransportEnd) safeEnd(plainOut);
+            maybeResolveClean();
+          } else {
+            writeDiag(stderr, label, `transport closed (conn=${conn.id}); awaiting reconnect`);
+            onDisconnect?.();
+          }
+        }
+      }
+    })();
+
+    return flushPromise;
+  }
+
+  async function triggerRekey(reason = "manual") {
+    if (stopped) throw new Error("reliable bridge is stopped");
+    const res = await reliable.requestRekey(reason);
+    await writeLinesToConn(null, [res.line]);
+    return res;
+  }
+
+  async function shutdown() {
+    if (stopped || shuttingDown) return;
+    shuttingDown = true;
+    await writeQueue;
+    const cur = activeConn;
+    safeEnd(cur?.out);
+    safeEnd(plainOut);
+    try { if (cur?.in && !cur.in.destroyed) cur.in.destroy(); } catch {}
+    try { if (!plainIn.destroyed) plainIn.destroy(); } catch {}
+    stopped = true;
+    detachActiveConn(cur);
+    maybeResolveClean();
+  }
+
+  function stop() {
+    stopped = true;
+    shuttingDown = true;
+    const cur = activeConn;
+    detachActiveConn(cur);
+    for (const s of [plainIn, cur?.in]) {
+      try { if (s && !s.destroyed) s.destroy(); } catch {}
+    }
+    safeEnd(plainOut);
+    safeEnd(cur?.out);
+    maybeResolveClean();
+  }
+
+  const lifecycle = new Promise((resolve, reject) => {
+    resolveFinish = resolve;
+    rejectFinish = reject;
+  });
+
+  if (transportIn && transportOut) {
+    attachTransport(transportIn, transportOut);
+  }
+
+  const done = lifecycle
+    .then(async () => {
+      await plainToWire.catch(() => {});
+      await writeQueue.catch(() => {});
+      plainOut.off("error", swallowLateError);
+      if (closeActorOnExit && reliable.actor) {
+        try { await reliable.actor.close(); } catch {}
+      }
+      return {
+        framesSent,
+        framesReceived,
+        decryptErrors,
+        duplicatesSuppressed,
+        rekeys,
+        reconnects,
+      };
+    })
+    .catch(async (err) => {
+      await plainToWire.catch(() => {});
+      plainOut.off("error", swallowLateError);
+      if (closeActorOnExit && reliable.actor) {
+        try { await reliable.actor.close(); } catch {}
+      }
+      throw err;
+    });
+
+  return {
+    reliable,
+    actor: reliable.actor,
+    done,
+    attachTransport,
+    triggerRekey,
+    shutdown,
+    stop,
+    metrics() {
+      return {
+        framesSent,
+        framesReceived,
+        decryptErrors,
+        duplicatesSuppressed,
+        rekeys,
+        reconnects,
+        connected: !!activeConn,
+        stopped,
+      };
+    },
+  };
+}
+
+export function startReliableHostBridge({
+  reliable,
+  hostIn,
+  hostOut,
+  transportIn = null,
+  transportOut = null,
+  ...opts
+} = {}) {
+  return startReliableStreamBridge({
+    ...opts,
+    reliable,
+    label: opts.label || "host-reliable",
+    plainIn: hostIn,
+    plainOut: hostOut,
+    transportIn,
+    transportOut,
+  });
+}
+
+export function startReliableResponderBridge({
+  reliable,
+  command,
+  args = [],
+  spawnOptions = {},
+  transportIn = null,
+  transportOut = null,
+  stderr = process.stderr,
+  closeActorOnExit = false,
+  ...opts
+} = {}) {
+  if (!command || typeof command !== "string") {
+    throw new TypeError("startReliableResponderBridge requires a child process command");
+  }
+  const child = spawn(command, args, {
+    ...spawnOptions,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+
+  child.stderr.on("data", (chunk) => {
+    if (stderr && !stderr.destroyed && !stderr.writableEnded) {
+      try { stderr.write(chunk); } catch {}
+    }
+  });
+
+  let spawnError = null;
+  let bridge = null;
+  const childExit = new Promise((resolve, reject) => {
+    child.once("error", (err) => {
+      spawnError = err;
+      bridge?.stop();
+      reject(err);
+    });
+    child.once("exit", (code, signal) => resolve({ code, signal }));
+  });
+
+  bridge = startReliableStreamBridge({
+    ...opts,
+    reliable,
+    label: opts.label || "responder-reliable",
+    plainIn: child.stdout,
+    plainOut: child.stdin,
+    transportIn,
+    transportOut,
+    stderr,
+    closeActorOnExit: false,
+  });
+
+  const shutdown = async () => {
+    await bridge.shutdown();
+  };
+
+  const stop = () => {
+    bridge.stop();
+    if (child.exitCode === null && child.signalCode === null) {
+      try { child.kill("SIGTERM"); } catch {}
+    }
+  };
+
+  const done = bridge.done
+    .then(async (metrics) => {
+      const exit = await childExit;
+      if (closeActorOnExit && reliable.actor) {
+        try { await reliable.actor.close(); } catch {}
+      }
+      return { ...metrics, childExit: exit };
+    })
+    .catch(async (err) => {
+      if (child.exitCode === null && child.signalCode === null) {
+        try { child.kill("SIGTERM"); } catch {}
+      }
+      await childExit.catch(() => {});
+      if (closeActorOnExit && reliable.actor) {
+        try { await reliable.actor.close(); } catch {}
+      }
+      throw spawnError || err;
+    });
+
+  return {
+    reliable,
+    actor: reliable.actor,
+    child,
+    done,
+    attachTransport: bridge.attachTransport,
+    triggerRekey: bridge.triggerRekey,
+    shutdown,
     stop,
     metrics: bridge.metrics,
   };

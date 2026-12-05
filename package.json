@@ -19,6 +19,7 @@
     "test:cnsa-only": "KEYFLOWER_REQUIRE_CNSA2=1 node test/run.mjs",
     "test:fips": "node scripts/test-fips.mjs",
     "test:tunnel": "node test/tunnel-session.mjs",
+    "test:reliable": "node test/reliable-frame.mjs",
     "test:mcp": "node test/mcp-ratchet.mjs",
     "test:camera": "node test/qr-camera.mjs",
     "test:webrtc": "node test/webrtc-lan.mjs",

@@ -142,11 +142,13 @@ export function createCheckpointContext(suiteId, passphrase) {
   return { suite: s.id, wrapKey, aad };
 }
 
-export function sealCheckpoint(ctx, st) {
+export function sealCheckpoint(ctx, st, meta = null) {
   if (!ctx || !Buffer.isBuffer(ctx.wrapKey)) throw new TypeError("invalid checkpoint context");
   if (st.suite !== ctx.suite) throw new Error("checkpoint suite does not match session suite");
   const s = getSuite(ctx.suite);
-  const payload = Buffer.from(JSON.stringify(serializeSession(st)), "utf8");
+  const serialized = serializeSession(st);
+  if (meta !== null && meta !== undefined) serialized._meta = meta;
+  const payload = Buffer.from(JSON.stringify(serialized), "utf8");
   const nonce = randomBytes(12);
   const { ciphertext, tag } = seal(s, ctx.wrapKey, nonce, payload, ctx.aad);
   return PREFIX_CKPT + Buffer.concat([ctx.aad, nonce, tag, ciphertext]).toString("base64");
@@ -189,6 +191,7 @@ export function openCheckpoint(blob, passphrase) {
   return {
     state: deserializeSession(payload),
     context: { suite: s.id, wrapKey, aad },
+    meta: payload._meta ?? null,
   };
 }
 
@@ -203,6 +206,7 @@ export function createTunnelActor({
   checkpointEvery = 1,
   maxFrameBytes = DEFAULT_MAX_FRAME_BYTES,
   checkpointContext = null,
+  initialMeta = null,
 } = {}) {
   if (!initialState || typeof initialState !== "object") {
     throw new TypeError("createTunnelActor requires an initial session state");
@@ -219,6 +223,7 @@ export function createTunnelActor({
 
   let state = cloneSessionState(initialState);
   let ckptCtx = checkpointContext;
+  let meta = initialMeta ?? null;
   let opsSinceCheckpoint = 0;
   let closed = false;
   let queue = Promise.resolve();
@@ -246,7 +251,7 @@ export function createTunnelActor({
       opsSinceCheckpoint = 0;
       return;
     }
-    const blob = sealCheckpoint(ensureContext(), state);
+    const blob = sealCheckpoint(ensureContext(), state, meta);
     writeAtomic(checkpointFile, blob, 0o600);
     opsSinceCheckpoint = 0;
   };
@@ -260,17 +265,23 @@ export function createTunnelActor({
   };
 
   return {
-    send(plaintext) {
+    send(plaintext, opts = null) {
       return enqueue(async () => {
         ensureOpen();
-        const isTurn = !!state.needSendStep;
-        const msg = ratchetEncrypt(state, plaintext);
+        const candidate = cloneSessionState(state);
+        const isTurn = !!candidate.needSendStep;
+        const msg = ratchetEncrypt(candidate, plaintext);
+        if (opts && typeof opts.onEncrypted === "function") {
+          const nextMeta = opts.onEncrypted(msg);
+          if (nextMeta !== undefined) meta = nextMeta;
+        }
+        state = candidate;
         maybePersist(isTurn);
         return msg;
       });
     },
 
-    sendLine(plaintext) {
+    sendLine(plaintext, opts = null) {
       return enqueue(async () => {
         ensureOpen();
         const candidate = cloneSessionState(state);
@@ -280,22 +291,42 @@ export function createTunnelActor({
         if (Buffer.byteLength(line, "utf8") > maxFrameBytes) {
           throw new Error(`outbound wire frame exceeds ${maxFrameBytes} bytes`);
         }
+        if (opts && typeof opts.onEncrypted === "function") {
+          const nextMeta = opts.onEncrypted(msg);
+          if (nextMeta !== undefined) meta = nextMeta;
+        }
         state = candidate;
         maybePersist(isTurn);
         return line;
       });
     },
 
-    recv(rawOrMsg) {
+    recv(rawOrMsg, opts = null) {
       return enqueue(async () => {
         ensureOpen();
         const msg = parseWireFrame(rawOrMsg, maxFrameBytes);
         const candidate = cloneSessionState(state);
         const plain = ratchetDecrypt(candidate, msg);
         const isTurn = candidate.peerPubWire !== state.peerPubWire;
+        if (opts && typeof opts.onDecrypted === "function") {
+          const nextMeta = opts.onDecrypted(plain, msg);
+          if (nextMeta !== undefined) meta = nextMeta;
+        }
         state = candidate;
         maybePersist(isTurn);
         return plain;
+      });
+    },
+
+    getMeta() {
+      return enqueue(async () => (meta === null ? null : structuredClone(meta)));
+    },
+
+    saveMeta(nextMeta, { persistNow = true } = {}) {
+      return enqueue(async () => {
+        ensureOpen();
+        meta = nextMeta ?? null;
+        if (persistNow && checkpointFile) writeCheckpointNow();
       });
     },
 
@@ -306,12 +337,13 @@ export function createTunnelActor({
       });
     },
 
-    reload(freshState = null) {
+    reload(freshState = null, opts = null) {
       return enqueue(async () => {
         ensureOpen();
         if (freshState) {
           wipeSessionState(state);
           state = cloneSessionState(freshState);
+          if (opts && "meta" in opts) meta = opts.meta ?? null;
           zeroBuffer(ckptCtx?.wrapKey);
           ckptCtx = null;
           opsSinceCheckpoint = 0;
@@ -324,6 +356,7 @@ export function createTunnelActor({
         const loaded = loadLatestState({ sessionFile, checkpointFile, passphrase });
         wipeSessionState(state);
         state = loaded.state;
+        meta = loaded.meta ?? null;
         zeroBuffer(ckptCtx?.wrapKey);
         ckptCtx = loaded.context;
         opsSinceCheckpoint = 0;
@@ -369,7 +402,7 @@ function loadLatestState({ sessionFile, checkpointFile, passphrase }) {
     return openCheckpoint(readFileSync(checkpointFile, "utf8"), passphrase);
   }
   if (hasSess) {
-    return { state: openSession(readFileSync(sessionFile, "utf8"), passphrase), context: null };
+    return { state: openSession(readFileSync(sessionFile, "utf8"), passphrase), context: null, meta: null };
   }
   return null;
 }
@@ -393,6 +426,7 @@ export function openTunnelSession({
       checkpointFile,
       passphrase,
       checkpointContext: existing.context,
+      initialMeta: existing.meta ?? null,
     });
   }
   if (!initialState) {

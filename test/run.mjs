@@ -474,9 +474,19 @@ section("12. Tunnel session actor (M1)");
 }
 
 // ---------------------------------------------------------------------------
-// 13. Concurrent stdio MCP bridge (M2): host <-> relay <-> responder <-> child
+// 13. Reliable framing, reconnect & authenticated rekey (M3)
 // ---------------------------------------------------------------------------
-section("13. Concurrent stdio MCP bridge (M2)");
+section("13. Reliable framing, reconnect & authenticated rekey (M3)");
+{
+  const r = spawnSync(process.execPath, [join(ROOT, "test", "reliable-frame.mjs")], { encoding: "utf8" });
+  check(r.status === 0, "test/reliable-frame.mjs exits clean");
+  if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
+}
+
+// ---------------------------------------------------------------------------
+// 14. Concurrent stdio MCP bridge & fault injection (M2 + M3)
+// ---------------------------------------------------------------------------
+section("14. Concurrent stdio MCP bridge & fault injection (M2 + M3)");
 {
   const r = spawnSync(process.execPath, [join(ROOT, "test", "mcp-ratchet.mjs")], { encoding: "utf8" });
   check(r.status === 0, "test/mcp-ratchet.mjs exits clean");
