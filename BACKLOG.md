@@ -4,15 +4,15 @@ _Last updated: 2026-12-05_
 
 ## ▶ NEXT SESSION PICKUP
 
-State is clean on branch **`messaging`** (pushed through `a7c31ab`; `main` @ `b9cf91e`),
+State is clean on branch **`messaging`** (M4 landed at `88aa459`; `main` @ `b9cf91e`),
 working tree clean. Verified 2026-12-05 on Node `v24.23.0`:
-- **Gates green:** `npm test` **115/115**, `npm run test:cnsa-only` **105/105**,
-  `npm run test:tunnel` **41/41** (1,139 msg/s steady-state atomic ckpts),
-  `npm run test:reliable` **87/87**, `npm run test:mcp` **69/69** (default + CNSA-only).
-  Zero §0 agility violations.
+- **Gates green:** `npm test` **116/116**, `npm run test:cnsa-only` **106/106**,
+  `npm run test:tunnel` **41/41**, `npm run test:reliable` **87/87**,
+  `npm run test:mcp` **69/69**, `npm run test:net` **65/65** (default + CNSA-only).
+  Zero §0 agility violations (including `tunnel/net-transport.mjs`).
 - **ENV GOTCHA:** Always run on **Node 24+** (`nvm use 24`); Node 22 fails the
   guard and lacks native ML-KEM/ML-DSA.
-- **Landed on `messaging` (M0–M3 of `improvements/messaging branch/MILESTONES.md`):**
+- **Landed on `messaging` (M0–M4 of `improvements/messaging branch/MILESTONES.md`):**
   - **M0 (`0c02181`, `c7d7ad8`, `cd37ce2`):** scope locked in `tunnel/README.md`;
     `writeAtomic` extracted to `src/fs.mjs`; peer verification standardized; site copy aligned.
   - **M1 (`514f141`):** `src/tunnel-session.mjs` + `test/tunnel-session.mjs` —
@@ -25,17 +25,20 @@ working tree clean. Verified 2026-12-05 on Node `v24.23.0`:
   - **M3 (`deed39d`) & hardening (`a7c31ab`):** `tunnel/reliable-frame.mjs` +
     `test/reliable-frame.mjs` + `src/tunnel-session.mjs` atomic `_meta` checkpoint
     extension + reconnectable `startReliableHostBridge` / `startReliableResponderBridge`
-    in `tunnel/mcp-bridge.mjs` + fault-injection sections 8–12 in `test/mcp-ratchet.mjs`
-    (mid-turn drop + byte-identical ciphertext replay, 3x duplicate flood suppression,
-    dropped initial chain + gap > `MAX_SKIP` authenticated ML-DSA-87 `rekey`, and
-    host/responder crash-restart from `.ckpt`); plus 12-byte AEAD nonce assert
-    (`src/suite.mjs`) and `MAX_SKIP_CHAINS` per-chain skipped pruning (`ratchet.mjs`).
-- **Next concrete step — M4 (Network transport adapter & CLI `kf tunnel` / `kf mcp`):**
-  Start on a new `tunnel/net-transport.mjs` (zero-dep Unix domain socket & TCP
-  `node:net` adapter with bounded framing, idle timeouts, and immediate disconnect
-  on invalid frames to mitigate pre-AEAD `MAX_SKIP` probing), wire `kf tunnel` /
-  `kf mcp` (and optional `kf pollen --prekey`) into `cli.mjs`, and add two-process
-  TCP/UDS E2E tests with `--expect` pinning.
+    in `tunnel/mcp-bridge.mjs` + fault-injection sections 8–12 in `test/mcp-ratchet.mjs`;
+    plus 12-byte AEAD nonce assert (`src/suite.mjs`) and `MAX_SKIP_CHAINS` pruning (`ratchet.mjs`).
+  - **M4 (`88aa459`):** `tunnel/net-transport.mjs` (zero-dep UDS `0600` & TCP
+    `node:net` adapter + optional outer TLS/mTLS `node:tls` hook, bounded `line`
+    and 4-byte uint32BE `length` framing, idle timeouts, immediate disconnect on
+    invalid/forged frames + per-peer sliding-window rate limiter to mitigate
+    pre-AEAD `MAX_SKIP` probing, automatic reconnect backoff), wired into `cli.mjs`
+    as `kf tunnel listen|connect`, `kf mcp serve|connect`, and `kf pollen --prekey`
+    / `kf pollinate --own`, verified by `test/net-transport.mjs` (`npm run test:net`).
+- **Next concrete step — M5 (Policy boundary, key lifecycle & production-readiness gates):**
+  Add deny-by-default tool/resource authorization in the MCP host keyed off
+  verified `identityFingerprint` (authentication != authorization), document/wire
+  `kf grow` epoch rotation between sensitive agent tasks/tenants, optionally add
+  fixed-bucket frame padding, and keep pre-production external gates explicit.
 - **Human-only / external track (non-blocking):** signed release artifact
   (`~/Claudia/keyflower-internal-docs/release.key`), real-device GGwave test
   (`npm run phone-serve`), independent crypto audit, real FIPS host
