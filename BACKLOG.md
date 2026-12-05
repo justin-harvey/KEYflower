@@ -204,9 +204,73 @@ to post-quantum material (the sig/pubkey are ~10 KB of incompressible random byt
    → canvas 340→560 render, 320→440 display + white padding. Phases 0–4 of QR are now
    real-device-proven. (If a weak camera ever misses frames: slow the 200 ms interval or
    lower `chunkChars`.)
-2. **Phase 3 (BLE)** per the spec above — the biggest remaining build, Chromium-only.
-3. Phase 4 is effectively already shipped by Phase 1's confirm gate; wiring BLE into
-   it is the only work. Phase 5 docs last.
+   QR is therefore DONE and real-device-proven (Phases 0–2 shipped, Phase 4 confirm
+   gate live, Phase 5 the QR half of the docs). **The next build is BLE.**
+
+### ▶ NEXT SESSION = Phase 3 BLE (the remaining transport)
+
+Web Bluetooth GATT as a second transport *skin* over the exact same signed grain.
+Nothing about the crypto changes: BLE's encrypted pairing secures the *link*, the
+grain's ML-DSA-87 signature + the Phase-1 fingerprint confirm secure the *content*.
+All of it lives in `site/pollinate.html` (+ a small `site/lib/ble-transport.mjs`,
+mirroring how `qr-transport.mjs` is a pure, testable module). The npm package stays
+zero-dep; Web Bluetooth is a browser API, no new dependency.
+
+**Hard constraints / facts to carry in:**
+- **Chromium-only, and HTTPS/secure-context-only.** `navigator.bluetooth` is absent
+  in Firefox and on all of iOS/Safari. The BLE tab must capability-detect
+  `navigator.bluetooth` and, when absent, stay disabled + steer the user to QR
+  (the capability banner `#caps` already reports `hasBLE`). Desktop Chrome ↔ Android
+  and Android ↔ Android are the supported pairs. **iPhones always fall back to QR.**
+- **A grain is ~23 KB**, far past a single GATT write (ATT MTU is ~23–512 B, so a
+  payload characteristic realistically moves ~180–244 B/write). So BLE needs the
+  SAME chunking discipline as QR: length-prefixed or indexed chunks + reassembly.
+  Strong steer: factor a transport-neutral chunker so BLE and QR share it — today
+  `qr-transport.mjs` owns `encodeGrain`/`createReassembler` around a base64 frame
+  string; for BLE prefer raw-bytes chunks (`{seq,total,bytes}`), so either lift a
+  shared `chunk(bytes,size)`/`reassemble()` core out of qr-transport, or give
+  ble-transport its own tiny binary chunker. Keep the gzip step (native
+  `CompressionStream`) — 23 KB → ~14.7 KB fewer writes.
+- **Web Bluetooth GATT shape** (one side advertises, one scans — but note: Web
+  Bluetooth is CENTRAL-only; browsers cannot act as a GATT *peripheral*). This is the
+  real design fork, resolve it FIRST:
+  - *Honest problem:* two laptops/phones both running a web page are both centrals;
+    neither can be the peripheral a browser connects to. So pure browser-to-browser
+    BLE is NOT possible with Web Bluetooth alone. Options to pick from next session:
+    (a) scope Phase 3 to **browser central ↔ a real BLE peripheral** (e.g. a companion
+    device / a future `kf` running on a Bluetooth-capable host exposing a GATT server)
+    and document that browser↔browser stays on QR; (b) use Web Bluetooth only for the
+    *discovery/opportunistic* case and keep QR as the browser↔browser path; (c) defer
+    BLE as "needs a peripheral" and instead invest in the QR polish / a WebRTC
+    data-channel LAN transport (which *is* browser↔browser). **Decide (a/b/c) before
+    writing GATT code** — this determines whether Phase 3 is even buildable as framed.
+  - If proceeding with a peripheral: define a KEYflower **GATT service UUID** + a
+    **grain characteristic** (write-with-response for inbound chunks, notify for
+    outbound), a tiny **control characteristic** (total-length / seq handshake / done),
+    chunk to the negotiated MTU, require `BluetoothDevice` with encrypted pairing
+    (Security Mode 1 Level 2/3). Feed received bytes into the shared reassembler →
+    gunzip → the peer slot → the SAME Phase-1 fingerprint-confirm flow (no new MITM
+    surface; Phase 4 is already satisfied by that gate).
+- **Testing reality:** there is NO headless Web Bluetooth (Playwright/Chromium can't
+  fake a BLE device the way `--use-file-for-fake-video-capture` fakes a camera). So
+  Phase 3 cannot get a `test/` gate like `qr-camera.mjs`. Plan: unit-test the pure
+  `ble-transport.mjs` chunk/reassemble in Node (mirror the qr-transport round-trip
+  tests), and treat the live GATT path as a documented real-device-only step (like the
+  phone scan was). Keep all BLE DOM/`navigator.bluetooth` code out of the pure module.
+
+**Then:** Phase 5 docs — finish the transport matrix (paste/QR/BLE), the Chromium/iOS
+limits, "BLE pairing secures the link, the grain signature secures the content," and
+the zero-dep note. (The QR half of these docs is partly in place via `pollinate.html`
+copy + `BACKLOG`/`VENDOR.md`; consolidate once BLE's shape is decided.)
+
+**Useful context for the BLE session:**
+- Capability banner + tab scaffold already exist in `pollinate.html`: `#tab-ble` is
+  present but `disabled`; `#caps` already computes `hasBLE = !!navigator.bluetooth`.
+  Un-disable the tab only when `hasBLE`, add an `#xport-ble` panel mirroring `#xport-qr`.
+- The injection point is identical to QR: call `peer.set(jsonString)` once the grain
+  is reassembled, and everything downstream (fingerprint, confirm, finish) just works.
+- Real-device test harness already built: `npm run phone-serve` (LAN HTTPS) is how you
+  load `pollinate.html` on an Android phone to exercise live Web Bluetooth.
 
 **Done since (2026-12-03):** the **X25519 + ML-KEM hybrid** root step shipped as
 an opt-in (`kf chat start --hybrid`, PR #3, now merged to `main`); and **`kf chat
