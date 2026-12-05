@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>KEYflower · pollinate — exchange & confirm pollen</title>
-<meta name="description" content="Exchange two KEYflower pollen grains and confirm identity fingerprints out-of-band before deriving a shared root. Animated-QR and WebRTC-LAN transports; the crypto stays in the kf CLI." />
+<meta name="description" content="Exchange two KEYflower pollen grains and confirm identity fingerprints out-of-band before deriving a shared root. Animated-QR, WebRTC-LAN, and GGwave acoustic transports; the crypto stays in the kf CLI." />
 <style>
   :root {
     --bg: #000;
@@ -117,6 +117,17 @@
     overflow: hidden; margin-top: 10px; }
   .progress > div { height: 100%; width: 0; background: var(--leaf); transition: width .2s; }
 
+  /* transport matrix */
+  .matrix-wrap { overflow-x: auto; margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; }
+  table.matrix { border-collapse: collapse; width: 100%; min-width: 620px; font-size: 13px; }
+  table.matrix th, table.matrix td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line);
+    vertical-align: top; }
+  table.matrix thead th { color: var(--gold); font-weight: 600; background: #0b0b0b; position: sticky; top: 0; }
+  table.matrix tbody th { color: var(--ink); font-weight: 600; white-space: nowrap; }
+  table.matrix tbody tr:last-child td, table.matrix tbody tr:last-child th { border-bottom: none; }
+  table.matrix td { color: #cfcfcf; }
+  table.matrix .net { color: var(--faint); }
+
   footer { border-top: 1px solid var(--line); margin-top: 60px; padding: 24px 0 0;
     text-align: center; color: var(--faint); font-size: 12px; }
 </style>
@@ -137,8 +148,9 @@
     <b>Why not one QR code?</b> A pollen grain is ~23&nbsp;KB (a 13&nbsp;KB genome plus a
     ~3.5&nbsp;KB ML-DSA-87 public key and a ~6&nbsp;KB signature). A single QR code holds
     under 3&nbsp;KB, so a grain needs <b>~5+ animated frames</b>. That size is inherent to
-    post-quantum material. Hence the transports below — animated QR, or a direct
-    WebRTC link on a shared LAN — and paste/file always works.
+    post-quantum material. Hence the transports below — animated QR, a direct WebRTC
+    link on a shared LAN, or data-over-sound for a truly air-gapped device — and
+    paste/file always works.
   </div>
 
   <!-- ---------- transport picker ---------- -->
@@ -147,6 +159,7 @@
     <button class="tab" role="tab" id="tab-paste" aria-selected="true" data-t="paste">Paste / file</button>
     <button class="tab" role="tab" id="tab-qr"  data-t="qr">Animated QR</button>
     <button class="tab" role="tab" id="tab-webrtc" data-t="webrtc">WebRTC <span class="soon">· LAN</span></button>
+    <button class="tab" role="tab" id="tab-audio" data-t="audio">Acoustic <span class="soon">· air-gap</span></button>
   </div>
   <p class="caps" id="caps"></p>
 
@@ -212,6 +225,39 @@
       <span class="muted" id="rtc-state">not connected</span>
     </div>
     <div class="err" id="rtc-err"></div>
+  </div>
+
+  <!-- Acoustic transport: data-over-sound (GGwave), the universal air-gap fallback -->
+  <div class="xport" id="xport-audio" hidden>
+    <p class="hint" style="margin-top:0">
+      Data over sound — speaker to microphone, <b>no camera and no network</b>. This is the
+      slowest path (GGwave carries ~15 bytes/second, so a full grain takes several minutes)
+      and the last-resort fallback for a truly air-gapped device. Put the two devices close,
+      keep the room quiet, and if your OS offers echo cancellation, leave it off. Load your
+      grain on the left (below) first. <b>You still confirm the fingerprint</b> — sound moves
+      the bytes, it doesn't vouch for who sent them.
+    </p>
+    <div class="grid grid-2">
+      <div class="panel">
+        <h3>Transmit your grain — <span class="who">they listen</span></h3>
+        <p class="hint">plays an endless tone stream of <b>your grain</b>. Any ~K bursts decode it, so a burst lost to a cough or a car doesn't matter.</p>
+        <div class="row">
+          <button class="btn" id="aud-play" disabled>▶ Transmit</button>
+          <span class="muted" id="aud-status">load your grain first ↓</span>
+        </div>
+        <div class="err" id="aud-tx-err"></div>
+      </div>
+      <div class="panel">
+        <h3>Listen for peer's grain — <span class="who">microphone</span></h3>
+        <p class="hint">hold near their speaker until the bar fills</p>
+        <div class="row">
+          <button class="btn" id="aud-listen">● Start listening</button>
+          <span class="muted" id="aud-progress"></span>
+        </div>
+        <div class="progress"><div id="aud-bar"></div></div>
+        <div class="err" id="aud-rx-err"></div>
+      </div>
+    </div>
   </div>
 
   <!-- ---------- grain exchange ---------- -->
@@ -299,6 +345,70 @@
     </p>
   </div>
 
+  <!-- ---------- transport reference ---------- -->
+  <h2>Which transport?</h2>
+  <p class="muted" style="font-size:13px;margin-top:0">
+    All four move the <b>same</b> grain and change nothing about security — the grain's
+    ML-DSA-87 signature and the out-of-band fingerprint you confirm above are what make the
+    exchange safe. The transport only decides <b>how the bytes get across</b>, so pick by what
+    the two devices can do. Every path except paste runs over one shared rateless code
+    (<a href="lib/fountain.mjs">fountain.mjs</a>): the sender streams endless droplets and the
+    receiver rebuilds the grain from any ~K it gets, so a dropped frame, lost burst, or flaky
+    link never stalls it.
+  </p>
+  <div class="matrix-wrap">
+    <table class="matrix">
+      <thead>
+        <tr><th>Transport</th><th>Reach for it when…</th><th>Needs</th><th>Speed</th><th>Works on</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th>Paste / file</th>
+          <td>you can already move a file or text between the devices (AirDrop, chat, a USB stick). Always available; the floor under everything else.</td>
+          <td>any way to copy ~23&nbsp;KB of text across</td>
+          <td>instant</td>
+          <td class="net">every browser</td>
+        </tr>
+        <tr>
+          <th>Animated QR</th>
+          <td>the two devices are in the same room with a camera but no shared network — the default face-to-face path.</td>
+          <td>a screen on one side, a camera on the other</td>
+          <td>seconds</td>
+          <td class="net">every browser with a camera, incl. iOS Safari</td>
+        </tr>
+        <tr>
+          <th>WebRTC · LAN</th>
+          <td>both devices are on the same Wi-Fi / LAN and you'd rather not point a camera — paste one short code each way and both grains cross at once.</td>
+          <td>a shared LAN; one copy/paste of an offer + answer code (no server)</td>
+          <td>near-instant once connected</td>
+          <td class="net">Chromium, Firefox, iOS Safari</td>
+        </tr>
+        <tr>
+          <th>Acoustic · air-gap</th>
+          <td>nothing else is possible — no camera, no network, a truly air-gapped device. The last resort: it only needs a speaker and a microphone.</td>
+          <td>a speaker on one side, a mic on the other; a quiet room, devices close</td>
+          <td>slow (~15&nbsp;B/s ⇒ several minutes for a grain)</td>
+          <td class="net">every browser with a mic, incl. iOS Safari</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout">
+    <b>Why no Bluetooth?</b> Web Bluetooth only lets a browser act as a <i>central</i> (a GATT
+    client), never as a peripheral, so two browsers can't pair directly — there is nothing for
+    the other side to connect to. The acoustic path fills the same "no camera, no network" gap
+    without that limit. Every transport here works on iOS; Bluetooth was the only one that
+    couldn't, which is why it isn't offered.
+  </div>
+  <p class="muted" style="font-size:12px">
+    All transport libraries are vendored and run entirely in this page — nothing is fetched
+    from a CDN, so every path works offline / air-gapped (see
+    <a href="lib/VENDOR.md">lib/VENDOR.md</a> for provenance and
+    <a href="lib/TRANSPORTS.md">lib/TRANSPORTS.md</a> for the architecture). The
+    <code>keyflower</code> npm package itself stays zero-runtime-dependency; these are
+    browser-only assets.
+  </p>
+
   <footer>
     KEYflower · pollinate is a transport + verification surface. The grain is the shared
     secret: whoever holds both grains holds the root. Hand it over only out-of-band.
@@ -306,6 +416,7 @@
 </main>
 
 <script src="lib/jsQR.js"></script>
+<script src="lib/ggwave.js"></script>
 <script type="module">
 // ---------------------------------------------------------------------------
 // pollinate.html — Phases 1–2.
@@ -317,16 +428,22 @@
 // bytes, as 8 groups of 4 hex digits (v1 grains use SHA-256). Everything else is
 // transport (paste/file, animated QR) + a hand-off to `kf pollinate --peer -`.
 //
-// Transports: paste/file (always), and animated QR — a grain is gzipped and
-// fountain-coded into an endless stream of droplets (qr-fountain.mjs, over the
-// shared rateless core), rendered with the vendored qrcode-generator and scanned
-// with vendored jsQR. Any ~K droplets decode it, so a frame the camera never
-// catches no longer stalls the set. All offline; see lib/VENDOR.md.
+// Transports, all over one shared rateless fountain core (lib/fountain.mjs): a grain
+// is gzipped, fountain-coded into an endless stream of droplets, and any ~K of them
+// decode it — so a dropped frame/burst never stalls the set.
+//   · paste/file  — always works
+//   · animated QR  — qr-fountain.mjs, droplets rendered with vendored qrcode-generator,
+//                    scanned with vendored jsQR; works on any browser with a camera
+//   · WebRTC-LAN   — webrtc-transport.mjs, a direct serverless datachannel on a shared LAN
+//   · acoustic     — audio-transport.mjs, droplets ridden over GGwave (vendored WASM)
+//                    speaker→mic; the universal air-gap fallback (no camera, no network)
+// All offline (nothing from a CDN at runtime); see lib/VENDOR.md.
 // ---------------------------------------------------------------------------
 
 import qrcode from "./lib/qrcode.mjs";
 import { encodeGrainFountain, createFountainReassembler } from "./lib/qr-fountain.mjs";
 import { createOfferer, createAnswerer } from "./lib/webrtc-transport.mjs";
+import { encodeGrainAudio, createAudioReassembler } from "./lib/audio-transport.mjs";
 
 const $ = (id) => document.getElementById(id);
 
@@ -405,7 +522,7 @@ function slot(key, onParsed) {
   return state;
 }
 
-const mine = slot("mine", (s) => { qrSource(s); rtcReady(); });  // your grain feeds QR + WebRTC
+const mine = slot("mine", (s) => { qrSource(s); rtcReady(); audSource(s); });  // your grain feeds QR + WebRTC + acoustic
 const peer = slot("peer");
 
 // ---- confirm + finish ------------------------------------------------------
@@ -635,6 +752,136 @@ function rtcReset() {
   rtcErr(""); rtcReady();
 }
 
+// ===========================================================================
+// Acoustic transport (GGwave) — data over sound, the universal air-gap fallback.
+// Transmit: fountain-code your grain, encode each ≤140-byte droplet to a waveform
+// with the vendored GGwave WASM (lib/ggwave.js) and play it on an endless loop.
+// Listen: capture the mic with echo/noise/gain suppression OFF (browsers delete the
+// data tones otherwise), feed samples to GGwave's streaming decoder, and drop each
+// recovered droplet into the shared reassembler. Half-duplex by nature — one plays
+// while the other listens, then swap — and the fingerprint-confirm flow is identical
+// to QR/WebRTC. All offline; the WASM is embedded in the vendored file (lib/VENDOR.md).
+// ===========================================================================
+const hasAudioIn = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+const hasGGwave = typeof ggwave_factory === "function";
+const AUDIO_PROTOCOL = "GGWAVE_PROTOCOL_AUDIBLE_FAST"; // robust ~15 B/s audible MFSK
+const AUDIO_VOLUME = 20;
+const SECS_PER_BURST = 9.3;                             // measured for a 140-byte burst
+
+// GGwave's WASM + one instance, created lazily on first transmit/listen so the page
+// costs nothing until the acoustic tab is actually used. Sample rates track the
+// AudioContext so encode and the mic agree.
+let ggMod = null, ggInst = null, audioCtx = null;
+async function ggwaveInit() {
+  if (ggInst) return ggInst;
+  if (!hasGGwave) throw new Error("GGwave failed to load (lib/ggwave.js)");
+  ggMod = ggMod || await ggwave_factory();
+  ggMod.disableLog && ggMod.disableLog();
+  audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+  const p = ggMod.getDefaultParameters();
+  p.sampleRateInp = p.sampleRateOut = p.sampleRate = audioCtx.sampleRate;
+  ggInst = ggMod.init(p);
+  return ggInst;
+}
+// GGwave encode → an Int8Array of the raw bytes of a Float32 sample buffer: view it
+// as Float32 for Web Audio. decode → an Int8Array of payload bytes: view as Uint8.
+const i8ToF32 = (i8) => new Float32Array(i8.buffer, i8.byteOffset, i8.byteLength / 4);
+const f32ToI8 = (f32) => { const b = new ArrayBuffer(f32.byteLength); new Float32Array(b).set(f32); return new Int8Array(b); };
+
+// --- transmitter: fountain-code your grain, play an endless burst stream ---
+let audSrc = null, audPlaying = false, audSent = 0, audNode = null;
+const audPlay = $("aud-play"), audStatus = $("aud-status"), audTxErr = $("aud-tx-err");
+
+async function audSource(state) {
+  audStopTx();
+  audSrc = null; audSent = 0;
+  if (!state.grain) {
+    audPlay.disabled = true;
+    audStatus.textContent = state.text ? "fix the grain on the left ↓" : "load your grain first ↓";
+    return;
+  }
+  audSrc = await encodeGrainAudio(state.text);
+  if (!hasGGwave) { audPlay.disabled = true; audStatus.textContent = "this browser can't load GGwave — use another transport"; return; }
+  audPlay.disabled = false;
+  const mins = Math.max(1, Math.round((audSrc.K * 1.5 * SECS_PER_BURST) / 60));
+  audStatus.textContent = `~${audSrc.K} bursts decode it · ${(audSrc.gzBytes / 1024).toFixed(1)} KB gzip — ≈${mins} min to send — press transmit`;
+}
+
+async function audPlayNext() {
+  if (!audPlaying || !audSrc) return;
+  let inst;
+  try { inst = await ggwaveInit(); } catch (e) { audTxErr.textContent = `✗ ${e.message}`; audTxErr.classList.add("show"); audStopTx(); return; }
+  if (audioCtx.state === "suspended") await audioCtx.resume();
+  if (!audPlaying) return;                       // stopped while awaiting
+  const wf = ggMod.encode(inst, audSrc.nextPacket(), ggMod.ProtocolId[AUDIO_PROTOCOL], AUDIO_VOLUME);
+  const samples = i8ToF32(wf);
+  const buf = audioCtx.createBuffer(1, samples.length, audioCtx.sampleRate);
+  buf.copyToChannel(samples, 0);
+  audNode = audioCtx.createBufferSource();
+  audNode.buffer = buf;
+  audNode.connect(audioCtx.destination);
+  audNode.onended = () => { audNode = null; audPlayNext(); };   // endless loop
+  audNode.start();
+  audSent++;
+  audStatus.textContent = `transmitting burst ${audSent} — keep the devices close and the room quiet`;
+}
+function audStartTx() { if (!audSrc) return; audPlaying = true; audPlay.textContent = "⏸ Stop"; audTxErr.classList.remove("show"); audPlayNext(); }
+function audStopTx() {
+  audPlaying = false; audPlay.textContent = "▶ Transmit";
+  if (audNode) { try { audNode.onended = null; audNode.stop(); } catch {} audNode = null; }
+}
+audPlay.addEventListener("click", () => (audPlaying ? audStopTx() : audStartTx()));
+
+// --- listener: mic → GGwave decode → reassemble → fill the peer slot ---
+const audListen = $("aud-listen"), audBar = $("aud-bar"), audProgress = $("aud-progress"), audRxErr = $("aud-rx-err");
+let audMicStream = null, audProc = null, audMicSrc = null, audReasm = null, audListening = false;
+
+async function audStartRx() {
+  if (!hasAudioIn) { audRxErr.textContent = "✗ this browser can't open a microphone; use paste/file."; audRxErr.classList.add("show"); return; }
+  audRxErr.classList.remove("show");
+  let inst;
+  try { inst = await ggwaveInit(); } catch (e) { audRxErr.textContent = `✗ ${e.message}`; audRxErr.classList.add("show"); return; }
+  // echoCancellation / noiseSuppression / autoGainControl all OFF — they are tuned for
+  // speech and strip the high-frequency data tones GGwave rides on.
+  try { audMicStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
+  catch (e) { audRxErr.textContent = `✗ microphone blocked: ${e.message}`; audRxErr.classList.add("show"); return; }
+  if (audioCtx.state === "suspended") await audioCtx.resume();
+  audReasm = createAudioReassembler();
+  audMicSrc = audioCtx.createMediaStreamSource(audMicStream);
+  audProc = audioCtx.createScriptProcessor(4096, 1, 1);
+  audProc.onaudioprocess = (e) => {
+    let res;
+    try { res = ggMod.decode(inst, f32ToI8(new Float32Array(e.inputBuffer.getChannelData(0)))); }
+    catch { return; }
+    if (!res || res.length === 0) return;
+    const st = audReasm.push(new Uint8Array(res));       // signed Int8 → unsigned bytes
+    if (st.ok && st.total) {
+      audBar.style.width = `${Math.round((st.have / st.total) * 100)}%`;
+      audProgress.textContent = `${st.have} / ${st.total} bursts`;
+      if (st.done) audFinishRx();
+    }
+  };
+  audMicSrc.connect(audProc);
+  audProc.connect(audioCtx.destination);           // ScriptProcessor needs a sink to fire; output stays silent (we never fill it)
+  audListening = true; audListen.textContent = "■ Stop";
+  audProgress.textContent = "listening…";
+}
+function audStopRx() {
+  audListening = false; audListen.textContent = "● Start listening";
+  if (audProc) { audProc.disconnect(); audProc.onaudioprocess = null; audProc = null; }
+  if (audMicSrc) { audMicSrc.disconnect(); audMicSrc = null; }
+  if (audMicStream) { audMicStream.getTracks().forEach((t) => t.stop()); audMicStream = null; }
+}
+async function audFinishRx() {
+  let json;
+  try { json = await audReasm.result(); }
+  catch (e) { audRxErr.textContent = `✗ reassembly failed: ${e.message}`; audRxErr.classList.add("show"); return; }
+  audStopRx();
+  audProgress.textContent = "✓ grain received — see the peer panel + fingerprint below";
+  peer.set(json);                                  // into the peer slot → fingerprint + confirm flow
+}
+audListen.addEventListener("click", () => (audListening ? audStopRx() : audStartRx()));
+
 // ---- transport tabs --------------------------------------------------------
 const tabs = [...document.querySelectorAll(".tab")];
 tabs.forEach((t) => t.addEventListener("click", () => {
@@ -643,15 +890,17 @@ tabs.forEach((t) => t.addEventListener("click", () => {
   const sel = t.dataset.t;
   $("xport-qr").hidden = sel !== "qr";
   $("xport-webrtc").hidden = sel !== "webrtc";
+  $("xport-audio").hidden = sel !== "audio";
   if (sel !== "qr") { qrStop(); stopScan(); }     // leaving QR → release camera + timer
   if (sel !== "webrtc") rtcReset();               // leaving WebRTC → drop the connection
+  if (sel !== "audio") { audStopTx(); audStopRx(); } // leaving acoustic → stop audio + mic
 }));
 
 // ---- capability banner: what THIS browser can do --------------------------
 const hasCam = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 const yn = (ok) => ok ? '<span class="ok">available</span>' : '<span class="no">unavailable</span>';
 $("caps").innerHTML =
-  `This browser — camera (for QR scan): ${yn(hasCam)} · WebRTC (LAN link): ${yn(hasRTC)}`;
+  `This browser — camera (QR scan): ${yn(hasCam)} · WebRTC (LAN link): ${yn(hasRTC)} · microphone + GGwave (acoustic): ${yn(hasAudioIn && hasGGwave)}`;
 rtcReady();
 </script>
 </body>

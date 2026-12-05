@@ -242,11 +242,15 @@ drop) + reordered + duplicating channel, foreign-stream rejection, K=1 / single-
 it *could* fold into the main gate; kept standalone like `test:camera` for now.
 
 **▶ STATUS 2026-12-04 (later): steps 1 + 2 DONE + browser-verified + PUSHED (`main` @ `b9740fb`).**
-GGwave (step 3) is the only transport left, then Phase 5 docs. **▶ NEXT SESSION STARTS AT STEP 3
-BELOW.** Added npm scripts: `test:qr-fountain`, `test:webrtc`. Full test roster now =
-`npm test` (108, zero-dep gate) · `test:fountain` · `test:qr-fountain` · `test:camera` (browser) ·
-`test:webrtc` (browser). The two browser tests reuse the qr-camera playwright/Chromium discovery
-and skip cleanly if playwright-core is absent.
+**TRANSPORT STACK COMPLETE (2026-12-04): QR + WebRTC-LAN + GGwave acoustic, all over
+one shared fountain core, plus Phase 5 docs — all shipped.** GGwave (step 3) + Phase 5
+(the transport matrix) both landed this session. The pollination transport work is done;
+remaining items are the non-blocking ones (real-device acoustic optics, a human step;
+SDP-over-QR nicety). Added npm scripts: `test:qr-fountain`,
+`test:webrtc`, `test:audio`. Full test roster now = `npm test` (108, zero-dep gate) ·
+`test:fountain` · `test:qr-fountain` · `test:audio` · `test:camera` (browser) · `test:webrtc`
+(browser). The two browser tests reuse the qr-camera playwright/Chromium discovery and skip
+cleanly if playwright-core is absent.
 
 1. **Migrate QR onto the fountain core — ✅ DONE + VERIFIED.** New skin
    `site/lib/qr-fountain.mjs` (frame tag `KF2F:`, blockSize 580 ⇒ ~800 base64
@@ -274,19 +278,48 @@ and skip cleanly if playwright-core is absent.
    Caps banner + copy updated (Bluetooth row gone). SDP-over-QR reuse of the fountain skin
    is a possible later nicety; paste is the shipped signaling surface.
 
-**NEXT (one skin left + docs):**
-3. **GGwave acoustic skin** (`site/lib/audio-transport.mjs` + `#xport-audio`): vendor
-   `ggwave` WASM (provenance + shasum in `VENDOR.md`, exactly like jsQR/qrcode), map
-   fountain droplets → MFSK bursts on a loop via Web Audio, capture with
-   `getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})`
-   (browsers delete high-freq data tones otherwise), FFT-decode → droplets → shared
-   decoder. GGwave's own Reed-Solomon handles per-burst integrity. Smaller blocks
-   (~64–140 B) suit audio — `createEncoder(bytes,{blockSize:140})`.
+**NEXT (docs only — all three skins shipped):**
+3. **GGwave acoustic skin — ✅ DONE + VERIFIED (2026-12-04).** New pure skin
+   `site/lib/audio-transport.mjs` over the shared fountain core: gzip grain →
+   `createEncoder(gz,{blockSize:120})` → raw droplets. **No base64 and no ASCII frame
+   tag** (the acoustic link is byte-clean and the droplet's own 20-byte header
+   self-identifies / rejects foreign + mismatched streams) — thinner than the QR skin.
+   **blockSize 120 ⇒ droplet = 140 B = GGwave's max variable-length payload** (measured:
+   140 B round-trips, 160 B truncates to 140 and fails; `MAX_PACKET=140` guards it).
+   Vendored `site/lib/ggwave.js` = ggwave@0.4.0, MIT, Emscripten MODULARIZE **single file**
+   (WASM embedded as a base64 data URI — no separate `.wasm` fetch), sha256 in `VENDOR.md`;
+   loads as a classic `<script>` → global `ggwave_factory` (also exports CJS/AMD, so it
+   runs under Node). `pollinate.html` has a `#xport-audio` tab + panel (transmit = endless
+   `createBufferSource` loop playing each droplet's waveform; listen = `getUserMedia` with
+   echo/noise/gain suppression **off** → `ScriptProcessorNode` 4096 → `ggwave.decode` →
+   reassembler → peer slot + fingerprint-confirm). GOTCHAs baked in: GGwave `encode`
+   returns an **Int8Array of the raw bytes of a Float32 waveform** (view as Float32 for
+   Web Audio); `decode` returns a **signed Int8Array** of payload bytes (reinterpret as
+   Uint8Array before `reasm.push`); AudioContext sampleRate is pushed into
+   `parameters.sampleRate{,Inp,Out}` so encode and mic agree; the ScriptProcessor must be
+   `connect`ed to `destination` to fire (output left unfilled = silent, no feedback).
+   Honest UX: AUDIBLE_FAST ≈ 15 B/s ≈ **9.3 s/burst**, so a full grain is ~several minutes
+   — framed in the UI as the last-resort air-gap fallback. Tests: `test/audio-transport.mjs`
+   (`npm run test:audio`, 202 checks — packet-size cap, clean round-trip, 1-in-3 permanent
+   burst drop, reorder/dup, foreign-grain, junk; GGwave NOT imported, the skin is pure).
+   Real-codec e2e was proven in a one-off Node check (the vendored WASM, encode→chunked
+   streaming decode→reassemble): K=10 incompressible grain, 10 real bursts, 4 dropped
+   (1-in-3), byte-identical — **not committed** (ggwave is a browser-vendored asset, not an
+   npm dep, and keyflower is `"type":"module"` so a Node import needs a `.cjs` copy). Core
+   gate still 108/108; fountain 15, qr-fountain 55, audio 202 all green.
 
-**Then:** Phase 5 docs — transport matrix (paste/QR/WebRTC/GGwave), the iOS/Chromium
-reality (QR+WebRTC+GGwave all work on iOS; only BLE didn't, which is why it's gone),
-"the link transport is swappable, the grain's signature + fingerprint confirm secure
-the content," and the zero-dep note (browser-vendored libs isolated to the page).
+**Phase 5 — docs — ✅ DONE (2026-12-04).** Both homes shipped: (a) a **"Which transport?"**
+reference section on `pollinate.html` — a styled matrix (paste / QR / WebRTC / acoustic ×
+when-to-use / needs / speed / works-on), the framing line ("all four move the same grain and
+change nothing about security; the ML-DSA-87 signature + out-of-band fingerprint secure the
+exchange, the transport only decides how the bytes cross"), a "Why no Bluetooth?" callout
+(Web Bluetooth is central-only), and the offline/zero-dep note linking `VENDOR.md` +
+`TRANSPORTS.md`; (b) **`site/lib/TRANSPORTS.md`** — the developer architecture note: the one
+idea (transport-independent pollination), the gzip→fountain→skin layer diagram, per-transport
+specifics (QR `KF2F:` blockSize 580; WebRTC non-trickle SDP chunks; acoustic raw 140-byte
+GGwave bursts + the Int8/Float32/signed-byte gotchas), the Bluetooth rationale, the zero-dep
+story, and the iOS/Chromium reality. index.html needed no change (it only links to the page,
+doesn't enumerate transports). Markup tag-balanced + module syntax-checked; gate still 108/108.
 
 **Carry-forward findings from steps 1–2 (read before step 3):**
 - **Robust-soliton overhead is wide at small K.** At the shipping QR size (gz grain

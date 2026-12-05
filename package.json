@@ -22,6 +22,7 @@
     "test:webrtc": "node test/webrtc-lan.mjs",
     "test:fountain": "node test/fountain.mjs",
     "test:qr-fountain": "node test/qr-fountain.mjs",
+    "test:audio": "node test/audio-transport.mjs",
     "phone-serve": "node scripts/phone-serve.mjs",
     "fips:check": "node scripts/fips-check.mjs"
   }
