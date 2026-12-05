@@ -48,7 +48,7 @@ section("0. Crypto agility (algorithm names only in src/suite.mjs)");
   const ALGO = /(["'`])(sha-?(256|384|512)|sha3-\d+|aes-\d+-gcm|ml-kem-\d+|ml-dsa-\d+|scrypt|pbkdf2|x25519|x448|ed25519|ecdh)\1/i;
   const CRYPTO_IMPORT = /from\s+["'](node:)?crypto["']|require\(\s*["'](node:)?crypto["']\s*\)/;
   const files = ["keyflower.mjs", "ratchet.mjs", "cli.mjs", "session.mjs"];
-  for (const d of ["src", "scripts"]) {
+  for (const d of ["src", "scripts", "tunnel"]) {
     if (existsSync(join(ROOT, d))) for (const f of readdirSync(join(ROOT, d))) if (f.endsWith(".mjs")) files.push(`${d}/${f}`);
   }
   for (const f of files) {
@@ -461,6 +461,16 @@ section("11. FIPS readiness check (CRYPTO-INVENTORY.md §M6)");
   const wout = (w.stdout || "") + (w.stderr || "");
   check(w.status === 0 && (getFips() === 1 || /SKIPPED/.test(wout)), "test:fips skips cleanly on a non-FIPS build (no raw provider error)");
   check(!/requires an active OpenSSL provider/i.test(wout), "test:fips does not surface the cryptic OpenSSL FIPS error");
+}
+
+// ---------------------------------------------------------------------------
+// 12. Tunnel session actor (M1): serialized mutex, fast checkpoints, bounds
+// ---------------------------------------------------------------------------
+section("12. Tunnel session actor (M1)");
+{
+  const r = spawnSync(process.execPath, [join(ROOT, "test", "tunnel-session.mjs")], { encoding: "utf8" });
+  check(r.status === 0, "test/tunnel-session.mjs exits clean");
+  if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
 }
 
 console.log(`\n${fail ? "✗" : "✓"} ${pass} passed, ${fail} failed.`);
