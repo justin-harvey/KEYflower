@@ -1,0 +1,32 @@
+This is a clean, readable implementation of a KEM double ratchet with solid engineering instincts—especially deriving both the AEAD key and nonce from each single-use `messageKey`, binding the JSON header into AAD, verifying ML-DSA-87 prekey bundles, and refusing silent downgrade when `hybrid` is enabled.
+
+A few subtle edge cases and state-machine details in `ratchet.mjs` are worth fixing before treating the ratchet logic as rock-solid:
+
+### 1. Skipped-Key Cache Keying Across Ratchet Turns (`skipKey`)
+
+* **The issue:** `skipKey` is `${pubWireStr}:${n}`, where `pubWireStr` is the **sender's** current `header.pub`. When a direction change happens (`recvStep`), `st.peerPubWire` updates to the new sender key, and `st.skipped` is *not* cleared. That's fine if `header.pub` is always distinct per chain, *unless* a peer ever reuses or collides on a public key string—or if you want to bound skipped keys per receiving chain generation rather than leaving a global `Map` across chains.
+* **Also check `skipRecv` ordering:** In `recvStep`, `skipRecv(s, st, header.pn)` runs *before* `st.peerPubWire` and `st.Nr` are updated to the new chain, so it finishes the *previous* receiving chain up to `header.pn`. That works for the old chain, and then `ratchetDecrypt` runs `skipRecv(s, st, header.n)` on the *new* chain. Worth adding a test specifically for a message from **chain 1** arriving *after* a direction change into **chain 2** (which tests the `st.skipped` lookup before the `header.pub !== st.peerPubWire` branch).
+
+### 2. Hybrid Mode & `st.self.dh` Initialization on Responder
+
+* In `initResponder`, `st.self` starts as `prekeyKeypair` (`st.self.dh` exists if `hybrid: true`).
+* When Alice (initiator) sends first (`sendStep`), Alice encapsulates to Bob's `peerPubWire` and DHs Alice's fresh `dh` against Bob's `peerDhPubWire` (`dhPrekey`).
+* When Bob (responder) receives Alice's first message (`recvStep`), Bob decapsulates with `st.self.privateKey` (the prekey) and DHs `st.self.dh.privateKey` (the `dhPrekey`) against `header.dh`. Then Bob sets `st.peerDhPubWire = header.dh`.
+* Next, when Bob sends (`sendStep`), Bob DHs a *new* `dh` against `st.peerDhPubWire` (Alice's first `header.dh`), sets `st.self.dh = dh`, and publishes `st.sendDhPub`.
+* **Check:** When Alice receives Bob's reply (`recvStep`), Alice uses `st.self.dh.privateKey`—which was set during Alice's *initial* `sendStep`. That lines up! Just make sure `initInitiator` with `hybrid: true` always populates `st.self.dh` during its first `sendStep` (it does).
+
+### 3. Initiator `needSendStep` vs. Receiving First
+
+* In `initInitiator`, `needSendStep` starts `true`, so Alice's first `ratchetEncrypt` runs `sendStep`, sets `needSendStep = false`, and creates `CKs`.
+* When Alice later receives from Bob (`recvStep`), `st.needSendStep` becomes `true` so Alice's *next* send performs a fresh KEM step. Good.
+* **Edge case to watch:** If a caller clones or serializes/deserializes session state (e.g., for persistence), make sure `needSendStep`, `sendCt`, `sendDhPub`, `PN`, `Ns`, `Nr`, `CKs`, `CKr`, and `rootKey` are all preserved—`cloneState` in the demo only copies `rootKey`, `CKs`, `CKr`, and `skipped` (fine for in-memory `KeyObject`s, though `sendCt`/`sendDhPub` are strings so `{ ...st }` already copies them).
+
+### 4. `MAX_SKIP` DoS / Amplification Guard
+
+* `if (until - st.Nr > MAX_SKIP) throw new Error("too many skipped messages");`
+* Because `header.n` is authenticated **after** `skipRecv` runs (via `tryDecrypt`), an unauthenticated peer *cannot* forge a huge `header.n` to force `skipRecv`—Wait: **actually, they can!** `skipRecv(s, st, header.n)` runs *before* `tryDecrypt` checks the GCM tag. A network attacker who can send a message with a bogus `header.n = 1024` (or `pn = 1024`) will make the receiver run up to 1,024 HKDF chain steps before `tryDecrypt` throws on the bad tag.
+* For `MAX_SKIP = 1024` and a 23 KB-scale interactive chat/key flow, 1,024 HKDFs is tiny (~a few ms), so it's a minor CPU/memory bound rather than a fatal bug, and `MAX_SKIP` caps it cleanly. Just be aware that `n` / `pn` are unauthenticated until `tryDecrypt` succeeds.
+
+### 5. Plaintext Type Handling in `ratchetEncrypt`
+
+* `Buffer.from(plaintext)` assumes `plaintext` is a string or `Buffer`/`Uint8Array`. If a caller passes a number or object accidentally, `Buffer.from` would either throw or coerce unexpectedly—fine for internal/CLI code, worth keeping in mind if you expose `ratchetEncrypt` more broadly.

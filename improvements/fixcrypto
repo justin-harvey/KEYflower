@@ -1,0 +1,89 @@
+Here is the aligned wording for **`CRYPTO.md`**'s opening and **Section 4** so it matches the tightened README framing: separating the garden/genome state metaphor from vetted primitives, stating post-quantum guarantees accurately across symmetric keys, out-of-band exchange, ML-KEM / ML-DSA, and optional X25519 hybrid mode, and keeping CNSA 2.0 algorithm alignment distinct from formal certification.
+
+### Opening & Section 1 (Aligned Draft)
+
+```markdown
+# CRYPTO.md — KEYflower
+
+Threat model, security claims, and known-answer test vectors for `keyflower.mjs`
+and `ratchet.mjs`. Every claim in this module is scoped to what the code actually
+does: what it protects against, what it explicitly does **not**, and how to
+reproduce the exact byte outputs.
+
+KEYflower has two **suites**, defined in `src/suite.mjs` (the only file that names
+an algorithm):
+
+- **v2 — CNSA 2.0** (default for new flowers since the `cnsa2` branch): domain
+  `keyflower/v2`, SHA-384, HKDF-SHA384, PBKDF2-HMAC-SHA384, AES-256-GCM,
+  ML-KEM-1024, ML-DSA-87.
+- **v1 — legacy**: domain `keyflower/v1`, SHA-256, HKDF-SHA256, scrypt,
+  AES-256-GCM, ML-KEM-768. Kept readable so existing flowers and files keep
+  working; `kf migrate` / `kf reseal` move them to v2.
+
+Changing a domain, the genome layout, or `serializeGenome`'s output
+**invalidates the vectors below**. Both suites' vectors are enforced by
+`test/kat.mjs` on every `npm test`.
+
+---
+
+## 1. What this is (one paragraph)
+
+A local-first keystore and ratchet session layer that wraps key-state lifecycle
+in an artificial-life metaphor ("flowers" you plant, grow, and pollinate) while
+keeping all cryptography inside vetted primitives. You **plant** a flower,
+**grow** it over time, and derive per-message keys from its current state; two
+flowers can **pollinate** out-of-band to establish a shared root. The genome
+acts only as a deterministic state container and mixer — all cryptographic
+confidentiality, integrity, key derivation, key establishment, and signatures
+come from standard primitives (HKDF, AES-256-GCM, PBKDF2 / scrypt, ML-KEM, and
+ML-DSA), with no custom cipher or KDF.
+
+```
+
+---
+
+### Section 4 — Post-Quantum & CNSA 2.0 Framing (Aligned Draft)
+
+```markdown
+## 4. Post-quantum and CNSA 2.0 claims (precise version)
+
+KEYflower's post-quantum posture rests on three pillars rather than any
+"physical" property of the file:
+
+- **256-bit symmetric keys (~128-bit PQ margin):** Root keys, message keys, and
+  AEAD keys are 256-bit secrets derived via HKDF and protected with AES-256-GCM.
+  Grover's algorithm offers only a quadratic speedup on symmetric search,
+  halving effective bit strength from 256 bits to ~128 bits.
+- **Out-of-band initial key agreement:** `pollinate` combines out-of-band pollen
+  grains without an interactive Diffie-Hellman key exchange, leaving no DH
+  transcript on the wire for harvest-now-decrypt-later capture.
+- **Post-quantum asymmetric primitives by default:** Where public-key operations
+  are used — ML-KEM for self-healing root ratchet steps (`ratchet.mjs`) and
+  ML-DSA for signing pollen, prekey bundles, and releases (suite v2) — they use
+  standardized post-quantum lattice algorithms (FIPS 203 ML-KEM-1024 and FIPS 204
+  ML-DSA-87), not RSA or classical ECC/DH.
+
+**Optional X25519 + ML-KEM hybrid (`kf chat start --hybrid`):** Hybrid mode
+concatenates the X25519 shared secret with the ML-KEM shared secret into the
+root HKDF (`ikm = kem_ss || dh_ss`), never XORing them. Because the ML-KEM leg
+remains intact on its own, a quantum break of X25519 alone does not compromise
+the root — security is at least as strong as the individual legs (the PQ claim
+holds via the ML-KEM leg, while classical defense-in-depth holds against a
+lattice break). Because X25519 is not in CNSA 2.0, hybrid mode is opt-in and off
+by default.
+
+**CNSA 2.0.** Following NSA's December 2, 2026 post-quantum transition advisory,
+suite v2 uses only CNSA 2.0 algorithms (`AES-256`, `SHA-384`, `ML-KEM-1024`,
+`ML-DSA-87`, plus NIST-approved PBKDF2-HMAC-SHA384 for passphrases). That is an
+*algorithm* alignment claim, not a compliance or certification claim: full CNSA
+2.0 compliance also requires a FIPS 140-3 validated cryptographic module and
+independent review, neither of which is complete yet (see
+`CRYPTO-INVENTORY.md` and §7).
+
+```
+
+### Key Consistency Fixes Made
+
+* **Removed the "no public-key trapdoor anywhere" / "no DH anywhere" overstatement:** Accurately distinguishes default pure-PQ operation (`ML-KEM` + `ML-DSA`, no classical DH/ECC) from the opt-in `--hybrid` mode (`X25519` concatenated alongside `ML-KEM`).
+* **Matched the README's metaphor-to-crypto split:** Explicitly treats the genome as a deterministic state container/mixer and credits vetted primitives for security.
+* **Kept compliance boundaries sharp:** Pairs the December 2, 2026 CNSA 2.0 context with the explicit caveat that algorithm choice is not FIPS 140-3 validation or independent audit.

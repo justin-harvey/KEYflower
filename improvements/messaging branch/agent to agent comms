@@ -1,0 +1,106 @@
+Yes — **agent-to-agent and agent-to-tool communication** is arguably one of the most natural fits for KEYflower's architecture, especially given the late-2026 push around securing autonomous AI workflows against both prompt/MITM tampering and "harvest now, decrypt later" attacks.
+
+### Why Agentic Communication Fits KEYflower Well
+
+* **Zero-dependency Node.js footprint:** Many agent frameworks and Model Context Protocol (MCP) servers already run in Node.js. KEYflower runs natively on Node 24+ with zero third-party cryptographic dependencies, making it easy to embed directly into local agent workers or tool bridges.
+
+
+* **Authenticated tool/agent handshakes (`ML-DSA-87` + `--expect`):** In multi-agent systems, an orchestrator needs to know that a sub-agent or tool endpoint hasn't been spoofed or tampered with. Suite v2's **ML-DSA-87** signatures and out-of-band fingerprint pinning (`--expect`) bind a peer's identity before any task payload flows.
+
+
+* **Self-healing sessions for long-lived agents (`ratchet.mjs`):** Autonomous agents often run continuously across untrusted relays or queues. The **ML-KEM-1024** double ratchet gives per-message forward secrecy plus post-compromise recovery on every turn change—so even if a transient worker snapshot leaks, a clean round-trip locks the passive observer back out.
+
+
+* **Explicit epoch locking (`kf grow`):** When an agent finishes a sensitive task or rotates to a new tenant/context, `grow` permanently locks out older `.kf` state blobs so a later compromise of the agent cannot decrypt past task artifacts.
+
+
+
+### What You Still Have to Build Around It
+
+KEYflower only handles the **cryptographic envelope and ratchet state**—for real agentic systems, you still need three surrounding layers:
+
+1. **Transport & framing:** Wrap `ratchetEncrypt` / `ratchetDecrypt` inside an MCP stdio/WebSocket/HTTP transport with serialized state locking so concurrent tool calls don't race on ratchet counters.
+
+
+2. **Authorization / policy guardrails:** ML-DSA-87 proves *which* agent signed a message, not *what* tools, databases, or scopes that agent is allowed to invoke.
+
+
+3. **Production readiness:** Remember that `ratchet.mjs` is currently an unaudited implementation of a known pattern and stock Node 24 lacks a FIPS 140-3 validated provider—great for prototyping post-quantum agent meshes today, while requiring formal review before regulated production use.
+
+
+
+Would you like to map out how KEYflower could wrap an **MCP (Model Context Protocol) agent-to-tool channel** or a **two-agent task queue**?
+
+An **MCP (Model Context Protocol) agent-to-tool channel** is a sharp fit for prototyping because MCP already moves JSON-RPC messages over byte streams (`stdio`, WebSocket, TCP, or Streamable HTTP) where `ratchet.mjs` and `session.mjs` can wrap individual payloads without altering MCP's core semantics.
+
+### 1. How a KEYflower-Wrapped MCP Channel Works
+
+* **Out-of-band trust & identity:** The host/agent and the tool server pollinate out-of-band (`kf pollen` / `pollinate`), pin each other's **ML-DSA-87** identity fingerprints (`--expect`), and exchange a signed prekey bundle (`prekeyBundle`) before opening a session.
+
+
+* **Ratcheted JSON-RPC envelopes:** Instead of sending raw plaintext JSON-RPC lines over the wire, each side passes the UTF-8 JSON-RPC message into `ratchetEncrypt`, frames the `{ header, ciphertext, tag }` object as a single-line JSON record (matching the `stdio`/stream framing pattern), and decrypts on the other side via `ratchetDecrypt`.
+
+
+* **Turn discipline in MCP:** In MCP, clients send requests/notifications and servers send responses/notifications—natural back-and-forth turns that exercise KEYflower's **ML-KEM-1024** root ratchet on direction changes while keeping rapid same-direction bursts on the fast symmetric **HKDF-SHA384** chain.
+
+
+
+### 2. Design Rules So You Don't Break the Ratchet or MCP
+
+* **One serialized session worker per connection:** Wrap `ratchetEncrypt`, `ratchetDecrypt`, and `sealSession` inside a single async queue/actor so parallel tool calls, notifications, or incoming frames never mutate `Ns`, `Nr`, `PN`, `CKs`, `CKr`, or `skipped` concurrently.
+
+
+* **Keep `stderr` separate from the wire stream:** Just as MCP `stdio` keeps non-protocol logs off `stdout` and `cli.mjs` routes status notes to `stderr` when streaming to `stdout`, never mix human logs or debug output into the encrypted frame stream.
+
+
+* **Handle reconnects and whole-chain loss explicitly:** If a connection drops before a new chain's messages are acknowledged, the receiver can get stuck waiting for a chain it never saw; add an application-level sequence/ACK layer or re-establish a fresh session rather than assuming raw unacknowledged transport drops always heal automatically.
+
+
+* **Remember what this solves—and what it doesn't:** Wrapping MCP traffic in `ratchet.mjs` gives post-quantum confidentiality in transit, forward secrecy, and post-compromise healing over untrusted relays, aligning with the crypto-agility and PQC urgency in NSA's December 2026 guidance. It does **not** replace OS/process sandboxing against malicious tool configs or enforce fine-grained tool/scope authorization—those stay in your MCP host and policy layer.
+
+
+
+### 3. Minimal Wrapper Sketch (Node 24+)
+
+```js
+import { ratchetEncrypt, ratchetDecrypt } from "./ratchet.mjs";
+import { sealSession, openSession } from "./session.mjs";
+
+function createTunnelSession(sessionState, passphrase, saveFn) {
+  let queue = Promise.resolve();
+
+  const runSerialized = (fn) => {
+    const next = queue.then(fn, fn);
+    queue = next.catch(() => {});
+    return next;
+  };
+
+  return {
+    sendJsonRpc(rpcObj) {
+      return runSerialized(async () => {
+        const frame = ratchetEncrypt(sessionState, JSON.stringify(rpcObj));
+        await saveFn(sealSession(sessionState, passphrase));
+        return JSON.stringify(frame) + "\n";
+      });
+    },
+    recvJsonRpc(wireLine) {
+      return runSerialized(async () => {
+        const msg = JSON.parse(wireLine);
+        const plain = ratchetDecrypt(sessionState, msg);
+        await saveFn(sealSession(sessionState, passphrase));
+        return JSON.parse(plain);
+      });
+    },
+    reload(blob) {
+      return runSerialized(async () => {
+        sessionState = openSession(blob, passphrase);
+      });
+    },
+  };
+}
+
+```
+
+
+
+Do you want to wire this up over a **WebSocket / TCP socket** between two separate processes, or wrap a **local `stdio` MCP child process**?
