@@ -33,12 +33,28 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { writeAtomic } from "./src/fs.mjs";
 import { createInterface } from "node:readline";
-import { plant, grow, pollen, pollinate, messageKey, backup, restore, identityFingerprint, migrate } from "./keyflower.mjs";
+import { plant, grow, pollen, pollinate, verifyPollen, messageKey, backup, restore, identityFingerprint, migrate } from "./keyflower.mjs";
 import { suite as getSuite, randomBytes, seal, open, pubToWire } from "./src/suite.mjs";
 import {
   responderPrekey, initInitiator, initResponder, ratchetEncrypt, ratchetDecrypt, prekeyBundle,
 } from "./ratchet.mjs";
 import { sealSession, openSession } from "./session.mjs";
+import { openTunnelSession, DEFAULT_MAX_FRAME_BYTES } from "./src/tunnel-session.mjs";
+import { createReliableSession } from "./tunnel/reliable-frame.mjs";
+import {
+  createResponderBridgeSession,
+  createInitiatorBridgeSession,
+  startReliableStreamBridge,
+  startReliableHostBridge,
+  startReliableResponderBridge,
+} from "./tunnel/mcp-bridge.mjs";
+import {
+  DEFAULT_FRAMING,
+  DEFAULT_IDLE_TIMEOUT_MS,
+  formatEndpoint,
+  bindBridgeToListener,
+  bindBridgeToClient,
+} from "./tunnel/net-transport.mjs";
 
 // ---------------------------------------------------------------------------
 // paths & small utilities
@@ -213,17 +229,166 @@ function openFile(flower, buf) {
 // ---------------------------------------------------------------------------
 
 function parse(argv) {
-  const opts = {}, pos = [];
-  const alias = { f: "file", o: "out", n: "num", l: "label", s: "session" };
+  const opts = {}, pos = [], extra = [];
+  const alias = { f: "file", o: "out", n: "num", l: "label", s: "session", h: "help" };
+  const boolFlags = new Set([
+    "force", "hybrid", "help", "no-reconnect", "json", "strict",
+    "tls", "tls-request-cert", "tls-insecure",
+  ]);
   for (let i = 0; i < argv.length; i++) {
     let a = argv[i];
-    if (a === "--force") { opts.force = true; continue; }
-    if (a === "--hybrid") { opts.hybrid = true; continue; }
-    if (a.startsWith("--")) { const k = a.slice(2); opts[k] = argv[++i]; continue; }
-    if (a.startsWith("-") && a.length === 2) { const k = alias[a[1]] || a[1]; opts[k] = argv[++i]; continue; }
+    if (a === "--") { extra.push(...argv.slice(i + 1)); break; }
+    if (a === "-h") { opts.help = true; continue; }
+    if (a.startsWith("--")) {
+      const k = a.slice(2);
+      if (boolFlags.has(k)) { opts[k] = true; continue; }
+      opts[k] = argv[++i];
+      continue;
+    }
+    if (a.startsWith("-") && a.length === 2) {
+      const k = alias[a[1]] || a[1];
+      if (boolFlags.has(k)) { opts[k] = true; continue; }
+      opts[k] = argv[++i];
+      continue;
+    }
     pos.push(a);
   }
-  return { opts, pos };
+  return { opts, pos, extra };
+}
+
+function parseOptionalInt(val, name, fallback, { min = 0 } = {}) {
+  if (val == null) return fallback;
+  const n = Number(val);
+  if (!Number.isInteger(n) || n < min) die(`${name} must be an integer >= ${min}`);
+  return n;
+}
+
+function readTlsOptions(opts, isServer) {
+  const wantsTls = !!(
+    opts.tls || opts["tls-cert"] || opts["tls-key"] || opts["tls-ca"]
+    || opts["tls-servername"] || opts["tls-request-cert"] || opts["tls-insecure"]
+  );
+  if (!wantsTls) return null;
+  const tlsOpts = {};
+  try {
+    if (opts["tls-cert"]) tlsOpts.cert = readFileSync(opts["tls-cert"]);
+    if (opts["tls-key"]) tlsOpts.key = readFileSync(opts["tls-key"]);
+    if (opts["tls-ca"]) tlsOpts.ca = readFileSync(opts["tls-ca"]);
+  } catch (e) {
+    die(`cannot read TLS PEM file: ${e?.message || String(e)}`);
+  }
+  if (isServer) {
+    if (!tlsOpts.cert || !tlsOpts.key) {
+      die("server outer TLS requires both --tls-cert <file> and --tls-key <file>");
+    }
+    if (opts["tls-request-cert"]) {
+      tlsOpts.requestCert = true;
+      tlsOpts.rejectUnauthorized = !opts["tls-insecure"];
+    }
+  } else {
+    if (opts["tls-servername"]) tlsOpts.servername = opts["tls-servername"];
+    if (opts["tls-insecure"]) tlsOpts.rejectUnauthorized = false;
+  }
+  return tlsOpts;
+}
+
+// Extract a signed prekey bundle from either a standalone invite JSON or a
+// signed pollen grain exported via `kf pollen --prekey`.
+function loadInviteObject(invitePath, suiteId) {
+  let raw;
+  try { raw = JSON.parse(readFileSync(invitePath, "utf8")); }
+  catch { die(`cannot read invite at ${invitePath}`); }
+  if (raw && typeof raw === "object" && raw.genome && raw.prekey && typeof raw.prekey === "object") {
+    const s = getSuite(suiteId);
+    if (s.sig && !verifyPollen(raw)) die(`pollen invite at ${invitePath} has an invalid signature`);
+    return raw.prekey;
+  }
+  return raw;
+}
+
+function openOrInitTunnel({
+  role,
+  flower,
+  sessionFile,
+  passphrase,
+  invitePath,
+  expect,
+  hybrid,
+  force,
+  maxFrameBytes,
+  label,
+}) {
+  const ckptFile = `${sessionFile}.ckpt`;
+  const hasExisting = !force && (existsSync(sessionFile) || existsSync(ckptFile));
+
+  let actor;
+  if (hasExisting) {
+    try {
+      actor = openTunnelSession({
+        sessionFile,
+        passphrase,
+        persist: "every",
+        maxFrameBytes,
+      });
+    } catch (e) {
+      die(`cannot open tunnel session at ${sessionFile}: ${e?.message || String(e)}`);
+    }
+    note(true, `[${label}] resumed ${role} session from ${existsSync(ckptFile) ? ckptFile : sessionFile}`);
+  } else if (role === "responder") {
+    let created;
+    try {
+      created = createResponderBridgeSession({
+        flower,
+        hybrid: !!hybrid,
+        sessionFile,
+        passphrase,
+        persist: "every",
+        maxFrameBytes,
+      });
+    } catch (e) {
+      die(e?.message || String(e));
+    }
+    actor = created.actor;
+    const outInvite = invitePath || `${sessionFile}.invite.json`;
+    writeAtomic(outInvite, JSON.stringify(created.invite, null, 2), 0o644);
+    note(true, `[${label}] responder session ready (${getSuite(created.suite).label}${created.hybrid ? ", hybrid" : ""}) → ${sessionFile}`);
+    note(true, `[${label}] signed invite → ${outInvite}`);
+    if (created.fingerprint) {
+      note(true, `[${label}] your identity fingerprint: ${created.fingerprint} (share out-of-band for --expect)`);
+    }
+  } else {
+    if (!invitePath) die(`${label} requires --invite <responder-invite.json> when starting a new session`);
+    const invite = loadInviteObject(invitePath, flower.suite);
+    let created;
+    try {
+      created = createInitiatorBridgeSession({
+        flower,
+        invite,
+        expectPeerFingerprint: expect ?? null,
+        sessionFile,
+        passphrase,
+        persist: "every",
+        maxFrameBytes,
+      });
+    } catch (e) {
+      die(e?.message || String(e));
+    }
+    actor = created.actor;
+    note(true, `[${label}] initiator session ready (${getSuite(created.suite).label}${created.hybrid ? ", hybrid" : ""}) → ${sessionFile}`);
+    if (created.peerFingerprint && expect == null) {
+      note(true, `[${label}] WARNING: invite signed by ${created.peerFingerprint} — pin it out-of-band with --expect`);
+    }
+  }
+
+  const reliable = createReliableSession({
+    actor,
+    role,
+    flower,
+    expectPeerFingerprint: expect ?? null,
+    maxFrameBytes,
+  });
+
+  return { actor, reliable };
 }
 
 const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a flower
@@ -234,8 +399,11 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
   kf encrypt <in> [-o OUT] [-f FILE]                        seal a file to the flower
   kf decrypt <in> [-o OUT] [-f FILE]                        open a sealed file
       (<in> or -o may be "-" for stdin/stdout; piping needs KEYFLOWER_PASSPHRASE)
-  kf pollen [-o OUT.json | -o -] [-f FILE]                  export this flower's pollen (-o - streams to stdout)
-  kf pollinate --peer PEER.json|- [--expect FPR] [-f FILE]  agree a shared root (no DH); --peer - reads stdin,
+  kf pollen [--prekey BUNDLE.json] [-o OUT.json | -o -] [-f FILE]
+                                                            export this flower's pollen (-o - streams to stdout;
+                                                            --prekey embeds a signed prekey bundle in the grain)
+  kf pollinate --peer PEER.json|- [--own OWN.json] [--expect FPR] [-f FILE]
+                                                            agree a shared root (no DH); --peer - reads stdin,
                                                             --expect pins the peer's identity fingerprint
   kf passwd [-f FILE]                                       re-wrap under a new passphrase
   kf migrate [-f FILE]                                      upgrade a v1 flower to suite v2 (CNSA 2.0)
@@ -252,21 +420,262 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
   kf chat live [-s SESSION]                                 live REPL: type to send, paste a wire line to
                                                             receive; one in-memory session, :q to quit
 
+  kf tunnel listen --listen <unix:///path|tcp://host:port> [-f FILE] [-s SESSION]
+        [--invite OUT.json] [--expect FPR] [--hybrid] [--framing line|length]
+        [--idle-ms MS] [--max-frame BYTES] [--json] [--no-reconnect] [--strict] [--force]
+        [--tls --tls-cert PEM --tls-key PEM [--tls-ca PEM --tls-request-cert]]
+                                                            listen for a ratcheted line tunnel (stdio <-> net)
+  kf tunnel connect --connect <unix:///path|tcp://host:port> [-f FILE] [-s SESSION]
+        [--invite PEER.json] [--expect FPR] [--framing line|length] [--idle-ms MS]
+        [--max-frame BYTES] [--json] [--no-reconnect] [--force]
+        [--tls [--tls-ca PEM] [--tls-cert PEM --tls-key PEM] [--tls-servername HOST]]
+                                                            connect to a ratcheted line tunnel (stdio <-> net)
+
+  kf mcp serve --listen <unix:///path|tcp://host:port> [-f FILE] [-s SESSION]
+        [--invite OUT.json] [--expect FPR] [--hybrid] [--framing line|length]
+        [--idle-ms MS] [--max-frame BYTES] [--no-reconnect] [--strict] [--force]
+        [--tls ...] -- <mcp-server-cmd> [args...]           expose a stdio MCP server over a PQ ratchet tunnel
+  kf mcp connect --connect <unix:///path|tcp://host:port> [-f FILE] [-s SESSION]
+        [--invite PEER.json] [--expect FPR] [--framing line|length] [--idle-ms MS]
+        [--max-frame BYTES] [--no-reconnect] [--force] [--tls ...]
+                                                            connect an MCP host's stdio to a remote kf mcp serve
+
 Default flower file:   ${DEFAULT_FILE}  (override with -f)
 Default chat session:  ${DEFAULT_SESSION}  (override with -s)
 Passphrase: prompted with no echo, or via KEYFLOWER_PASSPHRASE.
-Chat needs two flowers that have already pollinated (shared root); a v2 responder
-signs its prekey invite with its ML-DSA-87 identity and the initiator verifies it.
-The ratchet (ratchet.mjs) is forward-secret + self-healing but NOT an audited
-protocol (see CRYPTO.md / RATCHET-DESIGN.md).`;
+Chat and tunnel sessions need two flowers that have already pollinated (shared root);
+a v2 responder signs its prekey invite with its ML-DSA-87 identity and the initiator
+verifies it (--expect pins the fingerprint). Diagnostics go to stderr; stdout stays clean.
+Honesty: the ratchet (ratchet.mjs) is NOT an audited protocol, stock Node 24 has no
+FIPS 140-3 validated module, and wire headers/lengths expose metadata (see tunnel/README.md).`;
 
 // ---------------------------------------------------------------------------
 // commands
 // ---------------------------------------------------------------------------
 
+async function runNetListenerCmd({
+  isMcp,
+  opts,
+  pos,
+  extra,
+  file,
+  sessionFile,
+}) {
+  const label = isMcp ? "mcp-serve" : "tunnel-listen";
+  if (opts.help) { console.log(USAGE); return; }
+  if (!opts.listen) die(`${isMcp ? "mcp serve" : "tunnel listen"} needs --listen <unix:///path.sock | tcp://host:port>`);
+  let mcpCmd = null, mcpArgs = [];
+  if (isMcp) {
+    const cmdParts = extra.length > 0 ? extra : pos.slice(1);
+    if (cmdParts.length === 0) die("mcp serve needs a server command after -- (e.g. kf mcp serve --listen ... -- node server.mjs)");
+    mcpCmd = cmdParts[0];
+    mcpArgs = cmdParts.slice(1);
+  }
+  const framing = opts.framing || DEFAULT_FRAMING;
+  const maxFrameBytes = parseOptionalInt(opts["max-frame"], "--max-frame", DEFAULT_MAX_FRAME_BYTES, { min: 1024 });
+  const idleTimeoutMs = parseOptionalInt(opts["idle-ms"], "--idle-ms", DEFAULT_IDLE_TIMEOUT_MS, { min: 0 });
+  const tlsOpts = readTlsOptions(opts, true);
+  const reconnectable = !opts["no-reconnect"];
+  const abortOnDecryptError = !!opts.strict;
+
+  const pass = await promptHidden("Passphrase: ");
+  const flower = loadFlower(file, pass);
+
+  const { reliable } = openOrInitTunnel({
+    role: "responder",
+    flower,
+    sessionFile,
+    passphrase: pass,
+    invitePath: opts.invite || null,
+    expect: opts.expect ?? null,
+    hybrid: !!opts.hybrid,
+    force: !!opts.force,
+    maxFrameBytes,
+    label,
+  });
+
+  let bound = null;
+  const commonBridgeOpts = {
+    reliable,
+    label,
+    maxFrameBytes,
+    validateJson: isMcp ? true : !!opts.json,
+    abortOnDecryptError,
+    reconnectable,
+    closeTransportOnPlainEnd: isMcp ? true : !reconnectable,
+    closePlainOnTransportEnd: !reconnectable,
+    closeActorOnExit: true,
+    stderr: process.stderr,
+    onError: (err, where) => {
+      if (where === "inbound") bound?.rejectActiveConnection(err);
+    },
+  };
+
+  const bridge = isMcp
+    ? startReliableResponderBridge({
+        ...commonBridgeOpts,
+        command: mcpCmd,
+        args: mcpArgs,
+      })
+    : startReliableStreamBridge({
+        ...commonBridgeOpts,
+        plainIn: process.stdin,
+        plainOut: process.stdout,
+      });
+
+  bound = bindBridgeToListener(bridge, {
+    endpoint: opts.listen,
+    framing,
+    maxFrameBytes,
+    idleTimeoutMs,
+    tls: tlsOpts,
+    label,
+    stderr: process.stderr,
+  });
+
+  let shuttingDown = false;
+  const onSignal = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    note(true, `[${label}] shutting down`);
+    bound.listener.close().catch(() => {});
+    bridge.shutdown().catch(() => {});
+  };
+  process.on("SIGINT", onSignal);
+  process.on("SIGTERM", onSignal);
+
+  try {
+    const { endpoint: boundEp } = await bound.listener.listen();
+    note(true, `[${label}] listening on ${formatEndpoint(boundEp)} (framing=${framing}${tlsOpts ? ", outer-tls" : ""})`);
+    await bridge.done;
+  } finally {
+    process.off("SIGINT", onSignal);
+    process.off("SIGTERM", onSignal);
+    await bound.listener.close().catch(() => {});
+  }
+}
+
+async function runNetClientCmd({
+  isMcp,
+  opts,
+  file,
+  sessionFile,
+}) {
+  const label = isMcp ? "mcp-connect" : "tunnel-connect";
+  if (opts.help) { console.log(USAGE); return; }
+  if (!opts.connect) die(`${isMcp ? "mcp connect" : "tunnel connect"} needs --connect <unix:///path.sock | tcp://host:port>`);
+  const framing = opts.framing || DEFAULT_FRAMING;
+  const maxFrameBytes = parseOptionalInt(opts["max-frame"], "--max-frame", DEFAULT_MAX_FRAME_BYTES, { min: 1024 });
+  const idleTimeoutMs = parseOptionalInt(opts["idle-ms"], "--idle-ms", DEFAULT_IDLE_TIMEOUT_MS, { min: 0 });
+  const tlsOpts = readTlsOptions(opts, false);
+  const reconnect = !opts["no-reconnect"];
+
+  const pass = await promptHidden("Passphrase: ");
+  const flower = loadFlower(file, pass);
+
+  const { reliable } = openOrInitTunnel({
+    role: "initiator",
+    flower,
+    sessionFile,
+    passphrase: pass,
+    invitePath: opts.invite || null,
+    expect: opts.expect ?? null,
+    hybrid: false,
+    force: !!opts.force,
+    maxFrameBytes,
+    label,
+  });
+
+  // Pause stdin until the first socket attaches so piped input cannot hit EOF
+  // before the transport is ready.
+  process.stdin.pause();
+
+  let bridge = null;
+  let bound = null;
+  let resolveFirstConnect = null;
+  const firstConnectPromise = new Promise((resolve) => { resolveFirstConnect = resolve; });
+
+  const clientWrapper = {
+    attachTransport(nextIn, nextOut) {
+      if (bridge) return bridge.attachTransport(nextIn, nextOut);
+      resolveFirstConnect?.({ in: nextIn, out: nextOut });
+      resolveFirstConnect = null;
+      return Promise.resolve();
+    },
+  };
+
+  bound = bindBridgeToClient(clientWrapper, {
+    endpoint: opts.connect,
+    framing,
+    maxFrameBytes,
+    idleTimeoutMs,
+    tls: tlsOpts,
+    reconnect,
+    label,
+    stderr: process.stderr,
+  });
+
+  let shuttingDown = false;
+  const onSignal = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    note(true, `[${label}] shutting down`);
+    bound.client.close();
+    bridge?.shutdown().catch(() => {});
+  };
+  process.on("SIGINT", onSignal);
+  process.on("SIGTERM", onSignal);
+
+  try {
+    const initialConn = await bound.client.connect();
+    const first = initialConn || await firstConnectPromise;
+    note(true, `[${label}] connected to ${formatEndpoint(bound.client.endpoint())} (framing=${framing}${tlsOpts ? ", outer-tls" : ""})`);
+
+    const commonBridgeOpts = {
+      reliable,
+      transportIn: first.in,
+      transportOut: first.out,
+      label,
+      maxFrameBytes,
+      validateJson: isMcp ? true : !!opts.json,
+      abortOnDecryptError: true,
+      reconnectable: reconnect,
+      closeTransportOnPlainEnd: true,
+      closePlainOnTransportEnd: !reconnect,
+      closeActorOnExit: true,
+      stderr: process.stderr,
+      onError: (err, where) => {
+        if (where === "inbound") {
+          bound.rejectActiveConnection(err);
+          bound.client.close();
+        }
+      },
+    };
+
+    bridge = isMcp
+      ? startReliableHostBridge({
+          ...commonBridgeOpts,
+          hostIn: process.stdin,
+          hostOut: process.stdout,
+        })
+      : startReliableStreamBridge({
+          ...commonBridgeOpts,
+          plainIn: process.stdin,
+          plainOut: process.stdout,
+        });
+
+    process.stdin.resume();
+    await bridge.done;
+  } finally {
+    process.off("SIGINT", onSignal);
+    process.off("SIGTERM", onSignal);
+    bound.client.close();
+  }
+}
+
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
-  const { opts, pos } = parse(rest);
+  const { opts, pos, extra } = parse(rest);
   const file = opts.file || DEFAULT_FILE;
 
   switch (cmd) {
@@ -332,13 +741,19 @@ async function main() {
       const pass = await promptHidden("Passphrase: ");
       const f = loadFlower(file, pass);
       const fp = identityFingerprint(f);
+      let prekeyOpt;
+      if (opts.prekey) {
+        try { prekeyOpt = JSON.parse(readFileSync(opts.prekey, "utf8")); }
+        catch { die(`cannot read prekey bundle at ${opts.prekey}`); }
+      }
       // `-o -` streams the grain to stdout (single-line JSON, newline-terminated)
       // so it can be piped into another tool or `kf pollinate --peer -`; status and
       // fingerprint then go to stderr to keep the pipe clean. Default (no -o) still
       // pretty-prints to stdout. Pollen is the shared SECRET (whoever holds both
       // grains has the root): a real file is written 0600, handed over out-of-band.
       const toStdout = opts.out == null || opts.out === "-";
-      const grain = JSON.stringify(pollen(f), null, toStdout && opts.out === "-" ? 0 : 2);
+      const grainObj = prekeyOpt !== undefined ? pollen(f, { prekey: prekeyOpt }) : pollen(f);
+      const grain = JSON.stringify(grainObj, null, toStdout && opts.out === "-" ? 0 : 2);
       if (opts.out === "-") process.stdout.write(grain + "\n");
       else if (opts.out) { writeFileSync(opts.out, grain, { mode: 0o600 }); ok(`pollen → ${opts.out}`); }
       else console.log(grain);
@@ -353,8 +768,13 @@ async function main() {
       let peer;
       try { peer = JSON.parse(readInput(opts.peer).toString("utf8")); }
       catch { die(`cannot read peer pollen at ${srcName(opts.peer)}`); }
+      let own = null;
+      if (opts.own) {
+        try { own = JSON.parse(readFileSync(opts.own, "utf8")); }
+        catch { die(`cannot read own pollen at ${opts.own}`); }
+      }
       const peerFp = identityFingerprint(peer);
-      try { pollinate(f, pollen(f), peer, { expectPeerFingerprint: opts.expect }); }
+      try { pollinate(f, own ?? pollen(f), peer, { expectPeerFingerprint: opts.expect }); }
       catch (e) { die(e.message); }
       saveFlower(f, file, pass);
       ok(`pollinated "${f.label}" with ${srcName(opts.peer)} — both sides now share a root (exchange pollen BEFORE either grows)`);
@@ -442,9 +862,7 @@ async function main() {
             if (s.sig) note(false, `your identity fingerprint: ${identityFingerprint(f)} — read it to your peer so they can --expect it`);
           } else {
             if (!opts.invite) die("initiator needs --invite <responder-invite.json>");
-            let inv;
-            try { inv = JSON.parse(readFileSync(opts.invite, "utf8")); }
-            catch { die(`cannot read invite at ${opts.invite}`); }
+            const inv = loadInviteObject(opts.invite, f.suite);
             if (s.sig && opts.expect != null && identityFingerprint(inv) !== opts.expect) {
               die(`invite is signed by ${identityFingerprint(inv) ?? "an unknown identity"}, expected ${opts.expect}`);
             }
@@ -556,6 +974,38 @@ async function main() {
 
         default:
           die(`unknown chat subcommand "${sub ?? ""}" (try: kf chat start|send|recv|live)`);
+      }
+    }
+
+    case "tunnel": {
+      const sub = pos[0];
+      const sessionFile = opts.session || DEFAULT_SESSION;
+      if (opts.help || !sub || sub === "help") { console.log(USAGE); return; }
+      switch (sub) {
+        case "listen":
+          await runNetListenerCmd({ isMcp: false, opts, pos, extra, file, sessionFile });
+          return;
+        case "connect":
+          await runNetClientCmd({ isMcp: false, opts, file, sessionFile });
+          return;
+        default:
+          die(`unknown tunnel subcommand "${sub}" (try: kf tunnel listen|connect)`);
+      }
+    }
+
+    case "mcp": {
+      const sub = pos[0];
+      const sessionFile = opts.session || DEFAULT_SESSION;
+      if (opts.help || !sub || sub === "help") { console.log(USAGE); return; }
+      switch (sub) {
+        case "serve":
+          await runNetListenerCmd({ isMcp: true, opts, pos, extra, file, sessionFile });
+          return;
+        case "connect":
+          await runNetClientCmd({ isMcp: true, opts, file, sessionFile });
+          return;
+        default:
+          die(`unknown mcp subcommand "${sub}" (try: kf mcp serve|connect)`);
       }
     }
 

@@ -21,6 +21,7 @@
     "test:tunnel": "node test/tunnel-session.mjs",
     "test:reliable": "node test/reliable-frame.mjs",
     "test:mcp": "node test/mcp-ratchet.mjs",
+    "test:net": "node test/net-transport.mjs",
     "test:camera": "node test/qr-camera.mjs",
     "test:webrtc": "node test/webrtc-lan.mjs",
     "test:fountain": "node test/fountain.mjs",

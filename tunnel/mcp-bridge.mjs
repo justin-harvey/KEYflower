@@ -522,6 +522,7 @@ export function startReliableStreamBridge({
 
   let stopped = false;
   let shuttingDown = false;
+  let plainEnded = false;
   let fatalError = null;
   let framesSent = 0;
   let framesReceived = 0;
@@ -618,11 +619,12 @@ export function startReliableStreamBridge({
           await writeLinesToConn(null, [envLine]);
         },
       });
+      plainEnded = true;
       if (!stopped && closeTransportOnPlainEnd && activeConn) {
         await writeQueue;
         safeEnd(activeConn?.out);
       }
-      if (!stopped && !reconnectable) {
+      if (!stopped && (!reconnectable || closeTransportOnPlainEnd)) {
         shuttingDown = true;
         if (!activeConn) maybeResolveClean();
       }
@@ -717,7 +719,17 @@ export function startReliableStreamBridge({
         if (stopped) return;
         if (!activeConn || activeConn.id !== conn.id) return; // superseded by new transport
         // Distinguish fatal crypto/frame errors from a plain transport drop
-        const isTransportStreamErr = err && (err.code === "ECONNRESET" || err.code === "EPIPE" || err.code === "ERR_STREAM_PREMATURE_CLOSE");
+        const isTransportStreamErr = err && (
+          err.code === "ECONNRESET"
+          || err.code === "EPIPE"
+          || err.code === "ERR_STREAM_PREMATURE_CLOSE"
+          || (!abortOnDecryptError && reconnectable && (
+            err.code === "KF_IDLE_TIMEOUT"
+            || err.code === "KF_INVALID_DISCONNECT"
+            || err.code === "KF_FRAME_TOO_LARGE"
+            || err.code === "KF_FRAME_INVALID"
+          ))
+        );
         if (!isTransportStreamErr) {
           writeDiag(stderr, label, `inbound error: ${err?.message || String(err)}`);
           onError?.(err, "inbound");
@@ -729,8 +741,9 @@ export function startReliableStreamBridge({
         const wasActive = activeConn && activeConn.id === conn.id;
         detachActiveConn(conn);
         if (!stopped && wasActive) {
-          if (shuttingDown || !reconnectable) {
+          if (shuttingDown || !reconnectable || (plainEnded && closeTransportOnPlainEnd)) {
             if (closePlainOnTransportEnd) safeEnd(plainOut);
+            shuttingDown = true;
             maybeResolveClean();
           } else {
             writeDiag(stderr, label, `transport closed (conn=${conn.id}); awaiting reconnect`);

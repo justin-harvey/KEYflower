@@ -5,7 +5,7 @@
 KEYflower's goal is practical, auditable post-quantum cryptography with **zero runtime dependencies**: a local keyfile you grow forward for forward secrecy, out-of-band pollination with no interactive Diffie-Hellman transcript, and a self-healing two-party ratchet built to extend into **lightweight PQC message tunnels and agent-to-agent / MCP (`stdio`, Unix socket, TCP) channels**. It wraps key-state lifecycle in an artificial-life metaphor ("flowers" you *plant*, *grow*, and *pollinate*), while keeping every cryptographic operation inside vetted primitives. Requires **Node 24+** (OpenSSL 3.5, for native ML-KEM / ML-DSA). Zero build step.
 
 ```bash
-npm test                # KATs, tamper checks, suite isolation, whole CLI (113 checks)
+npm test                # KATs, tamper checks, suite isolation, whole CLI (116 checks)
 node keyflower.mjs      # proves seed-replay resistance + HKDF-vs-raw-slice entropy
 node ratchet.mjs        # proves forward secrecy + post-compromise self-healing
 ```
@@ -26,8 +26,8 @@ Tracked in [MILESTONES.md](./improvements/messaging%20branch/MILESTONES.md), [tu
 - **M1 — Fast serialized session actor (done):** `src/tunnel-session.mjs` wraps `ratchetEncrypt`/`ratchetDecrypt` behind a single-writer async queue with fast `kf2ckpt:` AEAD checkpoints (`seal`/`open`, `0600` atomic writes, sustaining 1,000+ msg/s vs. ~3 msg/s under per-message PBKDF2) and pre-`JSON.parse` frame bounds; `sealSession`/`openSession` stay for cold start and clean shutdown.
 - **M2 — Concurrent `stdio` MCP bridge & local E2E harness (done):** `tunnel/mcp-bridge.mjs` wraps local `stdio` MCP servers and host pipes with concurrent bidirectional pumps over the M1 actor, backpressure, pre-`JSON.parse` line bounds, and strict `stderr` log isolation; `test/mcp-ratchet.mjs` exercises `initialize`, `tools/list`, rapid `tools/call` bursts, bidirectional notifications, pure v2 + `--hybrid` KEM steps, out-of-order `MAX_SKIP`, tampering, and identity pinning.
 - **M3 — Reconnect & chain-loss recovery (done):** `tunnel/reliable-frame.mjs` adds a bounded `msg`/`ack`/`rekey` envelope above the M1 actor with AEAD-checkpointed unacked ciphertext replay (zero key reuse, zero plaintext on disk), `(epoch, header.pub, header.n)` duplicate suppression with GCM tag verification, and ML-DSA-87 authenticated 3-way `rekey` on dropped initial chains or gaps exceeding `MAX_SKIP` (1,024); `tunnel/mcp-bridge.mjs` adds reconnectable `startReliableHostBridge`/`startReliableResponderBridge` verified by `test/reliable-frame.mjs` and fault-injection sections 8–12 of `test/mcp-ratchet.mjs`.
-- **M4 — Local/LAN network adapters (`kf tunnel` / `kf mcp`) (next):** Zero-dependency Unix domain socket and TCP (`node:net`) transports with bounded frame limits, idle timeouts, drop-on-invalid-frame protection, and `--expect` pinning.
-- **M5 — Policy separation & pre-production gates:** Keep tool/scope authorization in the host (cryptographic identity proves *who*, not *what*), add `kf grow` epoch isolation between agent tasks, and complete independent cryptographic review plus `npm run test:fips` on a real FIPS 140-3 OpenSSL host.
+- **M4 — Local/LAN network adapters (`kf tunnel` / `kf mcp`) (done):** `tunnel/net-transport.mjs` provides a zero-dependency Unix domain socket (`0600`) and TCP (`node:net`) adapter with optional outer TLS/mTLS hook, bounded `line` or 4-byte uint32BE `length` framing, idle timeouts, and immediate disconnect + sliding-window rate limiting on invalid frames (mitigating pre-AEAD `MAX_SKIP` probing); wired into `cli.mjs` as `kf tunnel listen|connect`, `kf mcp serve|connect`, and `kf pollen --prekey` / `kf pollinate --own`, verified by two-process TCP/UDS E2E tests in `test/net-transport.mjs` (`npm run test:net`).
+- **M5 — Policy separation & pre-production gates (next):** Keep tool/scope authorization in the host (cryptographic identity proves *who*, not *what*), add `kf grow` epoch isolation between agent tasks, and complete independent cryptographic review plus `npm run test:fips` on a real FIPS 140-3 OpenSSL host.
 
 ### Explicit non-goals
 - **Not a login/SSO or PKI system:** No OIDC/SAML/WebAuthn, user accounts, or multi-device fan-out.
@@ -107,6 +107,12 @@ node cli.mjs chat start --role initiator --invite bob.invite.json --expect "<Bob
 node cli.mjs chat send --text "hello bob" -o m1.kfmsg               # encrypt + advance the ratchet
 node cli.mjs chat recv m1.kfmsg                                      # decrypt + advance the ratchet
 node cli.mjs chat live                                               # line-oriented REPL (one in-memory session)
+
+# two-process PQ network tunnels & MCP stdio bridge over Unix domain sockets or TCP
+node cli.mjs mcp serve --listen unix:///tmp/kf-mcp.sock --invite bob.invite.json --expect "<Alice's fingerprint>" -- node my-mcp-server.mjs
+node cli.mjs mcp connect --connect unix:///tmp/kf-mcp.sock --invite bob.invite.json --expect "<Bob's fingerprint>"
+node cli.mjs tunnel listen --listen tcp://127.0.0.1:9443 --invite bob.invite.json --expect "<Alice's fingerprint>"
+node cli.mjs tunnel connect --connect tcp://127.0.0.1:9443 --invite bob.invite.json --expect "<Bob's fingerprint>"
 ```
 
 For air-gapped or cross-device pollination without copying files manually, open
