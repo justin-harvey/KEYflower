@@ -1,9 +1,9 @@
 # CRYPTO.md — KEYflower
 
-Threat model, security claims, and known-answer test vectors for `keyflower.mjs`.
-The goal of this document is to make every claim in the module auditable: what it
-protects against, what it explicitly does **not**, and how to reproduce the exact
-byte outputs.
+Threat model, security claims, and known-answer test vectors for `keyflower.mjs`
+and `ratchet.mjs`. Every claim in this document is scoped to what the code
+actually does: what it protects against, what it explicitly does **not**, and how
+to reproduce the exact byte outputs.
 
 KEYflower has two **suites**, defined in `src/suite.mjs` (the only file that names
 an algorithm):
@@ -23,13 +23,16 @@ Changing a domain, the genome layout, or `serializeGenome`'s output
 
 ## 1. What this is (one paragraph)
 
-A locally-grown, ever-evolving genome used as **symmetric key material**. You
-**plant** a flower, **grow** it like a Tamagotchi; each message pulls a fresh
-per-message key off its current state. Two flowers can **pollinate** out-of-band
-to agree on a shared root. The genome is only the key *source and mixer* — all
-actual cryptography is **vetted, not rolled**: HKDF-SHA256 for every key
-derivation, AES-256-GCM for authenticated encryption, scrypt for passphrase
-stretching. No novel cipher, no novel KDF.
+A local-first keystore and ratchet session layer that wraps key-state lifecycle
+in an artificial-life metaphor ("flowers" you plant, grow, and pollinate) while
+keeping all cryptography inside vetted primitives. You **plant** a flower,
+**grow** it over time, and derive per-message keys from its current state; two
+flowers can **pollinate** out-of-band to establish a shared root. The genome
+acts only as a deterministic state container and mixer — all cryptographic
+confidentiality, integrity, key derivation, key establishment, and signatures
+come from standard primitives (HKDF, AES-256-GCM, PBKDF2 / scrypt, ML-KEM, and
+ML-DSA), with no custom cipher or KDF. The specific algorithms are chosen by the
+flower's suite (§2): v2 (default, CNSA 2.0) or v1 (legacy).
 
 ---
 
@@ -116,44 +119,44 @@ the flower (and especially any pressed-flower backup blob) like a private key.
 
 ---
 
-## 4. The post-quantum claim (precise version)
+## 4. Post-quantum and CNSA 2.0 claims (precise version)
 
-The scheme is quantum-resistant **because it is symmetric**, not because it is
-"physical":
+KEYflower's post-quantum posture rests on three pillars, not on any "physical"
+property of the file:
 
-- There is **no public-key trapdoor anywhere** (no RSA, no ECC, no
-  Diffie-Hellman). Shor's algorithm breaks exactly those trapdoors, so it has
-  nothing to attack here.
-- **Grover's algorithm** gives only a quadratic speedup on brute-forcing a
-  symmetric key, i.e. it halves the effective key length. 256-bit keys →
-  **~128-bit post-quantum security**, which is the standard PQ-safe margin.
-- The one step that is normally public-key-shaped — **key agreement** — is done
-  as an **out-of-band pollen exchange** (`pollinate`), so there is no DH
-  transcript for a quantum computer to harvest-now-decrypt-later.
+- **256-bit symmetric keys (~128-bit PQ margin).** Root keys, message keys, and
+  AEAD keys are 256-bit secrets derived via HKDF and protected with AES-256-GCM.
+  Grover's algorithm offers only a quadratic speedup on symmetric search, halving
+  effective strength from 256 bits to ~128 bits — the standard PQ-safe margin.
+- **Out-of-band initial key agreement.** `pollinate` combines out-of-band pollen
+  grains with no interactive Diffie-Hellman key exchange, leaving no DH transcript
+  on the wire for harvest-now-decrypt-later capture.
+- **Post-quantum asymmetric primitives by default.** Where public-key operations
+  are used — ML-KEM for self-healing root ratchet steps (`ratchet.mjs`) and
+  ML-DSA for signing pollen, prekey bundles, and releases (suite v2) — they use
+  standardized post-quantum lattice algorithms (FIPS 203 ML-KEM-1024 and FIPS 204
+  ML-DSA-87; native in Node 24 / OpenSSL 3.5), not RSA or classical ECC/DH.
 
-Caveat kept honest: this PQ argument holds **only as long as the root's secrecy
-never *rests on* a DH/ECC step.** The self-healing ratchet (`ratchet.mjs`) honors
-this: its asymmetric step is **FIPS 203 ML-KEM** (ML-KEM-1024 in v2; native in
-Node 24 / OpenSSL 3.5), a standardized post-quantum KEM. The default uses *only*
-ML-KEM, with no DH anywhere.
-
-The **optional hybrid** (`kf chat start --hybrid`) adds an X25519 leg, but does
-**not** qualify §4: the two secrets are **concatenated** into the root HKDF
-(`ikm = kem_ss || dh_ss`), so the root stays secret unless **both** the lattice
-KEM **and** X25519 are broken. A quantum break of X25519 alone reveals nothing,
-because the ML-KEM leg still carries the whole claim on its own — security is the
-*max* of the two legs. What *would* void §4 is a scheme whose root secrecy
-*depends* on DH (DH-only, or XOR-combining such that the DH leg can be cancelled);
+**Optional X25519 + ML-KEM hybrid (`kf chat start --hybrid`).** Hybrid mode
+concatenates the X25519 shared secret with the ML-KEM shared secret into the root
+HKDF (`ikm = kem_ss || dh_ss`), never XORing them. Because the ML-KEM leg remains
+intact on its own, a quantum break of X25519 alone does not compromise the root —
+security is at least as strong as the stronger individual leg (the PQ claim holds
+via the ML-KEM leg; classical defense-in-depth holds against a lattice break).
+What *would* void the PQ claim is a scheme whose root secrecy *depends* on a
+classical step (DH-only, or XOR-combining such that the DH leg can be cancelled);
 KEYflower does neither. The only public-key primitives are ML-KEM, ML-DSA (both
 post-quantum) and, when hybrid is on, X25519 as a strictly-additive second lock.
+Because X25519 is not in CNSA 2.0, hybrid mode is opt-in and off by default.
 See §7 and RATCHET-DESIGN.md.
 
-**CNSA 2.0.** NSA's Dec 2, 2026 guidance tells National Security System owners to
-move to CNSA 2.0 now. Suite v2 uses only CNSA 2.0 algorithms (AES-256,
-SHA-384, ML-KEM-1024, ML-DSA-87; PBKDF2 for passphrases is NIST-approved and
-outside CNSA's scope). That is an *algorithm* statement. Full CNSA 2.0
-compliance also needs a FIPS 140-3 validated crypto module and independent
-review, which no code change provides; see CRYPTO-INVENTORY.md and §7.
+**CNSA 2.0.** Following NSA's December 2, 2026 post-quantum transition advisory,
+suite v2 uses only CNSA 2.0 algorithms (AES-256, SHA-384, ML-KEM-1024, ML-DSA-87,
+plus NIST-approved PBKDF2-HMAC-SHA384 for passphrases, which is outside CNSA's
+scope). That is an *algorithm* alignment claim, not a compliance or certification
+claim: full CNSA 2.0 compliance also requires a FIPS 140-3 validated cryptographic
+module and independent review, neither of which is complete yet (see
+CRYPTO-INVENTORY.md and §7).
 
 ---
 
@@ -276,8 +279,9 @@ identity and a randomized signature, so 6.5 pins the root derivation itself:
    disk.
 2. **KEM double ratchet (self-healing)** (`ratchet.mjs`) — a post-quantum analog
    of the Signal Double Ratchet: a per-message symmetric chain (forward secrecy)
-   plus a **ML-KEM-768 root ratchet on each direction change** (post-compromise
-   security). Satisfies the §4 constraint (KEM, not DH). Full design and honest
+   plus a **ML-KEM root ratchet on each direction change** (ML-KEM-1024 in v2,
+   ML-KEM-768 in v1), giving post-compromise security. Satisfies the §4 posture
+   (post-quantum KEM, no interactive DH). Full design and honest
    caveats in **RATCHET-DESIGN.md**; `node ratchet.mjs` runs its self-test
    (multi-turn conversation, forward secrecy, self-healing after a full state
    compromise, header/ciphertext tamper rejection, out-of-order delivery).

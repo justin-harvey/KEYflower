@@ -1,6 +1,48 @@
 # 🌼 KEYflower — Backlog & Handoff
 
-_Last updated: 2026-12-04_
+_Last updated: 2026-12-05_
+
+## 🔧 Docs & hardening pass (2026-12-05) — `improvements/` reconciled
+
+Worked the `improvements/` review notes into the tree as six milestones; the full
+gate stays green (108 checks; 98 CNSA-only) and all KAT vectors are byte-identical.
+
+- **M1 — README dev-forward rewrite.** Leads with concrete engineering (native
+  ML-KEM-1024 / ML-DSA-87 / HKDF-SHA384 / AES-256-GCM) before the metaphor; adds a
+  metaphor→crypto→"what provides security" translation table; drops the
+  "no public-key trapdoor anywhere" overstatement for three precise PQ pillars;
+  tightens a "Threat model & non-goals" block; promotes the 3-command
+  reproducible-proof box to the top.
+- **M2 — CRYPTO.md alignment.** Opening now scopes `keyflower.mjs` **and**
+  `ratchet.mjs`; §1 reframed as metaphor-vs-vetted-primitives (was HKDF-SHA256 /
+  scrypt only); §4 rewritten to the three-pillar framing + accurate hybrid
+  concatenation wording; fixed a stale "ML-KEM-768 by default" line in §7.
+- **M3 — RATCHET-DESIGN.md + headers.** §5 replaced with a full "Honest Caveats &
+  Threat Boundaries" section (now the source of truth the README/CRYPTO derive
+  from); §6 marks CLI wiring / on-disk sessions / hybrid as shipped, not
+  follow-ups; `keyflower.mjs` header no longer claims "no public-key step" (v2 has
+  ML-DSA-87 signed pollen + ML-KEM ratchet).
+- **M4 — atomic saves (NEW).** Extracted `writeAtomic(file,data,mode=0o600)` in
+  `cli.mjs` (temp-file + `renameSync`, unlink-on-error, pid-stamped temp name);
+  `saveFlower` / `saveSession` and `reseal` all use it, so a crash never truncates
+  a flower or a live ratchet session.
+- **M5 — ratchet hardening (NEW).** `ratchetEncrypt` now rejects a non
+  string/Buffer/Uint8Array plaintext (TypeError, no silent `Buffer.from`
+  coercion); added self-test §10 (a late chain-1 message still decrypts from the
+  skipped-key cache after a direction change into chain 2) and §11 (plaintext
+  guard). MAX_SKIP pre-AEAD behavior is now documented in RATCHET-DESIGN §5.
+- **M6 — crypto/sim gotchas (NEW).** `canonical()` is now injective — it refuses
+  values JSON can't faithfully round-trip (undefined, non-finite numbers, bigint,
+  non-plain objects like Buffers/typed arrays) so signed/hashed bytes are always
+  well-defined; byte-identical for every real input (signatures + KATs unchanged).
+  `suite(undefined)→v1` contract documented as parse-only. `src/world.js`
+  `buildNeighborIndex()` now wraps the bucket cell the same way `neighborsOf()`
+  does, and `neighborsOf()` caps its scan ring at half-grid to avoid toroidal
+  double-visits (both no-ops for in-bounds coords / normal radii).
+
+Not yet done from the review notes: none outstanding. `improvements/` kept as the
+review record (the empty `Untitled Document` is cruft, safe to delete).
+
 
 A software-PUF keystore you grow like a flower: the artificial-life field-sim's
 ever-evolving genome used as **symmetric, post-quantum key material**. Vetted

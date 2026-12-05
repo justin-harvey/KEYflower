@@ -27,7 +27,7 @@
 
 import "./src/guard.mjs"; // FIRST: readable exit on Node < 24 (no ML-KEM / ML-DSA)
 import {
-  readFileSync, writeFileSync, existsSync, mkdirSync, statSync, renameSync,
+  readFileSync, writeFileSync, existsSync, mkdirSync, statSync, renameSync, unlinkSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
@@ -111,9 +111,27 @@ async function newPassphrase() {
 // at-rest flower persistence  (reuses backup()/restore() verbatim)
 // ---------------------------------------------------------------------------
 
-function saveFlower(flower, file, pass) {
+// Crash-safe write: stage the bytes in a sibling temp file in the SAME directory,
+// then renameSync over the target. On any POSIX filesystem the rename is atomic,
+// so `file` is only ever the previous complete blob or the new complete blob —
+// never a truncated half-write. The temp name carries the pid so two processes
+// touching one path don't collide, and it is unlinked on error so a failed write
+// leaves no stray file. Both flowers and sessions hold live key material, so the
+// mode defaults to 0600 even when `file` did not exist before.
+function writeAtomic(file, data, mode = 0o600) {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  writeFileSync(file, backup(flower, pass), { mode: 0o600 });
+  const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
+  try {
+    writeFileSync(tmp, data, { mode });
+    renameSync(tmp, file);
+  } catch (err) {
+    try { unlinkSync(tmp); } catch {}
+    throw err;
+  }
+}
+
+function saveFlower(flower, file, pass) {
+  writeAtomic(file, backup(flower, pass), 0o600);
 }
 
 function loadFlower(file, pass) {
@@ -133,8 +151,7 @@ function loadFlower(file, pass) {
 // 0600/0700 permissions as a flower (see session.mjs). A session carries the
 // LIVE ratchet root, so protect it as you would a flower.
 function saveSession(st, file, pass) {
-  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  writeFileSync(file, sealSession(st, pass), { mode: 0o600 });
+  writeAtomic(file, sealSession(st, pass), 0o600);
 }
 
 function loadSession(file, pass) {
@@ -389,11 +406,8 @@ async function main() {
         if (version === f.suite && !opts.out) { ok(`${src} is already suite v${version}, left as is`); continue; }
         const resealed = sealFile(f, openFile(f, buf)); // dies if it can't open (e.g. grown past it)
         const out = opts.out ?? src;
-        // In place: write a sibling temp file, then rename over the original, so
-        // a crash never leaves a half-written file.
-        const tmp = `${out}.reseal-${process.pid}.tmp`;
-        writeFileSync(tmp, resealed, { mode: statSync(src).mode & 0o777 });
-        renameSync(tmp, out);
+        // Crash-safe in-place rewrite, preserving the source file's mode.
+        writeAtomic(out, resealed, statSync(src).mode & 0o777);
         ok(`resealed ${src} v${version} → v${f.suite}${out === src ? "" : ` → ${out}`}`);
       }
       return;

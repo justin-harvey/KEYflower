@@ -1,6 +1,40 @@
 # 🌼 KEYflower
 
-**A keystore you grow like a garden.**
+**A local-first, post-quantum CLI keystore and KEM double-ratchet messenger built
+on Node 24's native ML-KEM-1024, ML-DSA-87, HKDF-SHA384, and AES-256-GCM.**
+
+It wraps key-state lifecycle in an artificial-life metaphor — "flowers" you
+*plant*, *grow*, and *pollinate* — while keeping every cryptographic operation
+inside vetted primitives. The genome is the key *state container and mixer*; it
+never does the encryption. Requires **Node 24+** (OpenSSL 3.5, for native ML-KEM /
+ML-DSA). Zero build step, zero third-party crypto dependency.
+
+```bash
+npm test                # KATs, tamper checks, suite isolation, whole CLI (108 checks)
+node keyflower.mjs      # proves seed-replay resistance + HKDF-vs-raw-slice entropy
+node ratchet.mjs        # proves forward secrecy + post-compromise self-healing
+```
+
+Those three commands are the whole trust story: every claim below reproduces from
+one of them, and `test/kat.mjs` pins the exact byte outputs in [CRYPTO.md](./CRYPTO.md).
+
+## What provides the security (metaphor → cryptographic reality)
+
+Security readers scan for one question: *is the artificial-life simulation doing
+the encryption?* It is not. Here is the translation in one glance.
+
+| KEYflower term | Cryptographic reality | What actually provides security |
+|---|---|---|
+| **Flower** | Passphrase-encrypted keyfile (`0600`) | PBKDF2-HMAC-SHA384 + AES-256-GCM |
+| **Genome / Growth** | Deterministic state mixer | HKDF-SHA384 salt/context (0 bits of secret) |
+| **Entropy taps** | CSPRNG / out-of-band inputs | `crypto.randomBytes` (the real root entropy) |
+| **Pollen / Pollinate** | Signed, out-of-band key-exchange bundle | shared pollen secret + ML-DSA-87 signature |
+| **Chat session** | Self-healing KEM double ratchet | ML-KEM-1024 + symmetric HKDF chain |
+
+The genome is a *deterministic function of a non-secret seed* — it is worth **0
+bits of key** (see [Two lessons](#two-lessons-baked-in)). Confidentiality,
+integrity, key derivation, key establishment, and signatures all come from the
+standard primitives in that right-hand column, never from the simulation.
 
 ## CNSA 2.0 compliance status
 
@@ -10,7 +44,7 @@
 > NSA's [December 2, 2026 advisory](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/)
 > tells National Security System owners to adopt now. Full CNSA 2.0 compliance
 > also requires a FIPS 140-3 validated crypto module and independent review;
-> neither is in place yet.
+> neither is in place yet. **Algorithm alignment ≠ certification.**
 
 | CNSA 2.0 requirement | KEYflower (suite v2) | Status |
 |---|---|---|
@@ -18,7 +52,7 @@
 | SHA-384 or SHA-512 | SHA-384 and HKDF-SHA384 | ✅ Met |
 | ML-KEM-1024 (key establishment) | ML-KEM-1024 in the double ratchet | ✅ Met |
 | ML-DSA-87 (signatures) | ML-DSA-87 identity; signs pollen, prekeys and releases | ✅ Met |
-| No RSA, ECC or Diffie-Hellman | None used anywhere | ✅ Met |
+| No classical public-key by default | Pure ML-KEM / ML-DSA; X25519 only in opt-in `--hybrid` | ✅ Met (default) |
 | Passphrase KDF (outside CNSA's scope) | PBKDF2-HMAC-SHA384, NIST SP 800-132 | ✅ NIST-approved |
 | FIPS 140-3 validated module | FIPS-mode ready (`npm run test:fips`), but stock Node 24 has no FIPS provider, so not yet run | ⏳ Open |
 | Independent review | Not done; the ratchet is an unaudited implementation of a known pattern | ⏳ Open |
@@ -31,36 +65,22 @@ in FIPS mode). `src/suite.mjs` is the only file that names an algorithm, and
 `npm test` enforces that. Details: [CRYPTO-INVENTORY.md](./CRYPTO-INVENTORY.md)
 and [CRYPTO.md](./CRYPTO.md) §4, §7 and §8.
 
-## What it is
-
-KEYflower turns an ever-evolving artificial-life genome into **symmetric,
-post-quantum key material**. You *plant* a flower, *grow* it over time, and each
-message draws a fresh key from its current state. Two flowers can *pollinate*
-out-of-band to share a secret. The genome is only the key *source and mixer* —
-the cryptography underneath is boring and vetted, never a home-rolled cipher.
-Requires **Node 24+**.
-
-```bash
-node keyflower.mjs      # runs the 8-section self-test / demonstration
-node ratchet.mjs        # runs the self-healing KEM double-ratchet self-test
-npm test                # everything: self-tests, test vectors, CLI, migration
-```
-
 ## The `kf` command line
 
 Tend a flower from the terminal. A flower lives on disk as a **passphrase-wrapped
 file** (the same PBKDF2-HMAC-SHA384 + AES-256-GCM blob `backup()` produces — no
-plaintext key ever hits disk; the file is written mode `0600`). Unlock it with the passphrase
-(prompted with no echo) or the `KEYFLOWER_PASSPHRASE` env var for scripting.
+plaintext key ever hits disk; written mode `0600` via an atomic temp-file +
+rename, so a crash never truncates it). Unlock it with the passphrase (prompted
+with no echo) or the `KEYFLOWER_PASSPHRASE` env var for scripting.
 
 ```bash
 node cli.mjs plant --label marigold --grow 5   # plant & press a new flower
-node cli.mjs info                               # label + generation
+node cli.mjs info                               # label + generation + identity fingerprint
 node cli.mjs encrypt secret.pdf                 # → secret.pdf.kf  (binary-safe)
 node cli.mjs decrypt secret.pdf.kf              # → secret.pdf
 node cli.mjs grow -n 3                           # ratchet forward (older files lock out)
 node cli.mjs pollen -o me.pollen.json           # export signed pollen + your identity fingerprint
-node cli.mjs pollinate --peer them.pollen.json --expect "<their fingerprint>"  # shared root (no DH)
+node cli.mjs pollinate --peer them.pollen.json --expect "<their fingerprint>"  # shared root (out-of-band)
 node cli.mjs passwd                              # re-wrap under a new passphrase
 node cli.mjs migrate                             # upgrade a v1 flower to suite v2 (CNSA 2.0)
 node cli.mjs reseal old.kf                       # re-encrypt a sealed file under the flower's suite
@@ -89,18 +109,35 @@ default flower lives at `~/.keyflower/default.flower`; override with `-f`.
 | `grow(flower, taps, n)` | Advance the flower `n` generations — the one-way **symmetric ratchet** (forward secrecy). |
 | `encrypt` / `decrypt` | AES-256-GCM authenticated encryption with a per-message key. |
 | `pollen(flower)` | Export this flower's pollen (serialized genome, signed with its ML-DSA-87 identity in v2) to hand to a peer. |
-| `pollinate(flower, own, peer, { expectPeerFingerprint })` | Agree a shared root from two pollen grains — **out-of-band key agreement, no Diffie-Hellman** (so it stays post-quantum). Verifies signatures; optionally pins the peer's identity. |
+| `pollinate(flower, own, peer, { expectPeerFingerprint })` | Agree a shared root from two pollen grains — **out-of-band key agreement, no interactive Diffie-Hellman transcript**. Verifies signatures; optionally pins the peer's identity. |
 | `migrate(flower)` | Upgrade a v1 flower to the current suite (keeps its root so old files can be resealed). |
 | `growFromSim(flower, world, …)` | Grow a flower in a live simulation garden; incoming pollen is the secret tap. |
 | `backup` / `restore` | Press a flower to a passphrase-sealed blob (PBKDF2-HMAC-SHA384 + AES-GCM in v2) and revive it later. |
 
-## Why post-quantum?
+## Why post-quantum? (precise claims)
 
-Because it is **symmetric**, not because it is "physical" (it's a file — it can be
-copied). There is no RSA/ECC/DH trapdoor for Shor's algorithm to break, and
-Grover's only halves a symmetric key's strength, so 256-bit keys keep ~128-bit
-post-quantum security. **Key agreement is done out-of-band on purpose** so there
-is no DH transcript to harvest-now-decrypt-later.
+The post-quantum posture rests on three pillars, not on any "physical" property of
+the file (it is a file — it can be copied):
+
+- **256-bit symmetric keys (~128-bit PQ margin).** Root keys, message keys, and
+  AEAD keys are 256-bit secrets derived via HKDF and protected with AES-256-GCM.
+  Grover's algorithm offers only a quadratic speedup on symmetric search, halving
+  effective strength from 256 bits to ~128 bits — the standard PQ-safe margin.
+- **Out-of-band initial key agreement.** `pollinate` combines out-of-band pollen
+  grains with no interactive Diffie-Hellman key exchange, so there is no DH
+  transcript on the wire for a harvest-now-decrypt-later adversary to capture.
+- **Post-quantum asymmetric primitives by default.** Where public-key operations
+  *are* used — ML-KEM for the self-healing root ratchet (`ratchet.mjs`) and
+  ML-DSA for signing pollen, prekey bundles, and releases (suite v2) — they are
+  standardized post-quantum lattice algorithms (FIPS 203 ML-KEM-1024 and FIPS 204
+  ML-DSA-87), never RSA or classical ECC/DH.
+
+The optional **X25519 + ML-KEM hybrid** (`kf chat start --hybrid`) concatenates
+the X25519 shared secret with the ML-KEM shared secret into the root HKDF
+(`ikm = kem_ss || dh_ss`), never XORing them. Because the ML-KEM leg stays intact
+on its own, a quantum break of X25519 alone does not compromise the root — security
+is at least as strong as the stronger leg. X25519 is not in CNSA 2.0, so hybrid is
+opt-in and off by default.
 
 ## Two lessons baked in
 
@@ -111,8 +148,8 @@ is no DH transcript to harvest-now-decrypt-later.
 2. **Never slice the raw weights.** The genome is structured and leaks across
    slices; keys come from an HKDF expansion that measures as full entropy.
 
-The self-test demonstrates both, plus tamper rejection, forward secrecy,
-pollination, and pressing/reviving.
+`node keyflower.mjs` demonstrates both numerically, plus tamper rejection, forward
+secrecy, pollination, and pressing/reviving.
 
 ## Self-healing conversations (the KEM double ratchet)
 
@@ -121,31 +158,44 @@ Double Ratchet: a per-message symmetric chain (forward secrecy) plus a **ML-KEM
 root ratchet on every direction change** (post-compromise security — after a full
 state theft, one clean round-trip locks the attacker back out). The asymmetric
 step is **FIPS 203 ML-KEM-1024** (v2), with the responder's prekey signed by its
-ML-DSA-87 identity, all native in Node 24: post-quantum, no Diffie-Hellman, no
-new dependency. Drive it from the terminal with `kf chat start|send|recv` (above):
-the signed prekey is the invite, `--expect` pins the peer's fingerprint, and the
-session is pressed to disk between messages with the same passphrase envelope as a
-flower.
+ML-DSA-87 identity, all native in Node 24: post-quantum, no interactive Diffie-
+Hellman, no new dependency. Drive it from the terminal with `kf chat start|send|recv`
+(above): the signed prekey is the invite, `--expect` pins the peer's fingerprint,
+and the session is pressed to disk between messages with the same passphrase
+envelope as a flower.
 
 Add `--hybrid` to `kf chat start --role responder` for belt-and-suspenders: each
 root step then also folds an **X25519** ECDH secret in alongside the ML-KEM one
 (concatenated into the root HKDF, never XOR), so the session survives a future
 break of *either* primitive. It is opt-in and advertised inside the responder's
 signed prekey bundle, so both ends agree over an authenticated channel; the
-default stays pure ML-KEM (X25519 is not a CNSA 2.0 algorithm). This strengthens,
-never weakens, the post-quantum claim — security is the max of the two legs.
-Design and honest caveats:
-**[RATCHET-DESIGN.md](./RATCHET-DESIGN.md)**. It implements a known pattern and is
-**not an audited protocol**.
+default stays pure ML-KEM. This strengthens, never weakens, the post-quantum
+claim — security is at least the stronger of the two legs. Design and honest
+caveats: **[RATCHET-DESIGN.md](./RATCHET-DESIGN.md)**. It implements a known
+pattern and is **not an audited protocol**.
 
-## Honest limits
+## Threat model & non-goals
 
-Read **[CRYPTO.md](./CRYPTO.md)** for the full threat model, the precise
-post-quantum argument, and reproducible known-answer test vectors. In short: the
-backup blob escrows the live root key (recoverability vs. forward secrecy
-trade-off), the base `grow` ratchet is forward-secret but self-healing only via
-the KEM double ratchet above, and nonce reuse must be avoided. None of the claims
-here are hand-waved — every vector in CRYPTO.md reproduces from the code.
+Security practitioners trust projects that state their non-goals upfront. The full
+threat model, the precise post-quantum argument, and reproducible known-answer
+vectors are in **[CRYPTO.md](./CRYPTO.md)**. In short:
+
+- **Algorithm alignment ≠ certification.** Suite v2 targets CNSA 2.0 algorithm
+  choices (AES-256, SHA-384, ML-KEM-1024, ML-DSA-87); it does **not** claim FIPS
+  140-3 validation or a third-party audit. The ratchet is an unaudited
+  implementation of a known pattern.
+- **Keyfile, not hardware.** A flower is a file on disk — protected at rest by a
+  passphrase, vulnerable to live RAM/endpoint compromise. The backup blob escrows
+  the live root key (a deliberate recoverability-vs-forward-secrecy trade-off).
+- **Out-of-band trust anchor.** ML-DSA-87 signatures authenticate *integrity*
+  (the pollen/prekey was not altered after signing); `--expect <fingerprint>`
+  authenticates *identity*. Without pinning the fingerprint out-of-band, an
+  attacker controlling invite delivery can substitute their own signed bundle.
+- **Base `grow` is forward-secret, not self-healing on its own.** Post-compromise
+  recovery needs the two-party KEM double ratchet above, and nonce reuse under a
+  given root key must be avoided.
+
+None of these are hand-waved — every vector in CRYPTO.md reproduces from the code.
 
 ---
 

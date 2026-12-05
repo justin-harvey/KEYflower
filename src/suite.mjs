@@ -51,7 +51,11 @@ export const CURRENT = 2;
 export const fipsEnabled = () => nc.getFips() === 1;
 export const cnsaOnly = () => fipsEnabled() || process.env.KEYFLOWER_REQUIRE_CNSA2 === "1";
 
-// Look up a suite. `undefined` means "legacy data with no marker" = v1.
+// Look up a suite. `undefined` deliberately means "legacy data with no suite
+// marker" = v1 — it exists for PARSING stored/received data whose version byte is
+// absent (a v1 file, v1 pollen, a v1 ratchet header). For anything NEW, pass the
+// suite id explicitly (`CURRENT` for new material): never rely on the default,
+// or new data silently lands on v1 (and is then refused in CNSA-only / FIPS mode).
 export function suite(id = 1) {
   const s = SUITES[id];
   if (!s) throw new Error(`unknown KEYflower suite v${id} (this build knows v1, v2)`);
@@ -200,11 +204,32 @@ export function fingerprint(s, pubWire) {
 }
 
 // Deterministic JSON for anything that gets hashed or signed (sorted keys), so
-// signer and verifier always see identical bytes.
+// signer and verifier always see identical bytes. Because the output drives
+// ML-DSA signatures and shared-root derivation, it must be well-defined and
+// INJECTIVE: a value that JSON cannot faithfully round-trip (undefined, a
+// non-finite number, a bigint, or a non-plain object such as a Buffer / typed
+// array / Date / class instance) would either emit invalid JSON (`"k":undefined`)
+// or collide (a Buffer as `{"0":..}`), so it is refused outright rather than
+// silently signed. For every value JSON can represent, the bytes are identical to
+// the previous implementation, so existing signatures and KAT vectors still hold.
 export function canonical(value) {
+  if (value === null) return "null";
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  if (value && typeof value === "object") {
-    return `{${Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${canonical(value[k])}`).join(",")}}`;
+  const t = typeof value;
+  if (t === "string" || t === "boolean") return JSON.stringify(value);
+  if (t === "number") {
+    if (!Number.isFinite(value)) throw new TypeError("canonical(): non-finite numbers are not representable");
+    return JSON.stringify(value);
   }
-  return JSON.stringify(value);
+  if (t === "object") {
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) {
+      throw new TypeError(`canonical(): only plain objects are representable, got ${value.constructor?.name ?? "a non-plain object"}`);
+    }
+    return `{${Object.keys(value).sort().map((k) => {
+      if (value[k] === undefined) throw new TypeError(`canonical(): property ${JSON.stringify(k)} is undefined (not representable)`);
+      return `${JSON.stringify(k)}:${canonical(value[k])}`;
+    }).join(",")}}`;
+  }
+  throw new TypeError(`canonical(): a value of type ${t} is not representable`);
 }

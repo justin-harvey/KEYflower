@@ -185,6 +185,12 @@ function sendStep(s, st) {
 
 export function ratchetEncrypt(st, plaintext) {
   const s = getSuite(st.suite);
+  // Guard the message contract explicitly: Buffer.from() would silently coerce a
+  // number into zero-filled bytes or throw opaquely on an object. Callers pass a
+  // utf8 string or raw bytes (the CLI base64-wraps arbitrary payloads).
+  if (typeof plaintext !== "string" && !Buffer.isBuffer(plaintext) && !(plaintext instanceof Uint8Array)) {
+    throw new TypeError("ratchetEncrypt: plaintext must be a string, Buffer, or Uint8Array");
+  }
   if (st.needSendStep) { sendStep(s, st); st.needSendStep = false; } // direction change → KEM step
   if (!st.CKs) throw new Error("no sending chain (responder must receive before it can send)");
   const { messageKey, next } = chainKDF(s, st.CKs);
@@ -397,6 +403,31 @@ function demo() {
   const good9 = ratchetEncrypt(ha, "x");
   const noDh = { ...good9, header: { ...good9.header } }; delete noDh.header.dh;
   ok(tries(() => ratchetDecrypt(cloneState(hb), noDh)) === null, "a hybrid step with its X25519 key removed is refused (no KEM-only fallback)");
+
+  // 10. Skipped-key cache survives a direction change (cross-chain late delivery).
+  //     A message from chain 1 can arrive AFTER the conversation has turned around
+  //     into chain 2; because the cache is keyed by the sender's public key, not a
+  //     per-session counter, the late message still decrypts from the cache. This
+  //     exercises the skipped lookup before the `header.pub !== peerPubWire` branch
+  //     across a KEM step.
+  console.log("\n10. Skipped-key cache survives a direction change (cross-chain late delivery)");
+  [alice, bob] = makePair();
+  const a0 = ratchetEncrypt(alice, "chain1 #0");
+  const a1 = ratchetEncrypt(alice, "chain1 #1");
+  const a2 = ratchetEncrypt(alice, "chain1 #2");
+  ok(ratchetDecrypt(bob, a2) === "chain1 #2", "Bob receives chain-1 #2 first (caches #0,#1)");
+  ratchetDecrypt(alice, ratchetEncrypt(bob, "turn")); // direction change → chain 2 is coming
+  const b0 = ratchetEncrypt(alice, "chain2 #0");       // fresh sending chain (new pub)
+  ok(ratchetDecrypt(bob, b0) === "chain2 #0", "Bob follows the turn into chain 2");
+  ok(ratchetDecrypt(bob, a0) === "chain1 #0", "a late chain-1 message still decrypts from the cache after the direction change");
+  ok(ratchetDecrypt(bob, a1) === "chain1 #1", "and the second late chain-1 message too");
+
+  // 11. Message contract: a non-string / non-bytes plaintext is rejected cleanly.
+  console.log("\n11. Plaintext type guard");
+  [alice] = makePair();
+  ok(tries(() => ratchetEncrypt(alice, 1234)) === null, "a numeric plaintext is refused (no silent Buffer coercion)");
+  ok(tries(() => ratchetEncrypt(alice, { not: "bytes" })) === null, "an object plaintext is refused");
+  ok(ratchetEncrypt(alice, Buffer.from("raw bytes")) != null, "a Buffer plaintext is accepted");
 
   console.log(`\nDone.${process.exitCode ? " (some checks FAILED)" : " all checks passed."}`);
 }

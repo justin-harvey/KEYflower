@@ -193,14 +193,21 @@ export class World {
   // organism. O(n), cheap: at maxPop 2500 over a 128x128 grid buckets stay tiny,
   // and bodies are small, so both structures stay light.
   buildNeighborIndex() {
-    const W = this.cfg.W;
+    const W = this.cfg.W, H = this.cfg.H;
     const grid = this._grid;
     const members = this._orgMembers;
     grid.clear();
     members.clear();
     for (const p of this.particles) {
       if (p.energy <= 0) continue;
-      const key = (p.y | 0) * W + (p.x | 0);
+      // Wrap the bucket cell the SAME way neighborsOf() wraps its lookups, so a
+      // coordinate that is momentarily out of [0,W)×[0,H) (not yet re-wrapped, or
+      // numerically on the boundary) still indexes the cell a query will read,
+      // instead of a phantom key the lookup can never hit. For already-wrapped
+      // in-bounds coordinates this is byte-identical to `(p.y|0)*W+(p.x|0)`.
+      const gx = (((p.x | 0) % W) + W) % W;
+      const gy = (((p.y | 0) % H) + H) % H;
+      const key = gy * W + gx;
       let b = grid.get(key);
       if (!b) { b = []; grid.set(key, b); }
       b.push(p);
@@ -218,7 +225,11 @@ export class World {
   neighborsOf(x, y, radius, out = this._nbrScratch) {
     out.length = 0;
     const W = this.cfg.W, H = this.cfg.H;
-    const r = Math.max(1, Math.ceil(radius));
+    // Cap the scan ring at half the grid: beyond that a toroidal ring would wrap
+    // onto the same cell twice and push a neighbor into `out` more than once. For
+    // the normal small radii (adhereRange ≈ 8 on a 128×128 field) this never
+    // binds, so the usual query is unchanged.
+    const r = Math.min(Math.max(1, Math.ceil(radius)), (Math.min(W, H) / 2) | 0);
     const r2 = radius * radius;
     const cx = x | 0, cy = y | 0;
     for (let dy = -r; dy <= r; dy++) {

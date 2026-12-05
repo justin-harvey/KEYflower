@@ -23,13 +23,16 @@
 //
 // WHY IT'S POST-QUANTUM (the honest version)
 // ------------------------------------------
-// NOT because it is "physical" — it's a file; it can be copied. It is quantum-
-// resistant because it is SYMMETRIC: Shor's algorithm only breaks public-key
-// (RSA/ECC) trapdoors, of which this scheme has NONE. Grover's only halves the
-// effective key length, so our 256-bit keys keep ~128-bit post-quantum security.
-// The one classically-public-key-shaped step — key agreement — is deliberately
-// done as an OUT-OF-BAND pollen exchange, so there is no Diffie-Hellman for a
-// quantum computer to break.
+// NOT because it is "physical" — it's a file; it can be copied. It rests on three
+// pillars (see CRYPTO.md §4): (1) keys are 256-bit SYMMETRIC secrets, so Grover's
+// only halves the effective length and 256-bit keys keep ~128-bit PQ security;
+// (2) key agreement is an OUT-OF-BAND pollen exchange, so there is no interactive
+// Diffie-Hellman transcript for a quantum computer to harvest-now-decrypt-later;
+// (3) the public-key operations that DO exist are post-quantum lattice primitives,
+// not Shor-breakable RSA/ECC — v2 flowers carry an ML-DSA-87 identity that signs
+// their pollen (§ below), and the two-party ratchet (ratchet.mjs) establishes keys
+// with ML-KEM. The optional ratchet hybrid adds X25519 as a strictly-additive
+// classical leg; it never replaces the ML-KEM leg, so the PQ claim stands.
 //
 // THE TWO DESIGN LESSONS BAKED IN (demonstrated at the bottom)
 // ------------------------------------------------------------

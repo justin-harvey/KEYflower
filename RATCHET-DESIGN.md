@@ -145,33 +145,103 @@ nonce), so the (key, nonce) pair is unique by construction — no nonce-reuse ri
 **Out of order.** A bounded skipped-message-key cache lets normal reordering and
 small gaps within a chain decrypt. Documented limits below.
 
-## 5. Honest caveats (go verbatim into CRYPTO.md)
+## 5. Honest Caveats & Threat Boundaries
 
-- **This is an implementation of a known pattern, not an audited protocol.** It
-  faithfully follows the Signal double ratchet with a FIPS 203 ML-KEM step; it has
-  **not** had formal analysis or third-party review. Don't protect lives with it.
-- **PCS is not instant.** Healing takes effect only after a *direction change*
-  whose KEM private key the attacker never held. A passive attacker who keeps
-  re-stealing state each round never lets it heal (standard double-ratchet limit).
+`ratchet.mjs` implements a well-known cryptographic pattern (a symmetric
+per-message hash ratchet combined with an asymmetric KEM root ratchet), using
+standard primitives from Node 24 / OpenSSL 3.5 (`ML-KEM-1024`, `ML-DSA-87`,
+`HKDF-SHA384`, `AES-256-GCM`, and opt-in `X25519`). It has **not** undergone an
+independent cryptographic audit or formal verification. This section is the
+source of truth; the matching boundaries in CRYPTO.md §3/§4 and the README are
+derived from it.
+
+### What this ratchet guarantees (assuming sound endpoints & verified keys)
+
+- **Forward secrecy per message.** Each message key is derived via one-way
+  `HKDF` and immediately replaced by the next chain key (`chainKDF`). Once a
+  message is sent or decrypted and its key discarded, compromising the current
+  session state cannot decrypt past messages.
+- **Post-compromise security (self-healing) on direction changes.** If an
+  attacker snapshots a party's full live session state at time *t*, one clean
+  round-trip (`sendStep` → `recvStep` → `sendStep`) folds fresh `ML-KEM` (and, in
+  hybrid mode, `X25519`) shared secrets into the root chain via `rootKDF`,
+  locking out the passive snapshot.
+- **Authenticated headers & downgrade resistance.** Every message header (`v`,
+  `pub`, `ct`, `pn`, `n`, and `dh` when hybrid is active) is bound as AEAD
+  additional authenticated data (`AAD`). Suite mismatches, missing KEM/DH
+  material, and altered headers cause `ratchetDecrypt` to throw before returning
+  plaintext.
+- **Post-quantum key establishment by default.** Suite v2 uses `ML-KEM-1024`
+  (FIPS 203) and `ML-DSA-87` (FIPS 204) with no classical Diffie-Hellman or ECC
+  dependency. Opt-in `--hybrid` mode concatenates an `X25519` shared secret
+  alongside the `ML-KEM-1024` secret (`ikm = kem_ss || dh_ss`), preserving the
+  post-quantum guarantee while adding classical defense-in-depth.
+
+### What it does NOT protect against (explicit boundaries)
+
+- **Continuous or active-MITM state compromise.** Post-compromise security is not
+  instantaneous. Healing requires a full direction change using fresh KEM
+  keypairs the attacker never observed. An attacker who continuously exfiltrates
+  state on every turn — or who holds a compromised endpoint and actively injects
+  forged KEM steps — prevents recovery.
 - **A whole chain can still be lost.** Because the KEM ciphertext rides on every
   message of a chain, *any* surviving message establishes the step — but if
   *every* message of a new chain is dropped, the next chain can't be reached (the
   root never advances past it). Real deployments resend / use sender-keys; out of
-  scope. The per-message header carries the full public key + ciphertext (~4.2 KB in v2),
-  the price of that reordering robustness.
-- **Single conversation, single device.** No multi-device fan-out, no session
-  export/resumption across processes yet (state is in-memory). The skipped-key
-  cache is bounded (default 1024) to cap a memory-exhaustion vector.
-- **Metadata still leaks** (who talks to whom, when, message sizes). Unchanged.
-- **The PQ claim stays unqualified.** ML-KEM is the only public-key primitive and
-  it is post-quantum; HKDF/AES-GCM are symmetric. No Shor target anywhere.
+  scope. The per-message header carries the full public key + ciphertext (~4.2 KB
+  in v2), the price of that reordering robustness.
+- **Unverified out-of-band identity.** In suite v2, `ML-DSA-87` signatures prove
+  that a prekey bundle was not modified after signing, **not** who generated it.
+  If the initiator does not pin the responder's identity fingerprint out-of-band
+  (`--expect` / `peerIdentity`), an active attacker who controls initial invite
+  delivery can substitute their own signed prekey bundle.
+- **Unauthenticated skip-window CPU/memory probing (`MAX_SKIP`).** Header fields
+  (`pn`, `n`) are authenticated via the AES-GCM tag *after* `skipRecv` advances
+  the receiving chain. A network sender delivering forged packets with large `n`
+  or `pn` values can force up to `MAX_SKIP` (1,024) HKDF derivations per packet
+  before AEAD verification fails. The cap bounds it to a few milliseconds of CPU
+  and a bounded cache; it is a minor DoS surface, not a confidentiality break.
+- **Single conversation, single device.** No multi-device fan-out. Sessions
+  **are** now persisted between CLI invocations (`session.mjs` seals the live
+  ratchet to disk under the same passphrase envelope as a flower, mode `0600`),
+  but there is no cross-device session sync or multi-party fan-out.
+- **Metadata & traffic analysis.** Ciphertext lengths reflect plaintext lengths
+  (no padding), and ratchet headers expose key-rotation boundaries and message
+  counters (`pn`, `n`) in the clear (authenticated, not encrypted).
+- **At-rest & endpoint compromise.** Between CLI invocations, session state is
+  stored on disk inside a passphrase-encrypted envelope (`0600`). Weak
+  passphrases, malware, RAM scraping, or a compromised OS/Node runtime are out
+  of scope.
+- **FIPS 140-3 & formal certification.** Suite v2 aligns with CNSA 2.0 algorithm
+  choices (`ML-KEM-1024`, `ML-DSA-87`, `SHA-384`, `AES-256`), but running on
+  stock Node 24 does not provide a FIPS 140-3 validated cryptographic module.
 
-## 6. Scope of the first cut
+### The PQ claim, stated precisely
 
-`ratchet.mjs`, standalone, importing only `node:crypto` (keeps `keyflower.mjs`
-and its pinned KAT vectors untouched): `init{Initiator,Responder}`,
-`ratchetEncrypt`, `ratchetDecrypt`, a bounded skipped-key cache, and a self-test
-demonstrating a multi-turn conversation, within-chain forward secrecy,
-**self-healing after a full state compromise**, header/ciphertext tamper
-rejection, and out-of-order delivery. CLI wiring, on-disk session persistence,
-QR transport, and the hybrid option are follow-ups (see BACKLOG).
+By default ML-KEM and ML-DSA are the only public-key primitives, and both are
+post-quantum; `HKDF`/`AES-GCM` are symmetric, so there is no Shor target anywhere.
+With `--hybrid` on, `X25519` is added as a *strictly additive* classical leg
+(concatenated, never XORed): it can only strengthen the root, because the ML-KEM
+leg still carries the post-quantum claim on its own.
+
+## 6. Scope, and what has shipped since
+
+The first cut was `ratchet.mjs` standalone, importing only the suite layer
+(keeping `keyflower.mjs` and its pinned KAT vectors untouched):
+`init{Initiator,Responder}`, `ratchetEncrypt`, `ratchetDecrypt`, a bounded
+skipped-key cache, and a self-test demonstrating a multi-turn conversation,
+within-chain forward secrecy, **self-healing after a full state compromise**,
+header/ciphertext tamper rejection, and out-of-order delivery.
+
+Shipped since (all covered by `npm test`):
+
+- **CLI wiring** — `kf chat start|send|recv|live` drive the ratchet from the
+  terminal; the signed prekey is the invite and `--expect` pins the peer.
+- **On-disk session persistence** — `session.mjs` seals the live session under
+  the same passphrase envelope as a flower (`0600`), so a conversation survives
+  across process invocations without desyncing the ratchet.
+- **The X25519 + ML-KEM hybrid** — now an authenticated opt-in (§2), not a
+  follow-up.
+
+Still ahead (see BACKLOG): QR / out-of-band transport for pollen + prekey,
+multi-device session sync, and third-party review before any non-toy use.
