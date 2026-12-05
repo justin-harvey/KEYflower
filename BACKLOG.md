@@ -2,6 +2,27 @@
 
 _Last updated: 2026-12-05_
 
+## ▶ NEXT SESSION PICKUP
+
+State is clean: `main` @ `64549d6`, working tree clean, fully pushed; gate green
+**108/108 (98 CNSA-only)** re-verified 2026-12-05 on Node 24. The 2026-12-05 docs
+& hardening pass (below) is fully landed and reconciled. Nothing is half-done.
+
+- **ENV GOTCHA (hit 2026-12-05):** Node 24 was *not installed* on the machine this
+  session (prior sessions had it) — reinstalled `v24.23.0` via `nvm install 24`.
+  The gate FAILS on Node 22 (guard refuses + native ML-KEM/ML-DSA absent). Always
+  `nvm use 24` before `npm test` or any crypto work.
+- **Top agent-doable next (do first if revisited):** the two optional crypto/
+  ratchet hardening items under "Open follow-ups" below — (1) 12-byte nonce
+  length/type assert in `seal`/`open` (`src/suite.mjs`), (2) per-receiving-chain
+  scoping of the skipped-key cache (`ratchet.mjs`). Small, self-contained, testable
+  against the existing gate; neither is a defect in shipped crypto.
+- **Human / external track (unchanged, all non-blocking):** publish a signed
+  release artifact + tagged release (ML-DSA-87 key exists offline at
+  `~/Claudia/keyflower-internal-docs/release.key`); real-device acoustic (GGwave)
+  optics via `npm run phone-serve`; 3rd-party crypto review; run M6 fips tooling on
+  a real FIPS host.
+
 ## 🔧 Docs & hardening pass (2026-12-05) — `improvements/` reconciled
 
 Worked the `improvements/` review notes into the tree as six milestones; the full
