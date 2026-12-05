@@ -207,14 +207,71 @@ to post-quantum material (the sig/pubkey are ~10 KB of incompressible random byt
    QR is therefore DONE and real-device-proven (Phases 0–2 shipped, Phase 4 confirm
    gate live, Phase 5 the QR half of the docs). **The next build is BLE.**
 
-### ▶ NEXT SESSION = Phase 3 BLE (the remaining transport)
+### ▶ DECISION 2026-12-04: BLE DROPPED → QR / WebRTC-LAN / GGwave stack
 
-Web Bluetooth GATT as a second transport *skin* over the exact same signed grain.
-Nothing about the crypto changes: BLE's encrypted pairing secures the *link*, the
-grain's ML-DSA-87 signature + the Phase-1 fingerprint confirm secure the *content*.
-All of it lives in `site/pollinate.html` (+ a small `site/lib/ble-transport.mjs`,
-mirroring how `qr-transport.mjs` is a pure, testable module). The npm package stays
-zero-dep; Web Bluetooth is a browser API, no new dependency.
+**Phase 3 is no longer BLE.** Web Bluetooth is **central-only** — a browser can be
+a GATT *client* but never a *peripheral* — so two browsers both running the page are
+both centrals and **pure browser↔browser BLE is impossible with the API**. The
+"BLE = primary, bidirectional" row was not buildable as framed, and neither of us
+has a GATT peripheral to test a central-only path against. So BLE is dropped.
+
+The replacement transport tier (Justin's call, 2026-12-04), **all over one shared
+rateless core**:
+
+| Tier | Transport | Works on | Role |
+|------|-----------|----------|------|
+| 1 (root/default) | **Animated QR** | any camera incl. iOS, offline | default; already shipped + real-device-proven |
+| 2 (when QR impractical) | **WebRTC data channel (LAN)** | any modern browser incl. iOS Safari | fast bidirectional 23 KB on a trusted LAN; needs a signaling handshake (reuse QR/paste, no server) |
+| 3 (universal air-gap fallback) | **GGwave acoustic** | speaker + mic, any browser | MFSK over Web Audio; survives no-camera / no-network; needs vendored `ggwave` WASM |
+| base | File / paste / stdin | CLI, everything | shipped (Phase 0) |
+
+**Shared rateless core — DONE this session (2026-12-04):** `site/lib/fountain.mjs`
+— a pure LT (Luby Transform) fountain codec, transport-neutral, zero-dep, no DOM / no
+`node:crypto` / no `CompressionStream` (gzip stays one layer up in the skin). The
+sender emits an endless stream of droplets (each an XOR of a random subset of source
+blocks, seeded so a droplet carries only its 4-byte seed + 20-byte header + symbol);
+the receiver peels the payload once it has collected ~K·(1+ε) droplets — **any**
+K·(1+ε), not specific ones. This is the rateless property the acoustic path needs
+(GGwave loses whole bursts to a cough/car). CRC-32 of the whole payload is the
+stop/reassembly guard; per-packet integrity is the transport's job (QR ECC / GGwave
+Reed-Solomon / WebRTC reliable mode); end-to-end authenticity stays the grain's
+ML-DSA-87 sig + the Phase-1 fingerprint confirm. Tested headless: `test/fountain.mjs`
+(`npm run test:fountain`, 15 checks) — clean round-trip at grain size, a lossy (25%
+drop) + reordered + duplicating channel, foreign-stream rejection, K=1 / single-byte
+/ exact-multiple degenerate sizes, the CRC guard, and a crc32 KAT. It is zero-dep so
+it *could* fold into the main gate; kept standalone like `test:camera` for now.
+
+**▶ NEXT SESSION = steps 1 then 2 below (step 3 after).** The shared core is done;
+the immediate next session migrates QR onto it (step 1), then builds the WebRTC LAN
+skin (step 2). GGwave (step 3) is the session after. Each is roughly one session.
+
+**NEXT (pick a skin — each is roughly a session):**
+1. **Migrate QR onto the fountain core.** Today `qr-transport.mjs` is *indexed*
+   (needs every `KF2Q:<seq>` frame). Re-skin it to render fountain droplets
+   (base64 of the droplet bytes) and feed the shared decoder — makes the looping QR
+   tolerant of permanently-lost frames too, and unifies all transports on one engine.
+   Keep the proven indexed path until the fountain QR is real-device-checked.
+2. **WebRTC LAN skin** (`site/lib/webrtc-transport.mjs` + a `#xport-webrtc` panel):
+   `RTCPeerConnection` + a reliable ordered datachannel; **serverless signaling** by
+   exchanging the SDP offer/answer (and ICE) over the QR/paste surface we already
+   have (offer/answer are ~1–4 KB → a couple QR frames). Testable laptop↔phone via
+   `npm run phone-serve`. Reuse the fountain core (or send the gzipped blob straight
+   over the reliable channel — droplets are overkill on a lossless channel, but one
+   engine is simpler).
+3. **GGwave acoustic skin** (`site/lib/audio-transport.mjs` + `#xport-audio`): vendor
+   `ggwave` WASM (provenance + shasum in `VENDOR.md`, exactly like jsQR/qrcode), map
+   fountain droplets → MFSK bursts on a loop via Web Audio, capture with
+   `getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})`
+   (browsers delete high-freq data tones otherwise), FFT-decode → droplets → shared
+   decoder. GGwave's own Reed-Solomon handles per-burst integrity. Smaller blocks
+   (~64–140 B) suit audio — `createEncoder(bytes,{blockSize:140})`.
+
+**Then:** Phase 5 docs — transport matrix (paste/QR/WebRTC/GGwave), the iOS/Chromium
+reality (QR+WebRTC+GGwave all work on iOS; only BLE didn't, which is why it's gone),
+"the link transport is swappable, the grain's signature + fingerprint confirm secure
+the content," and the zero-dep note (browser-vendored libs isolated to the page).
+
+**Original BLE plan (SUPERSEDED 2026-12-04, kept for the record):**
 
 **Hard constraints / facts to carry in:**
 - **Chromium-only, and HTTPS/secure-context-only.** `navigator.bluetooth` is absent
