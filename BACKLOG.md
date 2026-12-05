@@ -193,10 +193,17 @@ to post-quantum material (the sig/pubkey are ~10 KB of incompressible random byt
    reuses any cached full Chromium under `~/.cache/ms-playwright`; deliberately NOT in
    the zero-dep `npm test` gate (it borrows playwright). The grain round-trips through
    the live video decode + per-rAF capture + out-of-order/looped reassembly, not just
-   the pure protocol. **Still genuinely untested = real-device optics only** (phone
-   autofocus/lighting/cheap-camera frame drops at 200 ms cycle); that needs a human
-   with a phone: serve `site/` over https/localhost, show a grain on a laptop, scan.
-   If a real phone misses frames, slow the 200 ms interval or lower `chunkChars`.
+   the pure protocol.
+   **Real-device scan VERIFIED 2026-12-04** on an actual phone via `npm run phone-serve`
+   (`scripts/phone-serve.mjs` — LAN HTTPS, self-signed cert SAN'd for the LAN IP, since
+   a phone on the LAN isn't localhost and `getUserMedia` needs a secure context): laptop
+   showed the animated QR (grain loaded via "Load file"), phone read all frames → bar
+   filled → fingerprint confirmed → peer pollen downloaded. Two UX fixes fell out
+   (commit `279b2b6`): the scan `<video>` was mirrored (`scaleX(-1)`, wrong for the rear
+   camera — decode never affected) → removed; and the sender QR was too small/glare-washed
+   → canvas 340→560 render, 320→440 display + white padding. Phases 0–4 of QR are now
+   real-device-proven. (If a weak camera ever misses frames: slow the 200 ms interval or
+   lower `chunkChars`.)
 2. **Phase 3 (BLE)** per the spec above — the biggest remaining build, Chromium-only.
 3. Phase 4 is effectively already shipped by Phase 1's confirm gate; wiring BLE into
    it is the only work. Phase 5 docs last.
