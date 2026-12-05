@@ -130,8 +130,8 @@
         <span class="term" tabindex="0" data-tip="A two-party chat protocol that rotates keys on every message and heals after a leak using ML-KEM-1024.">double-ratchet</span>
         tunnel on Node 24+: grow keys like a garden, pair out of band, and wrap CLI or AI agent streams with zero third-party crypto deps.</p>
       <div class="cta">
-        <a class="btn" href="bouquet.html">Open the bouquet demo &rarr;</a>
-        <a class="btn ghost" href="pollinate.html">Pollinate two flowers &rarr;</a>
+        <a class="btn" href="bouquet.html">How the mechanics work &rarr;</a>
+        <a class="btn ghost" href="pollinate.html">Open pollination demo &rarr;</a>
       </div>
     </div>
   </header>
@@ -341,13 +341,19 @@
 <span class="k">node</span> keyflower.mjs
 <span class="c"># prove forward secrecy + post-compromise self-healing</span>
 <span class="k">node</span> ratchet.mjs
-<span class="c"># the full gate: KATs, CLI, chat, hybrid, tunnels, MCP, policy, FIPS readiness (120 checks)</span>
+<span class="c"># L1-L3 living flower: memory ticks, stable storage keyring, timed migration</span>
+<span class="k">node</span> living.mjs
+<span class="k">node</span> storage.mjs
+<span class="k">node</span> migration.mjs
+<span class="c"># the full gate: KATs, CLI, chat, hybrid, tunnels, MCP, policy, living L1-L3, FIPS (143 checks)</span>
 <span class="k">npm</span> test</pre>
-      <p class="muted">The gate runs 120 checks: both lessons, tamper
+      <p class="muted">The gate runs 143 checks: both lessons, tamper
         rejection, forward secrecy, pollination, pressing then reviving a flower,
         the self-healing chat (pure v2, hybrid, and live), the agent/MCP tunnel
-        and policy suites, and a FIPS-readiness probe. The ratchet and reliable
-        framing are unaudited implementations of known patterns.
+        and policy suites, the living-flower L1-L3 modules (in-memory ticks,
+        stable storage keys, timed migration), and a FIPS-readiness probe. The
+        ratchet and reliable framing are unaudited implementations of known
+        patterns.
         Releases are signed with the project's <b>ML-DSA-87</b> key, so a
         published build can be checked against <code>keys/release.pub</code>. The
         full threat model, reproducible known-answer vectors, and tunnel gates
@@ -358,15 +364,16 @@
     </section>
 
     <section>
-      <p class="kicker">The bouquet</p>
-      <h2>One lineage, one bouquet</h2>
-      <p>The flowers on this site show what the genome looks like when it blooms.
-        On the <a href="bouquet.html">demo page</a>, a seed sets the family's first
-        ancestor, growing steps it one generation forward (it only goes forward),
-        and cross-pollination breeds two families into one child. That is how a
-        KEYflower genome changes over time. Plant the same seed and the same
-        bouquet grows back; grow it or cross it and the bunch turns into something
-        new.</p>
+      <p class="kicker">How the mechanics work</p>
+      <h2>One lineage, <span class="lead">four key roles</span></h2>
+      <p>The flowers on this site illustrate how a KEYflower genome evolves.
+        On the <a href="bouquet.html">mechanics explainer</a>, you can walk
+        through how deterministic seeds differ from secret entropy taps, why
+        growth is one-way while stored files stay readable under a separate
+        storage keyring, how off-wire pollination skips Diffie-Hellman, and how
+        self-healing ML-KEM-1024 sessions and timed migration recover after a
+        leak. For a live hands-on cross-device swap, open the
+        <a href="pollinate.html">pollination demo</a>.</p>
       <p class="flower-note">Flower animations are the open "flowers" ASCII set,
         reused unmodified. Each bloom is a PixiJS vector scene sampled down into
         a character ramp.</p>
@@ -375,8 +382,8 @@
 
   <footer>
     KEY<span style="color:var(--gold)">flower</span> · grown from an artificial-life
-    field simulation · <a href="bouquet.html">bouquet demo</a> ·
-    <a href="pollinate.html">pollinate</a>
+    field simulation · <a href="bouquet.html">mechanics explainer</a> ·
+    <a href="pollinate.html">pollination demo</a>
   </footer>
 
   <script>
