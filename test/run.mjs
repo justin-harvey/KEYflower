@@ -493,4 +493,14 @@ section("14. Concurrent stdio MCP bridge & fault injection (M2 + M3)");
   if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
 }
 
+// ---------------------------------------------------------------------------
+// 15. Policy boundary, fixed-bucket padding & task epoch rotation (M5)
+// ---------------------------------------------------------------------------
+section("15. Policy boundary, fixed-bucket padding & task epoch rotation (M5)");
+{
+  const r = spawnSync(process.execPath, [join(ROOT, "test", "m5-policy-lifecycle.mjs")], { encoding: "utf8" });
+  check(r.status === 0, "test/m5-policy-lifecycle.mjs exits clean");
+  if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
+}
+
 console.log(`\n${fail ? "✗" : "✓"} ${pass} passed, ${fail} failed.`);

@@ -33,6 +33,9 @@ import {
   initInitiator, initResponder, ratchetDecrypt,
 } from "../ratchet.mjs";
 import { DEFAULT_MAX_FRAME_BYTES, parseWireFrame } from "../src/tunnel-session.mjs";
+import {
+  DEFAULT_PAD_BUCKET, validatePadBucket, padPlaintext, unpadPlaintext,
+} from "./padding.mjs";
 
 export const ENVELOPE_VERSION = 1;
 export const DEFAULT_MAX_UNACKED = 2048;
@@ -194,6 +197,7 @@ export function createReliableSession({
   maxSeenIds = DEFAULT_MAX_SEEN_IDS,
   maxFrameBytes = DEFAULT_MAX_FRAME_BYTES,
   autoRekeyOnChainLoss = true,
+  padBucket = DEFAULT_PAD_BUCKET,
 } = {}) {
   if (!actor || typeof actor.send !== "function" || typeof actor.recv !== "function") {
     throw new TypeError("createReliableSession requires a tunnel session actor from src/tunnel-session.mjs");
@@ -210,6 +214,7 @@ export function createReliableSession({
   if (!Number.isInteger(maxFrameBytes) || maxFrameBytes <= 0) {
     throw new RangeError("maxFrameBytes must be a positive integer");
   }
+  const padBucketSize = validatePadBucket(padBucket);
   if (flower != null && (!flower || !Buffer.isBuffer(flower.rootKey))) {
     throw new TypeError("flower must be a pollinated flower with a rootKey Buffer");
   }
@@ -389,7 +394,8 @@ export function createReliableSession({
     const prevNextSeq = nextSeq;
 
     try {
-      await actor.send(plaintext, {
+      const wirePlaintext = padBucketSize > 0 ? padPlaintext(plaintext, padBucketSize) : plaintext;
+      await actor.send(wirePlaintext, {
         onEncrypted(frame) {
           assignedSeq = nextSeq;
           const entry = { seq: assignedSeq, epoch, frame };
@@ -705,8 +711,12 @@ export function createReliableSession({
         // lastPeerSeq are ONLY updated inside onDecrypted (after GCM verifies!).
         let plaintext;
         try {
-          plaintext = await actor.recv(env.frame, {
-            onDecrypted(_plain, msg) {
+          await actor.recv(env.frame, {
+            onDecrypted(rawPlain, msg) {
+              const decoded = padBucketSize > 0
+                ? unpadPlaintext(rawPlain, { required: true, bucketSize: padBucketSize })
+                : rawPlain;
+              plaintext = decoded;
               if (pendingConfirmLine) pendingConfirmLine = null;
               recordSeenId(idKey, msg.tag);
               recordPeerSeq(env.seq);
@@ -805,6 +815,7 @@ export function createReliableSession({
           duplicatesSuppressed,
           rekeysCompleted,
           replayedFrames,
+          padBucket: padBucketSize,
           pendingRekey: !!(pendingRekey || pendingRekeyChallenge || pendingConfirmLine),
           canRekey: canRekey(),
         };

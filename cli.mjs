@@ -55,6 +55,9 @@ import {
   bindBridgeToListener,
   bindBridgeToClient,
 } from "./tunnel/net-transport.mjs";
+import { loadPolicyFile } from "./tunnel/mcp-policy.mjs";
+import { DEFAULT_PAD_BUCKET, validatePadBucket } from "./tunnel/padding.mjs";
+import { rotateTaskEpoch } from "./tunnel/lifecycle.mjs";
 
 // ---------------------------------------------------------------------------
 // paths & small utilities
@@ -316,6 +319,7 @@ function openOrInitTunnel({
   hybrid,
   force,
   maxFrameBytes,
+  padBucket = DEFAULT_PAD_BUCKET,
   label,
 }) {
   const ckptFile = `${sessionFile}.ckpt`;
@@ -386,6 +390,7 @@ function openOrInitTunnel({
     flower,
     expectPeerFingerprint: expect ?? null,
     maxFrameBytes,
+    padBucket,
   });
 
   return { actor, reliable };
@@ -395,7 +400,10 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
 
   kf plant [--label NAME] [--grow N] [-f FILE] [--force]   plant & press a new flower
   kf info  [-f FILE]                                        show label + generation
-  kf grow  -n N [-f FILE]                                   ratchet forward N generations
+  kf grow  [-n N] [--task NAME] [--tenant NAME] [--retire-session FILE] [-f FILE]
+                                                            ratchet forward N generations (locks out prior
+                                                            .kf task/tenant artifacts; optionally scrubs
+                                                            and removes retired tunnel session/ckpt files)
   kf encrypt <in> [-o OUT] [-f FILE]                        seal a file to the flower
   kf decrypt <in> [-o OUT] [-f FILE]                        open a sealed file
       (<in> or -o may be "-" for stdin/stdout; piping needs KEYFLOWER_PASSPHRASE)
@@ -422,22 +430,27 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
 
   kf tunnel listen --listen <unix:///path|tcp://host:port> [-f FILE] [-s SESSION]
         [--invite OUT.json] [--expect FPR] [--hybrid] [--framing line|length]
-        [--idle-ms MS] [--max-frame BYTES] [--json] [--no-reconnect] [--strict] [--force]
+        [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES] [--json]
+        [--no-reconnect] [--strict] [--force]
         [--tls --tls-cert PEM --tls-key PEM [--tls-ca PEM --tls-request-cert]]
                                                             listen for a ratcheted line tunnel (stdio <-> net)
   kf tunnel connect --connect <unix:///path|tcp://host:port> [-f FILE] [-s SESSION]
-        [--invite PEER.json] [--expect FPR] [--framing line|length] [--idle-ms MS]
-        [--max-frame BYTES] [--json] [--no-reconnect] [--force]
+        [--invite PEER.json] [--expect FPR] [--framing line|length] [--pad-bucket BYTES]
+        [--idle-ms MS] [--max-frame BYTES] [--json] [--no-reconnect] [--force]
         [--tls [--tls-ca PEM] [--tls-cert PEM --tls-key PEM] [--tls-servername HOST]]
                                                             connect to a ratcheted line tunnel (stdio <-> net)
 
   kf mcp serve --listen <unix:///path|tcp://host:port> [-f FILE] [-s SESSION]
-        [--invite OUT.json] [--expect FPR] [--hybrid] [--framing line|length]
-        [--idle-ms MS] [--max-frame BYTES] [--no-reconnect] [--strict] [--force]
-        [--tls ...] -- <mcp-server-cmd> [args...]           expose a stdio MCP server over a PQ ratchet tunnel
+        [--invite OUT.json] [--expect FPR] [--policy POLICY.json] [--hybrid]
+        [--framing line|length] [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES]
+        [--no-reconnect] [--strict] [--force] [--tls ...] -- <mcp-server-cmd> [args...]
+                                                            expose a stdio MCP server over a PQ ratchet tunnel
+                                                            (--policy enforces deny-by-default tool/resource
+                                                            authorization keyed off --expect identity)
   kf mcp connect --connect <unix:///path|tcp://host:port> [-f FILE] [-s SESSION]
-        [--invite PEER.json] [--expect FPR] [--framing line|length] [--idle-ms MS]
-        [--max-frame BYTES] [--no-reconnect] [--force] [--tls ...]
+        [--invite PEER.json] [--expect FPR] [--policy POLICY.json] [--framing line|length]
+        [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES] [--no-reconnect]
+        [--force] [--tls ...]
                                                             connect an MCP host's stdio to a remote kf mcp serve
 
 Default flower file:   ${DEFAULT_FILE}  (override with -f)
@@ -447,7 +460,9 @@ Chat and tunnel sessions need two flowers that have already pollinated (shared r
 a v2 responder signs its prekey invite with its ML-DSA-87 identity and the initiator
 verifies it (--expect pins the fingerprint). Diagnostics go to stderr; stdout stays clean.
 Honesty: the ratchet (ratchet.mjs) is NOT an audited protocol, stock Node 24 has no
-FIPS 140-3 validated module, and wire headers/lengths expose metadata (see tunnel/README.md).`;
+FIPS 140-3 validated module, and wire headers/lengths expose metadata unless --pad-bucket
+is enabled (which quantizes plaintext length only; headers/timing stay visible).
+Pre-production prerequisites: see tunnel/PRODUCTION-GATES.md and tunnel/README.md.`;
 
 // ---------------------------------------------------------------------------
 // commands
@@ -474,6 +489,17 @@ async function runNetListenerCmd({
   const framing = opts.framing || DEFAULT_FRAMING;
   const maxFrameBytes = parseOptionalInt(opts["max-frame"], "--max-frame", DEFAULT_MAX_FRAME_BYTES, { min: 1024 });
   const idleTimeoutMs = parseOptionalInt(opts["idle-ms"], "--idle-ms", DEFAULT_IDLE_TIMEOUT_MS, { min: 0 });
+  const rawPadBucket = parseOptionalInt(opts["pad-bucket"], "--pad-bucket", DEFAULT_PAD_BUCKET, { min: 0 });
+  let padBucket;
+  try { padBucket = validatePadBucket(rawPadBucket); } catch (e) { die(e?.message || String(e)); }
+  let policy = null;
+  if (opts.policy) {
+    if (!isMcp) die("--policy is supported on kf mcp serve|connect");
+    if (!opts.expect) {
+      die("--policy requires --expect <peer-fingerprint> so authorization is bound to a verified ML-DSA-87 identity");
+    }
+    try { policy = loadPolicyFile(opts.policy); } catch (e) { die(e?.message || String(e)); }
+  }
   const tlsOpts = readTlsOptions(opts, true);
   const reconnectable = !opts["no-reconnect"];
   const abortOnDecryptError = !!opts.strict;
@@ -491,6 +517,7 @@ async function runNetListenerCmd({
     hybrid: !!opts.hybrid,
     force: !!opts.force,
     maxFrameBytes,
+    padBucket,
     label,
   });
 
@@ -505,6 +532,8 @@ async function runNetListenerCmd({
     closeTransportOnPlainEnd: isMcp ? true : !reconnectable,
     closePlainOnTransportEnd: !reconnectable,
     closeActorOnExit: true,
+    policy,
+    peerFingerprint: opts.expect ?? null,
     stderr: process.stderr,
     onError: (err, where) => {
       if (where === "inbound") bound?.rejectActiveConnection(err);
@@ -546,7 +575,7 @@ async function runNetListenerCmd({
 
   try {
     const { endpoint: boundEp } = await bound.listener.listen();
-    note(true, `[${label}] listening on ${formatEndpoint(boundEp)} (framing=${framing}${tlsOpts ? ", outer-tls" : ""})`);
+    note(true, `[${label}] listening on ${formatEndpoint(boundEp)} (framing=${framing}${padBucket ? `, pad-bucket=${padBucket}` : ""}${policy ? ", policy=deny-by-default" : ""}${tlsOpts ? ", outer-tls" : ""})`);
     await bridge.done;
   } finally {
     process.off("SIGINT", onSignal);
@@ -567,6 +596,17 @@ async function runNetClientCmd({
   const framing = opts.framing || DEFAULT_FRAMING;
   const maxFrameBytes = parseOptionalInt(opts["max-frame"], "--max-frame", DEFAULT_MAX_FRAME_BYTES, { min: 1024 });
   const idleTimeoutMs = parseOptionalInt(opts["idle-ms"], "--idle-ms", DEFAULT_IDLE_TIMEOUT_MS, { min: 0 });
+  const rawPadBucket = parseOptionalInt(opts["pad-bucket"], "--pad-bucket", DEFAULT_PAD_BUCKET, { min: 0 });
+  let padBucket;
+  try { padBucket = validatePadBucket(rawPadBucket); } catch (e) { die(e?.message || String(e)); }
+  let policy = null;
+  if (opts.policy) {
+    if (!isMcp) die("--policy is supported on kf mcp serve|connect");
+    if (!opts.expect) {
+      die("--policy requires --expect <peer-fingerprint> so authorization is bound to a verified ML-DSA-87 identity");
+    }
+    try { policy = loadPolicyFile(opts.policy); } catch (e) { die(e?.message || String(e)); }
+  }
   const tlsOpts = readTlsOptions(opts, false);
   const reconnect = !opts["no-reconnect"];
 
@@ -583,6 +623,7 @@ async function runNetClientCmd({
     hybrid: false,
     force: !!opts.force,
     maxFrameBytes,
+    padBucket,
     label,
   });
 
@@ -629,7 +670,7 @@ async function runNetClientCmd({
   try {
     const initialConn = await bound.client.connect();
     const first = initialConn || await firstConnectPromise;
-    note(true, `[${label}] connected to ${formatEndpoint(bound.client.endpoint())} (framing=${framing}${tlsOpts ? ", outer-tls" : ""})`);
+    note(true, `[${label}] connected to ${formatEndpoint(bound.client.endpoint())} (framing=${framing}${padBucket ? `, pad-bucket=${padBucket}` : ""}${policy ? ", policy=deny-by-default" : ""}${tlsOpts ? ", outer-tls" : ""})`);
 
     const commonBridgeOpts = {
       reliable,
@@ -643,6 +684,8 @@ async function runNetClientCmd({
       closeTransportOnPlainEnd: true,
       closePlainOnTransportEnd: !reconnect,
       closeActorOnExit: true,
+      policy,
+      peerFingerprint: opts.expect ?? null,
       stderr: process.stderr,
       onError: (err, where) => {
         if (where === "inbound") {
@@ -704,14 +747,40 @@ async function main() {
     }
 
     case "grow": {
-      const n = Number(opts.num);
-      if (!Number.isInteger(n) || n <= 0) die("grow needs -n <positive integer>");
+      const hasEpochOpts = !!(opts.task || opts.tenant || opts["retire-session"]);
+      const n = opts.num != null ? Number(opts.num) : (hasEpochOpts ? 1 : NaN);
+      if (!Number.isInteger(n) || n <= 0) die("grow needs -n <positive integer> (or --task/--tenant/--retire-session)");
       const pass = await promptHidden("Passphrase: ");
       const f = loadFlower(file, pass);
-      const was = f.generation;
-      grow(f, [], n);
+      const retireSessions = opts["retire-session"]
+        ? String(opts["retire-session"]).split(",").map((s) => s.trim()).filter(Boolean)
+        : [];
+      let res;
+      if (hasEpochOpts) {
+        try {
+          res = rotateTaskEpoch(f, {
+            generations: n,
+            task: opts.task ?? null,
+            tenant: opts.tenant ?? null,
+            retireSessions,
+          });
+        } catch (e) {
+          die(e?.message || String(e));
+        }
+      } else {
+        const was = f.generation;
+        grow(f, [], n);
+        res = { fromGeneration: was, toGeneration: f.generation, task: null, tenant: null, retiredFiles: [] };
+      }
       saveFlower(f, file, pass);
-      ok(`grew "${f.label}" ${was} → ${f.generation} (older sealed files can no longer be opened)`);
+      const ctxParts = [];
+      if (res.tenant) ctxParts.push(`tenant=${res.tenant}`);
+      if (res.task) ctxParts.push(`task=${res.task}`);
+      const ctxNote = ctxParts.length ? ` [${ctxParts.join(", ")}]` : "";
+      const retiredNote = res.retiredFiles.length
+        ? `; retired ${res.retiredFiles.length} session file(s)`
+        : "";
+      ok(`grew "${f.label}" ${res.fromGeneration} → ${res.toGeneration}${ctxNote}${retiredNote} (older sealed files can no longer be opened)`);
       return;
     }
 

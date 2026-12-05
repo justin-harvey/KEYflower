@@ -1,0 +1,128 @@
+# KEYflower Tunnel — Pre-Production External Gates
+
+**Status:** Engineering milestones **M0–M5** of `../improvements/messaging branch/MILESTONES.md`
+are complete for local/LAN prototyping and internal evaluation. **Do not make any
+regulated-production, FIPS-compliance, or security-certification claim until every
+external gate below is explicitly closed and signed off.**
+
+---
+
+## Gate Summary
+
+| # | Gate | Owner | Current Status | Blocking For |
+|---|---|---|---|---|
+| 1 | Independent cryptographic audit (`ratchet.mjs`, M1/M3/M5 framing) | External auditor | **Open** | Any production or regulated claim |
+| 2 | FIPS 140-3 OpenSSL provider validation (`npm run test:fips`) | Ops / FIPS host owner | **Open** | FIPS / CNSA 2.0 compliance claim |
+| 3 | Operational review: at-rest key, wrapping-key & host hygiene | Security engineering / Ops | **Open** | Production deployment |
+| 4 | Signed release artifact publication | Project maintainer | **Open** (key exists) | Public distribution |
+
+---
+
+## Gate 1 — Independent Cryptographic Audit
+
+KEYflower reuses vetted Node 24 / OpenSSL 3.5 primitives (`ML-KEM-1024`, `ML-DSA-87`,
+`AES-256-GCM`, `HKDF-SHA384`, `PBKDF2-HMAC-SHA384`, plus opt-in `X25519`), all
+confined to `src/suite.mjs` (enforced by `test/run.mjs §0`). However, the protocol
+constructions built on top of them have **not** undergone third-party cryptographic
+review.
+
+### Audit scope
+- `src/suite.mjs` — algorithm parameters, domain separation, 12-byte nonce guard,
+  `canonical()` injectivity, CNSA-only policy enforcement.
+- `ratchet.mjs` — KEM double ratchet state machine, root-step folding (`ikm = kem_ss || dh_ss`
+  in `--hybrid` mode), header AAD binding, `MAX_SKIP` (1,024) and `MAX_SKIP_CHAINS` (4)
+  skipped-key cache pruning and zeroing.
+- `src/tunnel-session.mjs` — serialized actor queue, atomic rollback on decrypt failure,
+  `kf2ckpt:` fast AEAD checkpoint wrapping-key construction and authenticated KDF headers.
+- `tunnel/reliable-frame.mjs` — `msg`/`ack`/`rekey` envelope, unacked ciphertext-only
+  replay buffer (zero key reuse, zero plaintext on disk), `(epoch, header.pub, header.n)`
+  duplicate suppression with GCM tag verification, and ML-DSA-87 authenticated 3-way
+  `rekey` (`request` -> `offer` -> `confirm`) with monotonic epochs and hybrid-downgrade guard.
+- `tunnel/padding.mjs` — optional fixed-bucket inner UTF-8 framing (`kf2pad:1:`) and
+  atomic rollback on malformed/unpadded payloads.
+- `tunnel/net-transport.mjs` — pre-AEAD `MAX_SKIP` DoS surface mitigation (bounded frames,
+  immediate disconnect on first forged frame, per-peer sliding-window rate limiter).
+
+### Exit criteria
+- Written audit report with all Critical/High/Medium findings remediated and regression-tested.
+
+---
+
+## Gate 2 — Real FIPS 140-3 OpenSSL Provider Validation
+
+Stock official Node 24 binaries link OpenSSL 3.5 without an active FIPS provider
+(`crypto.getFips() === 0`). KEYflower's code is FIPS-ready (automatically enforcing
+CNSA-only mode under FIPS), and `scripts/fips-check.mjs` / `scripts/test-fips.mjs`
+automate the host checks, but validation belongs to the underlying OpenSSL FIPS module.
+
+### Required checks on a real FIPS 140-3 host
+1. Run `npm run fips:check` and confirm:
+   - Check 0 reports Node entered FIPS mode (`--force-fips` active).
+   - Check 1 confirms `ML-KEM-1024` and `ML-DSA-87` round-trips succeed under the active
+     FIPS provider, **and** manually verify the provider's CMVP certificate covers FIPS 203
+     and FIPS 204 inside its validated boundary (release notes alone are insufficient).
+   - Check 2 resolves the **FIPS 140-3 IG C.H / SP 800-38D external AES-GCM IV** question:
+     `src/suite.mjs` `seal()` currently supplies caller-provided 96-bit nonces (CSPRNG
+     for files/backups/checkpoints, HKDF-derived for ratchet frames). If the target FIPS
+     provider rejects externally supplied GCM IVs, switch `seal()` to provider-generated
+     IVs before deployment.
+2. Run `npm run test:fips` and confirm the full gate passes (not SKIPPED) under `--force-fips`.
+3. Record host details, OpenSSL FIPS provider version, CMVP certificate number, and test
+   results in `../CRYPTO-INVENTORY.md`.
+
+---
+
+## Gate 3 — Operational Review of At-Rest Key & Wrapping-Key Hygiene
+
+KEYflower uses a **keyfile threat model**, not a hardware security module (HSM) or secure
+enclave. Before deploying in production, operations teams must review and accept or
+mitigate the following boundaries:
+
+### On-disk artifacts inventory
+| Artifact | Permissions | Contains | Escrow / Exposure Trade-off |
+|---|---|---|---|
+| `~/.keyflower/*.flower` | `0600` (atomic) | Flower rootKey, genome, ML-DSA-87 private key | Passphrase-wrapped (`PBKDF2-HMAC-SHA384` + `AES-256-GCM`); escrows live root until rotated via `kf grow` |
+| `*.session` | `0600` (atomic) | Live ratchet state (KEM/X25519 keys, chains, skipped keys) | Written on cold start and clean shutdown; escrows live ratchet state |
+| `*.session.ckpt` | `0600` (atomic) | Live ratchet state + unacked **ciphertext** buffer (`_meta`) | Encrypted under per-session random 32-byte `wrapKey` (itself PBKDF2-wrapped in header); zero plaintext on disk; removed on clean `close()` |
+| `*.pollen.json` | `0600` | Shared-root pollen secret + ML-DSA-87 signature | **Secret material** — whoever holds both peers' pollen grains derives the shared root; handle out-of-band and delete after pollination |
+| `*.invite.json` | `0644` | Public ML-DSA-87 signed prekey bundle | Public, but must be pinned with `--expect <fingerprint>` out-of-band |
+| `policy.json` | read-only | Peer fingerprint -> MCP method/tool/resource allowlist | Integrity-critical: protect against unauthorized modification (e.g., `0444` owned by root/service admin) |
+
+### RAM & lifecycle hygiene
+- **In-memory secrets:** The unwrapped 32-byte checkpoint `wrapKey`, active ratchet keys,
+  and volatile `unackedPlaintexts` (used only to re-encrypt unacknowledged messages across
+  an authenticated `rekey`) live in Node process RAM while a tunnel runs. `actor.close()`
+  zeroes key buffers (`wrapKey`, `rootKey`, `CKs`, `CKr`, `skipped`), but JavaScript strings
+  (such as `unackedPlaintexts` or `passphrase`) are garbage-collected by V8 and cannot be
+  deterministically scrubbed from heap memory.
+- **Task/tenant epoch rotation (`kf grow`):** Between sensitive tasks or tenants, run
+  `kf grow --tenant <id> --task <id> --retire-session <session>` to advance the flower
+  with fresh CSPRNG entropy (permanently locking out prior `.kf` artifacts) and scrub +
+  unlink retired session/checkpoint files.
+- **Physical erasure caveat:** `scrubAndUnlink()` performs best-effort zero-overwrite
+  before unlinking, which does **not** guarantee physical block erasure on SSD wear-leveling
+  controllers or copy-on-write/journaling filesystems (APFS, btrfs, ZFS). Use full-disk
+  encryption and ephemeral RAM-backed storage (`tmpfs`) for high-sensitivity sessions.
+- **Passphrase delivery:** Avoid passing `KEYFLOWER_PASSPHRASE` on command lines or
+  world-readable unit files; use a secret manager or private root-only environment file.
+- **Process & tool isolation:** `tunnel/mcp-policy.mjs` enforces deny-by-default JSON-RPC
+  authorization keyed off verified ML-DSA-87 `identityFingerprint` (post-verification,
+  pre-execution). It does **not** replace OS/container sandboxing for the spawned MCP server
+  child process.
+- **Metadata exposure:** Without `--pad-bucket`, ciphertext length matches plaintext length.
+  Even with `--pad-bucket <BYTES>`, plaintext length is only hidden up to bucket granularity,
+  while ratchet headers (`pub`, `ct`, `pn`, `n`), reliable envelope counters (`seq`, `ack`,
+  `epoch`), packet counts, and timing remain observable on the wire.
+
+---
+
+## Gate 4 — Signed Release Publication
+
+The project ML-DSA-87 release signing keypair already exists (`keys/release.pub` committed,
+fingerprint `680a 0f7f 69bb 4eed e915 0897 aa83 d085`; private seed stored offline outside
+the repository). Before any external distribution:
+1. Build release tarball (`npm pack`).
+2. Sign with `npm run release:sign -- <tarball> --key <offline-release.key>`.
+3. Verify independently with `npm run release:verify -- <tarball> <tarball>.sig` against
+   `keys/release.pub`.
+4. Publish tarball + `.sig` together with a tagged release.

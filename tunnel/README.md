@@ -4,10 +4,11 @@
 agent-to-agent and agent-to-tool (MCP) traffic inside KEYflower's existing
 post-quantum double ratchet so it can travel safely over an untrusted transport.
 
-**What this is not:** a login system, token issuer, PKI, or authorization engine.
+**What this is not:** a login system, token issuer, PKI, or OS sandbox.
 KEYflower authenticates *which* ML-DSA-87 identity is on the other end and keeps
-the bytes confidential in transit. Deciding *what that identity is allowed to do*
-stays in the host/policy layer (see Milestone 5).
+the bytes confidential in transit. Tool/resource authorization stays in the host
+policy boundary (`mcp-policy.mjs`, keyed off verified `identityFingerprint`,
+deny-by-default, enforced post-verification and pre-execution).
 
 This directory is built out across the milestones in
 `../improvements/messaging branch/MILESTONES.md`.
@@ -17,6 +18,10 @@ This directory is built out across the milestones in
 - `reliable-frame.mjs` (**M3**): reliable `msg`/`ack`/`rekey` framing envelope above the ratchet; caches outbound encrypted wire frames until ACKed (persisted in `kf2ckpt:`, never plaintext on disk) for ciphertext-only reconnect replay without key reuse, suppresses duplicates by `(epoch, header.pub, header.n)` with GCM tag verification, and performs ML-DSA-87 authenticated 3-way `rekey` (`request` -> `offer` -> `confirm`) pinned to `expectPeerFingerprint` with monotonic epochs and hybrid-downgrade protection (`npm run test:reliable`).
 - `mcp-bridge.mjs` (**M2** + **M3**): concurrent bidirectional `stdio` MCP bridge (raw M2 + reconnectable M3 `startReliableHostBridge`/`startReliableResponderBridge` with `attachTransport` and `triggerRekey`), stream backpressure, pre-`JSON.parse` byte bounds, strict `stderr` isolation, and standardized `verifyPrekeyBundle`/`identityFingerprint` pinning (`npm run test:mcp`).
 - `net-transport.mjs` (**M4**): zero-dependency Unix domain socket (`0600`) and TCP (`node:net`) transport adapter with optional outer TLS/mTLS hook (`node:tls`, separate from E2E ML-DSA-87 pinning), bounded `line` or 4-byte uint32BE `length` framing, idle timeouts, immediate disconnect on invalid/forged frames + per-peer sliding-window rate limiting to mitigate pre-AEAD `MAX_SKIP` probing, and automatic reconnect backoff; wired into `cli.mjs` as `kf tunnel listen|connect`, `kf mcp serve|connect`, and `kf pollen --prekey` (`npm run test:net`).
+- `mcp-policy.mjs` (**M5**): fail-closed, deny-by-default MCP authorization policy keyed off verified ML-DSA-87 `identityFingerprint` (authentication != authorization). Enforces method, `tools/call`, `resources/read|subscribe|unsubscribe` (with URI path-traversal blocking), `prompts/get`, and batch-smuggling guards post-verification and pre-execution, returning encrypted JSON-RPC `-32003` (`KF_POLICY_DENIED`) replies without invoking the MCP server child (`--policy <file.json>`, requires `--expect`).
+- `padding.mjs` (**M5**): optional fixed-bucket inner UTF-8 frame padding (`kf2pad:1:`, `--pad-bucket <64..65536>`) inside AES-256-GCM so messages in the same bucket produce identical ciphertext byte lengths on the wire (off by default for M1–M4 compatibility; atomic rollback on malformed padding).
+- `lifecycle.mjs` (**M5**): task/tenant epoch rotation (`rotateTaskEpoch`, `makeEpochTap`, `scrubAndUnlink`) wired into `kf grow --task <name> --tenant <name> --retire-session <file>` to lock out prior `.kf` task artifacts with fresh CSPRNG entropy and scrub/remove retired session and checkpoint files (`npm run test:policy`).
+- `PRODUCTION-GATES.md` (**M5**): explicit pre-production external gates (independent cryptographic audit, real FIPS 140-3 OpenSSL host validation via `npm run test:fips`, operational at-rest/RAM key hygiene review, and signed release publication).
 
 ## The cryptographic envelope (unchanged primitives)
 
@@ -64,13 +69,17 @@ Unix domain sockets, TCP (`node:net`), and `stdio` pipes.
 
 ## Honesty (carried from the rest of KEYflower)
 
-- The ratchet in `ratchet.mjs` is an **unaudited** implementation of a known
-  pattern. An independent audit is a Milestone 5 pre-production gate.
+- The ratchet in `ratchet.mjs` and the M3 reliable framing are **unaudited**
+  implementations of known patterns. An independent audit is a mandatory
+  pre-production gate (see [PRODUCTION-GATES.md](./PRODUCTION-GATES.md)).
 - Stock Node 24 provides **no FIPS 140-3 validated module** (`npm run fips:check`
   surfaces the external-IV / IG C.H question).
-- **Metadata is exposed:** ratchet headers carry message counters and key-rotation
-  turns in the clear (authenticated via GCM AAD, not encrypted), and ciphertext
-  length reflects plaintext length unless frames are padded (optional, M5).
+- **Metadata is exposed:** ratchet headers (`pub`, `ct`, `pn`, `n`) and reliable
+  envelope counters (`seq`, `ack`, `epoch`) travel in the clear (headers are
+  authenticated via GCM AAD, not encrypted). Ciphertext length reflects plaintext
+  length unless `--pad-bucket <BYTES>` is enabled (which hides plaintext length
+  only up to bucket granularity; headers, packet counts, and timing remain visible).
 
 Treat this layer as an experimental / internal prototyping tunnel, not a drop-in
-regulated-production boundary.
+regulated-production boundary, until all external gates in
+[PRODUCTION-GATES.md](./PRODUCTION-GATES.md) are satisfied.

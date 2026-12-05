@@ -27,6 +27,10 @@ import {
   DEFAULT_MAX_FRAME_BYTES, createTunnelActor, openTunnelSession,
 } from "../src/tunnel-session.mjs";
 import { createReliableSession } from "./reliable-frame.mjs";
+import { buildPolicyDeniedResponse } from "./mcp-policy.mjs";
+import {
+  DEFAULT_PAD_BUCKET, validatePadBucket, padPlaintext, unpadPlaintext,
+} from "./padding.mjs";
 
 export const DEFAULT_MAX_LINE_BYTES = 512 * 1024; // 512 KiB plaintext JSON-RPC ceiling
 export { DEFAULT_MAX_FRAME_BYTES, createReliableSession };
@@ -253,6 +257,10 @@ export function startStreamBridge({
   closeTransportOnPlainEnd = true,
   closePlainOnTransportEnd = true,
   closeActorOnExit = false,
+  policy = null,
+  peerFingerprint = null,
+  onPolicyDecision = null,
+  padBucket = DEFAULT_PAD_BUCKET,
   stderr = process.stderr,
   onError = null,
 } = {}) {
@@ -262,12 +270,17 @@ export function startStreamBridge({
   if (!plainIn || !plainOut || !transportIn || !transportOut) {
     throw new TypeError("startStreamBridge requires plainIn, plainOut, transportIn, and transportOut streams");
   }
+  if (policy != null && typeof policy.authorize !== "function") {
+    throw new TypeError("policy must be a compiled MCP policy from tunnel/mcp-policy.mjs");
+  }
+  const padBucketSize = validatePadBucket(padBucket);
 
   let stopped = false;
   let fatalError = null;
   let framesSent = 0;
   let framesReceived = 0;
   let decryptErrors = 0;
+  let policyDenials = 0;
 
   // Guard against uncaught EPIPE on outbound pipes during shutdown/abort.
   const swallowLateError = () => {};
@@ -298,7 +311,8 @@ export function startStreamBridge({
         shouldStop: () => stopped,
         onLine: async (line) => {
           if (validateJson) validatePlainJsonLine(line, "outbound JSON-RPC line");
-          const wireLine = await actor.sendLine(line);
+          const payload = padBucketSize > 0 ? padPlaintext(line, padBucketSize) : line;
+          const wireLine = await actor.sendLine(payload);
           await writeWithBackpressure(transportOut, wireLine);
           framesSent++;
         },
@@ -330,7 +344,31 @@ export function startStreamBridge({
             if (abortOnDecryptError) throw err;
             return; // M1 actor already rolled back state atomically; drop forged frame
           }
+          if (padBucketSize > 0) {
+            plain = unpadPlaintext(plain, { required: true, bucketSize: padBucketSize });
+          }
           const clean = normalizeDecryptedLine(plain, maxLineBytes, validateJson);
+          if (policy) {
+            const decision = policy.authorize(peerFingerprint, clean);
+            onPolicyDecision?.(decision, clean);
+            if (!decision.allowed) {
+              policyDenials++;
+              writeDiag(
+                stderr,
+                label,
+                `policy denied (peer=${decision.peer ?? "unknown"}, method=${decision.method ?? "?"}, target=${decision.target ?? "-"}): ${decision.reason}`
+              );
+              const denyResp = buildPolicyDeniedResponse(clean, decision);
+              if (denyResp) {
+                const denyJson = JSON.stringify(denyResp);
+                const denyPayload = padBucketSize > 0 ? padPlaintext(denyJson, padBucketSize) : denyJson;
+                const denyWire = await actor.sendLine(denyPayload);
+                await writeWithBackpressure(transportOut, denyWire);
+                framesSent++;
+              }
+              return;
+            }
+          }
           await writeWithBackpressure(plainOut, `${clean}\n`);
           framesReceived++;
         },
@@ -356,7 +394,7 @@ export function startStreamBridge({
     const rejected = results.find((r) => r.status === "rejected");
     if (fatalError) throw fatalError;
     if (rejected) throw rejected.reason;
-    return { framesSent, framesReceived, decryptErrors };
+    return { framesSent, framesReceived, decryptErrors, policyDenials };
   });
 
   return {
@@ -371,7 +409,7 @@ export function startStreamBridge({
       safeEnd(transportOut);
     },
     metrics() {
-      return { framesSent, framesReceived, decryptErrors, stopped };
+      return { framesSent, framesReceived, decryptErrors, policyDenials, stopped };
     },
   };
 }
@@ -508,6 +546,9 @@ export function startReliableStreamBridge({
   closeTransportOnPlainEnd = true,
   closePlainOnTransportEnd = !reconnectable,
   closeActorOnExit = false,
+  policy = null,
+  peerFingerprint = null,
+  onPolicyDecision = null,
   stderr = process.stderr,
   onError = null,
   onDisconnect = null,
@@ -519,6 +560,9 @@ export function startReliableStreamBridge({
   if (!plainIn || !plainOut) {
     throw new TypeError("startReliableStreamBridge requires plainIn and plainOut streams");
   }
+  if (policy != null && typeof policy.authorize !== "function") {
+    throw new TypeError("policy must be a compiled MCP policy from tunnel/mcp-policy.mjs");
+  }
 
   let stopped = false;
   let shuttingDown = false;
@@ -527,6 +571,7 @@ export function startReliableStreamBridge({
   let framesSent = 0;
   let framesReceived = 0;
   let decryptErrors = 0;
+  let policyDenials = 0;
   let duplicatesSuppressed = 0;
   let rekeys = 0;
   let reconnects = 0;
@@ -700,6 +745,25 @@ export function startReliableStreamBridge({
 
             if (res.kind === "msg") {
               const clean = normalizeDecryptedLine(res.plaintext, maxLineBytes, validateJson);
+              if (policy) {
+                const decision = policy.authorize(peerFingerprint, clean);
+                onPolicyDecision?.(decision, clean);
+                if (!decision.allowed) {
+                  policyDenials++;
+                  writeDiag(
+                    stderr,
+                    label,
+                    `policy denied (peer=${decision.peer ?? "unknown"}, method=${decision.method ?? "?"}, target=${decision.target ?? "-"}): ${decision.reason}`
+                  );
+                  const denyResp = buildPolicyDeniedResponse(clean, decision);
+                  if (denyResp) {
+                    const { line: denyLine } = await reliable.send(JSON.stringify(denyResp));
+                    framesSent++;
+                    await writeLinesToConn(conn, [denyLine]);
+                  }
+                  return;
+                }
+              }
               await writeWithBackpressure(plainOut, `${clean}\n`);
               framesReceived++;
             } else if (res.kind === "duplicate") {
@@ -811,6 +875,7 @@ export function startReliableStreamBridge({
         framesSent,
         framesReceived,
         decryptErrors,
+        policyDenials,
         duplicatesSuppressed,
         rekeys,
         reconnects,
@@ -838,6 +903,7 @@ export function startReliableStreamBridge({
         framesSent,
         framesReceived,
         decryptErrors,
+        policyDenials,
         duplicatesSuppressed,
         rekeys,
         reconnects,

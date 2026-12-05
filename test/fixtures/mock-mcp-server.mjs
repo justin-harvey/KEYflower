@@ -10,10 +10,17 @@
 //   - --speak-first flag (deliberately violates MCP/ratchet turn order for test)
 
 import { createInterface } from "node:readline";
+import { appendFileSync } from "node:fs";
 
 const speakFirst = process.argv.includes("--speak-first");
+const auditIdx = process.argv.indexOf("--audit-log");
+const auditLogPath = auditIdx !== -1 ? process.argv[auditIdx + 1] : null;
 const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
 const log = (msg) => process.stderr.write(`mock-mcp-server: ${msg}\n`);
+const recordAudit = (entry) => {
+  if (!auditLogPath) return;
+  appendFileSync(auditLogPath, JSON.stringify(entry) + "\n");
+};
 
 log("starting stdio MCP server");
 
@@ -39,6 +46,7 @@ rl.on("line", (raw) => {
 
   // Client -> server notifications (no id)
   if (req.id === undefined) {
+    recordAudit({ kind: "notification", method: req.method });
     log(`notification ${req.method}`);
     if (req.method === "notifications/client_ping") {
       send({
@@ -86,6 +94,7 @@ rl.on("line", (raw) => {
       callsHandled++;
       const name = req.params?.name;
       const args = req.params?.arguments || {};
+      recordAudit({ kind: "tool", method: req.method, name });
       log(`tools/call #${callsHandled} ${name}`);
 
       if (name === "echo") {
@@ -134,10 +143,76 @@ rl.on("line", (raw) => {
         return;
       }
 
+      if (name === "delete_file") {
+        send({
+          jsonrpc: "2.0",
+          id: req.id,
+          result: { deleted: String(args.path ?? ""), callNumber: callsHandled },
+        });
+        return;
+      }
+
       send({
         jsonrpc: "2.0",
         id: req.id,
         error: { code: -32601, message: `unknown tool: ${name}` },
+      });
+      return;
+    }
+
+    case "resources/list": {
+      recordAudit({ kind: "method", method: req.method });
+      send({
+        jsonrpc: "2.0",
+        id: req.id,
+        result: {
+          resources: [
+            { uri: "file:///workspace/public/readme.txt", name: "Public README" },
+            { uri: "file:///workspace/secrets/prod.env", name: "Production Secrets" },
+          ],
+        },
+      });
+      return;
+    }
+
+    case "resources/read": {
+      const uri = String(req.params?.uri ?? "");
+      recordAudit({ kind: "resource", method: req.method, uri });
+      send({
+        jsonrpc: "2.0",
+        id: req.id,
+        result: {
+          contents: [{ uri, text: `contents-of:${uri}` }],
+        },
+      });
+      return;
+    }
+
+    case "prompts/list": {
+      recordAudit({ kind: "method", method: req.method });
+      send({
+        jsonrpc: "2.0",
+        id: req.id,
+        result: {
+          prompts: [
+            { name: "summarize", description: "Summarize text" },
+            { name: "admin_override", description: "Privileged admin prompt" },
+          ],
+        },
+      });
+      return;
+    }
+
+    case "prompts/get": {
+      const name = String(req.params?.name ?? "");
+      recordAudit({ kind: "prompt", method: req.method, name });
+      send({
+        jsonrpc: "2.0",
+        id: req.id,
+        result: {
+          description: `prompt:${name}`,
+          messages: [{ role: "user", content: { type: "text", text: `run ${name}` } }],
+        },
       });
       return;
     }
