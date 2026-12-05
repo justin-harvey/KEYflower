@@ -296,8 +296,9 @@ identity and a randomized signature, so 6.5 pins the root derivation itself:
 **Remaining follow-ups:** a FIPS 140-3 validated OpenSSL provider deployment
 (the code is ready; the module is not ours to validate); third-party review of
 the v2 protocol and ratchet before any non-toy use; QR transport for pollen +
-prekey; richer out-of-order / skipped-key handling and replay windows; generate
-and publish the project release key. The X25519 + ML-KEM hybrid is now
+prekey; richer out-of-order / skipped-key handling and replay windows;
+publishing the project release key alongside tagged releases (the key itself is
+now generated; `keys/release.pub` is committed). The X25519 + ML-KEM hybrid is now
 **implemented as an opt-in** (`kf chat start --hybrid`), not the default: it is a
 strictly-additive classical leg concatenated into the root HKDF (see §4). It is
 off by default precisely because X25519 is not a CNSA 2.0 algorithm, so a pure
@@ -345,4 +346,8 @@ with `kf pollinate --expect "<fingerprint>"` / `initInitiator(..., { peerIdentit
 
 **Release key.** `npm run release:keygen -- --key <path outside the repo>` makes
 the project key; commit only `keys/release.pub`. The private key is written mode
-0600 and should live offline or in an HSM; no project key has been generated yet.
+0600 and should live offline or in an HSM. The project key has been generated
+(fingerprint `680a 0f7f 69bb 4eed e915 0897 aa83 d085`); its public half is
+committed at `keys/release.pub` and the private half is kept offline outside the
+repository. Sign a release with `npm run release:sign -- <artifact> --key <path>`
+and verify with `npm run release:verify -- <artifact>`.

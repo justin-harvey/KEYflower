@@ -19,7 +19,8 @@ copyable file, so a **keyfile threat model**.
 - **Repo:** `justin-harvey/KEYflower`, **PRIVATE**. Latest code change @ `12ac432`
   (CNSA 2.0 M0–M6 via PR #2, the `kf chat` transport, then the X25519+ML-KEM hybrid
   root step via PR #3 — all landed 2026-12-03; `kf chat live` via PR #4 2026-12-04;
-  M6 FIPS-readiness tooling 2026-12-04). `main` is pushed and the tree is clean.
+  M6 FIPS-readiness tooling 2026-12-04; the ML-DSA-87 release key generated +
+  `keys/release.pub` committed 2026-12-04). `main` is pushed and the tree is clean.
 - Spun out of the field sim (`~/field-sim`, repo `justin-harvey/galapa-git`) on
   2026-12-02, renamed from the old "PUF companion" to the botanical KEYflower.
 
@@ -31,9 +32,10 @@ v2; `src/suite.mjs` is the only file that names an algorithm (`npm test`
 enforces it); `kf migrate` + `kf reseal` upgrade v1 flowers and files; pollen,
 prekeys and releases are signed with ML-DSA-87. Node 24+ is now required.
 Still open: M6 on a real FIPS host (the readiness tooling now exists — `npm run
-fips:check` / `npm run test:fips`, see "Open follow-ups" §1), third-party review,
-and generating the project release key (`npm run release:keygen -- --key <path
-outside repo>`).
+fips:check` / `npm run test:fips`, see "Open follow-ups" §1) and third-party
+review. The **project release key is now generated (2026-12-04)** and the
+`release:sign`→`release:verify` path is verified end-to-end — see "Open
+follow-ups" §1.
 
 **`kf chat` SESSION TRANSPORT SHIPPED (2026-12-03), on top of the CNSA 2.0 line.**
 The ML-KEM double ratchet is now a persisted, one-message-per-invocation CLI
@@ -85,8 +87,14 @@ the default now.
 
 **Open follow-ups (all non-blocking):**
 
-1. **CNSA 2.0 tail:** third-party review, and generating the project release key
-   (`npm run release:keygen -- --key <path outside the repo>`). **M6 FIPS
+1. **CNSA 2.0 tail:** third-party review remains the one human-only gap. The
+   **project release key is now generated (2026-12-04)** — ML-DSA-87, fingerprint
+   `680a 0f7f 69bb 4eed e915 0897 aa83 d085`; `keys/release.pub` is committed, the
+   private half lives offline at `~/Claudia/keyflower-internal-docs/release.key`
+   (mode 0600, outside the repo, seed-form). The full `release:sign`→`release:verify`
+   path was exercised end-to-end against a real `npm pack` tarball, with tamper and
+   wrong-signer both correctly rejected; only *publishing* a signed artifact with a
+   tagged release is left. **M6 FIPS
    readiness is now tooled** (2026-12-04): `npm run fips:check` runs the §M6
    checklist as three probes (FIPS-mode status, ML-KEM-1024 + ML-DSA-87 usable
    under the active provider, externally-supplied AES-GCM IV per FIPS 140-3 IG

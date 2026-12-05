@@ -22,7 +22,7 @@
 | Passphrase KDF (outside CNSA's scope) | PBKDF2-HMAC-SHA384, NIST SP 800-132 | ✅ NIST-approved |
 | FIPS 140-3 validated module | FIPS-mode ready (`npm run test:fips`), but stock Node 24 has no FIPS provider, so not yet run | ⏳ Open |
 | Independent review | Not done; the ratchet is an unaudited implementation of a known pattern | ⏳ Open |
-| Signed releases | Tooling ready (`npm run release:sign`); project key not yet generated | ⏳ Open |
+| Signed releases | ML-DSA-87 project key generated; `keys/release.pub` committed, private key offline | ✅ Met |
 
 **Legacy suite v1 (SHA-256, scrypt, ML-KEM-768) is not CNSA 2.0 compliant.** It
 stays readable so existing flowers keep working. Upgrade with `kf migrate` and
