@@ -4,24 +4,34 @@ _Last updated: 2026-12-05_
 
 ## ▶ NEXT SESSION PICKUP
 
-State is clean: `main` @ `64549d6`, working tree clean, fully pushed; gate green
-**108/108 (98 CNSA-only)** re-verified 2026-12-05 on Node 24. The 2026-12-05 docs
-& hardening pass (below) is fully landed and reconciled. Nothing is half-done.
-
-- **ENV GOTCHA (hit 2026-12-05):** Node 24 was *not installed* on the machine this
-  session (prior sessions had it) — reinstalled `v24.23.0` via `nvm install 24`.
-  The gate FAILS on Node 22 (guard refuses + native ML-KEM/ML-DSA absent). Always
-  `nvm use 24` before `npm test` or any crypto work.
-- **Top agent-doable next (do first if revisited):** the two optional crypto/
-  ratchet hardening items under "Open follow-ups" below — (1) 12-byte nonce
-  length/type assert in `seal`/`open` (`src/suite.mjs`), (2) per-receiving-chain
-  scoping of the skipped-key cache (`ratchet.mjs`). Small, self-contained, testable
-  against the existing gate; neither is a defect in shipped crypto.
-- **Human / external track (unchanged, all non-blocking):** publish a signed
-  release artifact + tagged release (ML-DSA-87 key exists offline at
-  `~/Claudia/keyflower-internal-docs/release.key`); real-device acoustic (GGwave)
-  optics via `npm run phone-serve`; 3rd-party crypto review; run M6 fips tooling on
-  a real FIPS host.
+State is clean on branch **`messaging`** (pushed through `aa4ec5c`; `main` @ `b9cf91e`),
+working tree clean. Verified 2026-12-05 on Node `v24.23.0`:
+- **Gates green:** `npm test` **113/113**, `npm run test:cnsa-only` **103/103**,
+  `npm run test:tunnel` **41/41** (1,623 msg/s steady-state atomic ckpts),
+  `npm run test:mcp` **46/46** (default + CNSA-only). Zero §0 agility violations.
+- **ENV GOTCHA:** Always run on **Node 24+** (`nvm use 24`); Node 22 fails the
+  guard and lacks native ML-KEM/ML-DSA.
+- **Landed on `messaging` (M0–M2 of `improvements/messaging branch/MILESTONES.md`):**
+  - **M0 (`0c02181`, `c7d7ad8`, `cd37ce2`):** scope locked in `tunnel/README.md`;
+    `writeAtomic` extracted to `src/fs.mjs`; peer verification standardized; site copy aligned.
+  - **M1 (`514f141`):** `src/tunnel-session.mjs` + `test/tunnel-session.mjs` —
+    single-writer async queue, fast `kf2ckpt:` AEAD checkpoints (`0600` atomic),
+    pre-`JSON.parse` frame bounds, atomic rollback on failed decrypt.
+  - **M2 (`aa4ec5c`):** `tunnel/mcp-bridge.mjs` + `test/mcp-ratchet.mjs` +
+    `test/fixtures/mock-mcp-server.mjs` — concurrent bidirectional `stdio` MCP
+    host/responder bridges, `stdin` backpressure, newline-less byte-bound guard,
+    strict `stderr` isolation, pure v2 + `--hybrid` E2E harness.
+- **Next concrete step — M3 (Reliable framing, reconnect & chain-loss recovery):**
+  Add thin `msg`/`ack`/`rekey` reliability envelope above `ratchetEncrypt`/`ratchetDecrypt`
+  (unacked outbound ciphertext replay buffer, duplicate `(header.pub, header.n)`
+  suppression, authenticated ML-DSA-87 `prekeyBundle` re-establishment past `MAX_SKIP`),
+  and extend `test/mcp-ratchet.mjs` with fault injection (mid-turn drop, dropped
+  initial chain, duplicate replay, crash-restart from `.ckpt`).
+- **Optional hardening / human-only track (non-blocking):** 12-byte nonce assert
+  (`src/suite.mjs`) & per-chain `skipped` scoping (`ratchet.mjs`) below; signed
+  release artifact (`~/Claudia/keyflower-internal-docs/release.key`), real-device
+  GGwave test (`npm run phone-serve`), independent crypto audit, real FIPS host
+  (`npm run test:fips`).
 
 ## 🔧 Docs & hardening pass (2026-12-05) — `improvements/` reconciled
 
