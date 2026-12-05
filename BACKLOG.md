@@ -180,13 +180,23 @@ to post-quantum material (the sig/pubkey are ~10 KB of incompressible random byt
   secures the link, the grain signature secures the content," and the zero-dep note.
 
 **NEXT SESSION pickup (QR/BLE):**
-1. **Real-device QR scan test (do first — the one untested gap).** Everything is
-   verified headless, but live `getUserMedia` camera capture is not. Serve `site/`
-   over https/localhost, open `pollinate.html` on a phone, load a real
-   `kf pollen` grain on a laptop screen, and confirm the phone camera actually reads
-   all ~25 cycling frames → reassembles → fills the peer slot → fingerprint matches.
-   Watch frame density (~v20 QR) and cycle speed (200 ms) on a cheap camera; if it
-   misses frames, slow the interval or raise `chunkChars`/lower to smaller QR.
+1. **Live camera-path test — DONE via a fake camera (2026-12-04).** `test/qr-camera.mjs`
+   (`npm run test:camera`) drives the REAL scan loop in `pollinate.html`:
+   `getUserMedia` → `<video>` → canvas → jsQR → `createReassembler` → the peer slot →
+   the WebCrypto fingerprint. Since we can't hold up a phone, Chromium is fed a FAKE
+   camera (`--use-file-for-fake-video-capture`) backed by a Y4M that cycles the 25
+   real QR frames at scannable density (~97-module QR, 6 px/module in 640×640, each
+   frame held 4 video frames @ 20 fps, looped). It plants/uses a real `kf pollen`
+   grain, independently derives the expected SHA-384 fingerprint in Node, and asserts
+   the scanned peer grain is **byte-identical** and the page's fingerprint **matches**.
+   Stable across repeated runs. It SKIPs (exit 0) if `playwright-core` is absent and
+   reuses any cached full Chromium under `~/.cache/ms-playwright`; deliberately NOT in
+   the zero-dep `npm test` gate (it borrows playwright). The grain round-trips through
+   the live video decode + per-rAF capture + out-of-order/looped reassembly, not just
+   the pure protocol. **Still genuinely untested = real-device optics only** (phone
+   autofocus/lighting/cheap-camera frame drops at 200 ms cycle); that needs a human
+   with a phone: serve `site/` over https/localhost, show a grain on a laptop, scan.
+   If a real phone misses frames, slow the 200 ms interval or lower `chunkChars`.
 2. **Phase 3 (BLE)** per the spec above — the biggest remaining build, Chromium-only.
 3. Phase 4 is effectively already shipped by Phase 1's confirm gate; wiring BLE into
    it is the only work. Phase 5 docs last.
