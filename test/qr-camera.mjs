@@ -1,14 +1,14 @@
 // qr-camera.mjs — live getUserMedia camera-path test for the animated-QR pollen
-// transport, the one gap the headless pipeline test (qr-transport round-trip)
-// could not cover.
+// transport, the one gap the headless codec test (test/qr-fountain.mjs) could not
+// cover. It drives the path the page SHIPS: the fountain skin (qr-fountain.mjs).
 //
 // It drives the REAL scan loop in site/pollinate.html: getUserMedia → <video> →
-// canvas → jsQR → createReassembler → the peer slot → the WebCrypto fingerprint.
-// We can't hold up a phone, so we feed Chromium a FAKE camera backed by a Y4M
-// video that cycles the actual QR frames the sender would display, exactly as a
-// laptop screen would show them. This exercises everything short of real optics:
-// the video decode, the per-rAF canvas grab, jsQR, out-of-order/dropped-frame
-// reassembly across cycles, and the fingerprint the confirm step compares.
+// canvas → jsQR → createFountainReassembler → the peer slot → the WebCrypto
+// fingerprint. We can't hold up a phone, so we feed Chromium a FAKE camera backed
+// by a Y4M video that cycles a pool of the actual droplet QRs the sender emits,
+// exactly as a laptop screen would show them. This exercises everything short of
+// real optics: the video decode, the per-rAF canvas grab, jsQR, and the rateless
+// reassembly that completes from whatever droplets land across cycles.
 //
 // Run: node test/qr-camera.mjs   (needs a grain at /tmp or plants one; borrows
 // playwright-core + a cached Chromium — see PW_DIRS below). Exits non-zero on
@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import qrcode from "../site/lib/qrcode.mjs";
-import { encodeGrain } from "../site/lib/qr-transport.mjs";
+import { encodeGrainFountain } from "../site/lib/qr-fountain.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SITE = join(HERE, "..", "site");
@@ -61,8 +61,15 @@ if (existsSync(GRAIN_PATH)) {
 // --- render the grain's QR frames into a cycling Y4M "camera" ---------------
 // Each distinct QR is held for several video frames so at least one scanTick
 // captures it cleanly; the whole set loops so dropped frames fill on re-view.
-const W = 640, H = 640, HOLD = 4, FPS = 20;
-const { frames, total } = await encodeGrain(grainJson);
+const W = 640, H = 640, HOLD = 3, FPS = 20;
+// Fountain droplets are an endless stream, but a Y4M is finite and LOOPS the same
+// seeds (the decoder dedupes a repeated seed), so the pool must hold enough DISTINCT
+// droplets to decode on its own. Robust-soliton overhead at this small K is wide
+// (occasionally ~2.8·K), so bake 4·K unique droplets — decode is then effectively
+// certain. The live sender just keeps emitting, so it never hits this ceiling.
+const src = await encodeGrainFountain(grainJson);
+const total = src.K;
+const frames = Array.from({ length: src.K * 4 }, () => src.nextFrame());
 
 function renderY(text) {                      // → Y (luma) plane, 255 bg / 0 dark
   const qr = qrcode(0, "L"); qr.addData(text, "Byte"); qr.make();
@@ -87,7 +94,7 @@ const FRAME = Buffer.from("FRAME\n", "ascii");
 const parts = [header];
 for (const Y of planes) for (let h = 0; h < HOLD; h++) parts.push(FRAME, Y, UV, UV);
 await new Promise((res, rej) => writeFile(Y4M, Buffer.concat(parts), (e) => e ? rej(e) : res()));
-console.log(`qr-camera: ${total} frames → ${Y4M} (${(Buffer.concat(parts).length / 1e6).toFixed(1)} MB), expect fp ${expectedFp}`);
+console.log(`qr-camera: ${frames.length} droplets (K=${total}) → ${Y4M} (${(Buffer.concat(parts).length / 1e6).toFixed(1)} MB), expect fp ${expectedFp}`);
 
 // --- static server for site/ ------------------------------------------------
 const MIME = { ".html": "text/html", ".mjs": "text/javascript", ".js": "text/javascript", ".css": "text/css", ".json": "application/json" };

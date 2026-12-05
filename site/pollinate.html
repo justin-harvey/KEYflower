@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>KEYflower · pollinate — exchange & confirm pollen</title>
-<meta name="description" content="Exchange two KEYflower pollen grains and confirm identity fingerprints out-of-band before deriving a shared root. QR and Bluetooth transports; the crypto stays in the kf CLI." />
+<meta name="description" content="Exchange two KEYflower pollen grains and confirm identity fingerprints out-of-band before deriving a shared root. Animated-QR and WebRTC-LAN transports; the crypto stays in the kf CLI." />
 <style>
   :root {
     --bg: #000;
@@ -137,7 +137,8 @@
     <b>Why not one QR code?</b> A pollen grain is ~23&nbsp;KB (a 13&nbsp;KB genome plus a
     ~3.5&nbsp;KB ML-DSA-87 public key and a ~6&nbsp;KB signature). A single QR code holds
     under 3&nbsp;KB, so a grain needs <b>~5+ animated frames</b>. That size is inherent to
-    post-quantum material. Hence two transports below, and paste/file always works.
+    post-quantum material. Hence the transports below — animated QR, or a direct
+    WebRTC link on a shared LAN — and paste/file always works.
   </div>
 
   <!-- ---------- transport picker ---------- -->
@@ -145,7 +146,7 @@
   <div class="tabs" role="tablist" aria-label="transport">
     <button class="tab" role="tab" id="tab-paste" aria-selected="true" data-t="paste">Paste / file</button>
     <button class="tab" role="tab" id="tab-qr"  data-t="qr">Animated QR</button>
-    <button class="tab" role="tab" id="tab-ble" data-t="ble" disabled>Bluetooth <span class="soon">· Phase 3</span></button>
+    <button class="tab" role="tab" id="tab-webrtc" data-t="webrtc">WebRTC <span class="soon">· LAN</span></button>
   </div>
   <p class="caps" id="caps"></p>
 
@@ -154,7 +155,7 @@
     <div class="grid grid-2">
       <div class="panel">
         <h3>Show your grain — <span class="who">they scan this</span></h3>
-        <p class="hint">animated QR of <b>your grain</b> (loaded on the left, below). ~25 frames cycle.</p>
+        <p class="hint">animated QR of <b>your grain</b> (loaded on the left, below). Endless droplets — any ~K decode it, so dropped frames don't matter.</p>
         <canvas id="qr-canvas" width="560" height="560"></canvas>
         <div class="row">
           <button class="btn" id="qr-play" disabled>▶ Play</button>
@@ -173,6 +174,44 @@
         <div class="err" id="qr-err"></div>
       </div>
     </div>
+  </div>
+
+  <!-- WebRTC transport: a direct LAN datachannel, serverless SDP swap by copy/paste -->
+  <div class="xport" id="xport-webrtc" hidden>
+    <p class="hint" style="margin-top:0">
+      A direct link on a shared LAN: swap one short code each way (copy / paste), then
+      <b>both grains cross at once</b>. Load your grain on the left (below) first. No
+      server is involved. <b>You still confirm the fingerprint</b> — a LAN peer could be
+      anyone, so this moves bytes, it doesn't vouch for them.
+    </p>
+    <div class="grid grid-2">
+      <div class="panel">
+        <h3>Start the link — <span class="who">one of you</span></h3>
+        <p class="hint">press, then send the <b>offer code</b> to your peer</p>
+        <div class="row">
+          <button class="btn" id="rtc-offer" disabled>Create offer</button>
+          <span class="muted" id="rtc-offer-status">load your grain first ↓</span>
+        </div>
+        <textarea id="rtc-offer-out" placeholder="offer code appears here — copy to your peer" readonly></textarea>
+        <label class="hint" style="display:block;margin:8px 0 4px">paste your peer's <b>answer code</b>:</label>
+        <textarea id="rtc-answer-in" placeholder="paste the answer code they send back" spellcheck="false"></textarea>
+        <div class="row"><button class="btn primary" id="rtc-connect" disabled>Connect</button></div>
+      </div>
+      <div class="panel">
+        <h3>Join the link — <span class="who">the other</span></h3>
+        <p class="hint">paste the <b>offer code</b> they sent you</p>
+        <textarea id="rtc-offer-in" placeholder="paste the offer code from your peer" spellcheck="false"></textarea>
+        <div class="row">
+          <button class="btn" id="rtc-answer" disabled>Create answer</button>
+          <span class="muted" id="rtc-answer-status"></span>
+        </div>
+        <textarea id="rtc-answer-out" placeholder="answer code appears here — copy back to them" readonly></textarea>
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <span class="muted" id="rtc-state">not connected</span>
+    </div>
+    <div class="err" id="rtc-err"></div>
   </div>
 
   <!-- ---------- grain exchange ---------- -->
@@ -278,13 +317,16 @@
 // bytes, as 8 groups of 4 hex digits (v1 grains use SHA-256). Everything else is
 // transport (paste/file, animated QR) + a hand-off to `kf pollinate --peer -`.
 //
-// Transports: paste/file (always), and animated QR — a grain is gzipped + cut
-// into ~25 frames (qr-transport.mjs), rendered with the vendored qrcode-generator
-// and scanned with vendored jsQR. All offline; see lib/VENDOR.md.
+// Transports: paste/file (always), and animated QR — a grain is gzipped and
+// fountain-coded into an endless stream of droplets (qr-fountain.mjs, over the
+// shared rateless core), rendered with the vendored qrcode-generator and scanned
+// with vendored jsQR. Any ~K droplets decode it, so a frame the camera never
+// catches no longer stalls the set. All offline; see lib/VENDOR.md.
 // ---------------------------------------------------------------------------
 
 import qrcode from "./lib/qrcode.mjs";
-import { encodeGrain, createReassembler } from "./lib/qr-transport.mjs";
+import { encodeGrainFountain, createFountainReassembler } from "./lib/qr-fountain.mjs";
+import { createOfferer, createAnswerer } from "./lib/webrtc-transport.mjs";
 
 const $ = (id) => document.getElementById(id);
 
@@ -363,7 +405,7 @@ function slot(key, onParsed) {
   return state;
 }
 
-const mine = slot("mine", (s) => qrSource(s));   // your grain feeds the animated QR
+const mine = slot("mine", (s) => { qrSource(s); rtcReady(); });  // your grain feeds QR + WebRTC
 const peer = slot("peer");
 
 // ---- confirm + finish ------------------------------------------------------
@@ -434,13 +476,15 @@ function drawQR(canvas, text) {
   }
 }
 
-// --- sender: (re)build frames whenever your grain changes, then cycle them ---
-let qrFrames = [], qrIdx = 0, qrTimer = null;
+// --- sender: fountain-code your grain, then emit an endless droplet stream ---
+// No fixed frame list: each tick asks the encoder for a fresh droplet, so the
+// receiver can join late and decode from whatever ~K droplets it happens to catch.
+let qrSrc = null, qrSent = 0, qrTimer = null;
 const qrCanvas = $("qr-canvas"), qrPlay = $("qr-play"), qrStatus = $("qr-status");
 
 async function qrSource(state) {
   qrStop();
-  qrFrames = [];
+  qrSrc = null; qrSent = 0;
   if (!state.grain) {
     qrPlay.disabled = true;
     qrStatus.textContent = state.text ? "fix the grain on the left ↓" : "load your grain first ↓";
@@ -449,19 +493,19 @@ async function qrSource(state) {
     return;
   }
   qrStatus.textContent = "encoding…";
-  const { frames, total, gzBytes } = await encodeGrain(state.text);
-  qrFrames = frames; qrIdx = 0;
+  qrSrc = await encodeGrainFountain(state.text);
   qrPlay.disabled = false;
-  qrStatus.textContent = `${total} frames · ${(gzBytes / 1024).toFixed(1)} KB gzip — press play`;
-  drawQR(qrCanvas, qrFrames[0]);      // show the first frame as a still preview
+  qrStatus.textContent = `~${qrSrc.K} droplets decode it · ${(qrSrc.gzBytes / 1024).toFixed(1)} KB gzip — press play`;
+  drawQR(qrCanvas, qrSrc.nextFrame());   // show a first droplet as a still preview
 }
 
 function qrStep() {
-  drawQR(qrCanvas, qrFrames[qrIdx]);
-  qrStatus.textContent = `frame ${qrIdx + 1} / ${qrFrames.length} — keep this in view`;
-  qrIdx = (qrIdx + 1) % qrFrames.length;   // loop forever so the receiver can catch up
+  if (!qrSrc) return;
+  drawQR(qrCanvas, qrSrc.nextFrame());   // a fresh droplet each tick, forever
+  qrSent++;
+  qrStatus.textContent = `droplet ${qrSent} — any ~${qrSrc.K} of these decode the grain; keep in view`;
 }
-function qrStart() { if (!qrFrames.length) return; qrPlay.textContent = "⏸ Pause"; qrTimer = setInterval(qrStep, 200); qrStep(); }
+function qrStart() { if (!qrSrc) return; qrPlay.textContent = "⏸ Pause"; qrTimer = setInterval(qrStep, 200); qrStep(); }
 function qrStop() { if (qrTimer) { clearInterval(qrTimer); qrTimer = null; } qrPlay.textContent = "▶ Play"; }
 qrPlay.addEventListener("click", () => (qrTimer ? qrStop() : qrStart()));
 
@@ -480,7 +524,7 @@ async function startScan() {
   try { camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }); }
   catch (e) { qrErr.textContent = `✗ camera blocked: ${e.message}`; qrErr.classList.add("show"); return; }
   qrVideo.srcObject = camStream; await qrVideo.play();
-  reasm = createReassembler(); scanning = true; qrScan.textContent = "■ Stop";
+  reasm = createFountainReassembler(); scanning = true; qrScan.textContent = "■ Stop";
   qrProgress.textContent = "looking for frames…";
   requestAnimationFrame(scanTick);
 }
@@ -517,23 +561,98 @@ async function finishScan() {
 }
 qrScan.addEventListener("click", () => (scanning ? stopScan() : startScan()));
 
+// ===========================================================================
+// WebRTC transport — a direct LAN datachannel, SDP swapped by copy/paste.
+// Both roles live on this one page; each person uses whichever half fits: one
+// Creates an offer, the other pastes it and Creates an answer, the first pastes
+// that back and Connects. On open, each side sends its own grain and the received
+// grain drops into the peer slot — same fingerprint-confirm flow as QR.
+// ===========================================================================
+const rtc = {
+  offer: $("rtc-offer"), offerOut: $("rtc-offer-out"), offerStatus: $("rtc-offer-status"),
+  answerIn: $("rtc-answer-in"), connect: $("rtc-connect"), offerIn: $("rtc-offer-in"),
+  answer: $("rtc-answer"), answerOut: $("rtc-answer-out"), answerStatus: $("rtc-answer-status"),
+  state: $("rtc-state"), err: $("rtc-err"),
+};
+let rtcConn = null;
+const hasRTC = typeof RTCPeerConnection !== "undefined";
+
+function rtcErr(msg) {
+  if (!msg) { rtc.err.classList.remove("show"); return; }
+  rtc.err.textContent = `✗ ${msg}`; rtc.err.classList.add("show");
+}
+// Enable each role only once your own grain is loaded (you need it to send).
+function rtcReady() {
+  const haveMine = !!mine.grain && hasRTC;
+  rtc.offer.disabled = !haveMine || !!rtcConn;
+  rtc.answer.disabled = !haveMine || !!rtcConn || !rtc.offerIn.value.trim();
+  if (hasRTC && !mine.grain) rtc.offerStatus.textContent = "load your grain first ↓";
+}
+
+function rtcWire(conn) {
+  rtcConn = conn;
+  conn.onState((s) => { rtc.state.textContent = `connection: ${s}`; });
+  conn.onError((e) => rtcErr(e.message || String(e)));
+  conn.onOpen(async () => {
+    rtc.state.textContent = "connection: open — sending your grain…";
+    try { await conn.sendGrain(mine.text); }
+    catch (e) { rtcErr(e.message); }
+  });
+  conn.onGrain((json) => {
+    rtc.state.textContent = "connection: open — ✓ peer grain received";
+    peer.set(json);                    // into the peer slot → fingerprint + confirm flow
+  });
+}
+
+rtc.offer.addEventListener("click", async () => {
+  rtcErr(""); rtcWire(createOfferer());
+  rtc.offer.disabled = true; rtc.answer.disabled = true; rtc.offerStatus.textContent = "gathering…";
+  try {
+    rtc.offerOut.value = await rtcConn.offer();
+    rtc.offerStatus.textContent = "✓ copy this to your peer";
+    rtc.connect.disabled = false;
+  } catch (e) { rtcErr(e.message); rtcConn = null; rtcReady(); }
+});
+rtc.connect.addEventListener("click", async () => {
+  if (!rtcConn || !rtc.answerIn.value.trim()) return;
+  rtc.connect.disabled = true;
+  try { await rtcConn.accept(rtc.answerIn.value); }
+  catch (e) { rtcErr(e.message); rtc.connect.disabled = false; }
+});
+rtc.offerIn.addEventListener("input", rtcReady);
+rtc.answer.addEventListener("click", async () => {
+  rtcErr(""); rtcWire(createAnswerer());
+  rtc.offer.disabled = true; rtc.answer.disabled = true; rtc.answerStatus.textContent = "gathering…";
+  try {
+    rtc.answerOut.value = await rtcConn.answer(rtc.offerIn.value);
+    rtc.answerStatus.textContent = "✓ copy this back to them";
+  } catch (e) { rtcErr(e.message); rtcConn = null; rtcReady(); }
+});
+function rtcReset() {
+  if (rtcConn) { rtcConn.close(); rtcConn = null; }
+  rtc.offerOut.value = rtc.answerOut.value = ""; rtc.connect.disabled = true;
+  rtc.offerStatus.textContent = ""; rtc.answerStatus.textContent = ""; rtc.state.textContent = "not connected";
+  rtcErr(""); rtcReady();
+}
+
 // ---- transport tabs --------------------------------------------------------
 const tabs = [...document.querySelectorAll(".tab")];
 tabs.forEach((t) => t.addEventListener("click", () => {
   if (t.disabled) return;
   tabs.forEach((x) => x.setAttribute("aria-selected", String(x === t)));
-  const qrOn = t.dataset.t === "qr";
-  $("xport-qr").hidden = !qrOn;
-  if (!qrOn) { qrStop(); stopScan(); }         // leaving QR → release camera + timer
+  const sel = t.dataset.t;
+  $("xport-qr").hidden = sel !== "qr";
+  $("xport-webrtc").hidden = sel !== "webrtc";
+  if (sel !== "qr") { qrStop(); stopScan(); }     // leaving QR → release camera + timer
+  if (sel !== "webrtc") rtcReset();               // leaving WebRTC → drop the connection
 }));
 
 // ---- capability banner: what THIS browser can do --------------------------
-const hasBLE = !!navigator.bluetooth;                                   // Chromium desktop/Android only
 const hasCam = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 const yn = (ok) => ok ? '<span class="ok">available</span>' : '<span class="no">unavailable</span>';
 $("caps").innerHTML =
-  `This browser — camera (for QR scan): ${yn(hasCam)} · Web Bluetooth: ${yn(hasBLE)}` +
-  (hasBLE ? "" : " (Chromium only; Firefox and iOS fall back to QR)");
+  `This browser — camera (for QR scan): ${yn(hasCam)} · WebRTC (LAN link): ${yn(hasRTC)}`;
+rtcReady();
 </script>
 </body>
 </html>

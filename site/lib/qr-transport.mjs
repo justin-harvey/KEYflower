@@ -10,45 +10,16 @@
 // This file is pure (no DOM, no vendored code) so it round-trips under Node too;
 // the canvas rendering (qrcode.mjs) and camera decode (jsQR) live in the page.
 //
+// NOTE: the page now ships the rateless fountain skin (qr-fountain.mjs); this
+// indexed path is retained as the proven fallback (and its live camera test) until
+// the fountain QR is real-device-confirmed. gzip + base64 are shared via wire-codec.
+//
 // Frame wire format (ASCII, QR byte mode):   KF2Q:<seq>:<total>:<base64 chunk>
+
+import { gzip, gunzip, bytesToB64, b64ToBytes } from "./wire-codec.mjs";
 
 export const MAGIC = "KF2Q";
 const FRAME_RE = /^KF2Q:(\d+):(\d+):([A-Za-z0-9+/=]*)$/;
-
-// --- gzip via the platform's Compression Streams (Node 24 + modern browsers) ---
-async function pipeThrough(bytes, transform) {
-  const writer = transform.writable.getWriter();
-  writer.write(bytes);
-  writer.close();
-  const reader = transform.readable.getReader();
-  const chunks = [];
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-  }
-  let len = 0;
-  for (const c of chunks) len += c.length;
-  const out = new Uint8Array(len);
-  let o = 0;
-  for (const c of chunks) { out.set(c, o); o += c.length; }
-  return out;
-}
-const gzip = (b) => pipeThrough(b, new CompressionStream("gzip"));
-const gunzip = (b) => pipeThrough(b, new DecompressionStream("gzip"));
-
-// --- base64 over raw bytes (btoa/atob are latin1; map bytes 1:1) ---
-function bytesToB64(bytes) {
-  let s = "";
-  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
-  return btoa(s);
-}
-function b64ToBytes(b64) {
-  const s = atob(b64);
-  const bytes = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
-  return bytes;
-}
 
 // Grain JSON string → { frames: string[], total, gzBytes }.
 // chunkChars is the base64 payload per frame; ~800 keeps each QR near version 24

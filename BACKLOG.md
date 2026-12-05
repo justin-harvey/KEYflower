@@ -241,23 +241,36 @@ drop) + reordered + duplicating channel, foreign-stream rejection, K=1 / single-
 / exact-multiple degenerate sizes, the CRC guard, and a crc32 KAT. It is zero-dep so
 it *could* fold into the main gate; kept standalone like `test:camera` for now.
 
-**▶ NEXT SESSION = steps 1 then 2 below (step 3 after).** The shared core is done;
-the immediate next session migrates QR onto it (step 1), then builds the WebRTC LAN
-skin (step 2). GGwave (step 3) is the session after. Each is roughly one session.
+**▶ STATUS 2026-12-04 (later): steps 1 + 2 DONE + browser-verified (uncommitted).**
+GGwave (step 3) is the only transport left, then Phase 5 docs.
 
-**NEXT (pick a skin — each is roughly a session):**
-1. **Migrate QR onto the fountain core.** Today `qr-transport.mjs` is *indexed*
-   (needs every `KF2Q:<seq>` frame). Re-skin it to render fountain droplets
-   (base64 of the droplet bytes) and feed the shared decoder — makes the looping QR
-   tolerant of permanently-lost frames too, and unifies all transports on one engine.
-   Keep the proven indexed path until the fountain QR is real-device-checked.
-2. **WebRTC LAN skin** (`site/lib/webrtc-transport.mjs` + a `#xport-webrtc` panel):
-   `RTCPeerConnection` + a reliable ordered datachannel; **serverless signaling** by
-   exchanging the SDP offer/answer (and ICE) over the QR/paste surface we already
-   have (offer/answer are ~1–4 KB → a couple QR frames). Testable laptop↔phone via
-   `npm run phone-serve`. Reuse the fountain core (or send the gzipped blob straight
-   over the reliable channel — droplets are overkill on a lossless channel, but one
-   engine is simpler).
+1. **Migrate QR onto the fountain core — ✅ DONE + VERIFIED.** New skin
+   `site/lib/qr-fountain.mjs` (frame tag `KF2F:`, blockSize 580 ⇒ ~800 base64
+   chars/frame = the proven QR density) gzips the grain (shared `site/lib/wire-codec.mjs`,
+   which both skins now use), fountain-codes it, and emits an endless droplet stream —
+   any ~K droplets decode, so a permanently-missed frame no longer stalls. `pollinate.html`
+   ships it (sender = endless `nextFrame()` loop, receiver = `createFountainReassembler`).
+   Indexed `qr-transport.mjs` retained as the documented fallback, now also on wire-codec.
+   Tests: `test/qr-fountain.mjs` (`npm run test:qr-fountain`, round-trip + 1-in-3
+   permanent drop + reorder/dup + foreign-grain + junk) AND the live-browser camera
+   loop `test/qr-camera.mjs` re-pointed at the fountain path (real Chromium fake-camera,
+   byte-identical grain + matching fingerprint). **Real-phone re-check still welcome**
+   but the automated browser camera path is green.
+2. **WebRTC LAN skin — ✅ DONE + VERIFIED.** `site/lib/webrtc-transport.mjs`
+   (`createOfferer`/`createAnswerer`, `RTCPeerConnection` + reliable ordered datachannel,
+   `iceServers:[]`, **non-trickle**: wait for ICE-complete so one ~1–4 KB base64 SDP blob
+   each way suffices — no signaling server). Grain moves as gzipped binary chunked under
+   16 KB (reliable+ordered, no sequencing). `pollinate.html` has a `#xport-webrtc` panel
+   (the dropped-BLE tab repurposed): paste the offer code → answer code → connect; on open
+   **both grains cross at once** (full-duplex) into the peer slot + fingerprint-confirm flow.
+   Test: `test/webrtc-lan.mjs` (`npm run test:webrtc`) — two real Chromium pages, serverless
+   paste handshake, both grains byte-identical + both fingerprints matched. (Chromium hides
+   LAN host candidates behind mDNS; the test launches with
+   `--disable-features=WebRtcHideLocalIpsWithMdns` so loopback connects with no STUN.)
+   Caps banner + copy updated (Bluetooth row gone). SDP-over-QR reuse of the fountain skin
+   is a possible later nicety; paste is the shipped signaling surface.
+
+**NEXT (one skin left + docs):**
 3. **GGwave acoustic skin** (`site/lib/audio-transport.mjs` + `#xport-audio`): vendor
    `ggwave` WASM (provenance + shasum in `VENDOR.md`, exactly like jsQR/qrcode), map
    fountain droplets → MFSK bursts on a loop via Web Audio, capture with

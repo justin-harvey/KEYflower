@@ -19,7 +19,9 @@
     "test:cnsa-only": "KEYFLOWER_REQUIRE_CNSA2=1 node test/run.mjs",
     "test:fips": "node scripts/test-fips.mjs",
     "test:camera": "node test/qr-camera.mjs",
+    "test:webrtc": "node test/webrtc-lan.mjs",
     "test:fountain": "node test/fountain.mjs",
+    "test:qr-fountain": "node test/qr-fountain.mjs",
     "phone-serve": "node scripts/phone-serve.mjs",
     "fips:check": "node scripts/fips-check.mjs"
   }
