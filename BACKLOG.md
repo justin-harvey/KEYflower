@@ -145,12 +145,16 @@ to post-quantum material (the sig/pubkey are ~10 KB of incompressible random byt
   fall back to QR. That split is *why* both transports exist.
 
 **Phases:**
-- **Phase 0 (core, in-repo, zero-dep):** make the CLI grain pipe cleanly to a
-  browser — `kf pollen -o -` to stdout and `kf pollinate --peer -` from stdin.
-  This is the read/write hook the web tool uses. *(doing now.)*
-- **Phase 1:** `site/pollinate.html` scaffold — load/paste/generate a grain, show
-  `identityFingerprint` prominently, transport picker. Zero build, matches the
-  existing static site.
+- **Phase 0 (core, in-repo, zero-dep): DONE** (commit 1c7d6b3) — `kf pollen -o -`
+  streams the grain to stdout (status/fingerprint → stderr), `kf pollinate --peer -`
+  reads stdin, so `kf pollen -o - | kf pollinate --peer -` round-trips.
+- **Phase 1: DONE** (commit 64b5cec) — `site/pollinate.html`: two grain slots
+  (paste/file), live validation + suite/genome summary, and the fingerprint-confirm
+  box (WebCrypto SHA-384, byte-identical to the CLI; verified headless). Match reveals
+  a pinned `kf pollinate --expect` command + peer-grain download; mismatch blocks it.
+  Transport picker scaffolded (Paste live; QR/BLE disabled) + capability banner.
+  Linked from index.html. NOTE: the page does no PQ crypto — signing/root derivation
+  stay in the CLI; it is a transport + verification surface only.
 - **Phase 2 (QR, do first — universal):** animated multi-frame encode of the
   gzipped grain (fountain/BC-UR-style chunking so the receiver reconstructs from
   any sufficient subset) + `getUserMedia` camera decode. One vetted in-browser QR
