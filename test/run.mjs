@@ -473,4 +473,14 @@ section("12. Tunnel session actor (M1)");
   if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
 }
 
+// ---------------------------------------------------------------------------
+// 13. Concurrent stdio MCP bridge (M2): host <-> relay <-> responder <-> child
+// ---------------------------------------------------------------------------
+section("13. Concurrent stdio MCP bridge (M2)");
+{
+  const r = spawnSync(process.execPath, [join(ROOT, "test", "mcp-ratchet.mjs")], { encoding: "utf8" });
+  check(r.status === 0, "test/mcp-ratchet.mjs exits clean");
+  if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
+}
+
 console.log(`\n${fail ? "✗" : "✓"} ${pass} passed, ${fail} failed.`);

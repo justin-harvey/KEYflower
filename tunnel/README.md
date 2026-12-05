@@ -12,6 +12,10 @@ stays in the host/policy layer (see Milestone 5).
 This directory is built out across the milestones in
 `../improvements/messaging branch/MILESTONES.md`.
 
+### Current modules
+- `../src/tunnel-session.mjs` (**M1**): single-writer serialized session actor, pre-`JSON.parse` frame bounds, and fast `kf2ckpt:` atomic checkpoints (`npm run test:tunnel`).
+- `mcp-bridge.mjs` (**M2**): concurrent bidirectional `stdio` MCP bridge (initiator host bridge + responder MCP child wrapper) with stream backpressure, pre-`JSON.parse` byte bounds, strict `stderr` isolation, and standardized `verifyPrekeyBundle`/`identityFingerprint` pinning (`npm run test:mcp`).
+
 ## The cryptographic envelope (unchanged primitives)
 
 The tunnel adds no new crypto. It reuses, verbatim:

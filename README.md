@@ -5,7 +5,7 @@
 KEYflower's goal is practical, auditable post-quantum cryptography with **zero runtime dependencies**: a local keyfile you grow forward for forward secrecy, out-of-band pollination with no interactive Diffie-Hellman transcript, and a self-healing two-party ratchet built to extend into **lightweight PQC message tunnels and agent-to-agent / MCP (`stdio`, Unix socket, TCP) channels**. It wraps key-state lifecycle in an artificial-life metaphor ("flowers" you *plant*, *grow*, and *pollinate*), while keeping every cryptographic operation inside vetted primitives. Requires **Node 24+** (OpenSSL 3.5, for native ML-KEM / ML-DSA). Zero build step.
 
 ```bash
-npm test                # KATs, tamper checks, suite isolation, whole CLI (109 checks)
+npm test                # KATs, tamper checks, suite isolation, whole CLI (113 checks)
 node keyflower.mjs      # proves seed-replay resistance + HKDF-vs-raw-slice entropy
 node ratchet.mjs        # proves forward secrecy + post-compromise self-healing
 ```
@@ -24,8 +24,8 @@ one of them, and `test/kat.mjs` pins the exact byte outputs in [CRYPTO.md](./CRY
 Tracked in [MILESTONES.md](./improvements/messaging%20branch/MILESTONES.md), [tunnel/README.md](./tunnel/README.md), [hydrogen notes.md](./hydrogen%20notes.md), and [BACKLOG.md](./BACKLOG.md):
 - **M0 — Baseline alignment (done):** Scope locked in [tunnel/README.md](./tunnel/README.md), `writeAtomic` extracted to `src/fs.mjs`, and peer pinning standardized on `verifyPrekeyBundle`, `initInitiator(..., { peerIdentity })`, `pollinate(..., { expectPeerFingerprint })`, and `identityFingerprint`.
 - **M1 — Fast serialized session actor (done):** `src/tunnel-session.mjs` wraps `ratchetEncrypt`/`ratchetDecrypt` behind a single-writer async queue with fast `kf2ckpt:` AEAD checkpoints (`seal`/`open`, `0600` atomic writes, sustaining 1,000+ msg/s vs. ~3 msg/s under per-message PBKDF2) and pre-`JSON.parse` frame bounds; `sealSession`/`openSession` stay for cold start and clean shutdown.
-- **M2 — Concurrent `stdio` MCP bridge & local E2E harness (next):** Wrap local `stdio` MCP servers and agent pipes with concurrent bidirectional pumps, strict `stderr` log isolation, and an end-to-end harness exercising turn-taking, `MAX_SKIP`, tampering, and identity pinning.
-- **M3 — Reconnect & chain-loss recovery:** Add unacked ciphertext buffering, duplicate frame suppression, and authenticated session re-keying when a full chain drop exceeds `MAX_SKIP` (1,024).
+- **M2 — Concurrent `stdio` MCP bridge & local E2E harness (done):** `tunnel/mcp-bridge.mjs` wraps local `stdio` MCP servers and host pipes with concurrent bidirectional pumps over the M1 actor, backpressure, pre-`JSON.parse` line bounds, and strict `stderr` log isolation; `test/mcp-ratchet.mjs` exercises `initialize`, `tools/list`, rapid `tools/call` bursts, bidirectional notifications, pure v2 + `--hybrid` KEM steps, out-of-order `MAX_SKIP`, tampering, and identity pinning.
+- **M3 — Reconnect & chain-loss recovery (next):** Add unacked ciphertext buffering, duplicate frame suppression, and authenticated session re-keying when a full chain drop exceeds `MAX_SKIP` (1,024).
 - **M4 — Local/LAN network adapters (`kf tunnel` / `kf mcp`):** Zero-dependency Unix domain socket and TCP (`node:net`) transports with bounded frame limits and `--expect` pinning.
 - **M5 — Policy separation & pre-production gates:** Keep tool/scope authorization in the host (cryptographic identity proves *who*, not *what*), add `kf grow` epoch isolation between agent tasks, and complete independent cryptographic review plus `npm run test:fips` on a real FIPS 140-3 OpenSSL host.
 
