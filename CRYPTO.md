@@ -355,3 +355,71 @@ the project key; commit only `keys/release.pub`. The private key is written mode
 committed at `keys/release.pub` and the private half is kept offline outside the
 repository. Sign a release with `npm run release:sign -- <artifact> --key <path>`
 and verify with `npm run release:verify -- <artifact>`.
+
+---
+
+## 9. Storage keys (living-flower milestone L2)
+
+**Why.** A root that ratchets forward can't protect long-lived stored files:
+every `grow` (and every tick of a living flower) locked out files sealed before
+it. Default suite v2 files now sit under a separate, stable **storage key**;
+the ratcheting root keeps its job for sessions, identity, epoch keys, and
+explicit `--epoch` root-sealed files.
+
+| Piece | Construction |
+|---|---|
+| Storage key | 256-bit random, with an 8-byte id and creation time, in a keyring inside the passphrase-wrapped flower (`storage.mjs`) |
+| Per-file key | HKDF-SHA384(storage key, salt = 32 random bytes, info = `keyflower/v2/storage/file/<id>`) — one AES-GCM key per file, so the random-nonce limit of a long-lived GCM key never applies |
+| File format | `KFLW` version 2, header `{ suite, keyId, label, generation }`; body `fileSalt(32) ‖ nonce(12) ‖ tag(16) ‖ ct`; everything before the body is AAD |
+| Rotation | `kf storage rotate` makes a new current key; the old one is retired but kept, so its files open until `kf reseal` moves them; `kf storage prune --force` then deletes it |
+| Cryptoperiod | Default 365 days (NIST SP 800-57's term); `kf info` reports age and flags an expired key |
+| Pollination | Both flowers derive the same storage key and id from the shared root (`storage/pair/id`, `storage/pair/key`), so files either seals open on both, even after either grows |
+| Epoch-bound files | `kf encrypt --epoch` seals under the ratcheting root (version 2 header without `keyId`, authenticated AAD) so `kf grow` permanently locks out disposable task/tenant artifacts |
+
+**Trade-off, stated plainly.** Storage-keyed files lose forward secrecy against
+someone who steals the flower file *and* its passphrase: the keyring is in
+there. That is the price of not losing your own data. Sessions and `--epoch`
+artifacts keep forward secrecy through the ratcheting/living root. Milestone L4
+moves the keyring under hardware protection.
+
+Root-sealed files (v1, pre-L2 v2, and `--epoch` v2 with no `keyId`) open until
+the flower grows past them; `kf reseal` moves them onto the current storage key.
+
+---
+
+## 10. Automatic migration (living-flower milestone L3)
+
+**What a migrant is.** One step of the KEM double ratchet between two
+pollinated flowers (§7, RATCHET-DESIGN.md): ML-KEM-1024 encapsulation to the
+peer's latest ratchet key, wrapped as `{ v, kind: "migrant", msg, sig }` where
+`sig` is the sender's ML-DSA-87 signature over `keyflower/v2/migrant\n` +
+canonical JSON of the rest. The receiver checks it against the identity pinned
+from the peer's verified pollen. About 10 KB per migrant as JSON.
+
+**Why on a timer.** Post-compromise security only kicks in when the session
+takes fresh KEM steps. Migrating every interval (default 60 s), with or without
+messages, bounds how long a full state theft stays useful: the thief can follow
+until the robbed side takes its next step with a keypair the thief never saw
+and the peer answers it — one round, about two intervals (`node migration.mjs`,
+test 3).
+
+**Turn-taking.** This KEM ratchet keeps only its current keypair, so the two
+sides must never step at once. A side steps only on its turn (after hearing
+from the peer). If its migrant seems lost it re-sends in the same chain, with no
+new step, which is always safe. Which side starts is decided by comparing
+identity keys.
+
+**Living flowers.** After each step both ends derive the same export key
+(`export/living`, domain-separated from message keys) and fold it into their
+living flower's root next to its own random tap.
+
+**Transports.** In memory (tests) and file drop: signed, encrypted JSON files,
+mode 0600, written atomically into the peer's inbox folder, which can be any
+shared or synced directory. Network transports (`tunnel/net-transport.mjs`)
+handle interactive streams separately.
+
+**Limits.** An attacker who holds the stolen identity key and is actively in
+the middle during the window can keep impersonating; the window closes only if
+the real peers' migrants get through. Signing every migrant (4,627 bytes) is a
+deliberate choice for a low-frequency channel; interactive tunnel/chat traffic
+does not sign per message.

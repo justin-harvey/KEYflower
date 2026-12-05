@@ -514,9 +514,11 @@ try {
     const agentFlower = join(dir, "agent.flower");
     const taskAPlain = join(dir, "task-a.txt");
     const taskASealed = join(dir, "task-a.txt.kf");
+    const durableSealed = join(dir, "durable.txt.kf");
     const taskBPlain = join(dir, "task-b.txt");
     const taskBSealed = join(dir, "task-b.txt.kf");
     const taskBOut = join(dir, "task-b.out");
+    const durableOut = join(dir, "durable.out");
     const taskASess = join(dir, "task-a.session");
     const taskACkpt = `${taskASess}.ckpt`;
 
@@ -526,7 +528,8 @@ try {
     writeFileSync(taskACkpt, "task-a-ckpt-blob", { mode: 0o600 });
 
     check(kfSync(["plant", "--label", "agent-worker", "-f", agentFlower]).status === 0, "plant agent flower");
-    check(kfSync(["encrypt", taskAPlain, "-o", taskASealed, "-f", agentFlower]).status === 0, "seal Task A artifact before rotation");
+    check(kfSync(["encrypt", "--epoch", taskAPlain, "-o", taskASealed, "-f", agentFlower]).status === 0, "seal Task A ephemeral artifact under --epoch before rotation");
+    check(kfSync(["encrypt", taskAPlain, "-o", durableSealed, "-f", agentFlower]).status === 0, "seal durable artifact under stable storage key (L2)");
 
     const growRes = kfSync([
       "grow", "--tenant", "tenant-b", "--task", "task-b",
@@ -539,9 +542,12 @@ try {
     check(!existsSync(taskASess) && !existsSync(taskACkpt), "retired Task A session and checkpoint files removed from disk");
 
     const openA = kfSync(["decrypt", taskASealed, "-o", join(dir, "task-a.out"), "-f", agentFlower]);
-    check(openA.status === 1 && /forward secrecy/.test(openA.stderr), "Task A .kf artifact is permanently unrecoverable after epoch rotation");
+    check(openA.status === 1 && /forward secrecy/.test(openA.stderr), "Task A --epoch .kf artifact is permanently unrecoverable after epoch rotation");
 
-    check(kfSync(["encrypt", taskBPlain, "-o", taskBSealed, "-f", agentFlower]).status === 0, "seal Task B artifact under rotated epoch");
+    const openDurable = kfSync(["decrypt", durableSealed, "-o", durableOut, "-f", agentFlower]);
+    check(openDurable.status === 0 && readFileSync(durableOut, "utf8") === "tenant-a confidential artifact\n", "durable storage-key .kf artifact survives epoch rotation (L2)");
+
+    check(kfSync(["encrypt", "--epoch", taskBPlain, "-o", taskBSealed, "-f", agentFlower]).status === 0, "seal Task B artifact under rotated epoch");
     const openB = kfSync(["decrypt", taskBSealed, "-o", taskBOut, "-f", agentFlower]);
     check(openB.status === 0 && readFileSync(taskBOut, "utf8") === "tenant-b new artifact\n", "Task B artifact decrypts cleanly under rotated epoch");
   }

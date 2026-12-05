@@ -4,16 +4,21 @@ _Last updated: 2026-12-05_
 
 ## ▶ NEXT SESSION PICKUP
 
-State is clean on branch **`main`** (`messaging` M0–M5 merged via `--no-ff` at `5c33012`),
-working tree clean and pushed to `origin/main`. Verified 2026-12-05 on Node `v24.23.0`:
-- **Gates green on `main`:** `npm test` **120/120**, `npm run test:cnsa-only` **110/110**,
-  `npm run test:tunnel` **41/41**, `npm run test:reliable` **87/87**,
-  `npm run test:mcp` **69/69**, `npm run test:net` **65/65** (default + CNSA-only),
-  `npm run test:policy` **75/75** (default + CNSA-only), plus `test:fountain`, `test:qr-fountain`, `test:audio`, `fips:check`, and `test:fips` (clean SKIP).
-  Zero §0 agility violations (incl. `tunnel/mcp-policy.mjs`, `tunnel/padding.mjs`, `tunnel/lifecycle.mjs`).
+State is clean on branch **`main`** (both `messaging` M0–M5 and **Living KEYflower L1–L3** integrated on `main`, plus `site/bouquet.html` reframed as a mechanics explainer while `site/pollinate.html` is the live demo), working tree clean and pushed to `origin/main`. Verified 2026-12-05 on Node `v24.23.0`:
+- **Gates green on `main`:** `npm test` **143/143**, `npm run test:cnsa-only` **133/133**,
+  `npm run test:net` **65/65**, `npm run test:fountain` **15/15**,
+  `npm run test:qr-fountain` **68/68**, `npm run test:audio` **251/251**, plus
+  `test:living`, `test:storage`, `test:migration`, `fips:check`, and `test:fips` (clean SKIP).
+  Zero §0 agility violations across all 20 checked modules (incl. `living.mjs`, `storage.mjs`, `migration.mjs`).
 - **ENV GOTCHA:** Always run on **Node 24+** (`nvm use 24`); Node 22 fails the
   guard and lacks native ML-KEM/ML-DSA.
-- **Landed on `main` (M0–M5 of `improvements/messaging branch/MILESTONES.md`):**
+- **Landed on `main` (Living KEYflower L1–L3 + site reframing, 2026-12-05):**
+  - **Site reframing:** `site/bouquet.html` rewritten as a step-by-step **mechanics explainer** (four key roles: Identity, Ratcheting root, Storage keyring, Session ratchet; interactive bouquet kept as a visual model; clear banner & cross-links pointing to `site/pollinate.html` as the live interactive pollination demo). `site/index.html` and `site/pollinate.html` links aligned; zero em dashes on `index.html` and `bouquet.html`.
+  - **L1 (`living.mjs`):** `LivingFlower` continuously ticking in memory on a timer with 32B CSPRNG taps folded via HKDF-SHA384; stolen RAM snapshots go stale on the next tick; never serialized; `stop()` wipes.
+  - **L2 (`storage.mjs`, `keyflower.mjs`, `cli.mjs`):** stable 256-bit AES-GCM storage keyring with per-file HKDF-SHA384 keys (`fileSalt` + AAD-bound `keyId`) and 365-day cryptoperiod so routine `kf grow` never locks out stored files; shared storage key derived on pollination; `kf storage list|rotate|prune --force` and `kf reseal`; explicit `kf encrypt --epoch` retained for root-bound disposable task/tenant files locked out by `kf grow`.
+  - **L3 (`migration.mjs`, `ratchet.mjs`):** timer-driven ML-KEM-1024 + ML-DSA-87 automatic migration between paired flowers (strict turn-taking, same-chain resend on loss, in-memory and 0600 file-drop transports, feeding `export/living` back into both living flowers; stolen session locked out after one round).
+  - **`HANDOFF-L4.md`:** updated and committed on `main` as the handoff for L4 hardware binding.
+- **Previously landed on `main` (M0–M5 of `improvements/messaging branch/MILESTONES.md`):**
   - **M0 (`0c02181`, `c7d7ad8`, `cd37ce2`):** scope locked in `tunnel/README.md`; `writeAtomic` in `src/fs.mjs`; standardized peer verification.
   - **M1 (`514f141`):** `src/tunnel-session.mjs` serialized actor + fast `kf2ckpt:` AEAD checkpoints + bounds + atomic rollback.
   - **M2 (`aa4ec5c`):** `tunnel/mcp-bridge.mjs` concurrent bidirectional `stdio` MCP bridge + `test/mcp-ratchet.mjs`.
@@ -21,7 +26,7 @@ working tree clean and pushed to `origin/main`. Verified 2026-12-05 on Node `v24
   - **M4 (`88aa459`):** `tunnel/net-transport.mjs` UDS `0600` & TCP + optional outer TLS, `line`/`length` framing, disconnect + rate limiting, `kf tunnel`/`kf mcp` CLI & `kf pollen --prekey` (`test/net-transport.mjs`).
   - **M5 (`efeb7f9`):** `tunnel/mcp-policy.mjs` deny-by-default MCP method/tool/resource/prompt authorization keyed off verified ML-DSA-87 `identityFingerprint` (post-verification, pre-execution, `--policy` requiring `--expect`), `tunnel/padding.mjs` optional fixed-bucket inner padding (`--pad-bucket`), `tunnel/lifecycle.mjs` (`kf grow --task --tenant --retire-session`), `tunnel/PRODUCTION-GATES.md`, and `test/m5-policy-lifecycle.mjs` (`test/run.mjs` §15).
 - **Next concrete steps:**
-  Choose the next track: publish a signed release artifact (`npm pack` + `release:sign`), begin the `origin/living` track (**L1–L3** rebase + **L4** hardware binding per `HANDOFF-L4.md`), optionally prune the merged `messaging` branch, or work an optional follow-up below.
+  Start **L4 (Hardware Binding)** per `HANDOFF-L4.md` (probe local TPM 2.0 / hardware, build `src/hwkey.mjs`, `kf bind` / `kf plant --bind`, recovery policy, mock + real-hardware tests), or publish a signed release artifact (`npm pack` + `release:sign`), or prune merged branches (`living`, `messaging`, `cnsa2`, `pq-ratchet-and-mobile-scroll`).
 - **Human-only / external gates (blocking regulated-production claims — see `tunnel/PRODUCTION-GATES.md`):**
   independent crypto audit (`ratchet.mjs` + M1/M3/M5 framing), real FIPS 140-3 OpenSSL host (`npm run test:fips`), operational key/RAM hygiene review, signed release publication (`~/Claudia/keyflower-internal-docs/release.key`), and real-device GGwave test (`npm run phone-serve`).
 

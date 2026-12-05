@@ -5,9 +5,12 @@
 KEYflower's goal is practical, auditable post-quantum cryptography with **zero runtime dependencies**: a local keyfile you grow forward for forward secrecy, out-of-band pollination with no interactive Diffie-Hellman transcript, and a self-healing two-party ratchet built to extend into **lightweight PQC message tunnels and agent-to-agent / MCP (`stdio`, Unix socket, TCP) channels**. It wraps key-state lifecycle in an artificial-life metaphor ("flowers" you *plant*, *grow*, and *pollinate*), while keeping every cryptographic operation inside vetted primitives. Requires **Node 24+** (OpenSSL 3.5, for native ML-KEM / ML-DSA). Zero build step.
 
 ```bash
-npm test                # KATs, tamper checks, suite isolation, whole CLI (120 checks)
+npm test                # KATs, tamper checks, suite isolation, CLI, tunnels, living L1-L3 (143 checks)
 node keyflower.mjs      # proves seed-replay resistance + HKDF-vs-raw-slice entropy
 node ratchet.mjs        # proves forward secrecy + post-compromise self-healing
+node living.mjs         # L1: flower evolving on a timer in memory
+node storage.mjs        # L2: stable storage keyring (files survive growth)
+node migration.mjs      # L3: two flowers re-keying each other on timers
 ```
 
 Those three commands are the whole trust story: every claim below reproduces from
@@ -16,7 +19,8 @@ one of them, and `test/kat.mjs` pins the exact byte outputs in [CRYPTO.md](./CRY
 ## Project goals & roadmap
 
 ### Shipped today
-- **Post-quantum CLI keystore (`cli.mjs`, `keyflower.mjs`, `src/fs.mjs`):** Passphrase-wrapped keyfiles (`0600`, atomic writes via `writeAtomic`), binary-safe `KFLW` file encryption, explicit forward-secret epoch rotation (`kf grow`), and CNSA 2.0 suite v2 (`kf migrate` / `kf reseal`).
+- **Post-quantum CLI keystore (`cli.mjs`, `keyflower.mjs`, `storage.mjs`, `src/fs.mjs`):** Passphrase-wrapped keyfiles (`0600`, atomic writes via `writeAtomic`), binary-safe `KFLW` file encryption under a stable per-flower storage keyring (`kf storage list|rotate|prune`) plus explicit `--epoch` root-sealed files, forward-secret epoch rotation (`kf grow`), and CNSA 2.0 suite v2 (`kf migrate` / `kf reseal`).
+- **Living KEYflower L1–L3 (`living.mjs`, `storage.mjs`, `migration.mjs`):** Continuously evolving in-memory `LivingFlower` with CSPRNG taps on a timer (never serialized; stolen snapshots go stale on the next tick), stable AES-256 storage keyring with per-file HKDF-SHA384 keys and 365-day cryptoperiod so growth never locks out files, and timer-driven ML-KEM-1024 + ML-DSA-87 automatic migration between paired flowers (locking out a stolen session after one round). Hardware binding (L4) is next — see [HANDOFF-L4.md](./HANDOFF-L4.md).
 - **Out-of-band pollination & transports:** Signed `ML-DSA-87` pollen exchange with `--expect` fingerprint pinning via CLI pipes (`kf pollen -o - | kf pollinate --peer -`) or browser transport skins in `site/pollinate.html` (Animated QR fountain, serverless WebRTC LAN, and GGwave acoustic — see [TRANSPORTS.md](./site/lib/TRANSPORTS.md)).
 - **Two-party KEM double ratchet (`ratchet.mjs`, `session.mjs`):** `ML-KEM-1024` + `HKDF-SHA384` + `AES-256-GCM` with `ML-DSA-87`-signed prekeys, opt-in `X25519` hybrid (`--hybrid`), and interactive/piped `kf chat start|send|recv|live`.
 
@@ -92,14 +96,16 @@ with no echo) or the `KEYFLOWER_PASSPHRASE` env var for scripting.
 ```bash
 node cli.mjs plant --label marigold --grow 5   # plant & press a new flower
 node cli.mjs info                               # label + generation + identity fingerprint
-node cli.mjs encrypt secret.pdf                 # → secret.pdf.kf  (binary-safe)
+node cli.mjs encrypt secret.pdf                 # → secret.pdf.kf  (stable storage key, survives grow)
+node cli.mjs encrypt --epoch temp.txt           # → temp.txt.kf    (root-sealed, locked out by grow)
 node cli.mjs decrypt secret.pdf.kf              # → secret.pdf
-node cli.mjs grow -n 3                           # ratchet forward (older files lock out)
+node cli.mjs grow -n 3                           # ratchet root forward (--epoch / v1 files lock out)
 node cli.mjs pollen -o me.pollen.json           # export signed pollen + your identity fingerprint
-node cli.mjs pollinate --peer them.pollen.json --expect "<their fingerprint>"  # shared root (out-of-band)
+node cli.mjs pollinate --peer them.pollen.json --expect "<their fingerprint>"  # shared root + shared storage key
 node cli.mjs passwd                              # re-wrap under a new passphrase
 node cli.mjs migrate                             # upgrade a v1 flower to suite v2 (CNSA 2.0)
-node cli.mjs reseal old.kf                       # re-encrypt a sealed file under the flower's suite
+node cli.mjs reseal old.kf                       # move a sealed file onto the current storage key
+node cli.mjs storage [list|rotate|prune --force] # manage the stable keys files are sealed under
 
 # a two-party self-healing conversation (both flowers must have pollinated first)
 node cli.mjs chat start --role responder --invite bob.invite.json   # Bob: ML-DSA-signed prekey invite
@@ -124,10 +130,16 @@ GGwave — details in [TRANSPORTS.md](./site/lib/TRANSPORTS.md)).
 *before* any `grow`, then `kf grow -n 1`, then re-pollinate with peers (they
 migrate too). v1 flowers and files keep working until you do.
 
-File encryption uses the flower's **current** root (it does not auto-ratchet), so
-the same stored flower always re-opens its files. `grow` is the explicit ratchet:
-grow past a sealed file and forward secrecy permanently locks it — by design. The
-default flower lives at `~/.keyflower/default.flower`; override with `-f`.
+Files are sealed under the flower's stable **storage key**, not its ratcheting
+root, so growing never locks you out of your own files. Each file gets its own
+derived key (`HKDF-SHA384` with a random 32-byte salt); `kf storage rotate`
+starts a new key on a schedule (default cryptoperiod 365 days) and `kf reseal`
+moves old files onto it. Pollinated flowers derive a shared storage key, so
+files either one seals open on both even after either grows. Pass
+`kf encrypt --epoch` when you explicitly want a disposable task/tenant file
+bound to the ratcheting root so `kf grow` permanently locks it out. (Legacy v1
+files are still root-sealed: reseal them before you grow.) The default flower
+lives at `~/.keyflower/default.flower`; override with `-f`.
 
 ## The garden, at a glance
 
@@ -201,6 +213,34 @@ default stays pure ML-KEM. This strengthens, never weakens, the post-quantum
 claim — security is at least the stronger of the two legs. Design and honest
 caveats: **[RATCHET-DESIGN.md](./RATCHET-DESIGN.md)**. It implements a known
 pattern and is **not an audited protocol**.
+
+## The living flower (L1–L3)
+
+Inspired by galapa-git's continuously evolving islands, `living.mjs` keeps a
+flower alive in memory and grows it on a timer. Every tick mutates the genome
+and folds a fresh 32-byte CSPRNG tap into the root with HKDF-SHA384, giving each
+tick its own epoch keys.
+
+```bash
+node living.mjs         # L1: watch it tick, then run its self-test
+node storage.mjs        # L2: stable storage keyring self-test
+node migration.mjs      # L3: two flowers re-keying on timers (in-memory + file drop)
+```
+
+- **L1 (`living.mjs`):** a stolen RAM snapshot holds the current epoch's keys
+  but goes stale at the next tick; replaying the seed regrows the genome exactly
+  but never the keys. The living root is never written to disk and `stop()`
+  wipes it.
+- **L2 (`storage.mjs`):** files live under a separate 256-bit storage keyring
+  with per-file HKDF-SHA384 keys and a 365-day cryptoperiod, so growing never
+  locks out your own files (while `--epoch` remains available for root-bound
+  artifacts). See [CRYPTO.md](./CRYPTO.md) §9.
+- **L3 (`migration.mjs`):** paired flowers exchange ML-DSA-87-signed
+  ML-KEM-1024 migrants on a timer, taking strict turns and feeding a shared
+  export key into both living flowers. A thief holding a full stolen session is
+  locked out after one round, even when nobody sends a message. See
+  [CRYPTO.md](./CRYPTO.md) §10. Hardware binding (L4) is next
+  ([HANDOFF-L4.md](./HANDOFF-L4.md)).
 
 ## Threat model & non-goals
 

@@ -55,6 +55,7 @@ import {
   suite as getSuite, CURRENT, randomBytes, digest, hkdf, stretch, seal, open, canonical,
   identityKeypair, signWire, verifyWire, fingerprint,
 } from "./src/suite.mjs"; // also asserts the runtime (Node 24+, ML-KEM / ML-DSA)
+import { ensureStorage, adoptSharedStorageKey } from "./storage.mjs";
 
 // Small genome config — this is the "seed stock". Bump hidden/channels for a
 // larger keystore; nothing below changes.
@@ -170,6 +171,7 @@ export function plant({ label = "flower", seed, entropy, suite = CURRENT } = {})
 export function ensureIdentity(flower) {
   const s = getSuite(flower.suite);
   if (s.sig && !flower.identity) flower.identity = identityKeypair(s);
+  if (s.cnsa2) ensureStorage(flower); // stable storage key for files (storage.mjs, L2)
   return flower;
 }
 
@@ -304,6 +306,7 @@ export function pollinate(flower, ownPollen, peerPollen, { expectPeerFingerprint
     }
   }
   flower.rootKey = deriveSharedRoot(s.id, pollenBody(ownPollen), pollenBody(peerPollen));
+  if (s.cnsa2) adoptSharedStorageKey(flower, flower.rootKey); // files now open on both flowers (L2)
   return flower.rootKey;
 }
 
@@ -362,6 +365,7 @@ function flowerPayload(flower) {
     v: flower.suite, label: flower.label, seed: flower.seed, generation: flower.generation,
     genome: serializeGenome(flower.genome), rootKey: flower.rootKey.toString("hex"),
     ...(flower.identity ? { identity: flower.identity } : {}),
+    ...(flower.storage ? { storage: flower.storage } : {}),
   };
 }
 
@@ -371,6 +375,7 @@ function revive(p, suiteId) {
     rng: makeRng(p.seed), // resets the mutation stream; future growth re-diverges, which is fine
     genome: rehydrateGenome(p.genome), rootKey: Buffer.from(p.rootKey, "hex"),
     ...(p.identity ? { identity: p.identity } : {}),
+    ...(p.storage ? { storage: p.storage } : {}),
   };
 }
 

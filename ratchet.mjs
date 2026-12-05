@@ -294,6 +294,23 @@ export function ratchetDecrypt(st, msg) {
   return tryDecrypt(s, messageKey, msg).toString("utf8");
 }
 
+// --- helpers for automatic migration (migration.mjs) -------------------------
+
+// True when our next send takes a fresh KEM step (we've heard from the peer
+// since we last stepped). Turn-taking matters: this KEM ratchet keeps only our
+// CURRENT keypair, so if both sides stepped at once, one step would be
+// encapsulated to a key the other side had already replaced.
+export const turnIsMine = (st) => st.needSendStep;
+export const canSend = (st) => st.needSendStep || !!st.CKs;
+
+// A key both ends share after the same root step, for mixing into something
+// else (the living flower's root). Domain-separated; never used for messages.
+export function exportKey(st, label, len = 32) {
+  return hkdf(getSuite(st.suite), st.rootKey, Buffer.alloc(0), `export/${label}`, len);
+}
+
+export const cloneStateForTest = (st) => cloneState(st);
+
 // ---------------------------------------------------------------------------
 // self-test / demonstration
 // ---------------------------------------------------------------------------

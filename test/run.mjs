@@ -47,7 +47,7 @@ section("0. Crypto agility (algorithm names only in src/suite.mjs)");
   const ALLOWED = new Set(["src/suite.mjs", "src/runtime.mjs"]); // runtime.mjs probes key types
   const ALGO = /(["'`])(sha-?(256|384|512)|sha3-\d+|aes-\d+-gcm|ml-kem-\d+|ml-dsa-\d+|scrypt|pbkdf2|x25519|x448|ed25519|ecdh)\1/i;
   const CRYPTO_IMPORT = /from\s+["'](node:)?crypto["']|require\(\s*["'](node:)?crypto["']\s*\)/;
-  const files = ["keyflower.mjs", "ratchet.mjs", "cli.mjs", "session.mjs"];
+  const files = ["keyflower.mjs", "ratchet.mjs", "living.mjs", "storage.mjs", "migration.mjs", "cli.mjs", "session.mjs"];
   for (const d of ["src", "scripts", "tunnel"]) {
     if (existsSync(join(ROOT, d))) for (const f of readdirSync(join(ROOT, d))) if (f.endsWith(".mjs")) files.push(`${d}/${f}`);
   }
@@ -63,8 +63,8 @@ section("0. Crypto agility (algorithm names only in src/suite.mjs)");
 // 1. library + ratchet self-tests + known-answer vectors (subprocesses)
 // ---------------------------------------------------------------------------
 
-section("1. Library & ratchet self-tests, known-answer vectors (CRYPTO.md §6)");
-for (const f of ["keyflower.mjs", "ratchet.mjs", "test/kat.mjs"]) {
+section("1. Library, ratchet & living-flower self-tests, known-answer vectors (CRYPTO.md §6)");
+for (const f of ["keyflower.mjs", "ratchet.mjs", "living.mjs", "storage.mjs", "migration.mjs", "test/kat.mjs"]) {
   const r = spawnSync(process.execPath, [join(ROOT, f)], { encoding: "utf8" });
   check(r.status === 0, `${f} exits clean`);
   if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
@@ -129,11 +129,20 @@ try {
   r = kf(["decrypt", tampered, "-o", join(dir, "x"), "-f", flower]);
   check(r.status === 1, "tampered ciphertext is rejected");
 
-  // forward-secrecy lockout after grow
+  // Also seal an explicit --epoch (root-sealed) artifact to verify grow lockout
+  const epochSealed = join(dir, "secret.epoch.kf");
+  r = kf(["encrypt", "--epoch", plain, "-o", epochSealed, "-f", flower]);
+  check(r.status === 0 && existsSync(epochSealed), "encrypt --epoch seals under the ratcheting root");
+
+  // grow: storage-key file survives (L2); --epoch root-sealed file is locked out
   r = kf(["grow", "-n", "1", "-f", flower]);
   check(r.status === 0, "grow one generation");
   r = kf(["decrypt", sealed, "-o", join(dir, "y"), "-f", flower]);
-  check(r.status === 1, "a file sealed before grow can no longer be opened (forward secrecy)");
+  check(r.status === 0 && readFileSync(join(dir, "y")).equals(data),
+    "a file sealed before grow still opens (sealed under the storage key, not the root — L2)");
+  r = kf(["decrypt", epochSealed, "-o", join(dir, "y-epoch"), "-f", flower]);
+  check(r.status === 1 && /forward secrecy/.test(r.stderr),
+    "an --epoch file sealed before grow is locked out (forward secrecy)");
 
   // passwd re-wrap under a DIFFERENT passphrase (the previously uncovered path)
   const NEWPASS = "a brand new passphrase";
@@ -432,6 +441,48 @@ try {
   const aliceRecv = kfRaw(["chat", "live", "-s", lvA], Buffer.from(replyWire + "\n:q\n"));
   check(aliceRecv.status === 0 && aliceRecv.stdout.toString("utf8").trimEnd() === "live reply",
     "Alice receives Bob's reply in her live session");
+
+  // -------------------------------------------------------------------------
+  // 10b. storage keys (L2): stable file keys, rotation, pruning, tamper
+  // -------------------------------------------------------------------------
+  section("10b. Storage keys (L2: files survive growth; rotation, prune, tamper)");
+  const sf = join(dir, "store.flower");
+  check(kf(["plant", "--label", "store", "-f", sf]).status === 0, "plant a flower");
+  const hdrOf = (b) => JSON.parse(b.subarray(9, 9 + b.readUInt32BE(5)).toString("utf8"));
+  r = kf(["info", "-f", sf]);
+  check(/storage:\s+key [0-9a-f]{16}, 0 of 365 days used/.test(r.stdout), "info shows the storage key and its cryptoperiod");
+  const fileA = join(dir, "a.kf"), fileB = join(dir, "b.kf");
+  kf(["encrypt", plain, "-o", fileA, "-f", sf]);
+  kf(["encrypt", plain, "-o", fileB, "-f", sf]);
+  const keyA = hdrOf(readFileSync(fileA)).keyId;
+  check(/^[0-9a-f]{16}$/.test(keyA ?? ""), "sealed files name their storage key in the (authenticated) header");
+  check(kf(["grow", "-n", "50", "-f", sf]).status === 0, "grow 50 generations");
+  r = kf(["decrypt", fileA, "-o", join(dir, "a.out"), "-f", sf]);
+  check(r.status === 0 && readFileSync(join(dir, "a.out")).equals(data), "a file still opens after 50 generations");
+
+  r = kf(["storage", "rotate", "-f", sf]);
+  check(r.status === 0, "kf storage rotate");
+  r = kf(["storage", "list", "-f", sf]);
+  check((r.stdout.match(/^\*/gm) || []).length === 1 && /retired/.test(r.stdout), "storage list shows one current key and the retired one");
+  r = kf(["decrypt", fileA, "-o", join(dir, "a2.out"), "-f", sf]);
+  check(r.status === 0, "files under the retired key still open");
+  kf(["encrypt", plain, "-o", join(dir, "c.kf"), "-f", sf]);
+  const keyC = hdrOf(readFileSync(join(dir, "c.kf"))).keyId;
+  check(keyC !== keyA, "new files use the new key");
+  r = kf(["reseal", fileA, "-f", sf]);
+  check(r.status === 0 && hdrOf(readFileSync(fileA)).keyId === keyC, "kf reseal moves a file to the current key");
+  check(kf(["storage", "prune", "-f", sf]).status === 1, "prune without --force is refused");
+  check(kf(["storage", "prune", "--force", "-f", sf]).status === 0, "prune --force removes the retired key");
+  r = kf(["decrypt", fileA, "-o", join(dir, "a3.out"), "-f", sf]);
+  check(r.status === 0, "the resealed file still opens after pruning");
+  r = kf(["decrypt", fileB, "-o", join(dir, "b.out"), "-f", sf]);
+  check(r.status === 1 && /keyring/.test(r.stderr), "a file left on the pruned key is unreadable, with a clear reason");
+
+  const forgedKey = readFileSync(join(dir, "c.kf"));
+  const at2 = forgedKey.indexOf(Buffer.from(keyC));
+  forgedKey[at2] = forgedKey[at2] === 0x30 ? 0x31 : 0x30;
+  writeFileSync(join(dir, "forged.kf"), forgedKey);
+  check(kf(["decrypt", join(dir, "forged.kf"), "-o", join(dir, "f.out"), "-f", sf]).status === 1, "editing the key id in a header is rejected");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

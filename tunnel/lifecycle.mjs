@@ -4,8 +4,10 @@
 // Purpose:
 //   When an agent completes a sensitive task or switches tenants/contexts:
 //     1. Advance the flower via `grow()` with fresh CSPRNG entropy PLUS an
-//        optional task/tenant context tag so all prior `.kf` artifacts sealed at
-//        earlier generations become permanently unrecoverable (forward secrecy).
+//        optional task/tenant context tag so all prior `--epoch` / root-sealed
+//        `.kf` artifacts become permanently unrecoverable (forward secrecy),
+//        while durable storage-key files (L2) remain readable until rotated
+//        and pruned via `kf storage rotate` / `kf storage prune --force`.
 //     2. Retire/purge any task-scoped tunnel session files (`*.session` and
 //        `*.session.ckpt`) so a later endpoint compromise cannot recover the
 //        previous task's escrowed ratchet session state.

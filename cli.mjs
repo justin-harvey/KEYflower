@@ -4,26 +4,28 @@
 //   kf plant [--label NAME] [--grow N] [-f FILE] [--force]
 //   kf info  [-f FILE]
 //   kf grow  -n N [-f FILE]
-//   kf encrypt <in> [-o OUT] [-f FILE]
+//   kf encrypt <in> [--epoch] [-o OUT] [-f FILE]
 //   kf decrypt <in> [-o OUT] [-f FILE]
 //   kf pollen [-o OUT.json | -o -] [-f FILE]
 //   kf pollinate --peer PEER.json|- [--expect FINGERPRINT] [-f FILE]
 //   kf passwd [-f FILE]
 //   kf migrate [-f FILE]
 //   kf reseal <file.kf>... [-o OUT] [-f FILE]
+//   kf storage [list|rotate|prune --force] [-f FILE]
 //
 // AT-REST MODEL (the chosen design): a flower lives on disk as the *same*
-// scrypt + AES-256-GCM blob that `backup()` produces — passphrase-wrapped, no new
-// dependency, no plaintext key ever touches the filesystem. The file is written
-// mode 0600. Unlock it with the passphrase (prompted with no echo) or the
-// KEYFLOWER_PASSPHRASE env var (for scripting / tests). `passwd` additionally
-// reads the *new* passphrase from KEYFLOWER_NEW_PASSPHRASE when set.
+// PBKDF2-SHA384 (v2) / scrypt (v1) + AES-256-GCM blob that `backup()` produces
+// — passphrase-wrapped, no new dependency, no plaintext key ever touches the
+// filesystem. The file is written mode 0600. Unlock it with the passphrase
+// (prompted with no echo) or the KEYFLOWER_PASSPHRASE env var (for scripting /
+// tests). `passwd` additionally reads the *new* passphrase from
+// KEYFLOWER_NEW_PASSPHRASE when set.
 //
-// File encryption is binary-safe and uses the flower's CURRENT root key via the
-// library's `messageKey` (the real KDF); it does NOT advance the ratchet, so you
-// can always decrypt a file with the same stored flower. Call `grow` explicitly
-// when you want to ratchet forward (after which, by forward secrecy, older files
-// sealed at an earlier root can no longer be opened — that is the point).
+// File encryption is binary-safe. On suite v2 (L2), files default to sealing
+// under the flower's stable storage keyring (per-file HKDF-SHA384 keys, AAD-
+// bound keyId) so routine `kf grow` never locks out stored files. Pass
+// `--epoch` to seal under the flower's ratcheting root key instead when you
+// want `kf grow` to permanently lock out disposable task/tenant artifacts.
 
 import "./src/guard.mjs"; // FIRST: readable exit on Node < 24 (no ML-KEM / ML-DSA)
 import {
@@ -35,6 +37,10 @@ import { writeAtomic } from "./src/fs.mjs";
 import { createInterface } from "node:readline";
 import { plant, grow, pollen, pollinate, verifyPollen, messageKey, backup, restore, identityFingerprint, migrate } from "./keyflower.mjs";
 import { suite as getSuite, randomBytes, seal, open, pubToWire } from "./src/suite.mjs";
+import {
+  ensureStorage, currentStorageKey, storageKeyById, storageSeal, storageOpen,
+  rotateStorageKey, pruneRetiredKeys, cryptoperiodStatus,
+} from "./storage.mjs";
 import {
   responderPrekey, initInitiator, initResponder, ratchetEncrypt, ratchetDecrypt, prekeyBundle,
 } from "./ratchet.mjs";
@@ -77,6 +83,8 @@ const ok = (msg) => console.log(`🌼 ${msg}`);
 const readInput = (src) => (src === "-" ? readFileSync(0) : readFileSync(src));
 const srcName = (src) => (src === "-" ? "stdin" : src);
 const writeOutput = (out, buf) => (out == null ? process.stdout.write(buf) : writeFileSync(out, buf));
+const storageLine = (c) => `key ${c.id}, ${Math.floor(c.ageDays)} of ${c.cryptoperiodDays} days used` +
+  (c.expired ? " — EXPIRED: kf storage rotate, then kf reseal" : "");
 const note = (toStderr, msg) => (toStderr ? process.stderr.write(`🌼 ${msg}\n`) : ok(msg));
 
 // Read a passphrase with no terminal echo. Falls back to KEYFLOWER_PASSPHRASE
@@ -142,8 +150,14 @@ function loadFlower(file, pass) {
   let f;
   try { f = restore(blob.trim(), pass); }
   catch (e) { die(/CNSA-only/.test(e?.message) ? e.message : "wrong passphrase, or the flower file is corrupt"); }
-  if (!getSuite(f.suite).cnsa2 && process.argv[2] !== "migrate") {
-    process.stderr.write(`kf: note: ${file} is suite v${f.suite} (not CNSA 2.0); upgrade it with: kf migrate -f ${file}\n`);
+  if (!getSuite(f.suite).cnsa2) {
+    if (process.argv[2] !== "migrate") {
+      process.stderr.write(`kf: note: ${file} is suite v${f.suite} (not CNSA 2.0); upgrade it with: kf migrate -f ${file}\n`);
+    }
+  } else if (ensureStorage(f)) {
+    // A v2 flower from before storage keys (L2): give it a keyring now.
+    saveFlower(f, file, pass);
+    process.stderr.write(`kf: note: added a storage key to ${file}; new files are sealed under it and survive growth\n`);
   }
   return f;
 }
@@ -174,28 +188,48 @@ function looksLikeWire(line) {
 }
 
 // ---------------------------------------------------------------------------
-// binary-safe file envelope  (uses the library's messageKey + AES-256-GCM)
+// binary-safe file envelope
 // ---------------------------------------------------------------------------
-// Layout:  "KFLW" | version(1) | u32be(headerLen) | header(JSON utf8) | nonce(12) | tag(16) | ciphertext
-//   version 1 (suite v1): header is diagnostics only and NOT authenticated.
-//   version 2 (suite v2): header = { suite, label, generation } and everything
-//     before the nonce is AES-GCM AAD, so the suite marker can't be swapped.
-// The version byte decides which suite's KDF opens the file, so a migrated flower
-// (same root, now v2) can still open — and `kf reseal` — its v1 files.
+// Layout:  "KFLW" | version(1) | u32be(headerLen) | header(JSON utf8) | body
+//   version 1 (suite v1): body = nonce(12) | tag(16) | ct, key from the flower's
+//     ROOT; header is diagnostics only and NOT authenticated.
+//   version 2 (suite v2), header has `keyId` (current default, L2):
+//     body = fileSalt(32) | nonce(12) | tag(16) | ct, sealed under the flower's
+//     STABLE storage key (storage.mjs) — survives any amount of growth.
+//   version 2 without `keyId` (pre-L2, or explicit `--epoch`):
+//     body as v1, key from the ratcheting root (locked out by `kf grow`).
+//   In version 2, everything before the body is AES-GCM AAD, so neither the
+//   suite marker nor the key id can be swapped.
+// Root-sealed files (v1, pre-L2 v2, `--epoch`) open until the flower grows past
+// them; `kf reseal` moves them onto the current storage key.
 
 const MAGIC = Buffer.from("KFLW", "binary");
 
-function sealFile(flower, plainBuf) {
-  const s = getSuite(flower.suite);
-  const nonce = randomBytes(12);
-  const key = messageKey(flower, nonce);
-  const header = Buffer.from(JSON.stringify(
-    s.id === 1 ? { label: flower.label, generation: flower.generation }
-               : { suite: s.id, label: flower.label, generation: flower.generation }), "utf8");
+function headerPrefix(version, headerObj) {
+  const header = Buffer.from(JSON.stringify(headerObj), "utf8");
   const hlen = Buffer.alloc(4); hlen.writeUInt32BE(header.length, 0);
-  const prefix = Buffer.concat([MAGIC, Buffer.from([s.id]), hlen, header]);
-  const { ciphertext, tag } = seal(s, key, nonce, plainBuf, s.id === 1 ? null : prefix);
-  return Buffer.concat([prefix, nonce, tag, ciphertext]);
+  return Buffer.concat([MAGIC, Buffer.from([version]), hlen, header]);
+}
+
+function sealFile(flower, plainBuf, { epoch = false } = {}) {
+  const s = getSuite(flower.suite);
+  if (s.id === 1) { // legacy: root-derived key, unauthenticated header
+    const nonce = randomBytes(12);
+    const prefix = headerPrefix(1, { label: flower.label, generation: flower.generation });
+    const { ciphertext, tag } = seal(s, messageKey(flower, nonce), nonce, plainBuf);
+    return Buffer.concat([prefix, nonce, tag, ciphertext]);
+  }
+  if (epoch) { // explicit epoch-bound (root-sealed): locked out by `kf grow`
+    const nonce = randomBytes(12);
+    const prefix = headerPrefix(s.id, { suite: s.id, label: flower.label, generation: flower.generation });
+    const { ciphertext, tag } = seal(s, messageKey(flower, nonce), nonce, plainBuf, prefix);
+    return Buffer.concat([prefix, nonce, tag, ciphertext]);
+  }
+  const keyId = currentStorageKey(flower).id;
+  const prefix = headerPrefix(s.id, { suite: s.id, keyId, label: flower.label, generation: flower.generation });
+  const env = storageSeal(flower, plainBuf, prefix);
+  if (env.keyId !== keyId) die("internal error: storage key changed while sealing");
+  return Buffer.concat([prefix, env.fileSalt, env.nonce, env.tag, env.ciphertext]);
 }
 
 // Parse a sealed file without opening it (used by open and by `kf reseal`).
@@ -205,23 +239,35 @@ function parseSealed(buf) {
   if (version !== 1 && version !== 2) die(`unsupported KEYflower file version ${version} (this build reads 1 and 2)`);
   let p = MAGIC.length + 1;
   const hlen = buf.readUInt32BE(p); p += 4;
-  const header = JSON.parse(buf.subarray(p, p + hlen).toString("utf8")); p += hlen;
+  let header;
+  try { header = JSON.parse(buf.subarray(p, p + hlen).toString("utf8")); } catch { die("corrupt KEYflower file header"); }
+  p += hlen;
   if (version === 2 && header.suite !== 2) die("file header suite does not match its version byte");
   const prefix = buf.subarray(0, p);
+  const keyId = version === 2 && typeof header.keyId === "string" ? header.keyId : null;
+  let fileSalt = null;
+  if (keyId) { fileSalt = buf.subarray(p, p + 32); p += 32; }
   const nonce = buf.subarray(p, p + 12); p += 12;
   const tag = buf.subarray(p, p + 16); p += 16;
-  return { version, header, prefix, nonce, tag, ct: buf.subarray(p) };
+  return { version, header, prefix, keyId, fileSalt, nonce, tag, ct: buf.subarray(p) };
 }
 
 function openFile(flower, buf) {
-  const { version, header, prefix, nonce, tag, ct } = parseSealed(buf);
+  const { version, header, prefix, keyId, fileSalt, nonce, tag, ct } = parseSealed(buf);
   let s;
   try { s = getSuite(version); } catch (e) { die(e.message); }
+  if (keyId) {
+    if (!getSuite(flower.suite).cnsa2 || !storageKeyById(flower, keyId)) {
+      die(`cannot decrypt — sealed under storage key ${keyId}, which isn't on this flower's keyring (wrong flower, or the key was pruned)`);
+    }
+    try { return storageOpen(flower, { keyId, fileSalt, nonce, ciphertext: ct, tag }, prefix); }
+    catch { die("cannot decrypt — the file was tampered with or is corrupt"); }
+  }
   const key = messageKey(flower, nonce, s.id);
   try { return open(s, key, nonce, ct, tag, version === 1 ? null : prefix); }
   catch {
     const hint = header.generation !== flower.generation
-      ? ` — sealed at generation ${header.generation}, your flower is at ${flower.generation}; forward secrecy means a flower grown past a file can no longer open it`
+      ? ` — sealed at generation ${header.generation} under the flower's root, and your flower is at ${flower.generation}; forward secrecy means a flower grown past a root-sealed file can no longer open it (default v2 files use the storage key and survive growth)`
       : " — wrong flower, or the file was tampered with";
     die(`cannot decrypt${hint}`);
   }
@@ -235,7 +281,7 @@ function parse(argv) {
   const opts = {}, pos = [], extra = [];
   const alias = { f: "file", o: "out", n: "num", l: "label", s: "session", h: "help" };
   const boolFlags = new Set([
-    "force", "hybrid", "help", "no-reconnect", "json", "strict",
+    "force", "hybrid", "help", "no-reconnect", "json", "strict", "epoch",
     "tls", "tls-request-cert", "tls-insecure",
   ]);
   for (let i = 0; i < argv.length; i++) {
@@ -401,10 +447,12 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
   kf plant [--label NAME] [--grow N] [-f FILE] [--force]   plant & press a new flower
   kf info  [-f FILE]                                        show label + generation
   kf grow  [-n N] [--task NAME] [--tenant NAME] [--retire-session FILE] [-f FILE]
-                                                            ratchet forward N generations (locks out prior
-                                                            .kf task/tenant artifacts; optionally scrubs
-                                                            and removes retired tunnel session/ckpt files)
-  kf encrypt <in> [-o OUT] [-f FILE]                        seal a file to the flower
+                                                            ratchet root forward N generations (locks out
+                                                            --epoch / v1 root-sealed files; storage-key
+                                                            files stay readable; optionally scrubs and
+                                                            removes retired tunnel session/ckpt files)
+  kf encrypt <in> [--epoch] [-o OUT] [-f FILE]              seal a file under the stable storage key
+                                                            (--epoch binds to the ratcheting root instead)
   kf decrypt <in> [-o OUT] [-f FILE]                        open a sealed file
       (<in> or -o may be "-" for stdin/stdout; piping needs KEYFLOWER_PASSPHRASE)
   kf pollen [--prekey BUNDLE.json] [-o OUT.json | -o -] [-f FILE]
@@ -415,7 +463,8 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
                                                             --expect pins the peer's identity fingerprint
   kf passwd [-f FILE]                                       re-wrap under a new passphrase
   kf migrate [-f FILE]                                      upgrade a v1 flower to suite v2 (CNSA 2.0)
-  kf reseal <file.kf>... [-o OUT] [-f FILE]                 re-encrypt sealed files under the flower's suite
+  kf reseal <file.kf>... [-o OUT] [-f FILE]                 re-encrypt sealed files under the current storage key
+  kf storage [list|rotate|prune --force] [-f FILE]          manage the stable storage keys files are sealed under
 
   kf chat start --role initiator|responder [-f FILE] [-s SESSION]
         responder also: --invite OUT.json [--hybrid]  (the ML-DSA-signed prekey; give it to the initiator)
@@ -742,7 +791,8 @@ async function main() {
       const f = loadFlower(file, pass);
       const fp = identityFingerprint(f);
       console.log(`label:      ${f.label}\nsuite:      ${getSuite(f.suite).label}\ngeneration: ${f.generation}\nseed:       ${f.seed}\n` +
-        `identity:   ${fp ?? "none (v1 flowers have no identity; run kf migrate)"}\nfile:       ${file}`);
+        `identity:   ${fp ?? "none (v1 flowers have no identity; run kf migrate)"}\n` +
+        `storage:    ${getSuite(f.suite).cnsa2 ? storageLine(cryptoperiodStatus(f)) : "none (v1 files are sealed under the root)"}\nfile:       ${file}`);
       return;
     }
 
@@ -780,7 +830,9 @@ async function main() {
       const retiredNote = res.retiredFiles.length
         ? `; retired ${res.retiredFiles.length} session file(s)`
         : "";
-      ok(`grew "${f.label}" ${res.fromGeneration} → ${res.toGeneration}${ctxNote}${retiredNote} (older sealed files can no longer be opened)`);
+      ok(getSuite(f.suite).cnsa2
+        ? `grew "${f.label}" ${res.fromGeneration} → ${res.toGeneration}${ctxNote}${retiredNote} (storage-key files are unaffected; any --epoch or v1 root-sealed files can no longer be opened)`
+        : `grew "${f.label}" ${res.fromGeneration} → ${res.toGeneration}${ctxNote}${retiredNote} (older sealed files can no longer be opened)`);
       return;
     }
 
@@ -790,8 +842,9 @@ async function main() {
       const out = toStdout ? null : (opts.out || `${src}.kf`);
       const pass = await promptHidden("Passphrase: ");
       const f = loadFlower(file, pass);
-      writeOutput(out, sealFile(f, readInput(src)));
-      note(toStdout, `sealed ${srcName(src)} → ${out ?? "stdout"} (generation ${f.generation})`);
+      const epoch = !!opts.epoch;
+      writeOutput(out, sealFile(f, readInput(src), { epoch }));
+      note(toStdout, `sealed ${srcName(src)} → ${out ?? "stdout"} (${epoch || !getSuite(f.suite).cnsa2 ? `epoch/root generation ${f.generation}` : `storage key ${currentStorageKey(f).id}`})`);
       return;
     }
 
@@ -846,7 +899,8 @@ async function main() {
       try { pollinate(f, own ?? pollen(f), peer, { expectPeerFingerprint: opts.expect }); }
       catch (e) { die(e.message); }
       saveFlower(f, file, pass);
-      ok(`pollinated "${f.label}" with ${srcName(opts.peer)} — both sides now share a root (exchange pollen BEFORE either grows)`);
+      ok(`pollinated "${f.label}" with ${srcName(opts.peer)} — both sides now share a root` +
+        (getSuite(f.suite).cnsa2 ? ` and storage key ${currentStorageKey(f).id}: files either of you seals from now on open on both` : " (exchange pollen BEFORE either grows)"));
       if (peerFp && opts.expect == null) {
         note(false, `peer identity fingerprint: ${peerFp} — confirm it with your peer out-of-band, or re-run with --expect "<fingerprint>" to enforce it`);
       }
@@ -873,15 +927,45 @@ async function main() {
       const f = loadFlower(file, pass);
       for (const src of pos) {
         const buf = readFileSync(src);
-        const { version } = parseSealed(buf);
-        if (version === f.suite && !opts.out) { ok(`${src} is already suite v${version}, left as is`); continue; }
+        const { version, keyId } = parseSealed(buf);
+        const current = getSuite(f.suite).cnsa2 ? currentStorageKey(f).id : null;
+        const upToDate = version === f.suite && (version === 1 || keyId === current);
+        if (upToDate && !opts.out) { ok(`${src} is already suite v${version}${keyId ? " under the current storage key" : ""}, left as is`); continue; }
         const resealed = sealFile(f, openFile(f, buf)); // dies if it can't open (e.g. grown past it)
         const out = opts.out ?? src;
         // Crash-safe in-place rewrite, preserving the source file's mode.
         writeAtomic(out, resealed, statSync(src).mode & 0o777);
-        ok(`resealed ${src} v${version} → v${f.suite}${out === src ? "" : ` → ${out}`}`);
+        ok(`resealed ${src} v${version}${keyId ? ` (key ${keyId})` : " (root-sealed)"} → v${f.suite}${current ? ` (key ${current})` : ""}${out === src ? "" : ` → ${out}`}`);
       }
       return;
+    }
+
+    case "storage": {
+      const sub = pos[0] ?? "list";
+      const pass = await promptHidden("Passphrase: ");
+      const f = loadFlower(file, pass);
+      if (!getSuite(f.suite).cnsa2) die("storage keys need a CNSA 2.0 flower (kf migrate first)");
+      if (sub === "list") {
+        for (const k of f.storage.keys) {
+          const status = k.id === f.storage.current ? storageLine(cryptoperiodStatus(f)) : `retired ${new Date(k.retired).toISOString().slice(0, 10)}`;
+          console.log(`${k.id === f.storage.current ? "*" : " "} ${k.id}  created ${new Date(k.created).toISOString().slice(0, 10)}  ${status}`);
+        }
+        return;
+      }
+      if (sub === "rotate") {
+        const r = rotateStorageKey(f);
+        saveFlower(f, file, pass);
+        ok(`new storage key ${r.current}; ${r.retired} retired (its files still open — kf reseal them, then kf storage prune --force)`);
+        return;
+      }
+      if (sub === "prune") {
+        if (!opts.force) die("prune deletes retired storage keys; files still sealed under them become unreadable. Reseal first, then re-run with --force");
+        const n = pruneRetiredKeys(f);
+        saveFlower(f, file, pass);
+        ok(`pruned ${n} retired storage key(s)`);
+        return;
+      }
+      die(`unknown storage command "${sub}" (list, rotate, prune)`);
     }
 
     case "passwd": {

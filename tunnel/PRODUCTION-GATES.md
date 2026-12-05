@@ -97,8 +97,10 @@ mitigate the following boundaries:
   deterministically scrubbed from heap memory.
 - **Task/tenant epoch rotation (`kf grow`):** Between sensitive tasks or tenants, run
   `kf grow --tenant <id> --task <id> --retire-session <session>` to advance the flower
-  with fresh CSPRNG entropy (permanently locking out prior `.kf` artifacts) and scrub +
-  unlink retired session/checkpoint files.
+  with fresh CSPRNG entropy (permanently locking out prior `--epoch` root-sealed `.kf`
+  artifacts while keeping L2 storage-key files readable) and scrub + unlink retired
+  session/checkpoint files. Rotate and prune storage keys separately via
+  `kf storage rotate` / `kf storage prune --force` when retiring durable files.
 - **Physical erasure caveat:** `scrubAndUnlink()` performs best-effort zero-overwrite
   before unlinking, which does **not** guarantee physical block erasure on SSD wear-leveling
   controllers or copy-on-write/journaling filesystems (APFS, btrfs, ZFS). Use full-disk
