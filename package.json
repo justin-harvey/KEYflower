@@ -10,6 +10,26 @@
   "bin": {
     "kf": "./cli.mjs"
   },
+  "files": [
+    "cli.mjs",
+    "garden.mjs",
+    "keyflower.mjs",
+    "living.mjs",
+    "migration.mjs",
+    "ratchet.mjs",
+    "session.mjs",
+    "storage.mjs",
+    "src/",
+    "tunnel/",
+    "scripts/",
+    "keys/release.pub",
+    "site/",
+    "test/",
+    "README.md",
+    "CRYPTO.md",
+    "CRYPTO-INVENTORY.md",
+    "RATCHET-DESIGN.md"
+  ],
   "scripts": {
     "test": "node test/run.mjs",
     "kf": "node cli.mjs",

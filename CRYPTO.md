@@ -299,19 +299,26 @@ identity and a randomized signature, so 6.5 pins the root derivation itself:
 
 **Remaining follow-ups:** a FIPS 140-3 validated OpenSSL provider deployment
 (the code is ready; the module is not ours to validate); third-party review of
-the v2 protocol and ratchet before any non-toy use; QR transport for pollen +
-prekey; richer out-of-order / skipped-key handling and replay windows;
-publishing the project release key alongside tagged releases (the key itself is
-now generated; `keys/release.pub` is committed). The X25519 + ML-KEM hybrid is now
-**implemented as an opt-in** (`kf chat start --hybrid`), not the default: it is a
-strictly-additive classical leg concatenated into the root HKDF (see §4). It is
-off by default precisely because X25519 is not a CNSA 2.0 algorithm, so a pure
-CNSA 2.0 deployment leaves it off; a deployment that wants belt-and-suspenders
+the v2 protocol, ratchet, and tunnel framing before any non-toy use; and
+publishing signed release artifacts alongside tagged releases (the ML-DSA-87
+project key is generated, `keys/release.pub` is committed, and `v0.1.0` is
+signed and verified via `npm run release:sign` / `npm run release:verify`).
+The X25519 + ML-KEM hybrid is **implemented as an opt-in**
+(`kf chat start --hybrid`), not the default: it is a strictly-additive
+classical leg concatenated into the root HKDF (see §4). It is off by default
+precisely because X25519 is not a CNSA 2.0 algorithm, so a pure CNSA 2.0
+deployment leaves it off; a deployment that wants belt-and-suspenders
 defense-in-depth during the transition turns it on.
 
-Explicitly out of scope for the crypto track: genome-informed displayed artwork
-(a later milestone; it reads the same `serializeGenome` state and changes no
-crypto).
+Previously deferred items that have since shipped: browser pollination
+transports over a shared LT fountain core (`site/pollinate.html`: animated QR,
+serverless WebRTC LAN, GGwave acoustic; plus `kf pollen --prekey`), per-chain
+skipped-key cache pruning (`MAX_SKIP_CHAINS = 4`, with zeroing on eviction) and
+reliable tunnel duplicate suppression + authenticated `rekey` past `MAX_SKIP`
+(`tunnel/reliable-frame.mjs`), and genome-driven deterministic rendering /
+cryptoperiod wilting (`viewTag()` domain-separated public tag, `phenotype.mjs`,
+`garden-view.mjs`, `site/bouquet.html`, `site/garden.html` — strictly public
+inputs, zero secret bits exposed).
 
 ---
 

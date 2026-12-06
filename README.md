@@ -17,8 +17,8 @@ node migration.mjs      # L3: two flowers re-keying each other on timers
 node garden.mjs         # L6: coordinated multi-flower garden self-test
 ```
 
-Those three commands are the whole trust story: every claim below reproduces from
-one of them, and `test/kat.mjs` pins the exact byte outputs in [CRYPTO.md](./CRYPTO.md).
+Those commands are the whole trust story: every claim below reproduces from
+them, and `test/kat.mjs` pins the exact byte outputs in [CRYPTO.md](./CRYPTO.md).
 
 ## Project goals & roadmap
 
@@ -81,7 +81,7 @@ standard primitives in that right-hand column, never from the simulation.
 | Passphrase KDF (outside CNSA's scope) | PBKDF2-HMAC-SHA384, NIST SP 800-132 | ✅ NIST-approved |
 | FIPS 140-3 validated module | FIPS-mode ready (`npm run test:fips`), but stock Node 24 has no FIPS provider, so not yet run | ⏳ Open |
 | Independent review | Not done; the ratchet is an unaudited implementation of a known pattern | ⏳ Open |
-| Signed releases | ML-DSA-87 project key generated; `keys/release.pub` committed, private key offline | ✅ Met |
+| Signed releases | ML-DSA-87 project key (`keys/release.pub` committed, private key offline); verify release tarballs with `npm run release:verify -- <tarball>` | ✅ Met |
 | Device hardware binding (L4, optional) | Linux TPM 2.0 (`aes256cfb` storage parent, `tpm2-tools`) + mock test provider (`KEYFLOWER_HW=tpm2 npm run test:hw`) | ✅ Met (verified on Linux TPM 2.0) |
 
 **Legacy suite v1 (SHA-256, scrypt, ML-KEM-768) is not CNSA 2.0 compliant.** It
