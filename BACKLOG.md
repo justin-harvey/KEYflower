@@ -4,16 +4,22 @@ _Last updated: 2026-12-06_
 
 ## ▶ NEXT SESSION PICKUP
 
-- **State (2026-12-06):** Branch **`main`** at `f417472` (code pushed to `origin/main`; tagged **`v0.2.0`** at `48257c2` with signed GitHub Release published; `v0.1.0` tagged at `22abdf4`; Netlify auto-deploys from `main`). Working tree clean.
+- **State (2026-12-06):** Branch **`main`** at `79c5674` (code pushed to `origin/main`; tagged **`v0.2.0`** at `48257c2` with signed GitHub Release published; `v0.1.0` tagged at `22abdf4`; Netlify auto-deploys from `main`). Working tree clean.
 - **Verified this session (Node `v24.23.0`; always `nvm use 24`, Node 22 fails guard):**
-  `npm test` **175/175** (0 §0 crypto-agility violations across 23 modules); `npm run test:cnsa-only` **165/165**; `npm run test:l5` **68/68**; `npm run test:live` **46/46** (4× stress-tested); `npm run test:fountain` **16/16** (5× stress-tested); `npm run test:site` **42/42**.
-- **Landed this session on `main` (`f417472`):**
-  - Eliminated `test/live-cli.mjs` §5 startup resend/auto-stop race (`--resend-after 100` + `procB.waitFor` for 2 `migrated` events before `SIGTERM`).
-  - Added optional `startSeed` to `createEncoder()` in `site/lib/fountain.mjs` (making `test/fountain.mjs` & `test/fuzz-properties.mjs` deterministic) and hardened `test/fountain.mjs` §1 with an 8-seed mean check + tail-safe random check.
-  - Tuned non-radial bouquet species (`babys-breath.mjs`, `snapdragon.mjs`, `delphinium.mjs`, `lily-of-the-valley.mjs`) and capped multi-stem horizontal spread in `site/flowers/bundle.html` to stay within `780×1300`; added frame-bounds regression check in `test/l5-render.mjs`.
-  - Cleaned up the 3 superseded uncommitted legacy PUF files in `~/field-sim` (`puf-companion.mjs`, `CRYPTO.md`, `BACKLOG.md` hunk).
-- **Next concrete step:** All engineering follow-ups through `v0.2.0` are closed. Start a `v0.3.0` feature track (e.g., macOS/Windows hardware binding providers in `src/hwkey.mjs`, turnkey MCP pilot templates, or npm publication prep in `package.json`) or work through the external gates below.
+  `npm run bench:quick` **37/37** (19.8 s); `KEYFLOWER_REQUIRE_CNSA2=1 npm run bench:quick` **37/37** (19.8 s); `bench/` §0 crypto-agility check **6/6 CLEAN** + `node --check test/run.mjs` OK; `npm run fips:check` primitive probes OK (non-FIPS host); `npm test` **175/175** on pre-bench `c559fb2` (now 181 checks in `test/run.mjs` with `bench/` added to §0).
+- **Landed this session on `main` (`79c5674`):**
+  - Built 4-pillar zero-dependency efficacy & benchmark harness under `bench/` (`run.mjs`, `stats.mjs`, `crypto-overhead.mjs`, `chaos-recovery.mjs`, `adversarial-policy.mjs`, `agent-workload.mjs`, `README.md`) with `--quick`, `--suite`, `--json`, `--out <dir>` (`scorecard.json` + `scorecard.md`), and `--check`.
+  - Measured baseline: M1 `kf2ckpt:` ~3,150x faster than PBKDF2 `sealSession`, encrypted MCP ~6-11 ms p50 (0 plaintext leaks), TCP drop proxy MTTR ~235 ms (0 dupes/0 loss), 20% loss + M3 rekey ~6.7 ms, L3 PCS self-heal in 3 turns (1-msg window), fountain recovery 100% exact at up to 50% loss, 100% red-team/policy block rate (0 MCP server leaks, open tunnel evicted in ~433 ms on `kf garden retire`, sibling blast radius 0).
+  - Wired `npm run bench` / `npm run bench:quick` + `"bench/"` allowlist in `package.json`, added `bench/` to `test/run.mjs` §0 crypto-agility enforcement, and updated `README.md`.
+- **Next concrete step (`v0.3.0` online-agents track):** Build step 2 of the agreed roadmap: **opt-in pollination/garden telemetry & metrics monitor** (local Prometheus `/metrics` or NDJSON metrics sink over existing `Garden`, `Migration`, `LivingFlower`, and `kf mcp`/`kf tunnel` events, strictly non-secret, zero CLI phone-home). After that, step 3: **online agent availability layer** (`package.json` `exports` + npm prep, `site/llms.txt` + `SKILL.md`, zero-trust rendezvous relay transport, and an authenticated online ML-KEM-1024 handshake so online agents never send secret `0600` pollen over an untrusted relay).
 - **Human-only / external gates (`tunnel/PRODUCTION-GATES.md`):** independent crypto audit (Gate 1), real FIPS 140-3 host `npm run test:fips` (Gate 2), operational key/RAM hygiene review (Gate 3), real-device GGwave test (`npm run phone-serve`), and eyeballing the live Netlify deploy of the refreshed site pages. *(Gate 4 closed via `v0.1.0` and `v0.2.0`.)*
+
+### Recently landed on `main` (2026-12-06 - Test Stability, Flower Bounds & Field-Sim Cleanup, commit `f417472`)
+
+- Eliminated `test/live-cli.mjs` §5 startup resend/auto-stop race (`--resend-after 100` + `procB.waitFor` for 2 `migrated` events before `SIGTERM`).
+- Added optional `startSeed` to `createEncoder()` in `site/lib/fountain.mjs` (making `test/fountain.mjs` & `test/fuzz-properties.mjs` deterministic) and hardened `test/fountain.mjs` §1 with an 8-seed mean check + tail-safe random check.
+- Tuned non-radial bouquet species (`babys-breath.mjs`, `snapdragon.mjs`, `delphinium.mjs`, `lily-of-the-valley.mjs`) and capped multi-stem horizontal spread in `site/flowers/bundle.html` to stay within `780×1300`; added frame-bounds regression check in `test/l5-render.mjs`.
+- Cleaned up the 3 superseded uncommitted legacy PUF files in `~/field-sim` (`puf-companion.mjs`, `CRYPTO.md`, `BACKLOG.md` hunk).
 
 ### Recently landed on `main` (2026-12-06 — Site & Transport Polish, commit `f3607d9`)
 
