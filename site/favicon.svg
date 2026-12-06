@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="12" fill="#070a08"/>
+  <polygon points="32,5 55.4,18.5 55.4,45.5 32,59 8.6,45.5 8.6,18.5" stroke="#e7be4d" stroke-opacity="0.55" stroke-width="1.5"/>
+  <circle cx="32" cy="32" r="21" stroke="#7ed684" stroke-opacity="0.28" stroke-width="1" stroke-dasharray="2.5 3"/>
+  <g stroke="#7ed684" stroke-width="1.35" stroke-linejoin="round">
+    <path d="M32 13 C36.5 19.5 36.5 26 32 32 C27.5 26 27.5 19.5 32 13 Z" fill="#7ed684" fill-opacity="0.12"/>
+    <path d="M32 51 C36.5 44.5 36.5 38 32 32 C27.5 38 27.5 44.5 32 51 Z" fill="#7ed684" fill-opacity="0.12"/>
+    <path d="M48.5 22.5 C43.5 29.2 38 31.8 32 32 C35.2 26.2 40.8 22.8 48.5 22.5 Z" fill="#7ed684" fill-opacity="0.1"/>
+    <path d="M15.5 41.5 C20.5 34.8 26 32.2 32 32 C28.8 37.8 23.2 41.2 15.5 41.5 Z" fill="#7ed684" fill-opacity="0.1"/>
+    <path d="M15.5 22.5 C23.2 22.8 28.8 26.2 32 32 C26 31.8 20.5 29.2 15.5 22.5 Z" fill="#7ed684" fill-opacity="0.1"/>
+    <path d="M48.5 41.5 C40.8 41.2 35.2 37.8 32 32 C38 32.2 43.5 34.8 48.5 41.5 Z" fill="#7ed684" fill-opacity="0.1"/>
+  </g>
+  <circle cx="32" cy="32" r="5" fill="#070a08" stroke="#e7be4d" stroke-width="1.75"/>
+  <circle cx="32" cy="32" r="1.8" fill="#e7be4d"/>
+</svg>

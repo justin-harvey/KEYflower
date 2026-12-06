@@ -58,6 +58,7 @@
     "test:hw": "node test/hw-real.mjs",
     "test:camera": "node test/qr-camera.mjs",
     "test:webrtc": "node test/webrtc-lan.mjs",
+    "test:site": "node test/site-browser.mjs",
     "test:fountain": "node test/fountain.mjs",
     "test:qr-fountain": "node test/qr-fountain.mjs",
     "test:audio": "node test/audio-transport.mjs",

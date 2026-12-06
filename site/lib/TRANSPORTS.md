@@ -57,7 +57,7 @@ round-trips headlessly under Node — see `test/fountain.mjs`, `test/qr-fountain
 |-----------|------|----------------------|--------------|-------|
 | Paste / file | — (grain pasted directly) | n/a — the whole grain as text | any way to copy ~23 KB across | instant |
 | Animated QR | `qr-fountain.mjs` | `KF2F:<base64>` QR frame, blockSize 580 | screen + camera | seconds |
-| WebRTC · LAN | `webrtc-transport.mjs` | binary chunk (<16 KB) over a reliable datachannel | shared LAN + one copy/paste each way | near-instant |
+| WebRTC · LAN | `webrtc-transport.mjs` + `sdp-qr.mjs` | binary chunk (<16 KB) over a reliable datachannel | shared LAN + one paste or SDP QR scan each way | near-instant |
 | Acoustic · air-gap | `audio-transport.mjs` | raw 140-byte burst over GGwave, blockSize 120 | speaker + mic, quiet room | ~15 B/s (minutes/grain) |
 
 ### Paste / file
@@ -75,15 +75,18 @@ feeds frames to `createFountainReassembler`. The older *indexed* path
 fountain path is what the page ships — a permanently-missed frame no longer stalls it.
 Real-device proven on a phone; see `test/qr-camera.mjs` and `scripts/phone-serve.mjs`.
 
-### WebRTC · LAN — `webrtc-transport.mjs`
+### WebRTC · LAN — `webrtc-transport.mjs` + `sdp-qr.mjs`
 A direct datachannel on a shared LAN with **no signaling server**. `createOfferer` /
 `createAnswerer` build an `RTCPeerConnection` with `iceServers:[]` and wait for ICE to
-complete (**non-trickle**), so a single ~1–4 KB base64 SDP blob each way is enough —
-the page moves it by copy/paste. The grain rides as gzipped binary chunked under 16 KB
-over the reliable, ordered datachannel (so no sequencing needed); on open **both grains
-cross at once**, full-duplex. See `test/webrtc-lan.mjs` (two real Chromium pages;
-launched with `--disable-features=WebRtcHideLocalIpsWithMdns` so loopback connects
-without STUN).
+complete (**non-trickle**, capped at 3.5 s so offline/VPN interfaces never stall), so a
+single ~1–4 KB base64 SDP blob each way is enough. The page moves it either by copy/paste
+or via **SDP-over-QR (`sdp-qr.mjs`)**: the SDP blob is gzipped and rendered as a single
+QR code (`KF2SDP:<b64>` when <= 1,400 base64 chars, automatically falling back to cycling
+fountain droplets `KF2F:...` on oversized multi-NIC SDPs). The grain rides as gzipped
+binary chunked under 16 KB over the reliable, ordered datachannel (so no sequencing
+needed); on open **both grains cross at once**, full-duplex. See `test/webrtc-lan.mjs`
+(two real Chromium pages; launched with `--disable-features=WebRtcHideLocalIpsWithMdns`
+so loopback connects without STUN) and `test/site-browser.mjs`.
 
 ### Acoustic · air-gap — `audio-transport.mjs`
 The universal fallback: speaker to microphone, no camera and no network. Rides

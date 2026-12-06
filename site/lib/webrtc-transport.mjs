@@ -37,17 +37,22 @@ function unpackSignal(blob) {
   return { type: t, sdp: s };
 }
 
-// Resolve once ICE gathering is done, so localDescription holds every candidate and
-// one blob exchange suffices (no trickle, no signaling server).
-function iceComplete(pc) {
+// Resolve once ICE gathering is done (with a safety cap so offline/VPN/virtual
+// interfaces never hang the UI indefinitely), so localDescription holds every
+// available candidate and one blob exchange suffices (no trickle, no server).
+function iceComplete(pc, timeoutMs = 3500) {
   if (pc.iceGatheringState === "complete") return Promise.resolve();
   return new Promise((res) => {
-    const check = () => {
-      if (pc.iceGatheringState === "complete") {
-        pc.removeEventListener("icegatheringstatechange", check);
-        res();
-      }
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      pc.removeEventListener("icegatheringstatechange", check);
+      res();
     };
+    const check = () => { if (pc.iceGatheringState === "complete") finish(); };
+    const timer = setTimeout(finish, timeoutMs);
     pc.addEventListener("icegatheringstatechange", check);
   });
 }

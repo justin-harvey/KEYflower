@@ -3,138 +3,324 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>KEYflower · pollinate: exchange pollen, confirm the root</title>
-<meta name="description" content="Exchange two KEYflower pollen grains and confirm identity fingerprints out-of-band before deriving a shared root. Animated-QR, WebRTC-LAN, and GGwave acoustic transports; the crypto stays in the kf CLI." />
+<title>KEYflower · Pollinate: Exchange Pollen, Confirm the Root</title>
+<meta name="description" content="Exchange two KEYflower pollen grains and confirm identity fingerprints out-of-band before deriving a shared root. Animated-QR, WebRTC-LAN with paste or QR signaling, and GGwave acoustic transports; all crypto stays in the kf CLI." />
+<link rel="icon" type="image/svg+xml" href="favicon.svg" />
+<link rel="stylesheet" href="brand.css" />
 <style>
-  :root {
-    --bg: #000;
-    --ink: #e9e9e9;
-    --dim: #ffffff88;
-    --faint: #ffffff55;
-    --gold: #f6c62a;
-    --leaf: #8fe07a;
-    --warn: #ff9e6b;
-    --bad: #ff6b6b;
-    --panel: #0b0b0b;
-    --line: #ffffff1a;
+  main { max-width: 980px; margin: 0 auto; padding: 36px 22px 84px; }
+  h1 { font-size: clamp(30px, 5vw, 48px); line-height: 1.12; margin: 0 0 12px; }
+  h1 .bud { color: var(--gold); font-style: italic; }
+  h2 { font-size: clamp(22px, 3.2vw, 28px); margin: 42px 0 10px; }
+  h2 .n { font-family: var(--font-mono); color: var(--gold); font-size: 0.72em; margin-right: 4px; }
+  .muted { color: var(--ink-muted); }
+  .lead { max-width: 740px; color: var(--ink-body); font-size: 16px; }
+
+  .callout {
+    border: 1px solid var(--hairline);
+    border-left: 2px solid var(--gold);
+    border-radius: var(--r-md);
+    background: linear-gradient(135deg, rgba(231, 190, 77, 0.06), rgba(16, 22, 18, 0.94));
+    padding: 13px 18px;
+    margin: 20px 0;
+    font-size: 13.5px;
+    color: var(--ink-body);
   }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; background: var(--bg); color: var(--ink);
-    font: 16px/1.6 "SF Mono", Menlo, Consolas, ui-monospace, monospace; }
-  a { color: var(--gold); text-decoration: none; }
-  a:hover { text-decoration: underline; }
-
-  main { max-width: 900px; margin: 0 auto; padding: 56px 24px 120px; }
-  .kicker { color: var(--gold); font-size: 13px; letter-spacing: 0.14em;
-    text-transform: uppercase; margin: 0 0 10px; }
-  h1 { font-size: clamp(28px, 6vw, 46px); font-weight: 700; letter-spacing: -0.02em;
-    margin: 0 0 8px; }
-  h1 .bud { color: var(--gold); }
-  h2 { font-size: clamp(18px, 3.4vw, 24px); margin: 40px 0 6px; }
-  h2 .n { color: var(--gold); }
-  p { color: #d7d7d7; }
-  .muted { color: var(--dim); }
-  .lead { max-width: 680px; color: var(--dim); font-size: clamp(14px, 2.2vw, 17px); }
-
-  .callout { border: 1px solid var(--line); border-left: 3px solid var(--gold);
-    border-radius: 10px; background: #15150d; padding: 12px 16px; margin: 18px 0;
-    font-size: 13px; color: var(--dim); }
-  .callout b { color: #fff; }
 
   /* transport picker */
-  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 18px 0 0; }
-  .tab { border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px;
-    background: #000; color: var(--ink); cursor: pointer; font: inherit; font-size: 14px;
-    transition: border-color .2s, color .2s, opacity .2s; }
-  .tab[aria-selected="true"] { border-color: var(--gold); color: var(--gold); }
-  .tab:disabled { opacity: .4; cursor: not-allowed; }
-  .tab .soon { color: var(--faint); font-size: 11px; }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0 0; }
+  .tab {
+    border: 1px solid var(--hairline-strong);
+    border-radius: var(--r-sm);
+    padding: 8px 15px;
+    background: var(--surface);
+    color: var(--ink-body);
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    letter-spacing: 0.04em;
+    transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease, opacity 0.14s ease;
+  }
+  .tab:hover { border-color: var(--gold); color: var(--gold); }
+  .tab[aria-selected="true"] {
+    border-color: var(--gold);
+    color: var(--gold);
+    background: var(--gold-soft);
+  }
+  .tab:disabled { opacity: 0.4; cursor: not-allowed; }
+  .tab .soon { color: var(--ink-faint); font-size: 11px; }
 
-  .caps { margin: 10px 0 0; font-size: 12px; color: var(--faint); }
+  .caps {
+    margin: 10px 0 0;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-faint);
+  }
   .caps .ok { color: var(--leaf); }
   .caps .no { color: var(--bad); }
 
   /* grain panels */
-  .grid { display: grid; gap: 16px; margin-top: 20px; }
-  @media (min-width: 720px) { .grid-2 { grid-template-columns: 1fr 1fr; } }
-  .panel { border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px;
-    background: var(--panel); }
-  .panel h3 { margin: 0 0 4px; font-size: 15px; }
-  .panel h3 .who { color: var(--leaf); }
-  .panel .hint { font-size: 12px; color: var(--faint); margin: 0 0 10px; }
-  textarea { width: 100%; min-height: 110px; resize: vertical; background: #0d0d0d;
-    color: #d7d7d7; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
-    font: 12px/1.5 "SF Mono", Menlo, Consolas, ui-monospace, monospace; }
+  .grid { display: grid; gap: 16px; margin-top: 18px; }
+  @media (min-width: 740px) { .grid-2 { grid-template-columns: 1fr 1fr; } }
+  .panel {
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-md);
+    padding: 18px 20px;
+    background: var(--surface);
+  }
+  .panel h3 {
+    margin: 0 0 5px;
+    font-family: var(--font-sans);
+    font-size: 15.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .panel h3 .who {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--leaf);
+    font-weight: 500;
+  }
+  .panel .hint { font-size: 12.5px; color: var(--ink-muted); margin: 0 0 10px; }
+  textarea {
+    width: 100%;
+    min-height: 108px;
+    resize: vertical;
+    background: #060907;
+    color: var(--ink-body);
+    border: 1px solid var(--hairline-strong);
+    border-radius: var(--r-sm);
+    padding: 10px 12px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  textarea:focus { outline: none; border-color: var(--gold); }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
-  .btn { display: inline-block; border: 1px solid var(--line); border-radius: 8px;
-    padding: 7px 14px; color: var(--ink); background: #000; cursor: pointer; font: inherit;
-    font-size: 13px; transition: border-color .2s, color .2s; }
-  .btn:hover { border-color: var(--gold); color: var(--gold); }
-  .btn.primary { border-color: var(--gold); color: var(--gold); }
-  .btn:disabled { opacity: .4; cursor: not-allowed; border-color: var(--line); color: var(--dim); }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid var(--hairline-strong);
+    border-radius: var(--r-sm);
+    padding: 6px 13px;
+    color: var(--ink);
+    background: var(--bg-elev);
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+  }
+  .btn:hover { border-color: var(--gold); color: var(--gold); background: var(--surface-2); }
+  .btn.primary { border-color: var(--hairline-gold); color: var(--gold); background: var(--gold-soft); }
+  .btn.primary:hover { border-color: var(--gold); background: rgba(231, 190, 77, 0.22); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; border-color: var(--hairline); color: var(--ink-faint); background: var(--bg-elev); }
   input[type=file] { display: none; }
 
-  .meta { margin-top: 12px; font-size: 12px; color: var(--dim); display: none; }
+  .meta { margin-top: 14px; font-size: 12.5px; color: var(--ink-muted); display: none; padding-top: 12px; border-top: 1px solid var(--hairline); }
   .meta.show { display: block; }
-  .meta dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; margin: 0; }
-  .meta dt { color: var(--faint); }
-  .meta dd { margin: 0; color: #d7d7d7; }
-  .err { color: var(--bad); font-size: 12px; margin-top: 8px; display: none; }
+  .meta dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin: 0; font-family: var(--font-mono); font-size: 12px; }
+  .meta dt { color: var(--ink-faint); }
+  .meta dd { margin: 0; color: var(--ink-body); }
+  .err { color: var(--bad); font-family: var(--font-mono); font-size: 12px; margin-top: 8px; display: none; }
   .err.show { display: block; }
 
   /* fingerprint block */
-  .fp { font-size: clamp(14px, 2.6vw, 18px); letter-spacing: 0.04em; color: var(--gold);
-    word-spacing: 2px; margin: 6px 0; }
-  .fp.pending { color: var(--faint); }
+  .fp {
+    font-family: var(--font-mono);
+    font-size: clamp(14px, 2.2vw, 17px);
+    letter-spacing: 0.05em;
+    color: var(--gold);
+    word-spacing: 2px;
+    margin: 7px 0 10px;
+    padding: 8px 10px;
+    background: #060907;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-xs);
+  }
+  .fp.pending { color: var(--ink-faint); }
 
-  .confirm { border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
-    padding: 18px; margin-top: 20px; }
-  .confirm label { font-size: 13px; color: var(--dim); display: block; margin-bottom: 6px; }
-  .confirm input[type=text] { width: 100%; background: #0d0d0d; color: var(--ink);
-    border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
-    font: 14px/1.4 "SF Mono", Menlo, Consolas, ui-monospace, monospace; letter-spacing: 0.04em; }
-  .verdict { margin-top: 12px; font-size: 14px; display: none; }
+  .confirm {
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    padding: 18px 20px;
+    margin-top: 16px;
+  }
+  .confirm label {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+    display: block;
+    margin-bottom: 8px;
+  }
+  .confirm input[type=text] {
+    width: 100%;
+    background: #060907;
+    color: var(--ink);
+    border: 1px solid var(--hairline-strong);
+    border-radius: var(--r-sm);
+    padding: 10px 12px;
+    font-family: var(--font-mono);
+    font-size: 14px;
+    letter-spacing: 0.05em;
+  }
+  .confirm input[type=text]:focus { outline: none; border-color: var(--gold); }
+  .verdict { margin-top: 12px; font-family: var(--font-mono); font-size: 13px; display: none; }
   .verdict.show { display: block; }
   .verdict.match { color: var(--leaf); }
   .verdict.mismatch { color: var(--bad); }
   .verdict.partial { color: var(--warn); }
 
-  .finish { border: 1px solid var(--line); border-left: 3px solid var(--leaf);
-    border-radius: 12px; background: #0c120b; padding: 18px; margin-top: 20px; display: none; }
+  .finish {
+    border: 1px solid var(--hairline-leaf);
+    border-left: 3px solid var(--leaf);
+    border-radius: var(--r-md);
+    background: linear-gradient(135deg, rgba(126, 214, 132, 0.08), rgba(16, 22, 18, 0.96));
+    padding: 18px 20px;
+    margin-top: 18px;
+    display: none;
+  }
   .finish.show { display: block; }
-  pre { background: #0d0d0d; border: 1px solid var(--line); border-radius: 10px;
-    padding: 12px 14px; overflow-x: auto; color: #d7d7d7; font-size: 12px; margin: 10px 0; }
-  pre .k { color: var(--leaf); }
+  .finish pre { margin: 12px 0; }
 
-  /* transport sub-panels (QR / BLE) */
+  /* transport sub-panels */
   .xport { margin-top: 16px; }
   .xport[hidden] { display: none; }
-  #qr-canvas { width: 100%; max-width: 440px; aspect-ratio: 1; image-rendering: pixelated;
-    background: #fff; padding: 10px; border: 1px solid var(--line); border-radius: 8px; display: block; }
-  #qr-video { width: 100%; max-width: 440px; aspect-ratio: 1; object-fit: cover;
-    background: #0d0d0d; border: 1px solid var(--line); border-radius: 8px; display: block; }
-  .progress { height: 8px; border-radius: 999px; background: #0d0d0d; border: 1px solid var(--line);
-    overflow: hidden; margin-top: 10px; }
-  .progress > div { height: 100%; width: 0; background: var(--leaf); transition: width .2s; }
+  #qr-canvas {
+    width: 100%;
+    max-width: 440px;
+    aspect-ratio: 1;
+    image-rendering: pixelated;
+    background: #fff;
+    padding: 10px;
+    border: 1px solid var(--hairline-strong);
+    border-radius: var(--r-sm);
+    display: block;
+  }
+  #qr-video {
+    width: 100%;
+    max-width: 440px;
+    aspect-ratio: 1;
+    object-fit: cover;
+    background: #060907;
+    border: 1px solid var(--hairline-strong);
+    border-radius: var(--r-sm);
+    display: block;
+  }
+  .progress {
+    height: 7px;
+    border-radius: var(--r-xs);
+    background: #060907;
+    border: 1px solid var(--hairline);
+    overflow: hidden;
+    margin-top: 10px;
+  }
+  .progress > div { height: 100%; width: 0; background: var(--leaf); transition: width 0.18s; }
+
+  /* SDP-over-QR sub-boxes inside WebRTC */
+  .sdp-qr-box {
+    margin-top: 10px;
+    padding: 12px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-sm);
+    background: #060907;
+  }
+  .sdp-qr-box[hidden] { display: none; }
+  .sdp-qr-canvas {
+    width: 100%;
+    max-width: 280px;
+    aspect-ratio: 1;
+    image-rendering: pixelated;
+    background: #fff;
+    padding: 8px;
+    border-radius: var(--r-xs);
+    display: block;
+    margin: 0 auto 8px;
+  }
+  .sdp-scan-box {
+    margin-top: 14px;
+    padding: 14px 16px;
+    border: 1px solid var(--hairline-gold);
+    border-radius: var(--r-md);
+    background: var(--surface);
+  }
+  .sdp-scan-box[hidden] { display: none; }
+  #rtc-scan-video {
+    width: 100%;
+    max-width: 320px;
+    aspect-ratio: 1;
+    object-fit: cover;
+    background: #060907;
+    border: 1px solid var(--hairline-strong);
+    border-radius: var(--r-sm);
+    display: block;
+    margin-top: 10px;
+  }
 
   /* transport matrix */
-  .matrix-wrap { overflow-x: auto; margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; }
-  table.matrix { border-collapse: collapse; width: 100%; min-width: 620px; font-size: 13px; }
-  table.matrix th, table.matrix td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line);
-    vertical-align: top; }
-  table.matrix thead th { color: var(--gold); font-weight: 600; background: #0b0b0b; position: sticky; top: 0; }
-  table.matrix tbody th { color: var(--ink); font-weight: 600; white-space: nowrap; }
+  .matrix-wrap {
+    overflow-x: auto;
+    margin-top: 16px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-md);
+    background: var(--surface);
+  }
+  table.matrix { border-collapse: collapse; width: 100%; min-width: 620px; font-size: 13.5px; }
+  table.matrix th, table.matrix td {
+    text-align: left;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--hairline);
+    vertical-align: top;
+  }
+  table.matrix thead th {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--gold);
+    font-weight: 600;
+    background: var(--bg-elev);
+  }
+  table.matrix tbody th { font-family: var(--font-mono); font-size: 12.5px; color: var(--ink); font-weight: 600; white-space: nowrap; }
   table.matrix tbody tr:last-child td, table.matrix tbody tr:last-child th { border-bottom: none; }
-  table.matrix td { color: #cfcfcf; }
-  table.matrix .net { color: var(--faint); }
-
-  footer { border-top: 1px solid var(--line); margin-top: 60px; padding: 24px 0 0;
-    text-align: center; color: var(--faint); font-size: 12px; }
+  table.matrix td { color: var(--ink-body); }
+  table.matrix .net { color: var(--ink-muted); font-family: var(--font-mono); font-size: 12px; }
 </style>
 </head>
 <body>
+
+<nav class="kf-nav" aria-label="Primary navigation">
+  <div class="kf-nav-inner">
+    <a class="kf-brand" href="index.html">
+      <svg class="kf-crest" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <polygon points="32,5 55.4,18.5 55.4,45.5 32,59 8.6,45.5 8.6,18.5" stroke="#e7be4d" stroke-opacity="0.7" stroke-width="2"/>
+        <path d="M32 13 C36.5 19.5 36.5 26 32 32 C27.5 26 27.5 19.5 32 13 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+        <path d="M32 51 C36.5 44.5 36.5 38 32 32 C27.5 38 27.5 44.5 32 51 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+        <path d="M48.5 22.5 C43.5 29.2 38 31.8 32 32 C35.2 26.2 40.8 22.8 48.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+        <path d="M15.5 41.5 C20.5 34.8 26 32.2 32 32 C28.8 37.8 23.2 41.2 15.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+        <path d="M15.5 22.5 C23.2 22.8 28.8 26.2 32 32 C26 31.8 20.5 29.2 15.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+        <path d="M48.5 41.5 C40.8 41.2 35.2 37.8 32 32 C38 32.2 43.5 34.8 48.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+        <circle cx="32" cy="32" r="5" fill="#070a08" stroke="#e7be4d" stroke-width="2"/>
+      </svg>
+      <span class="kf-wordmark">KEY<span class="bud">flower</span></span>
+      <span class="kf-brand-sep">/</span>
+      <span class="kf-brand-sub">Pollinate</span>
+    </a>
+    <div class="kf-links">
+      <a href="index.html">Overview</a>
+      <a href="bouquet.html">Mechanics</a>
+      <a href="garden.html">Garden</a>
+      <a href="pollinate.html" aria-current="page">Pollinate</a>
+    </div>
+    <span class="kf-stamp">Air-Gap Ready · <b>0 CDN</b></span>
+  </div>
+</nav>
+
 <main>
-  <p class="kicker">KEYflower · out-of-band pollination</p>
+  <p class="kicker">Out-of-Band Key Agreement Surface</p>
   <h1>Exchange <span class="bud">pollen</span>, confirm the root</h1>
   <p class="lead">
     Two flowers agree on a shared root by swapping <b>pollen grains</b>, with no
@@ -149,13 +335,13 @@
     <b>Why not one QR code?</b> A pollen grain is ~23&nbsp;KB (a 13&nbsp;KB genome plus a
     ~3.5&nbsp;KB ML-DSA-87 public key and a ~6&nbsp;KB signature). A single QR code holds
     under 3&nbsp;KB, so a grain needs <b>~5+ animated frames</b>. That size is inherent to
-    post-quantum material. Hence the transports below — animated QR, a direct WebRTC
-    link on a shared LAN, or data-over-sound for a truly air-gapped device — and
-    paste/file always works.
+    post-quantum material, which is why four transports live below (animated QR, a direct WebRTC
+    LAN link with paste or single-frame QR signaling, acoustic data-over-sound for air-gapped
+    devices, and paste/file).
   </div>
 
   <!-- ---------- transport picker ---------- -->
-  <h2><span class="n">1.</span> Pick a transport</h2>
+  <h2><span class="n">01.</span> Pick a transport</h2>
   <div class="tabs" role="tablist" aria-label="transport">
     <button class="tab" role="tab" id="tab-paste" aria-selected="true" data-t="paste">Paste / file</button>
     <button class="tab" role="tab" id="tab-qr"  data-t="qr">Animated QR</button>
@@ -167,18 +353,18 @@
   <!-- QR transport: display your grain as animated frames, scan the peer's -->
   <div class="xport" id="xport-qr" hidden>
     <div class="grid grid-2">
-      <div class="panel">
-        <h3>Show your grain — <span class="who">they scan this</span></h3>
-        <p class="hint">animated QR of <b>your grain</b> (loaded on the left, below). Endless droplets — any ~K decode it, so dropped frames don't matter.</p>
+      <div class="panel plate">
+        <h3>Show your grain <span class="who">(they scan this)</span></h3>
+        <p class="hint">Animated QR of <b>your grain</b> (loaded on the left, below). Endless fountain droplets: any ~K decode it, so dropped frames never stall the swap.</p>
         <canvas id="qr-canvas" width="560" height="560"></canvas>
         <div class="row">
           <button class="btn" id="qr-play" disabled>▶ Play</button>
           <span class="muted" id="qr-status">load your grain first ↓</span>
         </div>
       </div>
-      <div class="panel">
-        <h3>Scan peer's grain — <span class="who">camera</span></h3>
-        <p class="hint">point at your peer's animated QR until the bar fills</p>
+      <div class="panel plate">
+        <h3>Scan peer's grain <span class="who">(camera)</span></h3>
+        <p class="hint">Point at your peer's animated QR until the bar fills.</p>
         <video id="qr-video" playsinline muted></video>
         <div class="row">
           <button class="btn" id="qr-scan">● Start camera</button>
@@ -190,40 +376,63 @@
     </div>
   </div>
 
-  <!-- WebRTC transport: a direct LAN datachannel, serverless SDP swap by copy/paste -->
+  <!-- WebRTC transport: direct LAN datachannel, serverless SDP swap via copy/paste OR QR -->
   <div class="xport" id="xport-webrtc" hidden>
     <p class="hint" style="margin-top:0">
-      A direct link on a shared LAN: swap one short code each way (copy / paste), then
-      <b>both grains cross at once</b>. Load your grain on the left (below) first. No
-      server is involved. <b>You still confirm the fingerprint</b> — a LAN peer could be
-      anyone, so this moves bytes, it doesn't vouch for them.
+      A direct link on a shared LAN: swap one short offer and answer code each way (by copy/paste
+      or by scanning a compact <b>SDP QR code</b>), then <b>both grains cross at once</b>. Load
+      your grain on the left (below) first. No signaling server is involved. <b>You still confirm
+      the fingerprint:</b> a LAN peer could be anyone, so this moves bytes without vouching for them.
     </p>
     <div class="grid grid-2">
-      <div class="panel">
-        <h3>Start the link — <span class="who">one of you</span></h3>
-        <p class="hint">press, then send the <b>offer code</b> to your peer</p>
+      <div class="panel plate">
+        <h3>Start the link <span class="who">(offerer)</span></h3>
+        <p class="hint">Create an offer, then send the code or display its QR to your peer.</p>
         <div class="row">
           <button class="btn" id="rtc-offer" disabled>Create offer</button>
+          <button class="btn" id="rtc-offer-qr-btn" disabled>Show offer QR</button>
           <span class="muted" id="rtc-offer-status">load your grain first ↓</span>
         </div>
-        <textarea id="rtc-offer-out" placeholder="offer code appears here — copy to your peer" readonly></textarea>
-        <label class="hint" style="display:block;margin:8px 0 4px">paste your peer's <b>answer code</b>:</label>
-        <textarea id="rtc-answer-in" placeholder="paste the answer code they send back" spellcheck="false"></textarea>
+        <textarea id="rtc-offer-out" style="margin-top:10px" placeholder="offer code appears here (copy or show QR to your peer)" readonly></textarea>
+        <div class="sdp-qr-box" id="rtc-offer-qr-box" hidden>
+          <canvas class="sdp-qr-canvas" id="rtc-offer-qr-canvas" width="420" height="420"></canvas>
+          <div class="muted" id="rtc-offer-qr-meta" style="font-family:var(--font-mono);font-size:11.5px;text-align:center"></div>
+        </div>
+        <div class="row" style="justify-content:space-between;margin-top:12px">
+          <label class="hint" for="rtc-answer-in" style="margin:0">Paste or scan your peer's <b>answer code</b>:</label>
+          <button class="btn" id="rtc-scan-answer" type="button">Scan answer QR</button>
+        </div>
+        <textarea id="rtc-answer-in" style="margin-top:6px" placeholder="paste or scan the answer code they send back" spellcheck="false"></textarea>
         <div class="row"><button class="btn primary" id="rtc-connect" disabled>Connect</button></div>
       </div>
-      <div class="panel">
-        <h3>Join the link — <span class="who">the other</span></h3>
-        <p class="hint">paste the <b>offer code</b> they sent you</p>
-        <textarea id="rtc-offer-in" placeholder="paste the offer code from your peer" spellcheck="false"></textarea>
+      <div class="panel plate">
+        <h3>Join the link <span class="who">(answerer)</span></h3>
+        <div class="row" style="justify-content:space-between;margin-top:0;margin-bottom:6px">
+          <label class="hint" for="rtc-offer-in" style="margin:0">Paste or scan the <b>offer code</b> from your peer:</label>
+          <button class="btn" id="rtc-scan-offer" type="button">Scan offer QR</button>
+        </div>
+        <textarea id="rtc-offer-in" placeholder="paste or scan the offer code from your peer" spellcheck="false"></textarea>
         <div class="row">
           <button class="btn" id="rtc-answer" disabled>Create answer</button>
+          <button class="btn" id="rtc-answer-qr-btn" disabled>Show answer QR</button>
           <span class="muted" id="rtc-answer-status"></span>
         </div>
-        <textarea id="rtc-answer-out" placeholder="answer code appears here — copy back to them" readonly></textarea>
+        <textarea id="rtc-answer-out" style="margin-top:10px" placeholder="answer code appears here (copy or show QR back to them)" readonly></textarea>
+        <div class="sdp-qr-box" id="rtc-answer-qr-box" hidden>
+          <canvas class="sdp-qr-canvas" id="rtc-answer-qr-canvas" width="420" height="420"></canvas>
+          <div class="muted" id="rtc-answer-qr-meta" style="font-family:var(--font-mono);font-size:11.5px;text-align:center"></div>
+        </div>
       </div>
     </div>
+    <div class="sdp-scan-box" id="rtc-scan-box" hidden>
+      <div class="row" style="margin-top:0;justify-content:space-between">
+        <span class="muted" id="rtc-scan-status" style="font-family:var(--font-mono);font-size:12px">Scanning SDP QR...</span>
+        <button class="btn" id="rtc-scan-stop" type="button">■ Stop camera</button>
+      </div>
+      <video id="rtc-scan-video" playsinline muted></video>
+    </div>
     <div class="row" style="margin-top:12px">
-      <span class="muted" id="rtc-state">not connected</span>
+      <span class="muted" id="rtc-state" style="font-family:var(--font-mono);font-size:12px">not connected</span>
     </div>
     <div class="err" id="rtc-err"></div>
   </div>
@@ -231,26 +440,26 @@
   <!-- Acoustic transport: data-over-sound (GGwave), the universal air-gap fallback -->
   <div class="xport" id="xport-audio" hidden>
     <p class="hint" style="margin-top:0">
-      Data over sound — speaker to microphone, <b>no camera and no network</b>. This is the
+      Data over sound (speaker to microphone, <b>no camera and no network</b>). This is the
       slowest path (GGwave carries ~15 bytes/second, so a full grain takes several minutes)
       and the last-resort fallback for a truly air-gapped device. Put the two devices close,
       keep the room quiet, and if your OS offers echo cancellation, leave it off. Load your
-      grain on the left (below) first. <b>You still confirm the fingerprint</b> — sound moves
-      the bytes, it doesn't vouch for who sent them.
+      grain on the left (below) first. <b>You still confirm the fingerprint:</b> sound moves
+      the bytes without vouching for who sent them.
     </p>
     <div class="grid grid-2">
-      <div class="panel">
-        <h3>Transmit your grain — <span class="who">they listen</span></h3>
-        <p class="hint">plays an endless tone stream of <b>your grain</b>. Any ~K bursts decode it, so a burst lost to a cough or a car doesn't matter.</p>
+      <div class="panel plate">
+        <h3>Transmit your grain <span class="who">(they listen)</span></h3>
+        <p class="hint">Plays an endless tone stream of <b>your grain</b>. Any ~K bursts decode it, so a burst lost to ambient noise never stalls recovery.</p>
         <div class="row">
           <button class="btn" id="aud-play" disabled>▶ Transmit</button>
           <span class="muted" id="aud-status">load your grain first ↓</span>
         </div>
         <div class="err" id="aud-tx-err"></div>
       </div>
-      <div class="panel">
-        <h3>Listen for peer's grain — <span class="who">microphone</span></h3>
-        <p class="hint">hold near their speaker until the bar fills</p>
+      <div class="panel plate">
+        <h3>Listen for peer's grain <span class="who">(microphone)</span></h3>
+        <p class="hint">Hold near their speaker until the bar fills.</p>
         <div class="row">
           <button class="btn" id="aud-listen">● Start listening</button>
           <span class="muted" id="aud-progress"></span>
@@ -262,27 +471,27 @@
   </div>
 
   <!-- ---------- grain exchange ---------- -->
-  <h2><span class="n">2.</span> Exchange grains</h2>
-  <p class="muted" style="font-size:13px;margin-top:0">
+  <h2><span class="n">02.</span> Exchange grains</h2>
+  <p class="muted" style="font-size:13.5px;margin-top:0">
     Export yours with <code>kf pollen -o -</code> and paste it on the left. Paste (or
     load) your peer's grain on the right.
   </p>
   <div class="grid grid-2">
 
     <!-- YOUR grain -->
-    <div class="panel">
-      <h3>Your grain — <span class="who">you</span></h3>
+    <div class="panel plate">
+      <h3>Your grain <span class="who">(you)</span></h3>
       <p class="hint">from <code>kf pollen -o -</code> on your flower</p>
       <textarea id="mine" placeholder='{"v":2,"genome":{…},"identity":{…},"sig":"…"}' spellcheck="false"></textarea>
       <div class="row">
         <button class="btn" id="mine-load">Load file…</button>
         <input type="file" id="mine-file" accept=".json,application/json,text/plain" />
-        <span class="muted" id="mine-size"></span>
+        <span class="muted" id="mine-size" style="font-family:var(--font-mono);font-size:11.5px"></span>
       </div>
       <div class="err" id="mine-err"></div>
       <div class="meta" id="mine-meta">
-        <div style="margin-bottom:6px">Your identity fingerprint — <b>read this aloud to your peer</b>:</div>
-        <div class="fp pending" id="mine-fp">— — — —</div>
+        <div style="margin-bottom:6px">Your identity fingerprint (<b>read this aloud to your peer</b>):</div>
+        <div class="fp pending" id="mine-fp">---- ---- ---- ----</div>
         <dl>
           <dt>suite</dt><dd id="mine-suite"></dd>
           <dt>genome</dt><dd id="mine-genome"></dd>
@@ -292,19 +501,19 @@
     </div>
 
     <!-- PEER grain -->
-    <div class="panel">
-      <h3>Peer's grain — <span class="who">them</span></h3>
+    <div class="panel plate">
+      <h3>Peer's grain <span class="who">(them)</span></h3>
       <p class="hint">paste, load, or receive via QR / WebRTC / audio above</p>
       <textarea id="peer" placeholder='paste your peer&#39;s pollen grain here' spellcheck="false"></textarea>
       <div class="row">
         <button class="btn" id="peer-load">Load file…</button>
         <input type="file" id="peer-file" accept=".json,application/json,text/plain" />
-        <span class="muted" id="peer-size"></span>
+        <span class="muted" id="peer-size" style="font-family:var(--font-mono);font-size:11.5px"></span>
       </div>
       <div class="err" id="peer-err"></div>
       <div class="meta" id="peer-meta">
-        <div style="margin-bottom:6px">Peer's fingerprint — <b>they must read you the same one</b>:</div>
-        <div class="fp pending" id="peer-fp">— — — —</div>
+        <div style="margin-bottom:6px">Peer's fingerprint (<b>they must read you the same one</b>):</div>
+        <div class="fp pending" id="peer-fp">---- ---- ---- ----</div>
         <dl>
           <dt>suite</dt><dd id="peer-suite"></dd>
           <dt>genome</dt><dd id="peer-genome"></dd>
@@ -315,13 +524,13 @@
   </div>
 
   <!-- ---------- confirm ---------- -->
-  <h2><span class="n">3.</span> Confirm the fingerprint out-of-band</h2>
-  <p class="muted" style="font-size:13px;margin-top:0">
+  <h2><span class="n">03.</span> Confirm the fingerprint out-of-band</h2>
+  <p class="muted" style="font-size:13.5px;margin-top:0">
     This is the only step that stops a machine-in-the-middle swapping grains. Say your
     fingerprint to your peer over a channel you trust (a phone call, in person). Type what
     <b>they read back to you</b>; it must equal the peer fingerprint above.
   </p>
-  <div class="confirm">
+  <div class="confirm plate">
     <label for="expect">Fingerprint your peer read to you</label>
     <input type="text" id="expect" placeholder="1474 7652 02ba 5f42 e31e 6078 28d7 e2be" spellcheck="false" autocomplete="off" />
     <div class="verdict" id="verdict"></div>
@@ -329,8 +538,8 @@
 
   <!-- ---------- finish ---------- -->
   <div class="finish" id="finish">
-    <b style="color:#fff">Confirmed. Now derive the root in the CLI.</b>
-    <p class="muted" style="font-size:13px">
+    <b style="color:var(--ink)">Confirmed. Now derive the root in the CLI.</b>
+    <p class="muted" style="font-size:13.5px">
       This page does not hold your passphrase, so the shared root is derived locally.
       Save the peer grain and run <code>kf pollinate</code>, pinning the fingerprint you
       just confirmed:
@@ -340,7 +549,7 @@
       <button class="btn primary" id="save-peer">Download peer.pollen.json</button>
       <button class="btn" id="copy-cmd">Copy command</button>
     </div>
-    <p class="muted" style="font-size:12px;margin-bottom:0">
+    <p class="muted" style="font-size:12.5px;margin-bottom:0">
       Do the mirror on your peer's device. Both sides must exchange pollen <b>before</b>
       either grows: growing past the exchange locks the other out (forward secrecy).
       Once both flowers share a root, start a self-healing <code>ML-KEM-1024</code>
@@ -351,11 +560,11 @@
 
   <!-- ---------- transport reference ---------- -->
   <h2>Which transport?</h2>
-  <p class="muted" style="font-size:13px;margin-top:0">
-    All four move the <b>same</b> grain and change nothing about security — the grain's
+  <p class="muted" style="font-size:13.5px;margin-top:0">
+    All four move the <b>same</b> grain and change nothing about security: the grain's
     ML-DSA-87 signature and the out-of-band fingerprint you confirm above are what make the
     exchange safe. The transport only decides <b>how the bytes get across</b>, so pick by what
-    the two devices can do. Every path except paste runs over one shared rateless code
+    the two devices can do. Every air-gap path runs over one shared rateless code
     (<a href="lib/fountain.mjs">fountain.mjs</a>): the sender streams endless droplets and the
     receiver rebuilds the grain from any ~K it gets, so a dropped frame, lost burst, or flaky
     link never stalls it.
@@ -368,98 +577,94 @@
       <tbody>
         <tr>
           <th>Paste / file</th>
-          <td>you can already move a file or text between the devices (AirDrop, chat, a USB stick). Always available; the floor under everything else.</td>
-          <td>any way to copy ~23&nbsp;KB of text across</td>
-          <td>instant</td>
-          <td class="net">every browser</td>
+          <td>You can already move a file or text between the devices (AirDrop, chat, a USB stick). Always available; the floor under everything else.</td>
+          <td>Any way to copy ~23&nbsp;KB of text across</td>
+          <td>Instant</td>
+          <td class="net">Every browser</td>
         </tr>
         <tr>
           <th>Animated QR</th>
-          <td>the two devices are in the same room with a camera but no shared network — the default face-to-face path.</td>
-          <td>a screen on one side, a camera on the other</td>
-          <td>seconds</td>
-          <td class="net">every browser with a camera, incl. iOS Safari</td>
+          <td>The two devices are in the same room with a camera but no shared network: the default face-to-face path.</td>
+          <td>A screen on one side, a camera on the other</td>
+          <td>Seconds</td>
+          <td class="net">Every browser with a camera, incl. iOS Safari</td>
         </tr>
         <tr>
           <th>WebRTC · LAN</th>
-          <td>both devices are on the same Wi-Fi / LAN and you'd rather not point a camera — paste one short code each way and both grains cross at once.</td>
-          <td>a shared LAN; one copy/paste of an offer + answer code (no server)</td>
-          <td>near-instant once connected</td>
+          <td>Both devices are on the same Wi-Fi / LAN: paste or scan one compact SDP QR each way and both grains cross at once.</td>
+          <td>A shared LAN; one offer + answer swap via paste or QR (no server)</td>
+          <td>Near-instant once connected</td>
           <td class="net">Chromium, Firefox, iOS Safari</td>
         </tr>
         <tr>
           <th>Acoustic · air-gap</th>
-          <td>nothing else is possible — no camera, no network, a truly air-gapped device. The last resort: it only needs a speaker and a microphone.</td>
-          <td>a speaker on one side, a mic on the other; a quiet room, devices close</td>
-          <td>slow (~15&nbsp;B/s ⇒ several minutes for a grain)</td>
-          <td class="net">every browser with a mic, incl. iOS Safari</td>
+          <td>Nothing else is possible (no camera, no network, a truly air-gapped device). The last resort: speaker and microphone only.</td>
+          <td>A speaker on one side, a mic on the other; quiet room, devices close</td>
+          <td>Slow (~15&nbsp;B/s, several minutes)</td>
+          <td class="net">Every browser with a mic, incl. iOS Safari</td>
         </tr>
       </tbody>
     </table>
   </div>
   <div class="callout">
     <b>Why no Bluetooth?</b> Web Bluetooth only lets a browser act as a <i>central</i> (a GATT
-    client), never as a peripheral, so two browsers can't pair directly — there is nothing for
-    the other side to connect to. The acoustic path fills the same "no camera, no network" gap
+    client), never as a peripheral, so two browsers can't pair directly (there is nothing for
+    the other side to connect to). The acoustic path fills the same "no camera, no network" gap
     without that limit. Every transport here works on iOS; Bluetooth was the only one that
     couldn't, which is why it isn't offered.
   </div>
-  <p class="muted" style="font-size:12px">
-    All transport libraries are vendored and run entirely in this page — nothing is fetched
-    from a CDN, so every path works offline / air-gapped (see
+  <p class="muted" style="font-size:12.5px">
+    All transport libraries are vendored and run entirely in this page with nothing fetched
+    from a CDN, so every path works offline and air-gapped (see
     <a href="lib/VENDOR.md">lib/VENDOR.md</a> for provenance and
     <a href="lib/TRANSPORTS.md">lib/TRANSPORTS.md</a> for the architecture). The
     <code>keyflower</code> npm package itself stays zero-runtime-dependency; these are
     browser-only assets.
   </p>
-
-  <footer>
-    KEYflower · pollinate is a transport + verification surface (all post-quantum
-    crypto stays in Node 24+). The grain is the shared secret: whoever holds both
-    grains holds the root. Hand it over only out-of-band. ·
-    <a href="bouquet.html">mechanics explainer</a> ·
-    <a href="index.html">&larr; back to KEYflower</a>
-  </footer>
 </main>
+
+<footer class="kf-foot">
+  <div class="foot-inner">
+    <span>KEY<b style="color:var(--gold)">flower</b> · pollinate is a transport + verification surface (all PQ crypto stays in Node 24+)</span>
+    <span>·</span>
+    <a href="index.html">Overview</a>
+    <a href="bouquet.html">Mechanics</a>
+    <a href="garden.html">Garden</a>
+  </div>
+</footer>
 
 <script src="lib/jsQR.js"></script>
 <script src="lib/ggwave.js"></script>
 <script type="module">
 // ---------------------------------------------------------------------------
-// pollinate.html — Phases 1–2.
+// pollinate.html: transport + fingerprint verification surface.
 //
-// This page does NO post-quantum crypto (browsers have no ML-DSA-87 yet, and the
-// signing key never leaves the CLI). What it *can* do, with plain WebCrypto, is
-// the one security-critical check: compute each grain's identity fingerprint the
-// exact same way the suite does — SHA-384 of the identity's SPKI DER, first 16
-// bytes, as 8 groups of 4 hex digits (v1 grains use SHA-256). Everything else is
-// transport (paste/file, animated QR) + a hand-off to `kf pollinate --peer -`.
+// This page does NO post-quantum crypto (the signing key never leaves the CLI).
+// What it computes with native WebCrypto is the security-critical check: each
+// grain's identity fingerprint matching src/suite.mjs `fingerprint()` byte for
+// byte (SHA-384 of SPKI DER, first 16 bytes in 8x4 hex groups; v1 = SHA-256).
 //
-// Transports, all over one shared rateless fountain core (lib/fountain.mjs): a grain
-// is gzipped, fountain-coded into an endless stream of droplets, and any ~K of them
-// decode it — so a dropped frame/burst never stalls the set.
-//   · paste/file  — always works
-//   · animated QR  — qr-fountain.mjs, droplets rendered with vendored qrcode-generator,
-//                    scanned with vendored jsQR; works on any browser with a camera
-//   · WebRTC-LAN   — webrtc-transport.mjs, a direct serverless datachannel on a shared LAN
-//   · acoustic     — audio-transport.mjs, droplets ridden over GGwave (vendored WASM)
-//                    speaker→mic; the universal air-gap fallback (no camera, no network)
-// All offline (nothing from a CDN at runtime); see lib/VENDOR.md.
+// Transports (all offline / zero CDN):
+//   · paste/file   (base case)
+//   · animated QR  (qr-fountain.mjs + qrcode.mjs + jsQR.js)
+//   · WebRTC-LAN   (webrtc-transport.mjs + paste or SDP-over-QR via sdp-qr.mjs)
+//   · acoustic     (audio-transport.mjs + vendored ggwave.js WASM)
 // ---------------------------------------------------------------------------
 
 import qrcode from "./lib/qrcode.mjs";
 import { encodeGrainFountain, createFountainReassembler } from "./lib/qr-fountain.mjs";
 import { createOfferer, createAnswerer } from "./lib/webrtc-transport.mjs";
+import { encodeSdpQr, createSdpQrDecoder } from "./lib/sdp-qr.mjs";
 import { encodeGrainAudio, createAudioReassembler } from "./lib/audio-transport.mjs";
 
 const $ = (id) => document.getElementById(id);
 
 // Fingerprint, byte-for-byte matching src/suite.mjs `fingerprint()`.
 async function fingerprint(grain) {
-  const pub = grain?.identity?.pub ?? grain?.identity;      // v2: {pub,...}; tolerate bare string
+  const pub = grain?.identity?.pub ?? grain?.identity;
   if (typeof pub !== "string") return null;
   const der = Uint8Array.from(atob(pub), (c) => c.charCodeAt(0));
-  const v = grain.v ?? grain.suite ?? 2;                    // v2 ⇒ SHA-384, v1 ⇒ SHA-256
+  const v = grain.v ?? grain.suite ?? 2;
   const algo = v === 1 ? "SHA-256" : "SHA-384";
   const full = new Uint8Array(await crypto.subtle.digest(algo, der));
   const hex = [...full.slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -468,9 +673,9 @@ async function fingerprint(grain) {
 
 // A grain is JSON with a genome + identity; v2 also carries a signature.
 function parseGrain(text) {
-  const g = JSON.parse(text);                               // throws → caught by caller
+  const g = JSON.parse(text);
   if (!g || typeof g !== "object") throw new Error("not a JSON object");
-  if (!g.genome || typeof g.genome !== "object") throw new Error("no genome — is this a pollen grain?");
+  if (!g.genome || typeof g.genome !== "object") throw new Error("no genome: is this a pollen grain?");
   const pub = g.identity?.pub ?? g.identity;
   if (typeof pub !== "string") throw new Error("no identity public key");
   const v = g.v ?? g.suite ?? 1;
@@ -488,8 +693,6 @@ function describeGenome(genome) {
 
 const norm = (s) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
-// A loaded-grain slot: textarea + file input + fingerprint readout + validation.
-// `onParsed(state)` fires after every (re)parse so transports can react.
 function slot(key, onParsed) {
   const ta = $(key), err = $(`${key}-err`), meta = $(`${key}-meta`);
   const fpEl = $(`${key}-fp`), sizeEl = $(`${key}-size`);
@@ -500,7 +703,7 @@ function slot(key, onParsed) {
     const text = ta.value.trim();
     state.text = text;
     err.classList.remove("show"); meta.classList.remove("show");
-    fpEl.classList.add("pending"); fpEl.textContent = "— — — —";
+    fpEl.classList.add("pending"); fpEl.textContent = "---- ---- ---- ----";
     state.grain = null; state.fp = null;
     sizeEl.textContent = text ? `${(new Blob([text]).size / 1024).toFixed(1)} KB` : "";
     if (!text) { done(); return; }
@@ -509,16 +712,15 @@ function slot(key, onParsed) {
     catch (e) { err.textContent = `✗ ${e.message}`; err.classList.add("show"); done(); return; }
     state.grain = g;
     state.fp = await fingerprint(g);
-    fpEl.textContent = state.fp || "(unsigned v1 grain — no identity to confirm)";
+    fpEl.textContent = state.fp || "(unsigned v1 grain: no identity to confirm)";
     fpEl.classList.toggle("pending", !state.fp);
-    $(`${key}-suite`).textContent = (g.v ?? g.suite ?? 1) >= 2 ? "v2 — CNSA 2.0 (ML-KEM-1024 + ML-DSA-87)" : "v1 — legacy, unsigned";
+    $(`${key}-suite`).textContent = (g.v ?? g.suite ?? 1) >= 2 ? "v2: CNSA 2.0 (ML-KEM-1024 + ML-DSA-87)" : "v1: legacy, unsigned";
     $(`${key}-genome`).textContent = describeGenome(g.genome);
     $(`${key}-signed`).textContent = typeof g.sig === "string" ? "yes (ML-DSA-87)" : "no";
     meta.classList.add("show");
     done();
   }
 
-  // Let a transport inject a received grain as if pasted.
   state.set = (text) => { ta.value = text; refresh(); };
   ta.addEventListener("input", refresh);
   $(`${key}-load`).addEventListener("click", () => $(`${key}-file`).click());
@@ -529,29 +731,29 @@ function slot(key, onParsed) {
   return state;
 }
 
-const mine = slot("mine", (s) => { qrSource(s); rtcReady(); audSource(s); });  // your grain feeds QR + WebRTC + acoustic
+const mine = slot("mine", (s) => { qrSource(s); rtcReady(); audSource(s); });
 const peer = slot("peer");
 
 // ---- confirm + finish ------------------------------------------------------
 const expect = $("expect"), verdict = $("verdict"), finish = $("finish");
 
 function onChange() {
-  const want = peer.fp;                 // the peer fingerprint the page computed
+  const want = peer.fp;
   const typed = expect.value.trim();
   verdict.classList.remove("show", "match", "mismatch", "partial");
   finish.classList.remove("show");
 
-  if (!want || !typed) return;          // nothing to compare yet
+  if (!want || !typed) return;
   const a = norm(typed), b = norm(want);
   if (a === b) {
-    verdict.textContent = "✓ Match — this grain is from the flower your peer confirmed.";
+    verdict.textContent = "✓ Match: this grain is from the flower your peer confirmed.";
     verdict.classList.add("show", "match");
     showFinish();
   } else if (b.startsWith(a) && a.length >= 4) {
-    verdict.textContent = "… so far so good — keep reading the rest of the fingerprint.";
+    verdict.textContent = "… so far so good: keep reading the rest of the fingerprint.";
     verdict.classList.add("show", "partial");
   } else {
-    verdict.textContent = "✗ MISMATCH — do not pollinate. The peer grain may have been swapped in transit.";
+    verdict.textContent = "✗ MISMATCH: do not pollinate. The peer grain may have been swapped in transit.";
     verdict.classList.add("show", "mismatch");
   }
 }
@@ -578,31 +780,29 @@ $("copy-cmd").addEventListener("click", () => {
 });
 
 // ===========================================================================
-// QR transport — display your grain as cycling frames, scan the peer's.
+// QR transport: display your grain as cycling frames, scan the peer's.
 // ===========================================================================
 
-// --- draw one QR frame onto the canvas (vendored qrcode-generator) ---
 function drawQR(canvas, text) {
-  const qr = qrcode(0, "L");          // type 0 = auto-fit; ECC-L = max capacity
-  qr.addData(text, "Byte");           // base64 payload → 8-bit byte mode
+  const qr = qrcode(0, "L");
+  qr.addData(text, "Byte");
   qr.make();
   const n = qr.getModuleCount();
-  const quiet = 4;                    // required light border
+  const quiet = 4;
   const dim = n + quiet * 2;
   const px = Math.max(1, Math.floor(canvas.width / dim));
+  const ox = Math.floor((canvas.width - dim * px) / 2);
+  const oy = Math.floor((canvas.height - dim * px) / 2);
   const ctx = canvas.getContext("2d");
   ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = "#000";
   for (let r = 0; r < n; r++) {
     for (let c = 0; c < n; c++) {
-      if (qr.isDark(r, c)) ctx.fillRect((c + quiet) * px, (r + quiet) * px, px, px);
+      if (qr.isDark(r, c)) ctx.fillRect(ox + (c + quiet) * px, oy + (r + quiet) * px, px, px);
     }
   }
 }
 
-// --- sender: fountain-code your grain, then emit an endless droplet stream ---
-// No fixed frame list: each tick asks the encoder for a fresh droplet, so the
-// receiver can join late and decode from whatever ~K droplets it happens to catch.
 let qrSrc = null, qrSent = 0, qrTimer = null;
 const qrCanvas = $("qr-canvas"), qrPlay = $("qr-play"), qrStatus = $("qr-status");
 
@@ -619,21 +819,20 @@ async function qrSource(state) {
   qrStatus.textContent = "encoding…";
   qrSrc = await encodeGrainFountain(state.text);
   qrPlay.disabled = false;
-  qrStatus.textContent = `~${qrSrc.K} droplets decode it · ${(qrSrc.gzBytes / 1024).toFixed(1)} KB gzip — press play`;
-  drawQR(qrCanvas, qrSrc.nextFrame());   // show a first droplet as a still preview
+  qrStatus.textContent = `~${qrSrc.K} droplets decode it · ${(qrSrc.gzBytes / 1024).toFixed(1)} KB gzip (press play)`;
+  drawQR(qrCanvas, qrSrc.nextFrame());
 }
 
 function qrStep() {
   if (!qrSrc) return;
-  drawQR(qrCanvas, qrSrc.nextFrame());   // a fresh droplet each tick, forever
+  drawQR(qrCanvas, qrSrc.nextFrame());
   qrSent++;
-  qrStatus.textContent = `droplet ${qrSent} — any ~${qrSrc.K} of these decode the grain; keep in view`;
+  qrStatus.textContent = `droplet ${qrSent} (any ~${qrSrc.K} decode the grain; keep in view)`;
 }
 function qrStart() { if (!qrSrc) return; qrPlay.textContent = "⏸ Pause"; qrTimer = setInterval(qrStep, 200); qrStep(); }
 function qrStop() { if (qrTimer) { clearInterval(qrTimer); qrTimer = null; } qrPlay.textContent = "▶ Play"; }
 qrPlay.addEventListener("click", () => (qrTimer ? qrStop() : qrStart()));
 
-// --- receiver: camera → jsQR → reassemble → fill the peer slot ---
 const qrVideo = $("qr-video"), qrScan = $("qr-scan"), qrBar = $("qr-bar");
 const qrProgress = $("qr-progress"), qrErr = $("qr-err");
 let camStream = null, scanning = false, reasm = null;
@@ -680,36 +879,128 @@ async function finishScan() {
   try { json = await reasm.result(); }
   catch (e) { qrErr.textContent = `✗ reassembly failed: ${e.message}`; qrErr.classList.add("show"); return; }
   stopScan();
-  qrProgress.textContent = "✓ grain received — see the peer panel + fingerprint below";
-  peer.set(json);                     // inject into the peer slot → fingerprint + confirm flow
+  qrProgress.textContent = "✓ grain received: see the peer panel + fingerprint below";
+  peer.set(json);
 }
 qrScan.addEventListener("click", () => (scanning ? stopScan() : startScan()));
 
 // ===========================================================================
-// WebRTC transport — a direct LAN datachannel, SDP swapped by copy/paste.
-// Both roles live on this one page; each person uses whichever half fits: one
-// Creates an offer, the other pastes it and Creates an answer, the first pastes
-// that back and Connects. On open, each side sends its own grain and the received
-// grain drops into the peer slot — same fingerprint-confirm flow as QR.
+// WebRTC transport: direct LAN datachannel, SDP swapped by copy/paste OR QR.
 // ===========================================================================
 const rtc = {
   offer: $("rtc-offer"), offerOut: $("rtc-offer-out"), offerStatus: $("rtc-offer-status"),
-  answerIn: $("rtc-answer-in"), connect: $("rtc-connect"), offerIn: $("rtc-offer-in"),
-  answer: $("rtc-answer"), answerOut: $("rtc-answer-out"), answerStatus: $("rtc-answer-status"),
+  offerQrBtn: $("rtc-offer-qr-btn"), offerQrBox: $("rtc-offer-qr-box"),
+  offerQrCanvas: $("rtc-offer-qr-canvas"), offerQrMeta: $("rtc-offer-qr-meta"),
+  answerIn: $("rtc-answer-in"), connect: $("rtc-connect"),
+  offerIn: $("rtc-offer-in"), answer: $("rtc-answer"), answerOut: $("rtc-answer-out"),
+  answerStatus: $("rtc-answer-status"), answerQrBtn: $("rtc-answer-qr-btn"),
+  answerQrBox: $("rtc-answer-qr-box"), answerQrCanvas: $("rtc-answer-qr-canvas"),
+  answerQrMeta: $("rtc-answer-qr-meta"),
+  scanOffer: $("rtc-scan-offer"), scanAnswer: $("rtc-scan-answer"),
+  scanBox: $("rtc-scan-box"), scanVideo: $("rtc-scan-video"),
+  scanStatus: $("rtc-scan-status"), scanStop: $("rtc-scan-stop"),
   state: $("rtc-state"), err: $("rtc-err"),
 };
 let rtcConn = null;
+let sdpQrTimers = { offer: null, answer: null };
+let rtcScanStream = null, rtcScanning = false, rtcDecoder = null, rtcScanTarget = null;
 const hasRTC = typeof RTCPeerConnection !== "undefined";
 
 function rtcErr(msg) {
   if (!msg) { rtc.err.classList.remove("show"); return; }
   rtc.err.textContent = `✗ ${msg}`; rtc.err.classList.add("show");
 }
-// Enable each role only once your own grain is loaded (you need it to send).
+function stopSdpQrTimer(kind) {
+  if (sdpQrTimers[kind]) { clearInterval(sdpQrTimers[kind]); sdpQrTimers[kind] = null; }
+}
+async function toggleSdpQr(kind, blob, btn, box, canvas, metaEl) {
+  if (!box.hidden) {
+    box.hidden = true;
+    stopSdpQrTimer(kind);
+    btn.textContent = kind === "offer" ? "Show offer QR" : "Show answer QR";
+    return;
+  }
+  stopSdpQrTimer(kind);
+  const enc = await encodeSdpQr(blob);
+  box.hidden = false;
+  btn.textContent = kind === "offer" ? "Hide offer QR" : "Hide answer QR";
+  drawQR(canvas, enc.nextFrame());
+  if (enc.mode === "single") {
+    metaEl.textContent = `Single-frame QR (${enc.gzBytes} B gzip) · scan with peer's camera`;
+  } else {
+    metaEl.textContent = `Fountain QR (~${enc.K} droplets, ${enc.gzBytes} B gzip) · cycling`;
+    sdpQrTimers[kind] = setInterval(() => drawQR(canvas, enc.nextFrame()), 220);
+  }
+}
+
+async function startRtcQrScan(targetEl, label) {
+  stopRtcQrScan();
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) {
+    rtcErr("this browser can't open a camera; use copy/paste for the SDP code.");
+    return;
+  }
+  if (typeof jsQR !== "function") { rtcErr("QR decoder failed to load (lib/jsQR.js)."); return; }
+  rtcErr("");
+  try { rtcScanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }); }
+  catch (e) { rtcErr(`camera blocked: ${e.message}`); return; }
+  rtcScanTarget = targetEl;
+  rtcDecoder = createSdpQrDecoder();
+  rtcScanning = true;
+  rtc.scanBox.hidden = false;
+  rtc.scanStatus.textContent = `Point camera at peer's ${label} QR…`;
+  rtc.scanVideo.srcObject = rtcScanStream;
+  await rtc.scanVideo.play();
+  requestAnimationFrame(rtcScanTick);
+}
+function stopRtcQrScan() {
+  rtcScanning = false;
+  rtcScanTarget = null;
+  rtcDecoder = null;
+  if (rtcScanStream) { rtcScanStream.getTracks().forEach((t) => t.stop()); rtcScanStream = null; }
+  rtc.scanVideo.srcObject = null;
+  rtc.scanBox.hidden = true;
+}
+async function rtcScanTick() {
+  if (!rtcScanning) return;
+  if (rtc.scanVideo.readyState === rtc.scanVideo.HAVE_ENOUGH_DATA) {
+    scanCanvas.width = rtc.scanVideo.videoWidth; scanCanvas.height = rtc.scanVideo.videoHeight;
+    scanCtx.drawImage(rtc.scanVideo, 0, 0, scanCanvas.width, scanCanvas.height);
+    const img = scanCtx.getImageData(0, 0, scanCanvas.width, scanCanvas.height);
+    const code = jsQR(img.data, img.width, img.height);
+    if (code) {
+      const st = rtcDecoder.push(code.data);
+      if (st.ok) {
+        rtc.scanStatus.textContent = st.mode === "single"
+          ? "✓ SDP QR decoded"
+          : `Scanning SDP droplets: ${st.have} / ${st.total}`;
+        if (st.done) {
+          try {
+            const sdpBlob = await rtcDecoder.result();
+            if (rtcScanTarget) {
+              rtcScanTarget.value = sdpBlob;
+              rtcScanTarget.dispatchEvent(new Event("input", { bubbles: true }));
+            }
+            stopRtcQrScan();
+            rtc.state.textContent = "✓ SDP code scanned from QR";
+            return;
+          } catch (e) {
+            rtcErr(`SDP QR decode failed: ${e.message}`);
+            stopRtcQrScan();
+            return;
+          }
+        }
+      }
+    }
+  }
+  requestAnimationFrame(rtcScanTick);
+}
+
 function rtcReady() {
   const haveMine = !!mine.grain && hasRTC;
   rtc.offer.disabled = !haveMine || !!rtcConn;
   rtc.answer.disabled = !haveMine || !!rtcConn || !rtc.offerIn.value.trim();
+  rtc.offerQrBtn.disabled = !rtc.offerOut.value.trim();
+  rtc.answerQrBtn.disabled = !rtc.answerOut.value.trim();
   if (hasRTC && !mine.grain) rtc.offerStatus.textContent = "load your grain first ↓";
 }
 
@@ -718,13 +1009,13 @@ function rtcWire(conn) {
   conn.onState((s) => { rtc.state.textContent = `connection: ${s}`; });
   conn.onError((e) => rtcErr(e.message || String(e)));
   conn.onOpen(async () => {
-    rtc.state.textContent = "connection: open — sending your grain…";
+    rtc.state.textContent = "connection: open · sending your grain…";
     try { await conn.sendGrain(mine.text); }
     catch (e) { rtcErr(e.message); }
   });
   conn.onGrain((json) => {
-    rtc.state.textContent = "connection: open — ✓ peer grain received";
-    peer.set(json);                    // into the peer slot → fingerprint + confirm flow
+    rtc.state.textContent = "connection: open · ✓ peer grain received";
+    peer.set(json);
   });
 }
 
@@ -733,9 +1024,14 @@ rtc.offer.addEventListener("click", async () => {
   rtc.offer.disabled = true; rtc.answer.disabled = true; rtc.offerStatus.textContent = "gathering…";
   try {
     rtc.offerOut.value = await rtcConn.offer();
-    rtc.offerStatus.textContent = "✓ copy this to your peer";
+    rtc.offerStatus.textContent = "✓ copy or show QR to your peer";
+    rtc.offerQrBtn.disabled = false;
     rtc.connect.disabled = false;
   } catch (e) { rtcErr(e.message); rtcConn = null; rtcReady(); }
+});
+rtc.offerQrBtn.addEventListener("click", () => {
+  if (!rtc.offerOut.value.trim()) return;
+  toggleSdpQr("offer", rtc.offerOut.value, rtc.offerQrBtn, rtc.offerQrBox, rtc.offerQrCanvas, rtc.offerQrMeta);
 });
 rtc.connect.addEventListener("click", async () => {
   if (!rtcConn || !rtc.answerIn.value.trim()) return;
@@ -749,10 +1045,22 @@ rtc.answer.addEventListener("click", async () => {
   rtc.offer.disabled = true; rtc.answer.disabled = true; rtc.answerStatus.textContent = "gathering…";
   try {
     rtc.answerOut.value = await rtcConn.answer(rtc.offerIn.value);
-    rtc.answerStatus.textContent = "✓ copy this back to them";
+    rtc.answerStatus.textContent = "✓ copy or show QR back to them";
+    rtc.answerQrBtn.disabled = false;
   } catch (e) { rtcErr(e.message); rtcConn = null; rtcReady(); }
 });
+rtc.answerQrBtn.addEventListener("click", () => {
+  if (!rtc.answerOut.value.trim()) return;
+  toggleSdpQr("answer", rtc.answerOut.value, rtc.answerQrBtn, rtc.answerQrBox, rtc.answerQrCanvas, rtc.answerQrMeta);
+});
+rtc.scanOffer.addEventListener("click", () => startRtcQrScan(rtc.offerIn, "offer"));
+rtc.scanAnswer.addEventListener("click", () => startRtcQrScan(rtc.answerIn, "answer"));
+rtc.scanStop.addEventListener("click", stopRtcQrScan);
+
 function rtcReset() {
+  stopSdpQrTimer("offer"); stopSdpQrTimer("answer"); stopRtcQrScan();
+  rtc.offerQrBox.hidden = true; rtc.answerQrBox.hidden = true;
+  rtc.offerQrBtn.textContent = "Show offer QR"; rtc.answerQrBtn.textContent = "Show answer QR";
   if (rtcConn) { rtcConn.close(); rtcConn = null; }
   rtc.offerOut.value = rtc.answerOut.value = ""; rtc.connect.disabled = true;
   rtc.offerStatus.textContent = ""; rtc.answerStatus.textContent = ""; rtc.state.textContent = "not connected";
@@ -760,24 +1068,14 @@ function rtcReset() {
 }
 
 // ===========================================================================
-// Acoustic transport (GGwave) — data over sound, the universal air-gap fallback.
-// Transmit: fountain-code your grain, encode each ≤140-byte droplet to a waveform
-// with the vendored GGwave WASM (lib/ggwave.js) and play it on an endless loop.
-// Listen: capture the mic with echo/noise/gain suppression OFF (browsers delete the
-// data tones otherwise), feed samples to GGwave's streaming decoder, and drop each
-// recovered droplet into the shared reassembler. Half-duplex by nature — one plays
-// while the other listens, then swap — and the fingerprint-confirm flow is identical
-// to QR/WebRTC. All offline; the WASM is embedded in the vendored file (lib/VENDOR.md).
+// Acoustic transport (GGwave): data over sound, the universal air-gap fallback.
 // ===========================================================================
 const hasAudioIn = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 const hasGGwave = typeof ggwave_factory === "function";
-const AUDIO_PROTOCOL = "GGWAVE_PROTOCOL_AUDIBLE_FAST"; // robust ~15 B/s audible MFSK
+const AUDIO_PROTOCOL = "GGWAVE_PROTOCOL_AUDIBLE_FAST";
 const AUDIO_VOLUME = 20;
-const SECS_PER_BURST = 9.3;                             // measured for a 140-byte burst
+const SECS_PER_BURST = 9.3;
 
-// GGwave's WASM + one instance, created lazily on first transmit/listen so the page
-// costs nothing until the acoustic tab is actually used. Sample rates track the
-// AudioContext so encode and the mic agree.
 let ggMod = null, ggInst = null, audioCtx = null;
 async function ggwaveInit() {
   if (ggInst) return ggInst;
@@ -790,12 +1088,9 @@ async function ggwaveInit() {
   ggInst = ggMod.init(p);
   return ggInst;
 }
-// GGwave encode → an Int8Array of the raw bytes of a Float32 sample buffer: view it
-// as Float32 for Web Audio. decode → an Int8Array of payload bytes: view as Uint8.
 const i8ToF32 = (i8) => new Float32Array(i8.buffer, i8.byteOffset, i8.byteLength / 4);
 const f32ToI8 = (f32) => { const b = new ArrayBuffer(f32.byteLength); new Float32Array(b).set(f32); return new Int8Array(b); };
 
-// --- transmitter: fountain-code your grain, play an endless burst stream ---
 let audSrc = null, audPlaying = false, audSent = 0, audNode = null;
 const audPlay = $("aud-play"), audStatus = $("aud-status"), audTxErr = $("aud-tx-err");
 
@@ -808,10 +1103,10 @@ async function audSource(state) {
     return;
   }
   audSrc = await encodeGrainAudio(state.text);
-  if (!hasGGwave) { audPlay.disabled = true; audStatus.textContent = "this browser can't load GGwave — use another transport"; return; }
+  if (!hasGGwave) { audPlay.disabled = true; audStatus.textContent = "this browser can't load GGwave; use another transport"; return; }
   audPlay.disabled = false;
   const mins = Math.max(1, Math.round((audSrc.K * 1.5 * SECS_PER_BURST) / 60));
-  audStatus.textContent = `~${audSrc.K} bursts decode it · ${(audSrc.gzBytes / 1024).toFixed(1)} KB gzip — ≈${mins} min to send — press transmit`;
+  audStatus.textContent = `~${audSrc.K} bursts decode it · ${(audSrc.gzBytes / 1024).toFixed(1)} KB gzip (~${mins} min to send; press transmit)`;
 }
 
 async function audPlayNext() {
@@ -819,7 +1114,7 @@ async function audPlayNext() {
   let inst;
   try { inst = await ggwaveInit(); } catch (e) { audTxErr.textContent = `✗ ${e.message}`; audTxErr.classList.add("show"); audStopTx(); return; }
   if (audioCtx.state === "suspended") await audioCtx.resume();
-  if (!audPlaying) return;                       // stopped while awaiting
+  if (!audPlaying) return;
   const wf = ggMod.encode(inst, audSrc.nextPacket(), ggMod.ProtocolId[AUDIO_PROTOCOL], AUDIO_VOLUME);
   const samples = i8ToF32(wf);
   const buf = audioCtx.createBuffer(1, samples.length, audioCtx.sampleRate);
@@ -827,10 +1122,10 @@ async function audPlayNext() {
   audNode = audioCtx.createBufferSource();
   audNode.buffer = buf;
   audNode.connect(audioCtx.destination);
-  audNode.onended = () => { audNode = null; audPlayNext(); };   // endless loop
+  audNode.onended = () => { audNode = null; audPlayNext(); };
   audNode.start();
   audSent++;
-  audStatus.textContent = `transmitting burst ${audSent} — keep the devices close and the room quiet`;
+  audStatus.textContent = `transmitting burst ${audSent} (keep devices close and the room quiet)`;
 }
 function audStartTx() { if (!audSrc) return; audPlaying = true; audPlay.textContent = "⏸ Stop"; audTxErr.classList.remove("show"); audPlayNext(); }
 function audStopTx() {
@@ -839,7 +1134,6 @@ function audStopTx() {
 }
 audPlay.addEventListener("click", () => (audPlaying ? audStopTx() : audStartTx()));
 
-// --- listener: mic → GGwave decode → reassemble → fill the peer slot ---
 const audListen = $("aud-listen"), audBar = $("aud-bar"), audProgress = $("aud-progress"), audRxErr = $("aud-rx-err");
 let audMicStream = null, audProc = null, audMicSrc = null, audReasm = null, audListening = false;
 
@@ -848,8 +1142,6 @@ async function audStartRx() {
   audRxErr.classList.remove("show");
   let inst;
   try { inst = await ggwaveInit(); } catch (e) { audRxErr.textContent = `✗ ${e.message}`; audRxErr.classList.add("show"); return; }
-  // echoCancellation / noiseSuppression / autoGainControl all OFF — they are tuned for
-  // speech and strip the high-frequency data tones GGwave rides on.
   try { audMicStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
   catch (e) { audRxErr.textContent = `✗ microphone blocked: ${e.message}`; audRxErr.classList.add("show"); return; }
   if (audioCtx.state === "suspended") await audioCtx.resume();
@@ -861,7 +1153,7 @@ async function audStartRx() {
     try { res = ggMod.decode(inst, f32ToI8(new Float32Array(e.inputBuffer.getChannelData(0)))); }
     catch { return; }
     if (!res || res.length === 0) return;
-    const st = audReasm.push(new Uint8Array(res));       // signed Int8 → unsigned bytes
+    const st = audReasm.push(new Uint8Array(res));
     if (st.ok && st.total) {
       audBar.style.width = `${Math.round((st.have / st.total) * 100)}%`;
       audProgress.textContent = `${st.have} / ${st.total} bursts`;
@@ -869,7 +1161,7 @@ async function audStartRx() {
     }
   };
   audMicSrc.connect(audProc);
-  audProc.connect(audioCtx.destination);           // ScriptProcessor needs a sink to fire; output stays silent (we never fill it)
+  audProc.connect(audioCtx.destination);
   audListening = true; audListen.textContent = "■ Stop";
   audProgress.textContent = "listening…";
 }
@@ -884,8 +1176,8 @@ async function audFinishRx() {
   try { json = await audReasm.result(); }
   catch (e) { audRxErr.textContent = `✗ reassembly failed: ${e.message}`; audRxErr.classList.add("show"); return; }
   audStopRx();
-  audProgress.textContent = "✓ grain received — see the peer panel + fingerprint below";
-  peer.set(json);                                  // into the peer slot → fingerprint + confirm flow
+  audProgress.textContent = "✓ grain received: see the peer panel + fingerprint below";
+  peer.set(json);
 }
 audListen.addEventListener("click", () => (audListening ? audStopRx() : audStartRx()));
 
@@ -898,16 +1190,16 @@ tabs.forEach((t) => t.addEventListener("click", () => {
   $("xport-qr").hidden = sel !== "qr";
   $("xport-webrtc").hidden = sel !== "webrtc";
   $("xport-audio").hidden = sel !== "audio";
-  if (sel !== "qr") { qrStop(); stopScan(); }     // leaving QR → release camera + timer
-  if (sel !== "webrtc") rtcReset();               // leaving WebRTC → drop the connection
-  if (sel !== "audio") { audStopTx(); audStopRx(); } // leaving acoustic → stop audio + mic
+  if (sel !== "qr") { qrStop(); stopScan(); }
+  if (sel !== "webrtc") rtcReset();
+  if (sel !== "audio") { audStopTx(); audStopRx(); }
 }));
 
-// ---- capability banner: what THIS browser can do --------------------------
+// ---- capability banner -----------------------------------------------------
 const hasCam = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 const yn = (ok) => ok ? '<span class="ok">available</span>' : '<span class="no">unavailable</span>';
 $("caps").innerHTML =
-  `This browser — camera (QR scan): ${yn(hasCam)} · WebRTC (LAN link): ${yn(hasRTC)} · microphone + GGwave (acoustic): ${yn(hasAudioIn && hasGGwave)}`;
+  `This browser: camera (QR scan): ${yn(hasCam)} · WebRTC (LAN link): ${yn(hasRTC)} · microphone + GGwave (acoustic): ${yn(hasAudioIn && hasGGwave)}`;
 rtcReady();
 </script>
 </body>
