@@ -11,6 +11,7 @@
 //   kf decrypt <in> [-o OUT] [-f FILE]
 //   kf pollen [-o OUT.json | -o -] [-f FILE]
 //   kf pollinate --peer PEER.json|- [--expect FINGERPRINT] [-f FILE]
+//   kf id [export|inspect|verify] ...
 //   kf passwd [-f FILE]
 //   kf migrate [-f FILE]
 //   kf reseal <file.kf>... [-o OUT] [-f FILE]
@@ -67,6 +68,12 @@ import {
   openGardenTunnelEndpoint, grantGardenPolicy, revokeGardenPolicy,
   syncGardenPolicy, inspectGardenPolicy,
 } from "./garden.mjs";
+import {
+  ID_CARD_MAX_BYTES,
+  exportIdentityCard,
+  verifyIdentityCard,
+  inspectIdentityCard,
+} from "./identity.mjs";
 import { openTunnelSession, DEFAULT_MAX_FRAME_BYTES } from "./src/tunnel-session.mjs";
 import { createReliableSession } from "./tunnel/reliable-frame.mjs";
 import {
@@ -410,8 +417,9 @@ function parse(argv) {
   const boolFlags = new Set([
     "force", "hybrid", "help", "no-reconnect", "json", "strict", "epoch", "bind", "repl", "scrub",
     "tls", "tls-request-cert", "tls-insecure",
-    "own-passphrase", "no-garden-policy", "allow-batch",
+    "own-passphrase", "no-garden-policy", "allow-batch", "allow-expired",
   ]);
+  const multiFlags = new Set(["claim"]);
   for (let i = 0; i < argv.length; i++) {
     let a = argv[i];
     if (a === "--") { extra.push(...argv.slice(i + 1)); break; }
@@ -419,7 +427,13 @@ function parse(argv) {
     if (a.startsWith("--")) {
       const k = a.slice(2);
       if (boolFlags.has(k)) { opts[k] = true; continue; }
-      opts[k] = argv[++i];
+      const v = argv[++i];
+      if (multiFlags.has(k)) {
+        if (!Array.isArray(opts[k])) opts[k] = [];
+        opts[k].push(v);
+      } else {
+        opts[k] = v;
+      }
       continue;
     }
     if (a.startsWith("-") && a.length === 2) {
@@ -612,6 +626,14 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
   kf pollinate --peer PEER.json|- [--own OWN.json] [--expect FPR] [-f FILE]
                                                             agree a shared root (no DH); --peer - reads stdin,
                                                             --expect pins the peer's identity fingerprint
+  kf id export [-o OUT.id.json | -o -] [--label NAME] [--expires ISO | --expires-days N]
+        [--claim KEY=VAL ...] [-f FILE]                     export a public, zero-secret ML-DSA-87 identity card
+                                                            (0644; safe to publish or commit — no pollen/secrets)
+  kf id inspect <card.id.json | -> [--json] [--allow-expired]
+                                                            inspect a public identity card and verify its signature
+                                                            (no passphrase needed; --allow-expired for diagnostics)
+  kf id verify <card.id.json | -> [--expect FPR] [--json]   strictly verify a public identity card (rejects tamper,
+                                                            expired cards, secret leakage, and --expect mismatch)
   kf passwd [-f FILE]                                       re-wrap under a new passphrase
   kf migrate [-f FILE]                                      upgrade a v1 flower to suite v2 (CNSA 2.0)
   kf reseal <file.kf>... [-o OUT] [-f FILE]                 re-encrypt sealed files under the current storage key
@@ -2527,6 +2549,141 @@ async function main() {
 
         default:
           die(`unknown garden subcommand "${sub}" (try: kf garden init|plant|passwd|link|wire|policy|status|list|view|rotate|retire|live)`);
+      }
+    }
+
+    case "id": {
+      const sub = pos[0];
+      if (opts.help || !sub || sub === "help") { console.log(USAGE); return; }
+
+      const readBoundedArtifact = (src, maxBytes, label) => {
+        if (src !== "-") {
+          let st;
+          try { st = statSync(src); }
+          catch { die(`cannot read ${label} at ${src}`); }
+          if (st.size > maxBytes) {
+            die(`${label} exceeds maximum size of ${maxBytes} bytes (got ${st.size})`);
+          }
+          try { return readFileSync(src); }
+          catch { die(`cannot read ${label} at ${src}`); }
+        }
+        try { return readFileSync(0); }
+        catch { die(`cannot read ${label} from stdin`); }
+      };
+
+      switch (sub) {
+        case "export": {
+          const pass = await promptHidden("Passphrase: ");
+          const f = loadFlower(file, pass);
+
+          let claims;
+          if (Array.isArray(opts.claim) && opts.claim.length > 0) {
+            claims = {};
+            for (const entry of opts.claim) {
+              if (typeof entry !== "string") die("--claim expects KEY=VALUE");
+              const eq = entry.indexOf("=");
+              if (eq <= 0) die(`invalid --claim "${entry}" (expected KEY=VALUE with non-empty KEY)`);
+              const k = entry.slice(0, eq);
+              const v = entry.slice(eq + 1);
+              if (Object.hasOwn(claims, k)) die(`duplicate --claim key "${k}"`);
+              claims[k] = v;
+            }
+          }
+
+          let expiresInDays;
+          if (opts["expires-days"] != null) {
+            expiresInDays = Number(opts["expires-days"]);
+            if (!Number.isFinite(expiresInDays) || expiresInDays <= 0) {
+              die("--expires-days must be a positive number");
+            }
+          }
+
+          let card;
+          try {
+            card = exportIdentityCard(f, {
+              ...(opts.label !== undefined ? { label: opts.label } : {}),
+              ...(opts.expires !== undefined ? { expiresAt: opts.expires } : {}),
+              ...(expiresInDays !== undefined ? { expiresInDays } : {}),
+              ...(claims !== undefined ? { claims } : {}),
+            });
+          } catch (e) { die(e?.message || String(e)); }
+
+          const fp = identityFingerprint(f);
+          const toStdout = opts.out == null || opts.out === "-";
+          const json = JSON.stringify(card, null, opts.out === "-" ? 0 : 2);
+          if (opts.out === "-") {
+            process.stdout.write(json + "\n");
+          } else if (opts.out) {
+            writeAtomic(opts.out, json + "\n", 0o644);
+            ok(`identity card (public, zero-secret) → ${opts.out}`);
+          } else {
+            console.log(json);
+          }
+          if (fp) note(toStdout, `identity fingerprint: ${fp} (public card — safe to publish or pin)`);
+          return;
+        }
+
+        case "inspect": {
+          const src = pos[1];
+          if (!src) die("id inspect needs a card file (or - for stdin)");
+          const raw = readBoundedArtifact(src, ID_CARD_MAX_BYTES, "identity card");
+          let info;
+          try { info = inspectIdentityCard(raw); }
+          catch (e) { die(e?.message || String(e)); }
+
+          const allowed = info.valid || (!!opts["allow-expired"] && info.signatureValid && info.expired);
+          if (opts.json) {
+            console.log(JSON.stringify(info, null, 2));
+          } else {
+            const suiteText = info.suite != null
+              ? (() => { try { return getSuite(info.suite).label; } catch { return `v${info.suite}`; } })()
+              : "unknown";
+            const claimKeys = info.claims ? Object.keys(info.claims) : [];
+            const claimsText = claimKeys.length
+              ? claimKeys.map((k) => `${k}=${info.claims[k]}`).join(", ")
+              : "none";
+            const statusText = info.valid
+              ? "valid"
+              : (info.signatureValid && info.expired
+                ? `EXPIRED (${info.expiresAt})`
+                : `INVALID (${info.error || "failed verification"})`);
+            console.log(
+              `kind:        ${info.kind ?? "unknown"}\n` +
+              `suite:       ${suiteText}\n` +
+              `label:       ${info.label ?? "unknown"}\n` +
+              `fingerprint: ${info.fingerprint ?? "n/a"}\n` +
+              `createdAt:   ${info.createdAt ?? "unknown"}\n` +
+              `expiresAt:   ${info.expiresAt ?? "none"}\n` +
+              `claims:      ${claimsText}\n` +
+              `signature:   ${info.signatureValid ? "valid" : "INVALID"}\n` +
+              `status:      ${statusText}`
+            );
+          }
+          if (!allowed) process.exitCode = 1;
+          return;
+        }
+
+        case "verify": {
+          const src = pos[1];
+          if (!src) die("id verify needs a card file (or - for stdin)");
+          const raw = readBoundedArtifact(src, ID_CARD_MAX_BYTES, "identity card");
+          let res;
+          try {
+            res = verifyIdentityCard(raw, {
+              expectFingerprint: opts.expect ?? null,
+            });
+          } catch (e) { die(e?.message || String(e)); }
+
+          if (opts.json) {
+            console.log(JSON.stringify(res, null, 2));
+          } else {
+            ok(`verified identity card "${res.label}" (suite v${res.suite}, fingerprint: ${res.fingerprint}${res.expiresAt ? `, expires ${res.expiresAt}` : ""})`);
+          }
+          return;
+        }
+
+        default:
+          die(`unknown id subcommand "${sub}" (try: kf id export|inspect|verify)`);
       }
     }
 

@@ -47,7 +47,7 @@ section("0. Crypto agility (algorithm names only in src/suite.mjs)");
   const ALLOWED = new Set(["src/suite.mjs", "src/runtime.mjs"]); // runtime.mjs probes key types
   const ALGO = /(["'`])(sha-?(256|384|512)|sha3-\d+|aes-\d+-gcm|ml-kem-\d+|ml-dsa-\d+|scrypt|pbkdf2|x25519|x448|ed25519|ecdh)\1/i;
   const CRYPTO_IMPORT = /from\s+["'](node:)?crypto["']|require\(\s*["'](node:)?crypto["']\s*\)/;
-  const files = ["keyflower.mjs", "ratchet.mjs", "living.mjs", "storage.mjs", "migration.mjs", "garden.mjs", "cli.mjs", "session.mjs"];
+  const files = ["keyflower.mjs", "ratchet.mjs", "living.mjs", "storage.mjs", "migration.mjs", "garden.mjs", "identity.mjs", "cli.mjs", "session.mjs"];
   for (const d of ["src", "scripts", "tunnel"]) {
     if (existsSync(join(ROOT, d))) for (const f of readdirSync(join(ROOT, d))) if (f.endsWith(".mjs")) files.push(`${d}/${f}`);
   }
@@ -658,6 +658,16 @@ section("19. L7 Garden-backed MCP/tunnel, per-plot passphrases & live policy syn
 {
   const r = spawnSync(process.execPath, [join(ROOT, "test", "l7-garden-tunnel.mjs")], { encoding: "utf8" });
   check(r.status === 0, "test/l7-garden-tunnel.mjs exits clean");
+  if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
+}
+
+// ---------------------------------------------------------------------------
+// 20. Quantum-resistant peer identity & pinning (ID1+)
+// ---------------------------------------------------------------------------
+section("20. Quantum-resistant peer identity & pinning (ID1+)");
+{
+  const r = spawnSync(process.execPath, [join(ROOT, "test", "id-pinning.mjs")], { encoding: "utf8" });
+  check(r.status === 0, "test/id-pinning.mjs exits clean");
   if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
 }
 

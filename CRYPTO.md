@@ -502,7 +502,7 @@ unaudited-ratchet and same-host active-malware boundaries documented in §10 and
 
 ---
 
-## 13. Quantum-resistant peer identity & pinning (ID0 specification — planned ID1–ID5)
+## 13. Quantum-resistant peer identity & pinning (ID1 shipped; ID2–ID5 planned)
 
 **Goal.** Separate public post-quantum peer identity from secret `pollen`
 exchange (`0600`) by building a zero-dependency ML-DSA-87 identity card, local
@@ -520,7 +520,7 @@ existing ML-DSA-87 identity keypair (`ID-DESIGN.md`).
 | `keyflower/v2/release\n` | `<sha384-hex>` | Shipped | `scripts/release.mjs` |
 | `keyflower/ratchet/v2/prekey\n` | `canonical(body)` | Shipped | `ratchet.mjs` |
 | `keyflower/ratchet/v2/rekey\n` | `canonical(body)` | Shipped | `tunnel/reliable-frame.mjs` |
-| `keyflower/v2/id-card\n` | `canonical(body)` | Reserved (ID1) | `identity.mjs` (planned) |
+| `keyflower/v2/id-card\n` | `canonical(body)` | Shipped (ID1) | `identity.mjs` |
 | `keyflower/v2/id-sign\n` | `canonical(body)` | Reserved (ID3) | `identity.mjs` (planned) |
 | `keyflower/v2/id-proof\n` | `canonical(body)` | Reserved (ID4) | `identity.mjs` (planned) |
 | `keyflower/v2/id-revoke\n` | `canonical(body)` | Reserved (ID5) | `identity.mjs` (planned) |

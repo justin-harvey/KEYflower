@@ -13,6 +13,7 @@
   "files": [
     "cli.mjs",
     "garden.mjs",
+    "identity.mjs",
     "keyflower.mjs",
     "living.mjs",
     "migration.mjs",
@@ -51,6 +52,7 @@
     "test:l5": "node test/l5-render.mjs",
     "test:garden": "node test/l6-garden.mjs",
     "test:l7": "node test/l7-garden-tunnel.mjs",
+    "test:id": "node test/id-pinning.mjs",
     "test:hw": "node test/hw-real.mjs",
     "test:camera": "node test/qr-camera.mjs",
     "test:webrtc": "node test/webrtc-lan.mjs",
