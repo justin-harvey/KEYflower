@@ -502,7 +502,7 @@ unaudited-ratchet and same-host active-malware boundaries documented in §10 and
 
 ---
 
-## 13. Quantum-resistant peer identity & pinning (ID1 shipped; ID2–ID5 planned)
+## 13. Quantum-resistant peer identity & pinning (ID1–ID2 shipped; ID3–ID5 planned)
 
 **Goal.** Separate public post-quantum peer identity from secret `pollen`
 exchange (`0600`) by building a zero-dependency ML-DSA-87 identity card, local
@@ -530,10 +530,21 @@ existing ML-DSA-87 identity keypair (`ID-DESIGN.md`).
 **Invariants locked by ID0 (`ID-DESIGN.md`):**
 - **Suite v2+ only:** Requires `s.sig` (`ML-DSA-87` + `SHA-384`); legacy suite
   v1 flowers have no identity key and are refused cleanly.
-- **Zero-secret public cards:** `*.id.json` (`0644`) carries only the ML-DSA-87
+- **Zero-secret public cards (ID1):** `*.id.json` (`0644`) carries only the ML-DSA-87
   SPKI public key and public metadata (never `rootKey`, `genome`, `storage`,
   `priv`, `hw`, `prekey`, or `sharedRoot`), keeping public identity completely
   separate from secret `pollen`.
+- **Local trust store & `@alias` pinning (ID2):** `<KEYFLOWER_HOME>/trusted.json`
+  (`0600`, atomic writes via `src/fs.mjs`, 2 MiB pre-`JSON.parse` ceiling,
+  `--trust-store` override) pins verified identity cards under strict aliases
+  with canonical scopes (`pollen`, `tunnel`, `sign`, `auth`), optional expiry,
+  key-type and fingerprint-consistency checks on load, and silent-TOFU refusal
+  (overwriting an existing alias with a different key requires `--force` or an
+  ID5 rotation certificate). Resolving `--expect @<alias>` enforces the caller's
+  required scope (`kf pollinate`/`kf garden link` → `pollen`;
+  `kf chat`/`kf tunnel`/`kf mcp`/`kf live` → `tunnel`; `kf id verify` → `sign`;
+  `kf id verify-proof` → `auth`) and full SPKI public-key equality, failing
+  closed on unknown, out-of-scope, expired, or tampered entries.
 - **Canonical fingerprint & injective JSON:** Fingerprints are always recomputed
   from `identity` via `src/suite.mjs` `fingerprint()`; all signed payloads use
   injective `canonical(body)` with pre-`JSON.parse` byte ceilings and

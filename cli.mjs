@@ -70,9 +70,16 @@ import {
 } from "./garden.mjs";
 import {
   ID_CARD_MAX_BYTES,
+  TRUST_SCOPES,
   exportIdentityCard,
   verifyIdentityCard,
   inspectIdentityCard,
+  loadTrustStore,
+  saveTrustStore,
+  trustPeer,
+  untrustPeer,
+  listTrustedPeers,
+  resolveExpectTarget,
 } from "./identity.mjs";
 import { openTunnelSession, DEFAULT_MAX_FRAME_BYTES } from "./src/tunnel-session.mjs";
 import { createReliableSession } from "./tunnel/reliable-frame.mjs";
@@ -102,9 +109,27 @@ const HOME = process.env.KEYFLOWER_HOME || join(homedir(), ".keyflower");
 const DEFAULT_FILE = join(HOME, "default.flower");
 const DEFAULT_SESSION = join(HOME, "default.session");
 const DEFAULT_GARDEN = join(HOME, "garden");
+const DEFAULT_TRUST_STORE = join(HOME, "trusted.json");
 
 const die = (msg) => { console.error(`kf: ${msg}`); process.exit(1); };
 const ok = (msg) => console.log(`🌼 ${msg}`);
+
+function trustStorePathFor(opts) {
+  return resolve(opts["trust-store"] || DEFAULT_TRUST_STORE);
+}
+
+// Resolve `--expect <FPR | @alias>` with fail-closed canonical scope checks.
+function resolveCliExpect(opts, scope) {
+  if (opts.expect == null) return null;
+  try {
+    return resolveExpectTarget(opts.expect, {
+      scope,
+      trustStorePath: trustStorePathFor(opts),
+    });
+  } catch (e) {
+    die(e?.message || String(e));
+  }
+}
 
 // Pipe helpers. `-` means stdin (input) / stdout (output); reading fd 0 picks up
 // piped data. When output goes to stdout the 🌼 status line is routed to stderr
@@ -623,17 +648,27 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
   kf pollen [--prekey BUNDLE.json] [-o OUT.json | -o -] [-f FILE]
                                                             export this flower's pollen (-o - streams to stdout;
                                                             --prekey embeds a signed prekey bundle in the grain)
-  kf pollinate --peer PEER.json|- [--own OWN.json] [--expect FPR] [-f FILE]
+  kf pollinate --peer PEER.json|- [--own OWN.json] [--expect FPR|@alias] [--trust-store FILE] [-f FILE]
                                                             agree a shared root (no DH); --peer - reads stdin,
-                                                            --expect pins the peer's identity fingerprint
+                                                            --expect pins the peer's fingerprint or @alias (scope: pollen)
   kf id export [-o OUT.id.json | -o -] [--label NAME] [--expires ISO | --expires-days N]
         [--claim KEY=VAL ...] [-f FILE]                     export a public, zero-secret ML-DSA-87 identity card
                                                             (0644; safe to publish or commit — no pollen/secrets)
   kf id inspect <card.id.json | -> [--json] [--allow-expired]
                                                             inspect a public identity card and verify its signature
                                                             (no passphrase needed; --allow-expired for diagnostics)
-  kf id verify <card.id.json | -> [--expect FPR] [--json]   strictly verify a public identity card (rejects tamper,
-                                                            expired cards, secret leakage, and --expect mismatch)
+  kf id verify <card.id.json | -> [--expect FPR|@alias] [--trust-store FILE] [--json]
+                                                            strictly verify a public identity card (rejects tamper,
+                                                            expired cards, secret leakage, and --expect mismatch;
+                                                            @alias requires scope: sign)
+  kf id trust <alias> <card.id.json | -> [--scopes pollen,tunnel,sign,auth] [--expires ISO | --expires-days N]
+        [--note TEXT] [--expect FPR] [--trust-store FILE] [--force] [--json]
+                                                            verify and pin a public identity card under @alias in
+                                                            trusted.json (0600, atomic; refuses silent overwrite
+                                                            with a different key unless --force)
+  kf id list [--scope pollen|tunnel|sign|auth] [--trust-store FILE] [--json]
+                                                            list pinned peers in the local trust store
+  kf id untrust <alias> [--trust-store FILE] [--json]       remove a pinned peer alias from trusted.json
   kf passwd [-f FILE]                                       re-wrap under a new passphrase
   kf migrate [-f FILE]                                      upgrade a v1 flower to suite v2 (CNSA 2.0)
   kf reseal <file.kf>... [-o OUT] [-f FILE]                 re-encrypt sealed files under the current storage key
@@ -644,8 +679,8 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
                                                             living migration; optionally export signed pollen
                                                             with the prekey bundle embedded
   kf live [--interval MS] [--ticks N] [--migrations N] [--repl] [--json] [-f FILE]
-        [--peer PEER.pollen.json --inbox DIR --outbox DIR [--prekey FILE] [--expect FPR]
-         [--migrate-ms MS] [--poll-ms MS] [--resend-after N]]
+        [--peer PEER.pollen.json --inbox DIR --outbox DIR [--prekey FILE] [--expect FPR|@alias]
+         [--trust-store FILE] [--migrate-ms MS] [--poll-ms MS] [--resend-after N]]
                                                             run a living flower in RAM (ticks with fresh CSPRNG
                                                             taps, never writes the living root to disk, wipes
                                                             RAM on exit). With --peer/--inbox/--outbox, runs
@@ -665,7 +700,7 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
                                                             without touching sibling plots
   kf garden link <plotA> <plotB> [-d DIR] [--force]         pair two plots with isolated per-plot edge endpoints
   kf garden link --plot NAME --peer PEER.json --peer-name P --inbox DIR --outbox DIR
-        [--prekey FILE] [--expect FPR] [--pollen OUT.json] [-d DIR] [--force]
+        [--prekey FILE] [--expect FPR|@alias] [--trust-store FILE] [--pollen OUT.json] [-d DIR] [--force]
                                                             link one plot to an external peer (air-gapped)
   kf garden wire [--topology ring|star|mesh|none] [--hub PLOT] [-d DIR] [--force]
                                                             wire all missing edges for the garden topology
@@ -690,7 +725,7 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
 
   kf chat start --role initiator|responder [-f FILE] [-s SESSION]
         responder also: --invite OUT.json [--hybrid]  (the ML-DSA-signed prekey; give it to the initiator)
-        initiator  also: --invite PEER.json [--expect FPR]  (--expect pins the signer's fingerprint)
+        initiator  also: --invite PEER.json [--expect FPR|@alias] [--trust-store FILE]  (scope: tunnel)
                                                             open a self-healing ratchet session
         --hybrid: fold an extra X25519 leg into each root step (v2+, defense-in-depth)
   kf chat send [MSG | -] [--text STR] [-s SESSION] [-o OUT.kfmsg]
@@ -700,20 +735,20 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
                                                             receive; one in-memory session, :q to quit
 
   kf tunnel listen --listen <unix:///path|tcp://host:port> [-f FILE] [-s SESSION]
-        [--garden DIR --plot NAME --peer NAME] [--invite OUT.json] [--expect FPR] [--hybrid]
+        [--garden DIR --plot NAME --peer NAME] [--invite OUT.json] [--expect FPR|@alias] [--trust-store FILE] [--hybrid]
         [--framing line|length] [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES]
         [--json] [--no-reconnect] [--strict] [--force]
         [--tls --tls-cert PEM --tls-key PEM [--tls-ca PEM --tls-request-cert]]
                                                             listen for a ratcheted line tunnel (stdio <-> net)
   kf tunnel connect --connect <unix:///path|tcp://host:port> [-f FILE] [-s SESSION]
-        [--garden DIR --plot NAME --peer NAME] [--invite PEER.json] [--expect FPR]
+        [--garden DIR --plot NAME --peer NAME] [--invite PEER.json] [--expect FPR|@alias] [--trust-store FILE]
         [--framing line|length] [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES]
         [--json] [--no-reconnect] [--force]
         [--tls [--tls-ca PEM] [--tls-cert PEM --tls-key PEM] [--tls-servername HOST]]
                                                             connect to a ratcheted line tunnel (stdio <-> net)
 
   kf mcp serve --listen <unix:///path|tcp://host:port> [-f FILE] [-s SESSION]
-        [--garden DIR --plot NAME --peer NAME] [--invite OUT.json] [--expect FPR]
+        [--garden DIR --plot NAME --peer NAME] [--invite OUT.json] [--expect FPR|@alias] [--trust-store FILE]
         [--policy POLICY.json | --no-garden-policy] [--hybrid] [--framing line|length]
         [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES] [--no-reconnect]
         [--strict] [--force] [--tls ...] -- <mcp-server-cmd> [args...]
@@ -721,7 +756,7 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
                                                             (--policy or garden policy.json enforces live
                                                             deny-by-default authorization keyed off peer identity)
   kf mcp connect --connect <unix:///path|tcp://host:port> [-f FILE] [-s SESSION]
-        [--garden DIR --plot NAME --peer NAME] [--invite PEER.json] [--expect FPR]
+        [--garden DIR --plot NAME --peer NAME] [--invite PEER.json] [--expect FPR|@alias] [--trust-store FILE]
         [--policy POLICY.json | --no-garden-policy] [--framing line|length]
         [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES] [--no-reconnect]
         [--force] [--tls ...]
@@ -729,6 +764,7 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
 
 Default flower file:   ${DEFAULT_FILE}  (override with -f)
 Default chat session:  ${DEFAULT_SESSION}  (override with -s)
+Default trust store:   ${DEFAULT_TRUST_STORE}  (override with --trust-store)
 Passphrase: prompted with no echo, or via KEYFLOWER_PASSPHRASE.
 Chat and tunnel sessions need two flowers that have already pollinated (shared root);
 a v2 responder signs its prekey invite with its ML-DSA-87 identity and the initiator
@@ -747,11 +783,13 @@ async function resolveNetEndpointContext({ isMcp, opts, file, sessionFile, label
   if (opts.policy && !isMcp) die("--policy is supported on kf mcp serve|connect");
   if (opts["no-garden-policy"] && !isMcp) die("--no-garden-policy is supported on kf mcp serve|connect");
 
+  const resolvedExpect = resolveCliExpect(opts, "tunnel");
+
   if (!gardenMode) {
     let policy = null;
     if (opts.policy) {
-      if (!opts.expect) {
-        die("--policy requires --expect <peer-fingerprint> so authorization is bound to a verified ML-DSA-87 identity");
+      if (!resolvedExpect) {
+        die("--policy requires --expect <peer-fingerprint|@alias> so authorization is bound to a verified ML-DSA-87 identity");
       }
       try { policy = loadLivePolicyFile(opts.policy); } catch (e) { die(e?.message || String(e)); }
     }
@@ -761,13 +799,13 @@ async function resolveNetEndpointContext({ isMcp, opts, file, sessionFile, label
       flower,
       passphrase: pass,
       sessionFile,
-      expect: opts.expect ?? null,
+      expect: resolvedExpect?.fingerprint ?? null,
       policy,
       policySource: policy ? "file" : null,
       sharedRoot: null,
       ownPrekey: null,
       peerBundle: null,
-      peerIdentity: null,
+      peerIdentity: resolvedExpect?.identity ?? null,
       gardenEdgeId: null,
     };
   }
@@ -783,8 +821,11 @@ async function resolveNetEndpointContext({ isMcp, opts, file, sessionFile, label
     die(e?.message || String(e));
   }
 
-  if (opts.expect != null && normalizeFpr(opts.expect) !== normalizeFpr(ep.peerFingerprint)) {
+  if (resolvedExpect && normalizeFpr(resolvedExpect.fingerprint) !== normalizeFpr(ep.peerFingerprint)) {
     die(`--expect ${opts.expect} does not match garden edge "${ep.edgeId}" verified peer fingerprint ${ep.peerFingerprint}`);
+  }
+  if (resolvedExpect?.identity && ep.peerIdentity && resolvedExpect.identity !== ep.peerIdentity) {
+    die(`--expect ${opts.expect} public key does not match garden edge "${ep.edgeId}" peer identity`);
   }
   const effectiveExpect = ep.peerFingerprint;
   const effectiveSession = opts.session || ep.sessionFile;
@@ -1278,6 +1319,7 @@ async function main() {
 
     case "pollinate": {
       if (!opts.peer) die("pollinate needs --peer <peer-pollen.json> (or --peer - for stdin)");
+      const resolvedExpect = resolveCliExpect(opts, "pollen");
       const pass = await promptHidden("Passphrase: ");
       const f = loadFlower(file, pass);
       let peer;
@@ -1289,13 +1331,16 @@ async function main() {
         catch { die(`cannot read own pollen at ${opts.own}`); }
       }
       const peerFp = identityFingerprint(peer);
-      try { pollinate(f, own ?? pollen(f), peer, { expectPeerFingerprint: opts.expect }); }
+      if (resolvedExpect?.identity && peer?.identity && peer.identity !== resolvedExpect.identity) {
+        die(`peer identity public key does not match pinned alias "@${resolvedExpect.alias}"`);
+      }
+      try { pollinate(f, own ?? pollen(f), peer, { expectPeerFingerprint: resolvedExpect?.fingerprint ?? null }); }
       catch (e) { die(e.message); }
       saveFlower(f, file, pass);
       ok(`pollinated "${f.label}" with ${srcName(opts.peer)} — both sides now share a root` +
         (getSuite(f.suite).cnsa2 ? ` and storage key ${currentStorageKey(f).id}: files either of you seals from now on open on both` : " (exchange pollen BEFORE either grows)"));
-      if (peerFp && opts.expect == null) {
-        note(false, `peer identity fingerprint: ${peerFp} — confirm it with your peer out-of-band, or re-run with --expect "<fingerprint>" to enforce it`);
+      if (peerFp && !resolvedExpect) {
+        note(false, `peer identity fingerprint: ${peerFp} — confirm it with your peer out-of-band, or re-run with --expect "<fingerprint|@alias>" to enforce it`);
       }
       return;
     }
@@ -1406,6 +1451,7 @@ async function main() {
       );
 
       let migrateMs = 60_000, pollMs = 1_000, resendAfter = 3;
+      const resolvedExpect = resolveCliExpect(opts, "tunnel");
       if (wantsMigration) {
         if (!opts.peer || !opts.inbox || !opts.outbox) {
           die("live migration requires --peer <peer-pollen.json>, --inbox <dir>, and --outbox <dir>");
@@ -1454,9 +1500,12 @@ async function main() {
           die(`peer pollen at ${opts.peer} has a missing or invalid signature`);
         }
         peerFp = identityFingerprint(peer);
-        if (opts.expect != null) {
-          if (!peerFp || normalizeFpr(peerFp) !== normalizeFpr(opts.expect)) {
-            die(`peer identity fingerprint is ${peerFp ?? "missing"}, expected ${opts.expect}`);
+        if (resolvedExpect) {
+          if (!peerFp || normalizeFpr(peerFp) !== normalizeFpr(resolvedExpect.fingerprint)) {
+            die(`peer identity fingerprint is ${peerFp ?? "missing"}, expected ${resolvedExpect.fingerprint}`);
+          }
+          if (resolvedExpect.identity && peer.identity !== resolvedExpect.identity) {
+            die(`peer identity public key does not match pinned alias "@${resolvedExpect.alias}"`);
           }
         }
         if (peer.identity === f.identity?.pub) {
@@ -1798,9 +1847,19 @@ async function main() {
             if (s.sig) note(false, `your identity fingerprint: ${identityFingerprint(f)} — read it to your peer so they can --expect it`);
           } else {
             if (!opts.invite) die("initiator needs --invite <responder-invite.json>");
+            const resolvedExpect = resolveCliExpect(opts, "tunnel");
             const inv = loadInviteObject(opts.invite, f.suite);
-            if (s.sig && opts.expect != null && identityFingerprint(inv) !== opts.expect) {
-              die(`invite is signed by ${identityFingerprint(inv) ?? "an unknown identity"}, expected ${opts.expect}`);
+            if (resolvedExpect && !s.sig) {
+              die(`--expect requires a signed suite (v2+); ${s.label} invites are unsigned`);
+            }
+            if (s.sig && resolvedExpect) {
+              const invFp = identityFingerprint(inv);
+              if (!invFp || normalizeFpr(invFp) !== normalizeFpr(resolvedExpect.fingerprint)) {
+                die(`invite is signed by ${invFp ?? "an unknown identity"}, expected ${resolvedExpect.fingerprint}`);
+              }
+              if (resolvedExpect.identity && inv.identity !== resolvedExpect.identity) {
+                die(`invite public key does not match pinned alias "@${resolvedExpect.alias}"`);
+              }
             }
             // v2: initInitiator verifies the bundle signature; v1: pass the raw key.
             const peerPrekey = s.sig ? inv : inv.prekey;
@@ -1809,8 +1868,8 @@ async function main() {
             catch (e) { die(e.message); }
             saveSession(st, sessionFile, pass);
             ok(`chat session (initiator, ${s.label}${st.hybrid ? ", hybrid X25519+ML-KEM" : ""}) ready → ${sessionFile} (send the first message)`);
-            if (s.sig && opts.expect == null) {
-              note(false, `invite signed by ${identityFingerprint(inv)} — confirm it out-of-band, or re-run with --expect "<fingerprint>"`);
+            if (s.sig && !resolvedExpect) {
+              note(false, `invite signed by ${identityFingerprint(inv)} — confirm it out-of-band, or re-run with --expect "<fingerprint|@alias>"`);
             }
           }
           return;
@@ -2033,10 +2092,14 @@ async function main() {
             if (!plotName) die("external garden link needs --plot <name> (or positional plot name)");
             if (!peerName) die("external garden link needs --peer-name <name>");
             if (!opts.inbox || !opts.outbox) die("external garden link needs --inbox DIR and --outbox DIR");
+            const resolvedExpect = resolveCliExpect(opts, "pollen");
             const pass = await promptPlotPassphrase(plotName, `Passphrase for plot "${plotName}": `);
             let peerPollen;
             try { peerPollen = JSON.parse(readFileSync(opts.peer, "utf8")); }
             catch { die(`cannot read peer pollen at ${opts.peer}`); }
+            if (resolvedExpect?.identity && peerPollen?.identity && peerPollen.identity !== resolvedExpect.identity) {
+              die(`peer identity public key does not match pinned alias "@${resolvedExpect.alias}"`);
+            }
             let ownPrekey = null;
             if (opts.prekey) {
               ownPrekey = loadPrekey(opts.prekey, pass).prekey;
@@ -2045,7 +2108,7 @@ async function main() {
             try {
               res = linkExternalInGarden(gardenDir, plotName, peerPollen, pass, {
                 peerName,
-                expectPeerFingerprint: opts.expect ?? null,
+                expectPeerFingerprint: resolvedExpect?.fingerprint ?? null,
                 ownPrekey,
                 inbox: resolve(opts.inbox),
                 outbox: resolve(opts.outbox),
@@ -2666,24 +2729,147 @@ async function main() {
         case "verify": {
           const src = pos[1];
           if (!src) die("id verify needs a card file (or - for stdin)");
+          const resolvedExpect = resolveCliExpect(opts, "sign");
           const raw = readBoundedArtifact(src, ID_CARD_MAX_BYTES, "identity card");
           let res;
           try {
             res = verifyIdentityCard(raw, {
-              expectFingerprint: opts.expect ?? null,
+              expectFingerprint: resolvedExpect?.fingerprint ?? null,
+              expectIdentity: resolvedExpect?.identity ?? null,
             });
           } catch (e) { die(e?.message || String(e)); }
 
+          const output = resolvedExpect?.alias
+            ? { ...res, pinnedAlias: resolvedExpect.alias }
+            : res;
           if (opts.json) {
-            console.log(JSON.stringify(res, null, 2));
+            console.log(JSON.stringify(output, null, 2));
           } else {
-            ok(`verified identity card "${res.label}" (suite v${res.suite}, fingerprint: ${res.fingerprint}${res.expiresAt ? `, expires ${res.expiresAt}` : ""})`);
+            const pinNote = resolvedExpect?.alias ? `, pinned @${resolvedExpect.alias}` : "";
+            ok(`verified identity card "${res.label}" (suite v${res.suite}, fingerprint: ${res.fingerprint}${pinNote}${res.expiresAt ? `, expires ${res.expiresAt}` : ""})`);
+          }
+          return;
+        }
+
+        case "trust": {
+          const alias = pos[1];
+          const src = pos[2];
+          if (!alias || !src) die("id trust needs <alias> <card.id.json | ->");
+          if (opts.scopes !== undefined && opts.scope !== undefined) {
+            die("specify either --scopes or --scope, not both");
+          }
+          let scopes;
+          const rawScopes = opts.scopes !== undefined ? opts.scopes : opts.scope;
+          if (rawScopes !== undefined) {
+            scopes = parseCsvFlag(rawScopes);
+            if (!scopes || scopes.length === 0) {
+              die(`--scopes must list at least one canonical scope (${TRUST_SCOPES.join(", ")})`);
+            }
+          }
+          let expiresInDays;
+          if (opts["expires-days"] != null) {
+            expiresInDays = Number(opts["expires-days"]);
+            if (!Number.isFinite(expiresInDays) || expiresInDays <= 0) {
+              die("--expires-days must be a positive number");
+            }
+          }
+          if (opts.expect != null && String(opts.expect).trim().startsWith("@")) {
+            die("id trust --expect takes a raw 32-hex fingerprint for out-of-band confirmation, not @alias");
+          }
+
+          const raw = readBoundedArtifact(src, ID_CARD_MAX_BYTES, "identity card");
+          const storePath = trustStorePathFor(opts);
+          let store;
+          try { store = loadTrustStore(storePath); }
+          catch (e) { die(e?.message || String(e)); }
+
+          let res;
+          try {
+            res = trustPeer(store, alias, raw, {
+              ...(scopes !== undefined ? { scopes } : {}),
+              ...(opts.expires !== undefined ? { expiresAt: opts.expires } : {}),
+              ...(expiresInDays !== undefined ? { expiresInDays } : {}),
+              ...(opts.note !== undefined ? { note: opts.note } : {}),
+              expectFingerprint: opts.expect ?? null,
+              force: !!opts.force,
+            });
+            saveTrustStore(storePath, res.store);
+          } catch (e) { die(e?.message || String(e)); }
+
+          if (opts.json) {
+            console.log(JSON.stringify({
+              action: res.action,
+              alias: res.alias,
+              previousFingerprint: res.previousFingerprint,
+              storePath,
+              peer: res.entry,
+            }, null, 2));
+          } else {
+            ok(
+              `${res.action} trusted peer @${res.alias} (${res.entry.fingerprint}, scopes: ${res.entry.scopes.join(",")}` +
+              `${res.entry.expiresAt ? `, expires ${res.entry.expiresAt}` : ""}) → ${storePath}`,
+            );
+          }
+          return;
+        }
+
+        case "list": {
+          const storePath = trustStorePathFor(opts);
+          let store, peers;
+          try {
+            store = loadTrustStore(storePath);
+            peers = listTrustedPeers(store, { scope: opts.scope ?? null });
+          } catch (e) { die(e?.message || String(e)); }
+
+          if (opts.json) {
+            console.log(JSON.stringify(peers, null, 2));
+            return;
+          }
+          if (peers.length === 0) {
+            ok(`no trusted peers in ${storePath}${opts.scope ? ` (scope: ${opts.scope})` : ""}`);
+            return;
+          }
+          for (const p of peers) {
+            const exp = p.expiresAt ? `${p.expiresAt}${p.expired ? " [EXPIRED]" : ""}` : "none";
+            console.log(
+              `@${p.alias}\n` +
+              `  fingerprint: ${p.fingerprint}\n` +
+              `  suite:       v${p.suite}\n` +
+              `  scopes:      ${p.scopes.join(", ")}\n` +
+              `  addedAt:     ${p.addedAt}\n` +
+              `  expiresAt:   ${exp}` +
+              (p.note ? `\n  note:        ${p.note}` : ""),
+            );
+          }
+          return;
+        }
+
+        case "untrust": {
+          const alias = pos[1];
+          if (!alias) die("id untrust needs <alias>");
+          const storePath = trustStorePathFor(opts);
+          let store, res;
+          try {
+            store = loadTrustStore(storePath);
+            res = untrustPeer(store, alias);
+            saveTrustStore(storePath, res.store);
+          } catch (e) { die(e?.message || String(e)); }
+
+          if (opts.json) {
+            console.log(JSON.stringify({
+              removed: true,
+              alias: res.alias,
+              fingerprint: res.removed.fingerprint,
+              storePath,
+            }, null, 2));
+          } else {
+            ok(`removed trusted peer @${res.alias} (${res.removed.fingerprint}) from ${storePath}`);
           }
           return;
         }
 
         default:
-          die(`unknown id subcommand "${sub}" (try: kf id export|inspect|verify)`);
+          die(`unknown id subcommand "${sub}" (try: kf id export|inspect|verify|trust|list|untrust)`);
       }
     }
 

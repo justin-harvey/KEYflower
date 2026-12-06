@@ -20,10 +20,26 @@ import {
 import {
   ID_CARD_KIND,
   ID_CARD_MAX_BYTES,
+  TRUST_STORE_VERSION,
+  TRUST_STORE_KIND,
+  TRUST_STORE_MAX_BYTES,
+  TRUST_SCOPES,
   FORBIDDEN_SECRET_KEYS,
   exportIdentityCard,
   verifyIdentityCard,
   inspectIdentityCard,
+  validateAlias,
+  validateScopes,
+  createTrustStore,
+  parseTrustStore,
+  serializeTrustStore,
+  loadTrustStore,
+  saveTrustStore,
+  trustPeer,
+  untrustPeer,
+  listTrustedPeers,
+  resolveTrustedPeer,
+  resolveExpectTarget,
 } from "../identity.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -439,6 +455,453 @@ try {
       check(r.status === 1 && /kf migrate/.test(r.stderr),
         "kf id export refuses legacy v1 flower with kf migrate error");
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // 4. ID2 Pure API — local trust store, alias grammar, scopes, silent-TOFU
+  // -------------------------------------------------------------------------
+  section("4. ID2 API — trust store CRUD, alias/scope validation, hardening & silent-TOFU refusal");
+  {
+    const alice = plant({ label: "alice-id2" });
+    const bob = plant({ label: "bob-id2" });
+    const carol = plant({ label: "carol-id2" });
+    const aliceFp = identityFingerprint(alice);
+    const bobFp = identityFingerprint(bob);
+    const baseNow = Date.parse("2026-12-06T00:00:00.000Z");
+
+    const aliceCard = exportIdentityCard(alice, { now: baseNow, expiresInDays: 30 });
+    const bobCard = exportIdentityCard(bob, { now: baseNow });
+    const carolCard = exportIdentityCard(carol, { now: baseNow });
+
+    // Alias grammar validation
+    check(validateAlias("alice") === "alice", "valid simple alias accepted");
+    check(validateAlias("hub-01.prod_east") === "hub-01.prod_east", "valid alias with . _ - accepted");
+    for (const bad of ["", "@alice", "alice bob", "a..b", "../etc", "foo/bar", "foo\\bar", "-lead", ".lead", "a".repeat(65), "__proto__", "constructor", "prototype"]) {
+      check(throws(() => validateAlias(bad), /invalid alias/), `invalid alias ${JSON.stringify(bad)} rejected`);
+    }
+
+    // Scope validation & canonical ordering
+    const defScopes = validateScopes(undefined);
+    check(JSON.stringify(defScopes) === JSON.stringify([...TRUST_SCOPES]),
+      "omitted scopes default to all four canonical scopes");
+    const ordered = validateScopes(["auth", "sign", "pollen", "sign"]);
+    check(JSON.stringify(ordered) === JSON.stringify(["pollen", "sign", "auth"]),
+      "validateScopes deduplicates and sorts into canonical order");
+    check(throws(() => validateScopes([]), /non-empty/), "empty scopes array rejected");
+    check(throws(() => validateScopes(["admin"]), /unknown trust scope/), "unknown trust scope rejected");
+
+    // Empty store + trustPeer + inherit card expiry + note
+    const empty = createTrustStore();
+    check(empty.v === TRUST_STORE_VERSION && empty.kind === TRUST_STORE_KIND, "createTrustStore produces v1 schema");
+
+    const t1 = trustPeer(empty, "alice", aliceCard, {
+      scopes: ["pollen", "sign"],
+      note: "verified in person",
+      expectFingerprint: aliceFp,
+      now: baseNow,
+    });
+    check(t1.action === "added" && t1.entry.fingerprint === aliceFp && t1.entry.expiresAt === aliceCard.expiresAt,
+      "trustPeer pins verified card and inherits card expiresAt");
+    check(JSON.stringify(t1.entry.scopes) === JSON.stringify(["pollen", "sign"]) && t1.entry.note === "verified in person",
+      "trustPeer records normalized scopes and note");
+
+    // Silent-TOFU refusal: different key under same alias refused without force
+    check(
+      throws(() => trustPeer(t1.store, "alice", bobCard, { now: baseNow }), /already pinned.*refusing silent overwrite/),
+      "trustPeer refuses silent overwrite of existing alias with different fingerprint",
+    );
+    // Same key update (changing scopes/note) succeeds without force
+    const tSame = trustPeer(t1.store, "alice", aliceCard, {
+      scopes: ["pollen", "tunnel", "sign"],
+      note: "expanded scopes",
+      now: baseNow + 1000,
+    });
+    check(tSame.action === "updated" && tSame.entry.scopes.includes("tunnel") && tSame.entry.note === "expanded scopes",
+      "trustPeer updates scopes/note for the same identity key without --force");
+    // Explicit force replaces key and reports previousFingerprint
+    const tForce = trustPeer(t1.store, "alice", bobCard, { force: true, now: baseNow + 2000 });
+    check(tForce.action === "replaced" && tForce.previousFingerprint === aliceFp && tForce.entry.fingerprint === bobFp,
+      "trustPeer with force:true replaces alias key and reports previousFingerprint");
+
+    // Reject pollen grain, tampered card, expired card, wrong expectFingerprint
+    check(throws(() => trustPeer(empty, "leak", pollen(alice), { now: baseNow }), /forbidden secret field/),
+      "trustPeer refuses secret pollen grain");
+    check(throws(() => trustPeer(empty, "bad", { ...aliceCard, label: "tampered" }, { now: baseNow }), /signature is invalid/),
+      "trustPeer refuses tampered identity card");
+    check(throws(() => trustPeer(empty, "exp", aliceCard, { now: baseNow + 31 * 86_400_000 }), /expired at/),
+      "trustPeer refuses expired identity card");
+    check(throws(() => trustPeer(empty, "wrongfp", aliceCard, { expectFingerprint: bobFp, now: baseNow }), /expected/),
+      "trustPeer refuses mismatched out-of-band expectFingerprint");
+
+    // Add second peer, serialize, save atomically 0600, reload
+    const t2 = trustPeer(t1.store, "bob", bobCard, { scopes: ["tunnel"], expiresInDays: 1, now: baseNow });
+    const t3 = trustPeer(t2.store, "carol", carolCard, { scopes: ["auth"], now: baseNow });
+    const storePath = join(dir, "api-trusted.json");
+    check(Object.keys(loadTrustStore(storePath).peers).length === 0,
+      "loadTrustStore returns empty store when file does not exist yet");
+    saveTrustStore(storePath, t3.store);
+    check((statSync(storePath).mode & 0o777) === 0o600, "saveTrustStore writes trusted.json with mode 0600");
+    const reloaded = loadTrustStore(storePath);
+    check(Object.keys(reloaded.peers).join(",") === "alice,bob,carol",
+      "saveTrustStore -> loadTrustStore round-trips peers in sorted order");
+
+    // Listing & scope/expiry filtering
+    const tunnelOnly = listTrustedPeers(reloaded, { scope: "tunnel", now: baseNow });
+    check(tunnelOnly.length === 1 && tunnelOnly[0].alias === "bob",
+      "listTrustedPeers filters by canonical scope");
+    const afterBobExp = baseNow + 2 * 86_400_000;
+    const allAfter = listTrustedPeers(reloaded, { now: afterBobExp });
+    check(allAfter.find((p) => p.alias === "bob")?.expired === true && allAfter.find((p) => p.alias === "alice")?.expired === false,
+      "listTrustedPeers flags expired entries accurately");
+    const activeOnly = listTrustedPeers(reloaded, { includeExpired: false, now: afterBobExp });
+    check(!activeOnly.some((p) => p.alias === "bob") && activeOnly.length === 2,
+      "listTrustedPeers({ includeExpired: false }) excludes expired entries");
+
+    // untrustPeer
+    const u1 = untrustPeer(reloaded, "carol");
+    check(!Object.hasOwn(u1.store.peers, "carol") && u1.removed.fingerprint === identityFingerprint(carol),
+      "untrustPeer removes peer and returns removed entry");
+    check(throws(() => untrustPeer(u1.store, "missing"), /unknown trusted alias/),
+      "untrustPeer fails closed on unknown alias");
+
+    // resolveTrustedPeer & resolveExpectTarget (scope, expiry, revocation hook, raw fp)
+    const rPol = resolveExpectTarget("@alice", { scope: "pollen", trustStore: reloaded, now: baseNow });
+    check(rPol.source === "alias" && rPol.alias === "alice" && rPol.fingerprint === aliceFp && rPol.identity === alice.identity.pub,
+      "resolveExpectTarget resolves @alice for allowed scope 'pollen'");
+    check(throws(() => resolveExpectTarget("@alice", { scope: "tunnel", trustStore: reloaded, now: baseNow }), /does not allow scope "tunnel"/),
+      "resolveExpectTarget fails closed when alias lacks required scope");
+    check(throws(() => resolveExpectTarget("@bob", { scope: "tunnel", trustStore: reloaded, now: afterBobExp }), /expired at/),
+      "resolveExpectTarget fails closed on expired alias");
+    check(throws(() => resolveExpectTarget("@nobody", { scope: "pollen", trustStore: reloaded, now: baseNow }), /unknown trusted alias/),
+      "resolveExpectTarget fails closed on unknown alias");
+    check(throws(() => resolveExpectTarget("@alice", { scope: "pollen", trustStore: reloaded, now: baseNow, isRevoked: () => true }), /is revoked/),
+      "resolveExpectTarget fails closed when isRevoked hook flags alias fingerprint");
+
+    const rRaw = resolveExpectTarget(aliceFp.replace(/\s+/g, "").toUpperCase(), { scope: "tunnel" });
+    check(rRaw.source === "fingerprint" && rRaw.fingerprint === aliceFp,
+      "resolveExpectTarget normalizes compact uppercase raw fingerprint");
+    check(throws(() => resolveExpectTarget("alice", { scope: "pollen", trustStore: reloaded }), /invalid identity fingerprint/),
+      "resolveExpectTarget refuses bare alias without leading @");
+    check(throws(() => resolveExpectTarget(aliceFp, { isRevoked: () => true }), /is revoked/),
+      "resolveExpectTarget fails closed when raw fingerprint is revoked");
+
+    // Store hardening: tampered fingerprint, substituted key algorithm, forbidden secret, proto pollution, >2 MiB
+    const badFpStore = structuredClone(reloaded);
+    badFpStore.peers.alice.fingerprint = bobFp;
+    check(throws(() => parseTrustStore(badFpStore), /does not match its identity key/),
+      "parseTrustStore rejects entry whose fingerprint diverges from identity key");
+
+    const s = getSuite(CURRENT);
+    const badAlgStore = structuredClone(reloaded);
+    badAlgStore.peers.alice.identity = pubToWire(kemKeypair(s).publicKey);
+    check(throws(() => parseTrustStore(badAlgStore), /incompatible with suite/),
+      "parseTrustStore rejects ML-KEM public key substituted into trusted peer");
+
+    const secretStore = structuredClone(reloaded);
+    secretStore.peers.alice.rootKey = "deadbeef";
+    check(throws(() => parseTrustStore(secretStore), /forbidden secret field/),
+      "parseTrustStore rejects forbidden secret fields");
+
+    const protoStoreJson = `{"v":1,"kind":"${TRUST_STORE_KIND}","peers":{"__proto__":{"polluted":true}}}`;
+    check(throws(() => parseTrustStore(protoStoreJson), /forbidden property "__proto__"/),
+      "parseTrustStore rejects __proto__ key in JSON");
+
+    check(throws(() => parseTrustStore(Buffer.alloc(TRUST_STORE_MAX_BYTES + 1, 0x20)), /exceeds maximum size/),
+      "parseTrustStore rejects >2 MiB input before JSON.parse");
+
+    const oversizedStorePath = join(dir, "huge-trusted.json");
+    writeFileSync(oversizedStorePath, Buffer.alloc(TRUST_STORE_MAX_BYTES + 16, 0x20));
+    check(throws(() => loadTrustStore(oversizedStorePath), /exceeds maximum size/),
+      "loadTrustStore rejects >2 MiB file before reading");
+    check(throws(() => resolveTrustedPeer(reloaded, "@alice", { scope: "bogus" }), /unknown trust scope/),
+      "resolveTrustedPeer rejects unknown scope name");
+  }
+
+  // -------------------------------------------------------------------------
+  // 5. ID2 CLI E2E — `kf id trust|list|untrust` & `--expect @alias` across CLI
+  // -------------------------------------------------------------------------
+  section("5. ID2 CLI E2E — trust store commands, silent-TOFU & @alias scope enforcement");
+  {
+    const pass = "id2-cli-passphrase";
+    const kfHome = join(dir, "kf-home");
+    const customStore = join(dir, "custom-trusted.json");
+
+    const aliceF = join(dir, "id2-alice.flower");
+    const bobF = join(dir, "id2-bob.flower");
+    const carolF = join(dir, "id2-carol.flower");
+    const aliceCardF = join(dir, "id2-alice.id.json");
+    const bobCardF = join(dir, "id2-bob.id.json");
+    const carolCardF = join(dir, "id2-carol.id.json");
+    const alicePollenF = join(dir, "id2-alice.pollen.json");
+    const bobPollenF = join(dir, "id2-bob.pollen.json");
+    const carolPollenF = join(dir, "id2-carol.pollen.json");
+
+    const envHome = { KEYFLOWER_PASSPHRASE: pass, KEYFLOWER_HOME: kfHome };
+
+    check(kf(["plant", "--label", "alice2", "-f", aliceF], { env: envHome }).status === 0, "plant alice2");
+    check(kf(["plant", "--label", "bob2", "-f", bobF], { env: envHome }).status === 0, "plant bob2");
+    check(kf(["plant", "--label", "carol2", "-f", carolF], { env: envHome }).status === 0, "plant carol2");
+
+    check(kf(["id", "export", "-f", aliceF, "-o", aliceCardF], { env: envHome }).status === 0, "export alice2 card");
+    check(kf(["id", "export", "-f", bobF, "-o", bobCardF], { env: envHome }).status === 0, "export bob2 card");
+    check(kf(["id", "export", "-f", carolF, "-o", carolCardF], { env: envHome }).status === 0, "export carol2 card");
+
+    const aliceFp = JSON.parse(kf(["id", "verify", aliceCardF, "--json"]).stdout).fingerprint;
+    const bobFp = JSON.parse(kf(["id", "verify", bobCardF, "--json"]).stdout).fingerprint;
+    const carolFp = JSON.parse(kf(["id", "verify", carolCardF, "--json"]).stdout).fingerprint;
+
+    // Empty `kf id list` on fresh KEYFLOWER_HOME
+    let r = kf(["id", "list", "--json"], { env: { KEYFLOWER_HOME: kfHome } });
+    check(r.status === 0 && JSON.stringify(JSON.parse(r.stdout)) === "[]",
+      "kf id list --json returns [] when trusted.json does not exist yet");
+
+    // Trust bob with limited scope (`sign` only) in default KEYFLOWER_HOME/trusted.json
+    r = kf([
+      "id", "trust", "bob", bobCardF,
+      "--scopes", "sign",
+      "--note", "release signer",
+      "--expect", bobFp,
+      "--json",
+    ], { env: { KEYFLOWER_HOME: kfHome } });
+    const trustRes = r.status === 0 ? JSON.parse(r.stdout) : null;
+    const defaultStorePath = join(kfHome, "trusted.json");
+    check(r.status === 0 && trustRes?.action === "added" && trustRes?.peer?.fingerprint === bobFp,
+      "kf id trust pins bob with --scopes sign and --expect confirmation");
+    check((statSync(defaultStorePath).mode & 0o777) === 0o600,
+      "default <KEYFLOWER_HOME>/trusted.json is created with mode 0600");
+
+    // Silent-TOFU refusal via CLI: trying to overwrite @bob with carol's card fails without --force
+    r = kf(["id", "trust", "bob", carolCardF], { env: { KEYFLOWER_HOME: kfHome } });
+    check(r.status === 1 && /already pinned.*refusing silent overwrite/.test(r.stderr),
+      "kf id trust refuses silent overwrite of @bob with a different key");
+
+    // Pin from stdin (`-`) into custom --trust-store
+    r = kf(["id", "trust", "carol", "-", "--scopes", "pollen,tunnel", "--trust-store", customStore], {
+      input: readFileSync(carolCardF, "utf8"),
+    });
+    check(r.status === 0 && (statSync(customStore).mode & 0o777) === 0o600,
+      "kf id trust accepts stdin (-) and writes custom --trust-store 0600");
+
+    // Verify `kf id list` and `--scope` filter
+    r = kf(["id", "list", "--scope", "sign", "--json"], { env: { KEYFLOWER_HOME: kfHome } });
+    const signPeers = r.status === 0 ? JSON.parse(r.stdout) : [];
+    check(signPeers.length === 1 && signPeers[0].alias === "bob",
+      "kf id list --scope sign returns @bob");
+    r = kf(["id", "list", "--scope", "pollen", "--json"], { env: { KEYFLOWER_HOME: kfHome } });
+    check(r.status === 0 && JSON.parse(r.stdout).length === 0,
+      "kf id list --scope pollen excludes sign-only @bob");
+
+    // 5a. `kf id verify --expect @alias` (requires scope `sign`)
+    r = kf(["id", "verify", bobCardF, "--expect", "@bob", "--json"], { env: { KEYFLOWER_HOME: kfHome } });
+    const verAlias = r.status === 0 ? JSON.parse(r.stdout) : null;
+    check(r.status === 0 && verAlias?.valid === true && verAlias?.pinnedAlias === "bob",
+      "kf id verify --expect @bob succeeds when @bob has scope 'sign'");
+
+    // Substitution: carol's valid card presented against --expect @bob fails
+    r = kf(["id", "verify", carolCardF, "--expect", "@bob"], { env: { KEYFLOWER_HOME: kfHome } });
+    check(r.status === 1 && /expected/.test(r.stderr),
+      "kf id verify --expect @bob rejects carol's card (substitution blocked)");
+
+    // Scope enforcement: @carol in customStore has pollen,tunnel (NOT sign)
+    r = kf(["id", "verify", carolCardF, "--expect", "@carol", "--trust-store", customStore]);
+    check(r.status === 1 && /does not allow scope "sign"/.test(r.stderr),
+      "kf id verify --expect @carol fails closed when @carol lacks scope 'sign'");
+
+    // 5b. `kf pollinate --expect @alias` (requires scope `pollen`)
+    check(kf(["pollen", "-f", aliceF, "-o", alicePollenF], { env: envHome }).status === 0, "export alice2 pollen");
+    check(kf(["pollen", "-f", bobF, "-o", bobPollenF], { env: envHome }).status === 0, "export bob2 pollen");
+    check(kf(["pollen", "-f", carolF, "-o", carolPollenF], { env: envHome }).status === 0, "export carol2 pollen");
+
+    // Refused: @bob only has `sign`, not `pollen`
+    r = kf(["pollinate", "-f", aliceF, "--own", alicePollenF, "--peer", bobPollenF, "--expect", "@bob"], { env: envHome });
+    check(r.status === 1 && /does not allow scope "pollen"/.test(r.stderr),
+      "kf pollinate --expect @bob fails closed when @bob lacks scope 'pollen'");
+
+    // Expand @bob to pollen,sign (same key -> allowed without --force)
+    r = kf(["id", "trust", "bob", bobCardF, "--scopes", "pollen,sign"], { env: { KEYFLOWER_HOME: kfHome } });
+    check(r.status === 0 && /updated trusted peer @bob/.test(r.stdout),
+      "kf id trust updates @bob scopes for the same key without --force");
+
+    // Refused: substitution — carol's pollen against --expect @bob
+    r = kf(["pollinate", "-f", aliceF, "--own", alicePollenF, "--peer", carolPollenF, "--expect", "@bob"], { env: envHome });
+    check(r.status === 1 && /does not match pinned alias "@bob"/.test(r.stderr),
+      "kf pollinate --expect @bob blocks substituted carol pollen");
+
+    // Succeeded: bob's pollen with @bob (scope `pollen`)
+    r = kf(["pollinate", "-f", aliceF, "--own", alicePollenF, "--peer", bobPollenF, "--expect", "@bob"], { env: envHome });
+    check(r.status === 0, "kf pollinate --expect @bob succeeds with scope 'pollen'");
+
+    // Pin alice in default store (pollen,tunnel) so Bob can pollinate and chat with @alice
+    r = kf(["id", "trust", "alice", aliceCardF, "--scopes", "pollen,tunnel"], { env: { KEYFLOWER_HOME: kfHome } });
+    check(r.status === 0, "kf id trust pins @alice with scopes pollen,tunnel");
+    r = kf(["pollinate", "-f", bobF, "--own", bobPollenF, "--peer", alicePollenF, "--expect", "@alice"], { env: envHome });
+    check(r.status === 0, "bob pollinates with alice using --expect @alice");
+
+    // 5c. `kf chat start --expect @alias` (requires scope `tunnel`)
+    const bobChatSess = join(dir, "id2-bob.session");
+    const aliceChatSess = join(dir, "id2-alice.session");
+    const bobInvite = join(dir, "id2-bob.invite.json");
+    check(kf(["chat", "start", "--role", "responder", "-f", bobF, "-s", bobChatSess, "--invite", bobInvite], { env: envHome }).status === 0,
+      "bob creates signed chat invite");
+
+    // Refused: @bob only has pollen,sign (NO tunnel) -> must fail before writing session
+    r = kf(["chat", "start", "--role", "initiator", "-f", aliceF, "-s", aliceChatSess, "--invite", bobInvite, "--expect", "@bob"], { env: envHome });
+    check(r.status === 1 && /does not allow scope "tunnel"/.test(r.stderr) && !existsSync(aliceChatSess),
+      "kf chat start --expect @bob fails closed without 'tunnel' scope (no session written)");
+
+    // Refused: @alice has tunnel, but invite is signed by Bob -> substitution blocked
+    r = kf(["chat", "start", "--role", "initiator", "-f", aliceF, "-s", aliceChatSess, "--invite", bobInvite, "--expect", "@alice"], { env: envHome });
+    check(r.status === 1 && /expected/.test(r.stderr) && !existsSync(aliceChatSess),
+      "kf chat start --expect @alice blocks Bob's invite (substitution blocked)");
+
+    // Grant tunnel scope to @bob and succeed
+    check(kf(["id", "trust", "bob", bobCardF, "--scopes", "pollen,tunnel,sign"], { env: { KEYFLOWER_HOME: kfHome } }).status === 0,
+      "expand @bob scopes to include tunnel");
+    r = kf(["chat", "start", "--role", "initiator", "-f", aliceF, "-s", aliceChatSess, "--invite", bobInvite, "--expect", "@bob"], { env: envHome });
+    check(r.status === 0 && existsSync(aliceChatSess),
+      "kf chat start --expect @bob succeeds when @bob has scope 'tunnel'");
+
+    // 5d. `kf live --peer ... --expect @alias` (requires scope `tunnel`)
+    const inbox = join(dir, "live-in");
+    const outbox = join(dir, "live-out");
+    const aliceMigPollen = join(dir, "id2-alice-mig.pollen.json");
+    const aliceMigPrekey = join(dir, "id2-alice-mig.prekey");
+    const bobMigPollen = join(dir, "id2-bob-mig.pollen.json");
+    const bobMigPrekey = join(dir, "id2-bob-mig.prekey");
+    check(kf(["live", "prekey", "-f", aliceF, "-o", aliceMigPrekey, "--pollen", aliceMigPollen], { env: envHome }).status === 0,
+      "alice mints living prekey + signed pollen");
+    check(kf(["live", "prekey", "-f", bobF, "-o", bobMigPrekey, "--pollen", bobMigPollen], { env: envHome }).status === 0,
+      "bob mints living prekey + signed pollen");
+
+    // Pin a pollen-only alias for bob and verify `kf live` refuses it (needs `tunnel`)
+    check(kf(["id", "trust", "bob-pollen-only", bobCardF, "--scopes", "pollen"], { env: { KEYFLOWER_HOME: kfHome } }).status === 0,
+      "pin @bob-pollen-only with scope pollen only");
+    r = kf([
+      "live", "-f", aliceF, "--peer", bobMigPollen, "--prekey", aliceMigPrekey, "--inbox", inbox, "--outbox", outbox,
+      "--expect", "@bob-pollen-only", "--ticks", "1", "--interval", "20",
+    ], { env: envHome });
+    check(r.status === 1 && /does not allow scope "tunnel"/.test(r.stderr),
+      "kf live --expect @bob-pollen-only fails closed without 'tunnel' scope");
+
+    // Substitution: bob's pollen presented against --expect @alice fails
+    r = kf([
+      "live", "-f", aliceF, "--peer", bobMigPollen, "--prekey", aliceMigPrekey, "--inbox", inbox, "--outbox", outbox,
+      "--expect", "@alice", "--ticks", "1", "--interval", "20",
+    ], { env: envHome });
+    check(r.status === 1 && /expected/.test(r.stderr),
+      "kf live --expect @alice blocks Bob's migration pollen (substitution blocked)");
+
+    // Positive: `kf live --expect @bob` succeeds with `tunnel` scope and reports pinned=true
+    r = kf([
+      "live", "-f", aliceF, "--peer", bobMigPollen, "--prekey", aliceMigPrekey, "--inbox", inbox, "--outbox", outbox,
+      "--expect", "@bob", "--ticks", "1", "--interval", "20", "--json",
+    ], { env: envHome });
+    const liveStartEvent = r.status === 0
+      ? r.stdout.trim().split("\n").map((line) => JSON.parse(line)).find((e) => e.event === "start")
+      : null;
+    check(r.status === 0 && liveStartEvent?.migration?.pinned === true && liveStartEvent?.migration?.peer === bobFp,
+      "kf live --expect @bob succeeds with scope 'tunnel' and pins peer fingerprint");
+
+    // 5e. `kf tunnel connect` & `kf mcp serve` (requires scope `tunnel`)
+    r = kf([
+      "tunnel", "connect", "--connect", `unix://${join(dir, "nonexistent.sock")}`,
+      "-f", aliceF, "-s", join(dir, "tun.session"), "--invite", bobInvite,
+      "--expect", "@bob-pollen-only",
+    ], { env: envHome });
+    check(r.status === 1 && /does not allow scope "tunnel"/.test(r.stderr),
+      "kf tunnel connect --expect @bob-pollen-only fails closed without 'tunnel' scope");
+
+    const dummyPolicy = join(dir, "policy.json");
+    writeFileSync(dummyPolicy, JSON.stringify({ peers: { [bobFp]: { methods: ["tools/list"] } } }));
+    r = kf([
+      "mcp", "serve", "--listen", `unix://${join(dir, "mcp.sock")}`,
+      "-f", aliceF, "-s", join(dir, "mcp.session"),
+      "--policy", dummyPolicy, "--expect", "@bob-pollen-only", "--", process.execPath, "-e", "",
+    ], { env: envHome });
+    check(r.status === 1 && /does not allow scope "tunnel"/.test(r.stderr),
+      "kf mcp serve --policy --expect @bob-pollen-only fails closed without 'tunnel' scope");
+
+    // 5f. `kf garden link --peer ... --expect @alias` (requires scope `pollen`)
+    const gDir = join(dir, "id2-garden");
+    check(kf(["garden", "init", "-d", gDir, "--name", "id2g"], { env: envHome }).status === 0, "init garden for ID2 link test");
+    check(kf(["garden", "plant", "alpha", "-d", gDir], { env: envHome }).status === 0, "plant garden plot alpha");
+    // Pin sign-only alias for bob and verify garden link refuses it (needs `pollen`)
+    check(kf(["id", "trust", "bob-sign-only", bobCardF, "--scopes", "sign"], { env: { KEYFLOWER_HOME: kfHome } }).status === 0,
+      "pin @bob-sign-only with scope sign only");
+    r = kf([
+      "garden", "link", "-d", gDir, "--plot", "alpha", "--peer", bobMigPollen, "--peer-name", "bob-ext",
+      "--inbox", join(dir, "g-in"), "--outbox", join(dir, "g-out"), "--expect", "@bob-sign-only",
+    ], { env: envHome });
+    check(r.status === 1 && /does not allow scope "pollen"/.test(r.stderr),
+      "kf garden link --expect @bob-sign-only fails closed without 'pollen' scope");
+    r = kf([
+      "garden", "link", "-d", gDir, "--plot", "alpha", "--peer", bobMigPollen, "--peer-name", "bob-ext",
+      "--inbox", join(dir, "g-in"), "--outbox", join(dir, "g-out"), "--expect", "@bob",
+    ], { env: envHome });
+    check(r.status === 0 && r.stdout.includes(bobFp),
+      "kf garden link --expect @bob succeeds with scope 'pollen'");
+
+    // 5g. Expired trust store entry rejected via CLI `--expect @alias`
+    const expStorePath = join(dir, "expired-trusted.json");
+    const pastAdded = "2020-01-01T00:00:00.000Z";
+    const pastExp = "2020-01-02T00:00:00.000Z";
+    const expStore = {
+      v: 1,
+      kind: TRUST_STORE_KIND,
+      peers: {
+        expiredbob: {
+          suite: CURRENT,
+          identity: JSON.parse(readFileSync(bobCardF, "utf8")).identity,
+          fingerprint: bobFp,
+          scopes: [...TRUST_SCOPES],
+          addedAt: pastAdded,
+          expiresAt: pastExp,
+        },
+      },
+    };
+    saveTrustStore(expStorePath, expStore);
+    r = kf(["id", "verify", bobCardF, "--expect", "@expiredbob", "--trust-store", expStorePath]);
+    check(r.status === 1 && /expired at/.test(r.stderr),
+      "kf id verify --expect @expiredbob fails closed on expired trust pin");
+    r = kf(["id", "list", "--trust-store", expStorePath]);
+    check(r.status === 0 && /\[EXPIRED\]/.test(r.stdout),
+      "kf id list displays [EXPIRED] marker for expired trust pins");
+
+    // 5h. `--force` overwrite & `kf id untrust`
+    r = kf(["id", "trust", "bob", carolCardF, "--force", "--json"], { env: { KEYFLOWER_HOME: kfHome } });
+    const forcedRes = r.status === 0 ? JSON.parse(r.stdout) : null;
+    check(r.status === 0 && forcedRes?.action === "replaced" && forcedRes?.peer?.fingerprint === carolFp,
+      "kf id trust --force explicitly replaces @bob with carol's key");
+
+    r = kf(["id", "untrust", "bob", "--json"], { env: { KEYFLOWER_HOME: kfHome } });
+    check(r.status === 0 && JSON.parse(r.stdout).removed === true,
+      "kf id untrust removes @bob from trust store");
+    r = kf(["id", "verify", carolCardF, "--expect", "@bob"], { env: { KEYFLOWER_HOME: kfHome } });
+    check(r.status === 1 && /unknown trusted alias "@bob"/.test(r.stderr),
+      "removed alias @bob immediately fails closed on subsequent --expect @bob");
+    r = kf(["id", "untrust", "bob"], { env: { KEYFLOWER_HOME: kfHome } });
+    check(r.status === 1 && /unknown trusted alias/.test(r.stderr),
+      "kf id untrust fails closed when alias does not exist");
+
+    // 5i. Reject invalid inputs on `kf id trust`
+    r = kf(["id", "trust", "@bob", bobCardF], { env: { KEYFLOWER_HOME: kfHome } });
+    check(r.status === 1 && /invalid alias/.test(r.stderr),
+      "kf id trust rejects @-prefixed alias name");
+    r = kf(["id", "trust", "leak", bobPollenF], { env: { KEYFLOWER_HOME: kfHome } });
+    check(r.status === 1 && /forbidden secret field/.test(r.stderr),
+      "kf id trust refuses secret pollen grain");
+    r = kf(["id", "trust", "badref", bobCardF, "--expect", "@alice"], { env: { KEYFLOWER_HOME: kfHome } });
+    check(r.status === 1 && /raw 32-hex fingerprint/.test(r.stderr),
+      "kf id trust --expect refuses @alias (requires raw out-of-band fingerprint)");
+
+    // Tampered trusted.json on disk (fingerprint altered vs identity) fails closed via CLI
+    const tamperedStorePath = join(dir, "tampered-trusted.json");
+    const tamperedObj = JSON.parse(readFileSync(customStore, "utf8"));
+    tamperedObj.peers.carol.fingerprint = aliceFp;
+    writeFileSync(tamperedStorePath, JSON.stringify(tamperedObj, null, 2), { mode: 0o600 });
+    r = kf(["id", "list", "--trust-store", tamperedStorePath]);
+    check(r.status === 1 && /does not match its identity key/.test(r.stderr),
+      "kf id list fails closed on tampered trusted.json");
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });

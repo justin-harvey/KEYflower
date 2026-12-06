@@ -14,11 +14,23 @@
 //   - Canonical fingerprint is always recomputed from `identity` via suite
 //     `fingerprint()` and omitted from the signed body so displayed fingerprints
 //     and signed bytes can never diverge.
+//
+// Milestone ID2: Local Trust Store (`trusted.json`, mode 0600, max 2 MiB) &
+// `@alias` pinning.
+//   - Local-first pinned peer store with strict alias grammar, canonical
+//     scopes (`pollen`, `tunnel`, `sign`, `auth`), optional expiry & note,
+//     key-type + fingerprint consistency checks on load, and silent-TOFU
+//     refusal (existing aliases cannot be overwritten with a different key
+//     without explicit `--force` or a future ID5 rotation certificate).
 
+import { readFileSync, statSync } from "node:fs";
+import { writeAtomic } from "./src/fs.mjs";
 import {
   suite as getSuite,
   CURRENT,
   canonical,
+  pubFromWire,
+  keyAlgorithm,
   signWire,
   verifyWire,
   fingerprint,
@@ -27,6 +39,12 @@ import {
 export const ID_CARD_KIND = "keyflower/id/v1";
 export const ID_CARD_PURPOSE = "id-card";
 export const ID_CARD_MAX_BYTES = 64 * 1024;
+
+export const TRUST_STORE_VERSION = 1;
+export const TRUST_STORE_KIND = "keyflower/trusted-peers/v1";
+export const TRUST_STORE_MAX_BYTES = 2 * 1024 * 1024;
+export const TRUST_SCOPES = Object.freeze(["pollen", "tunnel", "sign", "auth"]);
+export const MAX_NOTE_LEN = 512;
 
 export const FORBIDDEN_SECRET_KEYS = Object.freeze([
   "priv",
@@ -52,6 +70,9 @@ export const MAX_EXPIRES_DAYS = 36_500; // ~100 years
 
 const FORBIDDEN_SECRET_SET = new Set(FORBIDDEN_SECRET_KEYS);
 const PROTO_POLLUTION_SET = new Set(PROTO_POLLUTION_KEYS);
+const TRUST_SCOPE_SET = new Set(TRUST_SCOPES);
+const TRUST_STORE_TOP_KEYS = new Set(["v", "kind", "peers"]);
+const TRUST_PEER_KEYS = new Set(["suite", "identity", "fingerprint", "scopes", "addedAt", "expiresAt", "note"]);
 const DAY_MS = 86_400_000;
 const MAX_JSON_DEPTH = 16;
 
@@ -59,6 +80,7 @@ const MAX_JSON_DEPTH = 16;
 const UTC_ISO_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?Z$/;
 const CANONICAL_B64_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 const FINGERPRINT_HEX_RE = /^[0-9a-f]{32}$/;
+const ALIAS_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 // ---------------------------------------------------------------------------
 // shared validation & hardening helpers (reusable across ID1–ID5)
@@ -394,7 +416,7 @@ function validateCardStructure(card) {
 // or --expect fingerprint mismatch.
 export function verifyIdentityCard(
   cardInput,
-  { expectFingerprint = null, now = Date.now(), allowExpired = false } = {},
+  { expectFingerprint = null, expectIdentity = null, now = Date.now(), allowExpired = false } = {},
 ) {
   const card = coerceCardObject(cardInput);
   const { s, expiresMs, claims } = validateCardStructure(card);
@@ -417,6 +439,12 @@ export function verifyIdentityCard(
     const actualNorm = normalizeFingerprint(fp);
     if (actualNorm !== expectedNorm) {
       throw new Error(`identity card fingerprint is ${fp}, expected ${expectFingerprint}`);
+    }
+  }
+
+  if (expectIdentity != null) {
+    if (typeof expectIdentity !== "string" || body.identity !== expectIdentity) {
+      throw new Error(`identity card public key does not match pinned identity (fingerprint ${fp})`);
     }
   }
 
@@ -490,5 +518,476 @@ export function inspectIdentityCard(cardInput, { now = Date.now() } = {}) {
     expiresAt: body.expiresAt ?? null,
     claims,
     error,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// ID2: Local Trust Store (`trusted.json`) & `@alias` Pinning
+// ---------------------------------------------------------------------------
+
+export function validateAlias(alias) {
+  if (typeof alias !== "string" || !ALIAS_RE.test(alias)) {
+    throw new Error(
+      `invalid alias "${alias}" (expected 1..64 chars matching [A-Za-z0-9][A-Za-z0-9._-]*; no @, whitespace, or path separators)`,
+    );
+  }
+  if (alias.includes("..")) {
+    throw new Error(`invalid alias "${alias}" (must not contain "..")`);
+  }
+  if (PROTO_POLLUTION_SET.has(alias)) {
+    throw new Error(`invalid alias "${alias}" (forbidden property name)`);
+  }
+  return alias;
+}
+
+export function validateScopes(scopes) {
+  if (scopes === undefined) return [...TRUST_SCOPES];
+  if (!Array.isArray(scopes) || scopes.length === 0) {
+    throw new Error(`scopes must be a non-empty array of canonical scopes (${TRUST_SCOPES.join(", ")})`);
+  }
+  const seen = new Set();
+  for (const sc of scopes) {
+    if (typeof sc !== "string" || !TRUST_SCOPE_SET.has(sc)) {
+      throw new Error(`unknown trust scope "${sc}" (allowed: ${TRUST_SCOPES.join(", ")})`);
+    }
+    seen.add(sc);
+  }
+  // Return in canonical order for deterministic serialization.
+  return TRUST_SCOPES.filter((sc) => seen.has(sc));
+}
+
+function validateNote(note) {
+  if (typeof note !== "string" || note.length === 0 || note.length > MAX_NOTE_LEN) {
+    throw new Error(`note must be a non-empty string (max ${MAX_NOTE_LEN} chars)`);
+  }
+  if (/[\x00-\x1f\x7f]/.test(note)) {
+    throw new Error("note must not contain control characters");
+  }
+  return note;
+}
+
+function assertValidSuiteIdentityKey(s, pubWire) {
+  assertCanonicalBase64(pubWire, "identity");
+  let pub;
+  try {
+    pub = pubFromWire(pubWire);
+  } catch {
+    throw new Error("identity is not a valid SPKI DER public key");
+  }
+  if (keyAlgorithm(pub) !== s.sig) {
+    throw new Error(`identity key algorithm is incompatible with suite v${s.id}`);
+  }
+}
+
+export function createTrustStore() {
+  return {
+    v: TRUST_STORE_VERSION,
+    kind: TRUST_STORE_KIND,
+    peers: {},
+  };
+}
+
+function coerceTrustStoreObject(storeInput) {
+  if (typeof storeInput === "string" || Buffer.isBuffer(storeInput) || storeInput instanceof Uint8Array) {
+    return parseBoundedJson(storeInput, { maxBytes: TRUST_STORE_MAX_BYTES, label: "trust store" });
+  }
+  if (isPlainObject(storeInput)) {
+    assertNoProtoPollution(storeInput, { label: "trust store" });
+    let serialized;
+    try {
+      serialized = JSON.stringify(storeInput);
+    } catch {
+      throw new TypeError("trust store object is not JSON-serializable");
+    }
+    const byteLength = Buffer.byteLength(serialized, "utf8");
+    if (byteLength > TRUST_STORE_MAX_BYTES) {
+      throw new RangeError(`trust store exceeds maximum size of ${TRUST_STORE_MAX_BYTES} bytes (got ${byteLength})`);
+    }
+    return storeInput;
+  }
+  throw new TypeError("trust store must be a JSON string, Buffer, Uint8Array, or plain object");
+}
+
+function normalizeTrustPeerEntry(alias, entry) {
+  validateAlias(alias);
+  if (!isPlainObject(entry)) {
+    throw new Error(`trust store entry "${alias}" must be a plain object`);
+  }
+  assertNoForbiddenSecrets(entry, { label: `trust store entry "${alias}"` });
+  for (const k of Object.keys(entry)) {
+    if (!TRUST_PEER_KEYS.has(k)) {
+      throw new Error(`trust store entry "${alias}" contains unexpected property "${k}"`);
+    }
+  }
+
+  const s = requireSigSuite(entry.suite);
+  assertValidSuiteIdentityKey(s, entry.identity);
+
+  const derivedFp = fingerprint(s, entry.identity);
+  if (typeof entry.fingerprint !== "string") {
+    throw new Error(`trust store entry "${alias}" is missing fingerprint`);
+  }
+  if (normalizeFingerprint(entry.fingerprint) !== normalizeFingerprint(derivedFp)) {
+    throw new Error(
+      `trust store entry "${alias}" fingerprint ${entry.fingerprint} does not match its identity key (${derivedFp})`,
+    );
+  }
+
+  if (!Array.isArray(entry.scopes)) {
+    throw new Error(`trust store entry "${alias}" is missing scopes array`);
+  }
+  const scopes = validateScopes(entry.scopes);
+  const addedMs = parseUtcIso(entry.addedAt, `peers.${alias}.addedAt`);
+
+  let expiresAt;
+  if (Object.hasOwn(entry, "expiresAt")) {
+    const expMs = parseUtcIso(entry.expiresAt, `peers.${alias}.expiresAt`);
+    if (expMs <= addedMs) {
+      throw new Error(`trust store entry "${alias}" expiresAt must be strictly after addedAt`);
+    }
+    expiresAt = entry.expiresAt;
+  }
+
+  let note;
+  if (Object.hasOwn(entry, "note")) {
+    note = validateNote(entry.note);
+  }
+
+  return {
+    suite: s.id,
+    identity: entry.identity,
+    fingerprint: derivedFp,
+    scopes,
+    addedAt: entry.addedAt,
+    ...(expiresAt !== undefined ? { expiresAt } : {}),
+    ...(note !== undefined ? { note } : {}),
+  };
+}
+
+// Parse and strictly validate a trust store (JSON string, Buffer, or object).
+// Enforces 2 MiB ceiling before JSON.parse, prototype-pollution & zero-secret
+// guards, suite v2+ key-type check, and identity<->fingerprint consistency.
+export function parseTrustStore(storeInput) {
+  const obj = coerceTrustStoreObject(storeInput);
+  if (!isPlainObject(obj)) {
+    throw new Error("trust store must be a JSON object");
+  }
+  assertNoForbiddenSecrets(obj, { label: "trust store" });
+  for (const k of Object.keys(obj)) {
+    if (!TRUST_STORE_TOP_KEYS.has(k)) {
+      throw new Error(`trust store contains unexpected property "${k}"`);
+    }
+  }
+  if (obj.v !== TRUST_STORE_VERSION) {
+    throw new Error(`unsupported trust store version "${obj.v}" (expected ${TRUST_STORE_VERSION})`);
+  }
+  if (obj.kind !== TRUST_STORE_KIND) {
+    throw new Error(`unexpected trust store kind "${obj.kind}" (expected "${TRUST_STORE_KIND}")`);
+  }
+  if (!isPlainObject(obj.peers)) {
+    throw new Error("trust store peers must be a plain object");
+  }
+
+  const peers = {};
+  for (const alias of Object.keys(obj.peers).sort()) {
+    peers[alias] = normalizeTrustPeerEntry(alias, obj.peers[alias]);
+  }
+  return {
+    v: TRUST_STORE_VERSION,
+    kind: TRUST_STORE_KIND,
+    peers,
+  };
+}
+
+export function serializeTrustStore(store) {
+  const clean = parseTrustStore(store);
+  const text = JSON.stringify(clean, null, 2) + "\n";
+  const bytes = Buffer.byteLength(text, "utf8");
+  if (bytes > TRUST_STORE_MAX_BYTES) {
+    throw new RangeError(`serialized trust store exceeds maximum size of ${TRUST_STORE_MAX_BYTES} bytes (got ${bytes})`);
+  }
+  return text;
+}
+
+// Load a local trust store from disk. Returns an empty store if the file does
+// not exist yet; fails closed on oversized, unreadable, or corrupt files.
+export function loadTrustStore(storePath) {
+  let st;
+  try {
+    st = statSync(storePath);
+  } catch (err) {
+    if (err && err.code === "ENOENT") return createTrustStore();
+    throw new Error(`cannot read trust store at ${storePath}: ${err?.message || String(err)}`);
+  }
+  if (st.size > TRUST_STORE_MAX_BYTES) {
+    throw new RangeError(`trust store at ${storePath} exceeds maximum size of ${TRUST_STORE_MAX_BYTES} bytes (got ${st.size})`);
+  }
+  const raw = readFileSync(storePath);
+  return parseTrustStore(raw);
+}
+
+// Persist a trust store atomically with mode 0600 via src/fs.mjs.
+export function saveTrustStore(storePath, store) {
+  const text = serializeTrustStore(store);
+  writeAtomic(storePath, text, 0o600);
+}
+
+// Pin a verified public identity card under `alias` in the trust store.
+// Refuses silent TOFU: overwriting an existing alias with a different
+// fingerprint throws unless `force: true` is passed (ID5 will also accept a
+// verified rotation certificate chaining from the existing pinned identity).
+export function trustPeer(
+  store,
+  alias,
+  cardInput,
+  {
+    scopes,
+    expiresAt,
+    expiresInDays,
+    note,
+    expectFingerprint = null,
+    force = false,
+    now = Date.now(),
+  } = {},
+) {
+  const cleanStore = parseTrustStore(store);
+  validateAlias(alias);
+
+  const nowMs = resolveNowMs(now);
+  const verified = verifyIdentityCard(cardInput, { expectFingerprint, now: nowMs });
+  const cleanScopes = validateScopes(scopes);
+
+  if (expiresAt !== undefined && expiresInDays !== undefined) {
+    throw new Error("specify either expiresAt or expiresInDays, not both");
+  }
+  let pinExpiresAt;
+  if (expiresInDays !== undefined) {
+    if (typeof expiresInDays !== "number" || !Number.isFinite(expiresInDays) || expiresInDays <= 0 || expiresInDays > MAX_EXPIRES_DAYS) {
+      throw new Error(`expiresInDays must be a finite number in (0, ${MAX_EXPIRES_DAYS}]`);
+    }
+    pinExpiresAt = new Date(nowMs + Math.round(expiresInDays * DAY_MS)).toISOString();
+  } else if (expiresAt !== undefined) {
+    if (expiresAt === null) {
+      throw new TypeError("expiresAt must be omitted when unset (never null)");
+    }
+    const rawExp = expiresAt instanceof Date ? expiresAt.toISOString() : expiresAt;
+    const expMs = parseUtcIso(rawExp, "expiresAt");
+    if (expMs <= nowMs) {
+      throw new Error("expiresAt must be strictly after addedAt");
+    }
+    pinExpiresAt = rawExp;
+  } else if (verified.expiresAt !== null) {
+    const cardExpMs = parseUtcIso(verified.expiresAt, "expiresAt");
+    if (cardExpMs <= nowMs) {
+      throw new Error(`identity card expired at ${verified.expiresAt}`);
+    }
+    pinExpiresAt = verified.expiresAt;
+  }
+
+  let cleanNote;
+  if (note !== undefined) {
+    if (note === null) {
+      throw new TypeError("note must be omitted when unset (never null)");
+    }
+    cleanNote = validateNote(note);
+  }
+
+  const existing = Object.hasOwn(cleanStore.peers, alias) ? cleanStore.peers[alias] : null;
+  let action = "added";
+  let previousFingerprint = null;
+  if (existing) {
+    previousFingerprint = existing.fingerprint;
+    const sameKey = normalizeFingerprint(existing.fingerprint) === normalizeFingerprint(verified.fingerprint)
+      && existing.identity === verified.identity;
+    if (!sameKey) {
+      if (!force) {
+        throw new Error(
+          `alias "${alias}" is already pinned to fingerprint ${existing.fingerprint} ` +
+          `(refusing silent overwrite with ${verified.fingerprint}; pass --force or a valid rotation certificate to replace)`,
+        );
+      }
+      action = "replaced";
+    } else {
+      action = "updated";
+    }
+  }
+
+  const entry = {
+    suite: verified.suite,
+    identity: verified.identity,
+    fingerprint: verified.fingerprint,
+    scopes: cleanScopes,
+    addedAt: new Date(nowMs).toISOString(),
+    ...(pinExpiresAt !== undefined ? { expiresAt: pinExpiresAt } : {}),
+    ...(cleanNote !== undefined ? { note: cleanNote } : {}),
+  };
+
+  const nextPeers = { ...cleanStore.peers, [alias]: entry };
+  const nextStore = parseTrustStore({
+    v: TRUST_STORE_VERSION,
+    kind: TRUST_STORE_KIND,
+    peers: nextPeers,
+  });
+
+  return {
+    store: nextStore,
+    alias,
+    action,
+    previousFingerprint,
+    entry: nextStore.peers[alias],
+  };
+}
+
+export function untrustPeer(store, alias) {
+  const cleanStore = parseTrustStore(store);
+  validateAlias(alias);
+  if (!Object.hasOwn(cleanStore.peers, alias)) {
+    throw new Error(`unknown trusted alias "${alias}"`);
+  }
+  const removed = cleanStore.peers[alias];
+  const nextPeers = {};
+  for (const k of Object.keys(cleanStore.peers).sort()) {
+    if (k !== alias) nextPeers[k] = cleanStore.peers[k];
+  }
+  return {
+    store: {
+      v: TRUST_STORE_VERSION,
+      kind: TRUST_STORE_KIND,
+      peers: nextPeers,
+    },
+    alias,
+    removed,
+  };
+}
+
+export function listTrustedPeers(
+  store,
+  { scope = null, includeExpired = true, now = Date.now() } = {},
+) {
+  const cleanStore = parseTrustStore(store);
+  if (scope != null && (typeof scope !== "string" || !TRUST_SCOPE_SET.has(scope))) {
+    throw new Error(`unknown trust scope "${scope}" (allowed: ${TRUST_SCOPES.join(", ")})`);
+  }
+  const nowMs = resolveNowMs(now);
+  const out = [];
+  for (const alias of Object.keys(cleanStore.peers).sort()) {
+    const p = cleanStore.peers[alias];
+    const expired = p.expiresAt !== undefined && nowMs > parseUtcIso(p.expiresAt, "expiresAt");
+    if (!includeExpired && expired) continue;
+    if (scope != null && !p.scopes.includes(scope)) continue;
+    out.push({
+      alias,
+      suite: p.suite,
+      identity: p.identity,
+      fingerprint: p.fingerprint,
+      scopes: [...p.scopes],
+      addedAt: p.addedAt,
+      expiresAt: p.expiresAt ?? null,
+      note: p.note ?? null,
+      expired,
+    });
+  }
+  return out;
+}
+
+// Resolve a pinned `@alias` (or bare `alias`) from a trust store, enforcing
+// optional scope, expiration, and optional CRL revocation callback (fail-closed).
+export function resolveTrustedPeer(
+  store,
+  aliasRef,
+  { scope = null, now = Date.now(), isRevoked = null } = {},
+) {
+  if (typeof aliasRef !== "string") {
+    throw new TypeError("alias reference must be a string");
+  }
+  const rawAlias = aliasRef.startsWith("@") ? aliasRef.slice(1) : aliasRef;
+  const alias = validateAlias(rawAlias);
+  if (scope != null && (typeof scope !== "string" || !TRUST_SCOPE_SET.has(scope))) {
+    throw new Error(`unknown trust scope "${scope}" (allowed: ${TRUST_SCOPES.join(", ")})`);
+  }
+
+  const cleanStore = parseTrustStore(store);
+  if (!Object.hasOwn(cleanStore.peers, alias)) {
+    throw new Error(`unknown trusted alias "@${alias}"`);
+  }
+  const peer = cleanStore.peers[alias];
+
+  if (typeof isRevoked === "function" && isRevoked(peer.fingerprint)) {
+    throw new Error(`trusted alias "@${alias}" (${peer.fingerprint}) is revoked`);
+  }
+
+  const nowMs = resolveNowMs(now);
+  if (peer.expiresAt !== undefined && nowMs > parseUtcIso(peer.expiresAt, "expiresAt")) {
+    throw new Error(`trusted alias "@${alias}" expired at ${peer.expiresAt}`);
+  }
+
+  if (scope != null && !peer.scopes.includes(scope)) {
+    throw new Error(
+      `trusted alias "@${alias}" does not allow scope "${scope}" (allowed: ${peer.scopes.join(", ")})`,
+    );
+  }
+
+  return {
+    alias,
+    suite: peer.suite,
+    identity: peer.identity,
+    fingerprint: peer.fingerprint,
+    scopes: [...peer.scopes],
+    addedAt: peer.addedAt,
+    expiresAt: peer.expiresAt ?? null,
+    note: peer.note ?? null,
+  };
+}
+
+// Resolve a CLI `--expect` specification: either a raw 32-hex fingerprint or
+// `@<alias>` backed by `trustStore` / `trustStorePath`. Always fails closed on
+// malformed input, unknown alias, missing required scope, expiry, or revocation.
+export function resolveExpectTarget(
+  expectSpec,
+  {
+    scope = null,
+    trustStore = null,
+    trustStorePath = null,
+    now = Date.now(),
+    isRevoked = null,
+  } = {},
+) {
+  if (expectSpec == null) return null;
+  if (typeof expectSpec !== "string" || expectSpec.trim().length === 0) {
+    throw new Error("--expect must be a 32-hex fingerprint or @alias");
+  }
+  const trimmed = expectSpec.trim();
+  if (trimmed.startsWith("@")) {
+    const alias = validateAlias(trimmed.slice(1));
+    let store;
+    if (trustStore != null) {
+      store = trustStore;
+    } else if (typeof trustStorePath === "string" && trustStorePath.length > 0) {
+      store = loadTrustStore(trustStorePath);
+    } else {
+      throw new Error(`cannot resolve "@${alias}" without a trust store`);
+    }
+    const resolved = resolveTrustedPeer(store, alias, { scope, now, isRevoked });
+    return {
+      source: "alias",
+      alias: resolved.alias,
+      fingerprint: resolved.fingerprint,
+      identity: resolved.identity,
+      suite: resolved.suite,
+      scopes: resolved.scopes,
+    };
+  }
+
+  const fp = formatFingerprint(trimmed);
+  if (typeof isRevoked === "function" && isRevoked(fp)) {
+    throw new Error(`expected identity fingerprint ${fp} is revoked`);
+  }
+  return {
+    source: "fingerprint",
+    alias: null,
+    fingerprint: fp,
+    identity: null,
+    suite: null,
+    scopes: null,
   };
 }
