@@ -4,16 +4,15 @@ _Last updated: 2026-12-06_
 
 ## ▶ NEXT SESSION PICKUP
 
-- **State (2026-12-06):** Branch **`main`** synced with `origin/main` (tagged **`v0.2.0`** at `48257c2` with GitHub Release `v0.2.0` published and `keyflower-0.2.0.tgz` + `keyflower-0.2.0.tgz.sig` attached; `v0.1.0` tagged at `22abdf4`; Netlify auto-deploys from `main`). Working tree clean.
+- **State (2026-12-06):** Branch **`main`** at `f417472` (code pushed to `origin/main`; tagged **`v0.2.0`** at `48257c2` with signed GitHub Release published; `v0.1.0` tagged at `22abdf4`; Netlify auto-deploys from `main`). Working tree clean.
 - **Verified this session (Node `v24.23.0`; always `nvm use 24`, Node 22 fails guard):**
   `npm test` **175/175** (0 §0 crypto-agility violations across 23 modules); `npm run test:cnsa-only` **165/165**; `npm run test:l5` **68/68**; `npm run test:live` **46/46** (4× stress-tested); `npm run test:fountain` **16/16** (5× stress-tested); `npm run test:site` **42/42**.
-- **Landed this session on `main`:**
-  - **Quick engineering follow-ups (test stability, bouquet bounds & `~/field-sim` cleanup):**
-    - Eliminated `test/live-cli.mjs` §5 initiator/responder startup resend/auto-stop race (`--resend-after 100` + explicit `procB.waitFor` for 2 `migrated` events before `SIGTERM`).
-    - Added optional `startSeed` to `createEncoder()` in `site/lib/fountain.mjs` (making both `test/fountain.mjs` and `test/fuzz-properties.mjs` deterministic) and hardened `test/fountain.mjs` §1 with an 8-seed mean overhead check plus a tail-safe random-seed check.
-    - Tuned non-radial bouquet species extents (`babys-breath.mjs`, `snapdragon.mjs`, `delphinium.mjs`, `lily-of-the-valley.mjs`) and capped multi-stem horizontal spread in `site/flowers/bundle.html` so all 24 solo + 8 non-radial 5-stem bouquets fit inside the `780×1300` scene frame; added a frame-bounds regression check to `test/l5-render.mjs` (68/68).
-    - Cleaned up the 3 superseded uncommitted legacy PUF files in `~/field-sim` (`puf-companion.mjs`, `CRYPTO.md`, and the superseded `BACKLOG.md` hunk).
-  - **Signed Release `v0.2.0` (`48257c2`, tag `v0.2.0`, GitHub Release #471443157):** Bumped `package.json` `0.1.0` → `0.2.0`, packed `dist/keyflower-0.2.0.tgz` (707.7 kB / 137 files, `sha256: 335e75d845b9f1d598bd223e6cc6826af95ec1b63d0921915b94ba3979b20ba2`, `sha384: e48e049d17c86d17f35f38c5b20f86106124e7959ea13c49cf51e46592aad139d96d42820296f7c20779b23396923a74`), signed offline with `~/Claudia/keyflower-internal-docs/release.key` (`dist/keyflower-0.2.0.tgz.sig`), verified against `keys/release.pub`, pushed `main` + `v0.2.0`, published GitHub pre-release bundling L7 + ID0–ID5 + Audit Prep & CI Hardening + Frontier Brand & Site/Transport Polish, and updated `tunnel/PRODUCTION-GATES.md`, `site/index.html`, `CRYPTO.md`, and `README.md`.
+- **Landed this session on `main` (`f417472`):**
+  - Eliminated `test/live-cli.mjs` §5 startup resend/auto-stop race (`--resend-after 100` + `procB.waitFor` for 2 `migrated` events before `SIGTERM`).
+  - Added optional `startSeed` to `createEncoder()` in `site/lib/fountain.mjs` (making `test/fountain.mjs` & `test/fuzz-properties.mjs` deterministic) and hardened `test/fountain.mjs` §1 with an 8-seed mean check + tail-safe random check.
+  - Tuned non-radial bouquet species (`babys-breath.mjs`, `snapdragon.mjs`, `delphinium.mjs`, `lily-of-the-valley.mjs`) and capped multi-stem horizontal spread in `site/flowers/bundle.html` to stay within `780×1300`; added frame-bounds regression check in `test/l5-render.mjs`.
+  - Cleaned up the 3 superseded uncommitted legacy PUF files in `~/field-sim` (`puf-companion.mjs`, `CRYPTO.md`, `BACKLOG.md` hunk).
+- **Next concrete step:** All engineering follow-ups through `v0.2.0` are closed. Start a `v0.3.0` feature track (e.g., macOS/Windows hardware binding providers in `src/hwkey.mjs`, turnkey MCP pilot templates, or npm publication prep in `package.json`) or work through the external gates below.
 - **Human-only / external gates (`tunnel/PRODUCTION-GATES.md`):** independent crypto audit (Gate 1), real FIPS 140-3 host `npm run test:fips` (Gate 2), operational key/RAM hygiene review (Gate 3), real-device GGwave test (`npm run phone-serve`), and eyeballing the live Netlify deploy of the refreshed site pages. *(Gate 4 closed via `v0.1.0` and `v0.2.0`.)*
 
 ### Recently landed on `main` (2026-12-06 — Site & Transport Polish, commit `f3607d9`)
