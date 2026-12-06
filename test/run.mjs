@@ -64,7 +64,7 @@ section("0. Crypto agility (algorithm names only in src/suite.mjs)");
 // ---------------------------------------------------------------------------
 
 section("1. Library, ratchet & living-flower self-tests, known-answer vectors (CRYPTO.md §6)");
-for (const f of ["keyflower.mjs", "ratchet.mjs", "living.mjs", "storage.mjs", "migration.mjs", "test/kat.mjs"]) {
+for (const f of ["keyflower.mjs", "ratchet.mjs", "living.mjs", "storage.mjs", "migration.mjs", "src/hwkey.mjs", "test/kat.mjs"]) {
   const r = spawnSync(process.execPath, [join(ROOT, f)], { encoding: "utf8" });
   check(r.status === 0, `${f} exits clean`);
   if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
@@ -483,6 +483,73 @@ try {
   forgedKey[at2] = forgedKey[at2] === 0x30 ? 0x31 : 0x30;
   writeFileSync(join(dir, "forged.kf"), forgedKey);
   check(kf(["decrypt", join(dir, "forged.kf"), "-o", join(dir, "f.out"), "-f", sf]).status === 1, "editing the key id in a header is rejected");
+
+  // -------------------------------------------------------------------------
+  // 10c. Hardware binding (L4: plant --bind, bind, unbind, wrong-device, recovery)
+  // -------------------------------------------------------------------------
+  section("10c. Hardware binding (L4: mock provider CLI lifecycle & device lock)");
+  const hwDirA = join(dir, "hw-machine-a");
+  const hwDirB = join(dir, "hw-machine-b");
+  const envA = { KEYFLOWER_MOCK_HW_DIR: hwDirA };
+  const envB = { KEYFLOWER_MOCK_HW_DIR: hwDirB };
+  const hwFlower = join(dir, "bound.flower");
+  const hwRec = join(dir, "bound-recovery.flower");
+
+  r = kf(["plant", "--label", "hw", "--bind", "--provider", "mock", "--recovery", hwRec, "-f", hwFlower], envA);
+  check(r.status === 0 && existsSync(hwFlower) && existsSync(hwRec), "kf plant --bind --provider mock --recovery creates bound flower + recovery copy");
+  check((statSync(hwFlower).mode & 0o777) === 0o600 && (statSync(hwRec).mode & 0o777) === 0o600, "bound flower and recovery copy are both mode 0600");
+
+  r = kf(["info", "-f", hwFlower], envA);
+  check(r.status === 0 && /bound to:\s+mock\b/.test(r.stdout), "kf info reports bound to: mock");
+
+  const hwSealed = join(dir, "hw-secret.kf");
+  r = kf(["encrypt", plain, "-o", hwSealed, "-f", hwFlower], envA);
+  check(r.status === 0, "bound flower encrypts a file on its device");
+  r = kf(["grow", "-n", "3", "-f", hwFlower], envA);
+  check(r.status === 0, "kf grow preserves hardware binding on re-save");
+  r = kf(["storage", "rotate", "-f", hwFlower], envA);
+  check(r.status === 0, "kf storage rotate preserves hardware binding on re-save");
+  r = kf(["passwd", "-f", hwFlower], { ...envA, KEYFLOWER_NEW_PASSPHRASE: "new hw pass" });
+  check(r.status === 0, "kf passwd re-wraps outer passphrase while keeping hardware binding");
+
+  // Wrong passphrase on the right device still says wrong passphrase.
+  r = kf(["info", "-f", hwFlower], envA);
+  check(r.status === 1 && /wrong passphrase/i.test(r.stderr), "wrong passphrase on the bound device fails with wrong passphrase");
+
+  // Right passphrase on the right device still opens and decrypts the pre-rotation file.
+  const hwOut = join(dir, "hw-secret.out");
+  r = kf(["decrypt", hwSealed, "-o", hwOut, "-f", hwFlower], { ...envA, KEYFLOWER_PASSPHRASE: "new hw pass" });
+  check(r.status === 0 && readFileSync(hwOut).equals(data), "bound flower decrypts its file after grow + rotate + passwd");
+
+  // Copied flower + RIGHT passphrase on ANOTHER machine (envB) fails with a clear hardware error, NOT wrong passphrase.
+  const copiedFlower = join(dir, "copied-to-b.flower");
+  copyFileSync(hwFlower, copiedFlower);
+  r = kf(["info", "-f", copiedFlower], { ...envB, KEYFLOWER_PASSPHRASE: "new hw pass" });
+  check(r.status === 1 && /hardware-bound|not found on this machine/i.test(r.stderr) && !/wrong passphrase/i.test(r.stderr),
+    "copied flower + right passphrase fails on another machine with a clear hardware error (not wrong passphrase)");
+
+  // The offline recovery copy opens on machine B with just the original passphrase and decrypts the file.
+  const recOut = join(dir, "hw-rec.out");
+  r = kf(["info", "-f", hwRec], envB);
+  check(r.status === 0 && /bound to:\s+none\b/.test(r.stdout), "offline recovery copy opens on another machine as passphrase-only");
+  r = kf(["decrypt", hwSealed, "-o", recOut, "-f", hwRec], envB);
+  check(r.status === 0 && readFileSync(recOut).equals(data), "offline recovery copy decrypts files sealed by the bound flower");
+
+  // Unbind on the bound device -> copied flower now opens on machine B.
+  r = kf(["unbind", "-f", hwFlower], { ...envA, KEYFLOWER_PASSPHRASE: "new hw pass" });
+  check(r.status === 0, "kf unbind removes hardware binding on the bound device");
+  r = kf(["info", "-f", hwFlower], { ...envB, KEYFLOWER_PASSPHRASE: "new hw pass" });
+  check(r.status === 0 && /bound to:\s+none\b/.test(r.stdout), "unbound flower now opens on another machine");
+
+  // Bind an existing unbound flower with `kf bind`; re-binding is refused; unknown provider is refused.
+  r = kf(["bind", "--provider", "mock", "-f", hwFlower], { ...envA, KEYFLOWER_PASSPHRASE: "new hw pass" });
+  check(r.status === 0, "kf bind binds an existing unbound v2 flower");
+  r = kf(["bind", "--provider", "mock", "-f", hwFlower], { ...envA, KEYFLOWER_PASSPHRASE: "new hw pass" });
+  check(r.status === 1 && /already hardware-bound/i.test(r.stderr), "binding an already-bound flower is refused");
+  r = kf(["plant", "--bind", "--provider", "bogus", "-f", join(dir, "bogus.flower")], envA);
+  check(r.status === 1 && /unknown hardware binding provider/i.test(r.stderr), "unknown hardware provider is refused");
+  r = kf(["plant", "--recovery", join(dir, "nope.flower"), "-f", join(dir, "nope2.flower")], envA);
+  check(r.status === 1 && /--recovery only applies with --bind/i.test(r.stderr), "--recovery without --bind is refused");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // KEYflower CLI — grow, tend, and encrypt with a flower from the terminal.
 //
-//   kf plant [--label NAME] [--grow N] [-f FILE] [--force]
+//   kf plant [--label NAME] [--grow N] [--bind] [--provider P] [--recovery FILE] [-f FILE] [--force]
 //   kf info  [-f FILE]
+//   kf bind  [--provider P] [--recovery FILE] [--force] [-f FILE]
+//   kf unbind [-f FILE]
 //   kf grow  -n N [-f FILE]
 //   kf encrypt <in> [--epoch] [-o OUT] [-f FILE]
 //   kf decrypt <in> [-o OUT] [-f FILE]
@@ -35,7 +37,11 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { writeAtomic } from "./src/fs.mjs";
 import { createInterface } from "node:readline";
-import { plant, grow, pollen, pollinate, verifyPollen, messageKey, backup, restore, identityFingerprint, migrate } from "./keyflower.mjs";
+import {
+  plant, grow, pollen, pollinate, verifyPollen, messageKey, backup, restore,
+  identityFingerprint, migrate, bindFlower, unbindFlower, isHardwareBound,
+} from "./keyflower.mjs";
+import { formatBindingInfo, defaultProviderId } from "./src/hwkey.mjs";
 import { suite as getSuite, randomBytes, seal, open, pubToWire } from "./src/suite.mjs";
 import {
   ensureStorage, currentStorageKey, storageKeyById, storageSeal, storageOpen,
@@ -139,8 +145,11 @@ async function newPassphrase() {
 // at-rest flower persistence  (reuses backup()/restore() verbatim)
 // ---------------------------------------------------------------------------
 
-function saveFlower(flower, file, pass) {
-  writeAtomic(file, backup(flower, pass), 0o600);
+function saveFlower(flower, file, pass, opts) {
+  let blob;
+  try { blob = backup(flower, pass, opts); }
+  catch (e) { die(e?.message || String(e)); }
+  writeAtomic(file, blob, 0o600);
 }
 
 function loadFlower(file, pass) {
@@ -149,7 +158,10 @@ function loadFlower(file, pass) {
   catch { die(`no flower at ${file} (plant one with: kf plant -f ${file})`); }
   let f;
   try { f = restore(blob.trim(), pass); }
-  catch (e) { die(/CNSA-only/.test(e?.message) ? e.message : "wrong passphrase, or the flower file is corrupt"); }
+  catch (e) {
+    if (e?.name === "HwKeyError" || /CNSA-only/.test(e?.message)) die(e.message);
+    die("wrong passphrase, or the flower file is corrupt");
+  }
   if (!getSuite(f.suite).cnsa2) {
     if (process.argv[2] !== "migrate") {
       process.stderr.write(`kf: note: ${file} is suite v${f.suite} (not CNSA 2.0); upgrade it with: kf migrate -f ${file}\n`);
@@ -281,7 +293,7 @@ function parse(argv) {
   const opts = {}, pos = [], extra = [];
   const alias = { f: "file", o: "out", n: "num", l: "label", s: "session", h: "help" };
   const boolFlags = new Set([
-    "force", "hybrid", "help", "no-reconnect", "json", "strict", "epoch",
+    "force", "hybrid", "help", "no-reconnect", "json", "strict", "epoch", "bind",
     "tls", "tls-request-cert", "tls-insecure",
   ]);
   for (let i = 0; i < argv.length; i++) {
@@ -444,8 +456,12 @@ function openOrInitTunnel({
 
 const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a flower
 
-  kf plant [--label NAME] [--grow N] [-f FILE] [--force]   plant & press a new flower
-  kf info  [-f FILE]                                        show label + generation
+  kf plant [--label NAME] [--grow N] [--bind] [--provider tpm2|mock] [--recovery FILE] [-f FILE] [--force]
+                                                            plant & press a new flower (--bind locks to device hardware)
+  kf info  [-f FILE]                                        show label, generation, identity, storage & binding
+  kf bind  [--provider tpm2|mock] [--recovery FILE] [--force] [-f FILE]
+                                                            bind an existing v2 flower to device hardware (L4)
+  kf unbind [-f FILE]                                       remove hardware binding (requires the bound device)
   kf grow  [-n N] [--task NAME] [--tenant NAME] [--retire-session FILE] [-f FILE]
                                                             ratchet root forward N generations (locks out
                                                             --epoch / v1 root-sealed files; storage-key
@@ -776,13 +792,36 @@ async function main() {
 
     case "plant": {
       if (existsSync(file) && !opts.force) die(`${file} already exists (use --force to replace)`);
+      if (opts.recovery && !opts.bind) die("--recovery only applies with --bind");
+      if (opts.provider && !opts.bind) die("--provider only applies with --bind");
+      if (opts.recovery && existsSync(opts.recovery) && !opts.force) {
+        die(`recovery file ${opts.recovery} already exists (use --force to replace)`);
+      }
       const label = opts.label || "flower";
       const n = Number(opts.grow ?? 0);
       const pass = await newPassphrase();
       const flower = plant({ label });
       if (n > 0) grow(flower, [], n);
+      let boundInfo = null;
+      if (opts.bind) {
+        try { boundInfo = bindFlower(flower, { provider: opts.provider || defaultProviderId() }); }
+        catch (e) { die(e?.message || String(e)); }
+      }
+      if (opts.recovery) {
+        saveFlower(flower, opts.recovery, pass, { hw: false });
+      }
       saveFlower(flower, file, pass);
-      ok(`planted "${label}" at generation ${flower.generation} → ${file}`);
+      ok(`planted "${label}" at generation ${flower.generation} → ${file}${boundInfo ? ` (bound to ${boundInfo.provider})` : ""}`);
+      if (boundInfo) {
+        if (!boundInfo.hardwareBound) {
+          note(true, `WARNING: provider "${boundInfo.provider}" is a SOFTWARE MOCK (not hardware-bound; for testing only)`);
+        }
+        if (opts.recovery) {
+          ok(`offline recovery copy (passphrase-only, NOT device-bound) → ${opts.recovery} (store offline)`);
+        } else {
+          note(true, "note: no recovery copy written; losing this device loses access to this flower (pass --recovery <file> to export an offline backup)");
+        }
+      }
       return;
     }
 
@@ -792,7 +831,45 @@ async function main() {
       const fp = identityFingerprint(f);
       console.log(`label:      ${f.label}\nsuite:      ${getSuite(f.suite).label}\ngeneration: ${f.generation}\nseed:       ${f.seed}\n` +
         `identity:   ${fp ?? "none (v1 flowers have no identity; run kf migrate)"}\n` +
-        `storage:    ${getSuite(f.suite).cnsa2 ? storageLine(cryptoperiodStatus(f)) : "none (v1 files are sealed under the root)"}\nfile:       ${file}`);
+        `storage:    ${getSuite(f.suite).cnsa2 ? storageLine(cryptoperiodStatus(f)) : "none (v1 files are sealed under the root)"}\n` +
+        `bound to:   ${formatBindingInfo(f.hw)}\nfile:       ${file}`);
+      return;
+    }
+
+    case "bind": {
+      if (opts.recovery && existsSync(opts.recovery) && !opts.force) {
+        die(`recovery file ${opts.recovery} already exists (use --force to replace)`);
+      }
+      const pass = await promptHidden("Passphrase: ");
+      const f = loadFlower(file, pass);
+      let boundInfo;
+      try { boundInfo = bindFlower(f, { provider: opts.provider || defaultProviderId() }); }
+      catch (e) { die(e?.message || String(e)); }
+      if (opts.recovery) {
+        saveFlower(f, opts.recovery, pass, { hw: false });
+      }
+      saveFlower(f, file, pass);
+      ok(`bound "${f.label}" to ${boundInfo.provider} → ${file}`);
+      if (!boundInfo.hardwareBound) {
+        note(true, `WARNING: provider "${boundInfo.provider}" is a SOFTWARE MOCK (not hardware-bound; for testing only)`);
+      }
+      if (opts.recovery) {
+        ok(`offline recovery copy (passphrase-only, NOT device-bound) → ${opts.recovery} (store offline)`);
+      } else {
+        note(true, "note: no recovery copy written; losing this device loses access to this flower (pass --recovery <file> to export an offline backup)");
+      }
+      return;
+    }
+
+    case "unbind": {
+      const pass = await promptHidden("Passphrase: ");
+      const f = loadFlower(file, pass);
+      if (!isHardwareBound(f)) die(`${file} is not hardware-bound`);
+      let prev;
+      try { prev = unbindFlower(f); }
+      catch (e) { die(e?.message || String(e)); }
+      saveFlower(f, file, pass);
+      ok(`unbound "${f.label}" from ${prev.provider} → ${file} (now passphrase-only; usable on any machine with the passphrase)`);
       return;
     }
 

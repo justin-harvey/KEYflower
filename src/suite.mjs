@@ -43,6 +43,21 @@ export const SUITES = Object.freeze({
 
 export const CURRENT = 2;
 
+// Hardware-binding (L4) TPM 2.0 storage parent profiles, ordered by preference.
+// Every profile requires 256-bit AES symmetric wrapping (`aes256cfb`) so sealed
+// KEK blobs match suite v2's 256-bit symmetric bar. Note: for local TPM2_Create
+// / TPM2_Load / TPM2_Unseal, child private blobs are encrypted with a symmetric
+// key derived from the parent's internal seedValue (AES-256-CFB + HMAC), not
+// with the parent's asymmetric key. Keeping these names here preserves the
+// single-file algorithm-agility invariant.
+export const TPM_PARENT_PROFILES = Object.freeze([
+  Object.freeze({ hash: "sha384", spec: "ecc384:aes256cfb", cnsa2Hash: true }),
+  Object.freeze({ hash: "sha384", spec: "rsa2048:aes256cfb", cnsa2Hash: true }),
+  Object.freeze({ hash: "sha384", spec: "ecc256:aes256cfb", cnsa2Hash: true }),
+  Object.freeze({ hash: "sha256", spec: "ecc256:aes256cfb", cnsa2Hash: false }),
+  Object.freeze({ hash: "sha256", spec: "rsa2048:aes256cfb", cnsa2Hash: false }),
+]);
+
 // CNSA-ONLY POLICY: when on, non-CNSA suites (v1) are refused everywhere — no
 // reading, writing or pollinating v1 data. It is on automatically in FIPS mode
 // (v1's scrypt is not FIPS-approved, so the module would refuse it anyway, less

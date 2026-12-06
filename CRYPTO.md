@@ -380,7 +380,8 @@ explicit `--epoch` root-sealed files.
 someone who steals the flower file *and* its passphrase: the keyring is in
 there. That is the price of not losing your own data. Sessions and `--epoch`
 artifacts keep forward secrecy through the ratcheting/living root. Milestone L4
-moves the keyring under hardware protection.
+(§11) adds optional device hardware binding so a copied flower file plus
+passphrase cannot be opened on another machine.
 
 Root-sealed files (v1, pre-L2 v2, and `--epoch` v2 with no `keyId`) open until
 the flower grows past them; `kf reseal` moves them onto the current storage key.
@@ -423,3 +424,39 @@ the middle during the window can keep impersonating; the window closes only if
 the real peers' migrants get through. Signing every migrant (4,627 bytes) is a
 deliberate choice for a low-frequency channel; interactive tunnel/chat traffic
 does not sign per message.
+
+---
+
+## 11. Hardware binding (living-flower milestone L4)
+
+**Goal.** By default a flower file is a passphrase-wrapped keyfile (§3.2):
+anyone who copies the file *and* knows the passphrase can open it on any
+machine. Hardware binding (`src/hwkey.mjs`, `kf plant --bind`, `kf bind`,
+`kf unbind`) adds an inner device lock so a flower file is **bound to its
+device** — copying the file and passphrase to another machine fails with a
+clear hardware error rather than `"wrong passphrase"`.
+
+| Piece | Construction |
+|---|---|
+| Outer layer | Unchanged suite v2 passphrase wrap (`kf2:`, PBKDF2-HMAC-SHA384 + AES-256-GCM with header AAD) |
+| Inner layer | Random 256-bit key-encryption key (KEK) held by device hardware; wraps `{ rootKey, identityPriv, storage }` under AES-256-GCM (`src/suite.mjs` `seal`/`open`) with fresh 12-byte nonce per save |
+| Inner AAD | `keyflower/v2/hw\n` + canonical JSON of `{ v, label, seed, generation, pub, provider, handle }`, binding the wrapped secrets to that flower and provider handle |
+| Payload layout | When bound, `storage`, `identity.priv`, and `rootKey` are absent from the outer JSON payload and live only inside `hw.blob`; `hw` carries `{ provider, handle, blob }` |
+| Linux TPM 2.0 (`tpm2`) | Talks to `/dev/tpmrm0` via `tpm2-tools` (`tpm2_createprimary`, `tpm2_create`, `tpm2_load`, `tpm2_unseal`). Deterministic Owner-hierarchy storage parent requiring 256-bit AES symmetric wrapping (`aes256cfb`, from `src/suite.mjs` `TPM_PARENT_PROFILES`; SHA-384 preferred and required in CNSA-only mode; never downgrades to AES-128). Sealed child uses `fixedtpm\|fixedparent\|userwithauth` (non-duplicable). The 32-byte KEK is passed only on stdin and read only from stdout (never argv or temp files). Non-PCR-bound by default (survives BIOS/kernel updates while staying bound to this TPM chip). |
+| Mock provider (`mock`) | Software-only provider for CI and tests (`--provider mock`), explicitly labelled **not hardware-bound**; never selected by default |
+| Recovery | Optional explicit offline passphrase-only copy via `--recovery <file>` (mode `0600`), plus `kf unbind` while on the bound device. No recovery copy is written unless requested. |
+
+**Why TPM 2.0 local sealing aligns with the post-quantum posture.** For local
+`TPM2_Create` / `TPM2_Load` / `TPM2_Unseal`, the TPM encrypts the sealed KEK's
+private blob using a symmetric key derived from the storage parent's internal
+`seedValue` (protected by the parent's `aes256cfb` symmetric cipher and HMAC),
+not under RSA/ECC asymmetric encryption.
+
+**Honest limits (not "unclonable").** Hardware binding stops offline copying of
+a flower file + passphrase to another machine. It does **not** defend against
+active malware running on the *same* booted device as the user (if an attacker
+controls the host and captures the passphrase, they can ask the local TPM to
+unseal). Hardware binding applies only to suite v2 flowers; the in-memory
+living root (`living.mjs`) never touches disk and is unaffected. Losing the
+bound device (or clearing the TPM) permanently loses access unless an offline
+`--recovery` copy was saved beforehand.

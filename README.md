@@ -5,7 +5,7 @@
 KEYflower's goal is practical, auditable post-quantum cryptography with **zero runtime dependencies**: a local keyfile you grow forward for forward secrecy, out-of-band pollination with no interactive Diffie-Hellman transcript, and a self-healing two-party ratchet built to extend into **lightweight PQC message tunnels and agent-to-agent / MCP (`stdio`, Unix socket, TCP) channels**. It wraps key-state lifecycle in an artificial-life metaphor ("flowers" you *plant*, *grow*, and *pollinate*), while keeping every cryptographic operation inside vetted primitives. Requires **Node 24+** (OpenSSL 3.5, for native ML-KEM / ML-DSA). Zero build step.
 
 ```bash
-npm test                # KATs, tamper checks, suite isolation, CLI, tunnels, living L1-L3 (143 checks)
+npm test                # KATs, tamper checks, suite isolation, CLI, tunnels, living L1-L4 (163 checks)
 node keyflower.mjs      # proves seed-replay resistance + HKDF-vs-raw-slice entropy
 node ratchet.mjs        # proves forward secrecy + post-compromise self-healing
 node living.mjs         # L1: flower evolving on a timer in memory
@@ -20,7 +20,7 @@ one of them, and `test/kat.mjs` pins the exact byte outputs in [CRYPTO.md](./CRY
 
 ### Shipped today
 - **Post-quantum CLI keystore (`cli.mjs`, `keyflower.mjs`, `storage.mjs`, `src/fs.mjs`):** Passphrase-wrapped keyfiles (`0600`, atomic writes via `writeAtomic`), binary-safe `KFLW` file encryption under a stable per-flower storage keyring (`kf storage list|rotate|prune`) plus explicit `--epoch` root-sealed files, forward-secret epoch rotation (`kf grow`), and CNSA 2.0 suite v2 (`kf migrate` / `kf reseal`).
-- **Living KEYflower L1–L3 (`living.mjs`, `storage.mjs`, `migration.mjs`):** Continuously evolving in-memory `LivingFlower` with CSPRNG taps on a timer (never serialized; stolen snapshots go stale on the next tick), stable AES-256 storage keyring with per-file HKDF-SHA384 keys and 365-day cryptoperiod so growth never locks out files, and timer-driven ML-KEM-1024 + ML-DSA-87 automatic migration between paired flowers (locking out a stolen session after one round). Hardware binding (L4) is next — see [HANDOFF-L4.md](./HANDOFF-L4.md).
+- **Living KEYflower L1–L4 (`living.mjs`, `storage.mjs`, `migration.mjs`, `src/hwkey.mjs`):** Continuously evolving in-memory `LivingFlower` with CSPRNG taps on a timer (never serialized; stolen snapshots go stale on the next tick), stable AES-256 storage keyring with per-file HKDF-SHA384 keys and 365-day cryptoperiod so growth never locks out files, timer-driven ML-KEM-1024 + ML-DSA-87 automatic migration between paired flowers, and optional **device hardware binding (L4)** via Linux TPM 2.0 (`kf plant --bind`, `kf bind`, `kf unbind`, optional `--recovery <file>`).
 - **Out-of-band pollination & transports:** Signed `ML-DSA-87` pollen exchange with `--expect` fingerprint pinning via CLI pipes (`kf pollen -o - | kf pollinate --peer -`) or browser transport skins in `site/pollinate.html` (Animated QR fountain, serverless WebRTC LAN, and GGwave acoustic — see [TRANSPORTS.md](./site/lib/TRANSPORTS.md)).
 - **Two-party KEM double ratchet (`ratchet.mjs`, `session.mjs`):** `ML-KEM-1024` + `HKDF-SHA384` + `AES-256-GCM` with `ML-DSA-87`-signed prekeys, opt-in `X25519` hybrid (`--hybrid`), and interactive/piped `kf chat start|send|recv|live`.
 
@@ -45,7 +45,7 @@ the encryption?* It is not. Here is the translation in one glance.
 
 | KEYflower term | Cryptographic reality | What actually provides security |
 |---|---|---|
-| **Flower** | Passphrase-encrypted keyfile (`0600`) | PBKDF2-HMAC-SHA384 + AES-256-GCM |
+| **Flower** | Passphrase-encrypted keyfile (`0600`); optionally device-bound (L4) | PBKDF2-HMAC-SHA384 + AES-256-GCM (+ optional TPM 2.0 256-bit KEK) |
 | **Genome / Growth** | Deterministic state mixer | HKDF-SHA384 salt/context (0 bits of secret) |
 | **Entropy taps** | CSPRNG / out-of-band inputs | `crypto.randomBytes` (the real root entropy) |
 | **Pollen / Pollinate** | Signed, out-of-band key-exchange bundle | shared pollen secret + ML-DSA-87 signature |
@@ -77,6 +77,7 @@ standard primitives in that right-hand column, never from the simulation.
 | FIPS 140-3 validated module | FIPS-mode ready (`npm run test:fips`), but stock Node 24 has no FIPS provider, so not yet run | ⏳ Open |
 | Independent review | Not done; the ratchet is an unaudited implementation of a known pattern | ⏳ Open |
 | Signed releases | ML-DSA-87 project key generated; `keys/release.pub` committed, private key offline | ✅ Met |
+| Device hardware binding (L4, optional) | Linux TPM 2.0 (`aes256cfb` storage parent, `tpm2-tools`) + mock test provider (`KEYFLOWER_HW=tpm2 npm run test:hw`) | ✅ Met (verified on Linux TPM 2.0) |
 
 **Legacy suite v1 (SHA-256, scrypt, ML-KEM-768) is not CNSA 2.0 compliant.** It
 stays readable so existing flowers keep working. Upgrade with `kf migrate` and
@@ -95,7 +96,10 @@ with no echo) or the `KEYFLOWER_PASSPHRASE` env var for scripting.
 
 ```bash
 node cli.mjs plant --label marigold --grow 5   # plant & press a new flower
-node cli.mjs info                               # label + generation + identity fingerprint
+node cli.mjs plant --label laptop --bind       # plant & bind to this machine's TPM 2.0 (L4)
+node cli.mjs bind --recovery offline.flower    # bind an existing flower + export offline recovery copy
+node cli.mjs unbind                            # remove hardware binding (on the bound device)
+node cli.mjs info                              # label + generation + identity + storage + binding
 node cli.mjs encrypt secret.pdf                 # → secret.pdf.kf  (stable storage key, survives grow)
 node cli.mjs encrypt --epoch temp.txt           # → temp.txt.kf    (root-sealed, locked out by grow)
 node cli.mjs decrypt secret.pdf.kf              # → secret.pdf
@@ -214,7 +218,7 @@ claim — security is at least the stronger of the two legs. Design and honest
 caveats: **[RATCHET-DESIGN.md](./RATCHET-DESIGN.md)**. It implements a known
 pattern and is **not an audited protocol**.
 
-## The living flower (L1–L3)
+## The living flower (L1–L4)
 
 Inspired by galapa-git's continuously evolving islands, `living.mjs` keeps a
 flower alive in memory and grows it on a timer. Every tick mutates the genome
@@ -222,9 +226,11 @@ and folds a fresh 32-byte CSPRNG tap into the root with HKDF-SHA384, giving each
 tick its own epoch keys.
 
 ```bash
-node living.mjs         # L1: watch it tick, then run its self-test
-node storage.mjs        # L2: stable storage keyring self-test
-node migration.mjs      # L3: two flowers re-keying on timers (in-memory + file drop)
+node living.mjs                  # L1: watch it tick, then run its self-test
+node storage.mjs                 # L2: stable storage keyring self-test
+node migration.mjs               # L3: two flowers re-keying on timers (in-memory + file drop)
+node src/hwkey.mjs               # L4: hardware KEK provider self-test (mock + simulated TPM)
+KEYFLOWER_HW=tpm2 npm run test:hw # L4: verify against a real Linux TPM 2.0 (/dev/tpmrm0)
 ```
 
 - **L1 (`living.mjs`):** a stolen RAM snapshot holds the current epoch's keys
@@ -239,8 +245,14 @@ node migration.mjs      # L3: two flowers re-keying on timers (in-memory + file 
   ML-KEM-1024 migrants on a timer, taking strict turns and feeding a shared
   export key into both living flowers. A thief holding a full stolen session is
   locked out after one round, even when nobody sends a message. See
-  [CRYPTO.md](./CRYPTO.md) §10. Hardware binding (L4) is next
-  ([HANDOFF-L4.md](./HANDOFF-L4.md)).
+  [CRYPTO.md](./CRYPTO.md) §10.
+- **L4 (`src/hwkey.mjs`):** optional device binding (`kf plant --bind`,
+  `kf bind`, `kf unbind`) wraps `storage`, `identity.priv`, and `rootKey` under
+  a random 256-bit KEK sealed to this device's TPM 2.0 (`aes256cfb`, non-PCR-bound
+  by default) inside the outer passphrase envelope. Copying a bound flower plus
+  its passphrase to another machine fails with a clear hardware error; optional
+  `--recovery <file>` exports a passphrase-only offline backup. See
+  [CRYPTO.md](./CRYPTO.md) §11.
 
 ## Threat model & non-goals
 
@@ -252,9 +264,13 @@ vectors are in **[CRYPTO.md](./CRYPTO.md)**. In short:
   choices (AES-256, SHA-384, ML-KEM-1024, ML-DSA-87); it does **not** claim FIPS
   140-3 validation or a third-party audit. The ratchet is an unaudited
   implementation of a known pattern.
-- **Keyfile, not hardware.** A flower is a file on disk — protected at rest by a
-  passphrase, vulnerable to live RAM/endpoint compromise. The backup blob escrows
-  the live root key (a deliberate recoverability-vs-forward-secrecy trade-off).
+- **Keyfile by default; optionally device-bound (L4).** By default a flower is
+  a file on disk — protected at rest by a passphrase, vulnerable to copying if
+  both file and passphrase leak. With `kf bind` / `kf plant --bind` (L4), the
+  flower file is *bound to its device* via TPM 2.0 so copying the file plus
+  passphrase to another machine fails; it still does not defend against active
+  malware on the same booted host or RAM scraping. The backup blob escrows the
+  live root key (a deliberate recoverability-vs-forward-secrecy trade-off).
 - **Out-of-band trust anchor.** ML-DSA-87 signatures authenticate *integrity*
   (the pollen/prekey was not altered after signing); `--expect <fingerprint>`
   authenticates *identity*. Without pinning the fingerprint out-of-band, an

@@ -56,6 +56,7 @@ import {
   identityKeypair, signWire, verifyWire, fingerprint,
 } from "./src/suite.mjs"; // also asserts the runtime (Node 24+, ML-KEM / ML-DSA)
 import { ensureStorage, adoptSharedStorageKey } from "./storage.mjs";
+import { getProvider, HwKeyError } from "./src/hwkey.mjs";
 
 // Small genome config — this is the "seed stock". Bump hidden/channels for a
 // larger keystore; nothing below changes.
@@ -379,15 +380,104 @@ function revive(p, suiteId) {
   };
 }
 
-export function backup(flower, passphrase) {
+// Hardware-binding (L4) helpers. A bound flower wraps its sensitive keys
+// (`storage`, `identity.priv`, `rootKey`) under a 256-bit hardware-held KEK
+// inside the passphrase-wrapped v2 payload. The outer passphrase envelope stays
+// identical, and `hw` metadata binds the inner blob to this flower's identity
+// and provider handle via AEAD AAD.
+function hwBindingAad(p, providerId, handle) {
+  return Buffer.from(
+    `keyflower/v${p.v}/hw\n` + canonical({
+      v: p.v,
+      label: p.label,
+      seed: p.seed,
+      generation: p.generation,
+      pub: p.identity?.pub ?? null,
+      provider: providerId,
+      handle,
+    }),
+    "utf8",
+  );
+}
+
+function checkProviderAvailable(prov, action) {
+  const res = typeof prov.probe === "function" ? prov.probe() : { ok: !!prov.available() };
+  if (!res.ok) {
+    const why = res.reason || `hardware provider "${prov.id}" is not available on this machine`;
+    throw new HwKeyError("HW_UNAVAILABLE", `${action}: ${why}`);
+  }
+}
+
+export function isHardwareBound(flower) {
+  return !!(flower?.hw && typeof flower.hw.provider === "string" && flower.hw.handle);
+}
+
+export function bindFlower(flower, { provider, rebind = false } = {}) {
   const s = getSuite(flower.suite);
-  const payload = Buffer.from(JSON.stringify(flowerPayload(flower)), "utf8");
-  const nonce = randomBytes(12);
+  if (!s.cnsa2) throw new Error(`hardware binding requires a CNSA 2.0 flower (this one is suite v${s.id}; kf migrate first)`);
+  if (isHardwareBound(flower) && !rebind) {
+    throw new Error(`this flower is already hardware-bound to "${flower.hw.provider}" (unbind first)`);
+  }
+  const prov = getProvider(provider);
+  checkProviderAvailable(prov, "cannot bind flower to hardware");
+  const handle = prov.createKek();
+  flower.hw = { provider: prov.id, handle };
+  return { provider: prov.id, hardwareBound: !!prov.hardwareBound, handle };
+}
+
+export function unbindFlower(flower, { provider = null, destroy = true } = {}) {
+  if (!isHardwareBound(flower)) throw new Error("this flower is not hardware-bound");
+  const prev = flower.hw;
+  if (destroy) {
+    try {
+      const prov = getProvider(provider ?? prev.provider);
+      prov.destroy(prev.handle);
+    } catch { /* best-effort cleanup */ }
+  }
+  delete flower.hw;
+  return prev;
+}
+
+export function backup(flower, passphrase, { hw = true, hwProvider = null } = {}) {
+  const s = getSuite(flower.suite);
   if (s.id === 1) {
+    if (isHardwareBound(flower)) throw new Error("suite v1 flowers cannot be hardware-bound (kf migrate first)");
+    const payload = Buffer.from(JSON.stringify(flowerPayload(flower)), "utf8");
+    const nonce = randomBytes(12);
     const salt = randomBytes(16);
     const { ciphertext, tag } = seal(s, stretch(s, passphrase, salt), nonce, payload);
     return Buffer.concat([salt, nonce, tag, ciphertext]).toString("base64");
   }
+  const p = flowerPayload(flower);
+  if (hw !== false && isHardwareBound(flower)) {
+    const prov = getProvider(hwProvider ?? flower.hw.provider);
+    if (prov.id !== flower.hw.provider) {
+      throw new HwKeyError(
+        "HW_WRONG_DEVICE",
+        `flower is hardware-bound to "${flower.hw.provider}", cannot wrap with "${prov.id}"`,
+      );
+    }
+    checkProviderAvailable(prov, "cannot save hardware-bound flower");
+    const secrets = {
+      rootKey: p.rootKey,
+      ...(p.identity?.priv ? { identityPriv: p.identity.priv } : {}),
+      ...(p.storage ? { storage: p.storage } : {}),
+    };
+    delete p.rootKey;
+    delete p.storage;
+    if (p.identity) p.identity = { pub: p.identity.pub };
+    const aad = hwBindingAad(p, flower.hw.provider, flower.hw.handle);
+    const secretBytes = Buffer.from(JSON.stringify(secrets), "utf8");
+    let hwBlob;
+    try {
+      hwBlob = prov.wrap(flower.hw.handle, secretBytes, aad);
+    } finally {
+      secretBytes.fill(0);
+    }
+    p.hw = { provider: flower.hw.provider, handle: flower.hw.handle, blob: hwBlob };
+  }
+  const payload = Buffer.from(JSON.stringify(p), "utf8");
+  const nonce = randomBytes(12);
   const header = Buffer.from(JSON.stringify({ suite: s.id, kdf: s.stretch }), "utf8");
   const hlen = Buffer.alloc(2); hlen.writeUInt16BE(header.length, 0);
   const aad = Buffer.concat([hlen, header]);
@@ -399,7 +489,7 @@ export function backup(flower, passphrase) {
 // Which suite a pressed blob uses, without the passphrase.
 export const blobSuite = (blob) => (blob.trim().startsWith(V2_PREFIX) ? 2 : 1);
 
-export function restore(blob, passphrase) {
+export function restore(blob, passphrase, { hwProvider = null } = {}) {
   blob = blob.trim();
   if (!blob.startsWith(V2_PREFIX)) {
     const s = getSuite(1);
@@ -427,6 +517,42 @@ export function restore(blob, passphrase) {
   const ct = buf.subarray(q);
   const p = JSON.parse(open(s, stretch(s, passphrase, salt, kdfParams), nonce, ct, tag, aad).toString("utf8"));
   if (p.v !== s.id) throw new Error("backup payload suite does not match its header");
+  if (p.hw != null) {
+    if (!p.hw || typeof p.hw !== "object" || typeof p.hw.provider !== "string" || !p.hw.handle || !p.hw.blob) {
+      throw new HwKeyError("HW_TAMPERED", "hardware-bound flower metadata is malformed");
+    }
+    const prov = getProvider(hwProvider ?? p.hw.provider);
+    if (prov.id !== p.hw.provider) {
+      throw new HwKeyError(
+        "HW_WRONG_DEVICE",
+        `cannot unlock hardware-bound flower: bound to "${p.hw.provider}", not "${prov.id}"`,
+      );
+    }
+    checkProviderAvailable(prov, "cannot unlock hardware-bound flower");
+    const hwAad = hwBindingAad(p, p.hw.provider, p.hw.handle);
+    const secretBuf = prov.unwrap(p.hw.handle, p.hw.blob, hwAad);
+    let secrets;
+    try {
+      secrets = JSON.parse(secretBuf.toString("utf8"));
+    } catch (err) {
+      throw new HwKeyError("HW_TAMPERED", "hardware-bound payload did not decode to valid JSON", { cause: err });
+    } finally {
+      secretBuf.fill(0);
+    }
+    if (typeof secrets.rootKey === "string") p.rootKey = secrets.rootKey;
+    if (typeof p.rootKey !== "string") {
+      throw new HwKeyError("HW_TAMPERED", "hardware-bound payload is missing rootKey");
+    }
+    if (secrets.identityPriv) {
+      p.identity = { ...(p.identity ?? {}), priv: secrets.identityPriv };
+    }
+    if (secrets.storage) {
+      p.storage = secrets.storage;
+    }
+    const revived = revive(p, s.id);
+    revived.hw = { provider: p.hw.provider, handle: p.hw.handle };
+    return revived;
+  }
   return revive(p, s.id);
 }
 
@@ -434,7 +560,7 @@ export function restore(blob, passphrase) {
 // self-test / demonstration
 // ---------------------------------------------------------------------------
 
-function demo() {
+async function demo() {
   const ok = (c, m) => console.log(`  ${c ? "✓" : "✗"} ${m}`) || (!c && process.exitCode === undefined ? (process.exitCode = 1) : 0);
   const tries = (fn) => { try { return fn(); } catch { return null; } };
 
@@ -554,8 +680,71 @@ function demo() {
   const r2 = pollinate(ben, pollen(ben), annP, { expectPeerFingerprint: identityFingerprint(ann) });
   ok(r1.equals(r2), "re-exported (re-signed) pollen still yields the same shared root");
 
+  // 10. Hardware binding (L4, mock provider): double-locked at rest.
+  console.log("\n10. Hardware binding (L4: storage, identity.priv & rootKey wrapped by device KEK)");
+  const { createMockProvider } = await import("./src/hwkey.mjs");
+  const devA = createMockProvider();
+  const devB = createMockProvider();
+  const hwFlower = plant({ label: "hw-bound" });
+  const origRoot = Buffer.from(hwFlower.rootKey);
+  const origStorageKey = hwFlower.storage.keys[0].key;
+  const origIdentityPriv = hwFlower.identity.priv;
+  bindFlower(hwFlower, { provider: devA });
+  ok(isHardwareBound(hwFlower) && hwFlower.hw.provider === "mock", "flower is marked hardware-bound");
+  const hwPass = "hardware binding test passphrase";
+  const hwBlob = backup(hwFlower, hwPass, { hwProvider: devA });
+
+  // Strip ONLY the outer passphrase layer to confirm no secret leaks in the outer payload.
+  const rawBuf = Buffer.from(hwBlob.slice(V2_PREFIX.length), "base64");
+  const hlen = rawBuf.readUInt16BE(0);
+  const outerAad = rawBuf.subarray(0, 2 + hlen);
+  const outerHdr = JSON.parse(rawBuf.subarray(2, 2 + hlen).toString("utf8"));
+  const s2 = getSuite(outerHdr.suite);
+  let oq = 2 + hlen;
+  const oSalt = rawBuf.subarray(oq, oq + 32); oq += 32;
+  const oNonce = rawBuf.subarray(oq, oq + 12); oq += 12;
+  const oTag = rawBuf.subarray(oq, oq + 16); oq += 16;
+  const outerPayload = JSON.parse(open(s2, stretch(s2, hwPass, oSalt, outerHdr.kdf), oNonce, rawBuf.subarray(oq), oTag, outerAad).toString("utf8"));
+  ok(outerPayload.storage === undefined && outerPayload.identity?.priv === undefined && outerPayload.rootKey === undefined && !!outerPayload.hw?.blob,
+    "outer passphrase payload contains no plaintext storage, identity.priv, or rootKey");
+
+  const openedOnA = restore(hwBlob, hwPass, { hwProvider: devA });
+  ok(openedOnA.rootKey.equals(origRoot) && openedOnA.storage.keys[0].key === origStorageKey && openedOnA.identity.priv === origIdentityPriv && isHardwareBound(openedOnA),
+    "restores cleanly on the bound device with matching root, storage keyring, and identity");
+
+  let errB = null;
+  try { restore(hwBlob, hwPass, { hwProvider: devB }); } catch (e) { errB = e; }
+  ok(errB instanceof HwKeyError && errB.code === "HW_WRONG_DEVICE",
+    "copied flower + passphrase fails on another device with HwKeyError (not wrong passphrase)");
+
+  // Tamper the inner hw.blob and re-seal the outer layer so only the inner MAC fails.
+  const tamperedOuter = {
+    ...outerPayload,
+    hw: { ...outerPayload.hw, blob: { ...outerPayload.hw.blob, ct: Buffer.from("forged").toString("base64") } },
+  };
+  const tNonce = randomBytes(12);
+  const tSeal = seal(s2, stretch(s2, hwPass, oSalt, outerHdr.kdf), tNonce, Buffer.from(JSON.stringify(tamperedOuter), "utf8"), outerAad);
+  const tBlob = V2_PREFIX + Buffer.concat([outerAad, oSalt, tNonce, tSeal.tag, tSeal.ciphertext]).toString("base64");
+  let errTamper = null;
+  try { restore(tBlob, hwPass, { hwProvider: devA }); } catch (e) { errTamper = e; }
+  ok(errTamper instanceof HwKeyError && errTamper.code === "HW_TAMPERED",
+    "tampered inner hardware blob fails with HwKeyError (HW_TAMPERED)");
+
+  // Offline recovery copy (hw: false) opens anywhere with the passphrase alone.
+  const recoveryBlob = backup(openedOnA, hwPass, { hw: false });
+  const recovered = restore(recoveryBlob, hwPass);
+  ok(!isHardwareBound(recovered) && recovered.rootKey.equals(origRoot) && recovered.storage.keys[0].key === origStorageKey,
+    "explicit recovery copy (hw: false) restores without hardware");
+
+  // Unbind returns the flower to passphrase-only.
+  unbindFlower(openedOnA, { provider: devA });
+  ok(!isHardwareBound(openedOnA), "unbindFlower clears hardware binding");
+  const unboundRestored = restore(backup(openedOnA, hwPass), hwPass);
+  ok(!isHardwareBound(unboundRestored) && unboundRestored.rootKey.equals(origRoot),
+    "unbound flower re-saves and restores without hardware");
+
   console.log(`\nDone.${process.exitCode ? " (some checks FAILED)" : " all checks passed."}`);
 }
 
 // Run the demo only when invoked directly, not when imported.
-if (import.meta.url === `file://${process.argv[1]}`) demo();
+if (import.meta.url === `file://${process.argv[1]}`) await demo();
