@@ -281,13 +281,23 @@ export function ratchetDecrypt(st, msg) {
   if (headerSuite(header) !== s.id) {
     throw new Error(`message is ratchet suite v${headerSuite(header)}, this session is v${s.id}; both ends must use the same suite`);
   }
-  const cached = st.skipped.get(skipKey(header.pub, header.n));
-  if (cached) { st.skipped.delete(skipKey(header.pub, header.n)); return tryDecrypt(s, cached, msg).toString("utf8"); }
+  if (!Number.isInteger(header?.n) || header.n < 0 || !Number.isInteger(header?.pn) || header.pn < 0) {
+    throw new Error("ratchet header counters must be non-negative integers");
+  }
+  const keyId = skipKey(header.pub, header.n);
+  const cached = st.skipped.get(keyId);
+  if (cached) {
+    const plain = tryDecrypt(s, cached, msg).toString("utf8");
+    if (Buffer.isBuffer(cached)) cached.fill(0);
+    st.skipped.delete(keyId);
+    return plain;
+  }
 
   if (header.pub !== st.peerPubWire) {           // new peer key ⇒ direction change
     if (!header.ct) throw new Error("ratchet step message is missing its KEM ciphertext");
     recvStep(s, st, header);
   }
+  if (header.n < st.Nr) throw new Error("stale or replayed message");
   skipRecv(s, st, header.n);                       // catch up to this message in the chain
   const { messageKey, next } = chainKDF(s, st.CKr);
   st.CKr = next; st.Nr++;

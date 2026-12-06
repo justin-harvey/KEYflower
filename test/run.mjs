@@ -671,4 +671,24 @@ section("20. Quantum-resistant peer identity & pinning (ID1+)");
   if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
 }
 
+// ---------------------------------------------------------------------------
+// 21. Deterministic fuzz & property tests (audit prep)
+// ---------------------------------------------------------------------------
+section("21. Deterministic fuzz & property tests (canonical, AEAD, padding, ratchet, containers, ID1–ID5, fountain)");
+{
+  const r = spawnSync(process.execPath, [join(ROOT, "test", "fuzz-properties.mjs")], { encoding: "utf8" });
+  check(r.status === 0, "test/fuzz-properties.mjs exits clean");
+  if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
+}
+
+// ---------------------------------------------------------------------------
+// 22. Zero-dep pollination transport skins (LT fountain, QR-fountain, GGwave skin)
+// ---------------------------------------------------------------------------
+section("22. Zero-dep pollination transport skins (fountain, QR-fountain, GGwave skin)");
+for (const f of ["test/fountain.mjs", "test/qr-fountain.mjs", "test/audio-transport.mjs"]) {
+  const r = spawnSync(process.execPath, [join(ROOT, f)], { encoding: "utf8" });
+  check(r.status === 0, `${f} exits clean`);
+  if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
+}
+
 console.log(`\n${fail ? "✗" : "✓"} ${pass} passed, ${fail} failed.`);

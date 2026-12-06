@@ -13,9 +13,16 @@ jobs:
         with:
           node-version: 24
       - run: node --version && node -p process.versions.openssl
-      - run: npm test
+      - name: Core & full zero-dep gate (incl. L1–L7, ID1–ID5, fuzz, fountain skins)
+        run: npm test
+      - name: Network transport E2E (UDS/TCP/TLS, framing, MAX_SKIP mitigation, MCP)
+        run: npm run test:net
       - name: CNSA-only mode (v1 must be refused everywhere)
         run: npm run test:cnsa-only
+      - name: Network transport E2E in CNSA-only mode
+        run: KEYFLOWER_REQUIRE_CNSA2=1 npm run test:net
+      - name: FIPS readiness probe & harness check
+        run: npm run fips:check && npm run test:fips
 
   # Old runtimes must fail fast with a readable message, not a stack trace.
   old-node-guard:

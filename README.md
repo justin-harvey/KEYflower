@@ -23,7 +23,9 @@ KEYflower replaces a stack of separate security tools (GPG/age file encryption, 
 Requires **Node 24+** (OpenSSL 3.5, for native ML-KEM / ML-DSA). Zero build step.
 
 ```bash
-npm test                # full gate: KATs, CLI, chat, tunnels, MCP policy, living L1-L7, ID1-ID5 (171 checks)
+npm test                # full gate: KATs, CLI, chat, tunnels, MCP policy, living L1-L7, ID1-ID5, fuzz, fountain skins (175 checks)
+npm run test:fuzz       # deterministic fuzz & property suite: canonical(), AEAD, padding, ratchet, containers, ID1-ID5, fountain (43 checks)
+npm run test:net        # UDS/TCP/TLS transport E2E, framing bounds, MAX_SKIP mitigation & reconnect replay (65 checks)
 npm run test:live       # kf live CLI E2E: RAM-only ticks, --repl epoch keys, L4 mock, air-gapped file-drop migration (46 checks)
 npm run test:l5         # L5 deterministic view-tag rendering, cryptoperiod wilting & kf view (67 checks)
 npm run test:garden     # L6 multi-flower gardens: ring/star/mesh topologies, tenant isolation, kf garden CLI & site viewer
@@ -109,8 +111,8 @@ standard primitives in that right-hand column, never from the simulation.
 stays readable so existing flowers keep working. Upgrade with `kf migrate` and
 `kf reseal`, or set `KEYFLOWER_REQUIRE_CNSA2=1` to refuse v1 entirely (automatic
 in FIPS mode). `src/suite.mjs` is the only file that names an algorithm, and
-`npm test` enforces that. Details: [CRYPTO-INVENTORY.md](./CRYPTO-INVENTORY.md)
-and [CRYPTO.md](./CRYPTO.md) §4, §7 and §8.
+`npm test` enforces that. Details: [CRYPTO-INVENTORY.md](./CRYPTO-INVENTORY.md),
+[WIRE-FORMAT.md](./WIRE-FORMAT.md), and [CRYPTO.md](./CRYPTO.md) §4, §7 and §8.
 
 ## The `kf` command line
 

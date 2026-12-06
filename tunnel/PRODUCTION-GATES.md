@@ -27,11 +27,22 @@ constructions built on top of them have **not** undergone third-party cryptograp
 review.
 
 ### Audit scope
+See `../CRYPTO-INVENTORY.md` (full primitive & domain-separation inventory) and
+`../WIRE-FORMAT.md` (unified binary/envelope/JSON wire specification).
 - `src/suite.mjs` — algorithm parameters, domain separation, 12-byte nonce guard,
-  `canonical()` injectivity, CNSA-only policy enforcement.
+  `canonical()` injectivity, CNSA-only policy enforcement, TPM parent profile ordering.
+- `keyflower.mjs`, `storage.mjs`, `living.mjs`, `migration.mjs`, `src/hwkey.mjs` —
+  flower backups (`kf2:`), L2 per-file storage keyring, L3 signed migration envelopes,
+  L4 TPM 2.0 KEK wrapping (`keyflower/v2/hw\n` AAD).
 - `ratchet.mjs` — KEM double ratchet state machine, root-step folding (`ikm = kem_ss || dh_ss`
   in `--hybrid` mode), header AAD binding, `MAX_SKIP` (1,024) and `MAX_SKIP_CHAINS` (4)
   skipped-key cache pruning and zeroing.
+- `session.mjs`, `garden.mjs` — authenticated `kf2sess:` / `kf2pre:` / `kf2edge:` envelopes,
+  per-plot passphrases, and L7 garden tunnel root derivation (`keyflower/garden-tunnel/v1`).
+- `identity.mjs` — ID1–ID5 ML-DSA-87 identity cards, `trusted.json` `@alias` scoping,
+  detached `*.kfsig` signatures, single-use challenge-response proofs, revocation
+  certificates, dual-signed key rotation (`id-rotate-old`/`id-rotate-new`), and
+  fail-closed self-authenticating `revoked.json` CRL.
 - `src/tunnel-session.mjs` — serialized actor queue, atomic rollback on decrypt failure,
   `kf2ckpt:` fast AEAD checkpoint wrapping-key construction and authenticated KDF headers.
 - `tunnel/reliable-frame.mjs` — `msg`/`ack`/`rekey` envelope, unacked ciphertext-only

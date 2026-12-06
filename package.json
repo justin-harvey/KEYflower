@@ -30,7 +30,8 @@
     "CRYPTO.md",
     "CRYPTO-INVENTORY.md",
     "RATCHET-DESIGN.md",
-    "ID-DESIGN.md"
+    "ID-DESIGN.md",
+    "WIRE-FORMAT.md"
   ],
   "scripts": {
     "test": "node test/run.mjs",
@@ -53,6 +54,7 @@
     "test:garden": "node test/l6-garden.mjs",
     "test:l7": "node test/l7-garden-tunnel.mjs",
     "test:id": "node test/id-pinning.mjs",
+    "test:fuzz": "node test/fuzz-properties.mjs",
     "test:hw": "node test/hw-real.mjs",
     "test:camera": "node test/qr-camera.mjs",
     "test:webrtc": "node test/webrtc-lan.mjs",
