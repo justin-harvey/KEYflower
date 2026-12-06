@@ -358,20 +358,23 @@
 <span class="k">node</span> keyflower.mjs
 <span class="c"># prove forward secrecy + post-compromise self-healing</span>
 <span class="k">node</span> ratchet.mjs
-<span class="c"># L1-L4 living flowers &amp; air-gapped kf live CLI (ticks, storage, migration, TPM mock)</span>
+<span class="c"># L1-L5 living flowers, air-gapped kf live CLI &amp; L5 wilting/render tests</span>
 <span class="k">node</span> living.mjs
 <span class="k">node</span> storage.mjs
 <span class="k">node</span> migration.mjs
 <span class="k">npm</span> run test:live       <span class="c"># 46 checks: kf live REPL, L4 mock, two-process file-drop migration</span>
-<span class="c"># the full gate: KATs, CLI, chat, hybrid, tunnels, MCP, policy, living L1-L4 + kf live, FIPS (164 checks)</span>
+<span class="k">npm</span> run test:l5         <span class="c"># 67 checks: L5 deterministic rendering, cryptoperiod wilting, kf view</span>
+<span class="c"># the full gate: KATs, CLI, chat, hybrid, tunnels, MCP, policy, living L1-L5 + kf live, FIPS (165 checks)</span>
 <span class="k">npm</span> test</pre>
-      <p class="muted">The gate runs 164 checks (plus 46 inside
-        <code>test:live</code>): both lessons, tamper rejection, forward secrecy,
+      <p class="muted">The gate runs 165 checks (plus 46 inside
+        <code>test:live</code> and 67 inside <code>test:l5</code>): both lessons,
+        tamper rejection, forward secrecy,
         pollination, pressing then reviving a flower, the self-healing chat
         (pure v2, hybrid, and live), the agent/MCP tunnel and policy suites, the
-        living-flower L1-L4 modules (in-memory ticks, stable storage keys, timed
-        migration, Linux TPM 2.0 hardware binding and mock provider, and the
-        air-gapped <code>kf live</code> CLI), and a FIPS-readiness probe. Air-gapped
+        living-flower L1-L5 modules (in-memory ticks, stable storage keys, timed
+        migration, Linux TPM 2.0 hardware binding and mock provider, the
+        air-gapped <code>kf live</code> CLI, and L5 genome-driven rendering with
+        cryptoperiod wilting via <code>kf view</code>), and a FIPS-readiness probe. Air-gapped
         here means zero external network, PKI, or broker dependencies (your
         chosen local medium moves the authenticated ciphertext). The ratchet and
         reliable framing are unaudited implementations of known patterns.
@@ -391,7 +394,8 @@
         On the <a href="bouquet.html">mechanics explainer</a>, you can walk
         through how deterministic seeds differ from secret entropy taps, why
         growth is one-way while stored files stay readable under a separate
-        storage keyring, how off-wire pollination skips Diffie-Hellman, and how
+        storage keyring, how off-wire pollination skips Diffie-Hellman, how
+        storage-key aging wilts the bouquet until you rotate keys (L5), and how
         self-healing ML-KEM-1024 sessions and timed migration recover after a
         leak. For a live hands-on cross-device swap, open the
         <a href="pollinate.html">pollination demo</a>.</p>

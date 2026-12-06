@@ -44,7 +44,7 @@ export default {
       const x1 = x + Math.sin(ang) * len, y1 = y - Math.cos(ang) * len;
       const end = start + 0.14;
       branchSegs.push({ x, y, x1, y1 });
-      if (depth === 0 || Math.random() < 0.45) {
+      if (depth === 0 || rnd(0, 1) < 0.45) {
         const puff = makePuff(L * rnd(0.03, 0.048), rnd(0.88, 1), clamp01(Math.hypot(x1, y1) / (L * 2)));
         puff.x = x1; puff.y = y1; puff.start = clamp01(end);
         puff.scale.set(0);

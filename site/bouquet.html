@@ -40,6 +40,27 @@
   button.primary:hover { background: #1a1405; }
   button.grow { border-color: #2f9a3555; color: var(--leaf); }
   button.grow:hover { background: #0a1a0c; border-color: var(--leaf); }
+  button.live-on { border-color: var(--leaf); color: var(--leaf); background: #0a1a0c; }
+
+  /* ---- L5 cryptoperiod health / wilting controls ---- */
+  .health-bar { margin: 10px 0 0; border: 1px solid var(--line); border-radius: 14px;
+    background: var(--panel); padding: 12px 14px; display: grid; gap: 10px; }
+  .health-top { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center;
+    justify-content: space-between; font-size: 13px; }
+  .health-top .title { color: var(--dim); font-size: 12px; text-transform: uppercase;
+    letter-spacing: 0.08em; }
+  .health-badge { display: inline-block; border: 1px solid var(--line); border-radius: 999px;
+    padding: 1px 10px; font-size: 12px; font-weight: 600; }
+  .health-badge.fresh { color: var(--leaf); border-color: #2f9a3566; }
+  .health-badge.aging { color: var(--gold); border-color: #f6c62a66; }
+  .health-badge.wilting { color: #e89a42; border-color: #e89a4266; }
+  .health-badge.expired { color: #d96b52; border-color: #d96b5266; }
+  .health-slider-row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+  .health-slider-row input[type="range"] { flex: 1 1 220px; accent-color: var(--leaf); cursor: pointer; }
+  .health-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+  .health-presets button { font-size: 12px; padding: 4px 10px; }
+  .health-note { color: var(--dim); font-size: 12.5px; margin: 0; }
+  .health-note code { color: var(--gold); }
 
   .wrap { max-width: 1100px; margin: 0 auto; padding: 0 18px; }
 
@@ -194,14 +215,15 @@
   <header class="bar">
     <div class="brand"><a href="index.html">KEY<span class="bud">flower</span></a> · mechanics explainer</div>
     <div class="seedbox">
-      <label for="seed">visual seed</label>
+      <label for="seed">seed / view tag</label>
       <input id="seed" type="text" spellcheck="false" autocomplete="off"
-             placeholder="type a seed to step the visual model" />
+             placeholder="type a visual seed or paste a 32-hex kf view tag" />
     </div>
     <div class="controls">
-      <button id="plant" class="primary" title="Step 1: plant a seed at generation 0">Plant</button>
+      <button id="plant" class="primary" title="Step 1: plant a seed or load a public view tag">Plant</button>
       <button id="grow" class="grow" title="Step 2: advance one generation forward (one-way)">Grow &rarr;</button>
       <button id="pollinate" title="Step 3: cross two lineages in a fixed order, no Diffie-Hellman">Cross-pollinate</button>
+      <button id="liveTick" title="Toggle a visual living-flower tick timer (every 3.5 s)">Live ticks: off</button>
     </div>
   </header>
 
@@ -293,20 +315,42 @@
     </div>
 
     <div class="intro">
-      <p class="kicker">Visual model</p>
-      <h2>Watch the one-way lineage <span class="lead">step by step</span></h2>
-      <p>Use the controls in the top bar (<em>Plant</em>, <em>Grow</em>,
-        <em>Cross-pollinate</em>) to see how the deterministic lineage and key
-        derivation react to each verb. Every change in the genome immediately
-        re-derives the message key and re-expresses the bouquet below.</p>
+      <p class="kicker">Visual model (L5)</p>
+      <h2>Watch the one-way lineage and <span class="lead">cryptoperiod wilting</span></h2>
+      <p>Use the top bar (<em>Plant</em>, <em>Grow</em>, <em>Cross-pollinate</em>,
+        or <em>Live ticks</em>) to step the deterministic visual model, or paste a
+        real 32-hex <code>LivingFlower.view()</code> tag from <code>kf view</code>
+        or <code>kf live</code>. Drag the storage-key age slider below to watch the
+        bouquet wilt as a key nears its 365-day cryptoperiod, then rotate the
+        storage key to revive it without touching the living epoch.</p>
       <p class="lead-note">Note: this browser visual runs a lightweight WebCrypto
         SHA-256 + HKDF sketch with no hidden entropy taps so you can verify
         determinism and one-way steps directly in the page. The real Node 24+
         keystore uses CNSA 2.0 (SHA-384, ML-KEM-1024, ML-DSA-87) and fresh CSPRNG
-        taps on every step.</p>
+        taps on every step. A pasted 32-hex <code>view</code> tag is a public
+        domain-separated HKDF output and reveals zero bits of any key.</p>
     </div>
 
     <div class="genome" id="panel" aria-live="polite"></div>
+
+    <div class="health-bar" aria-label="Storage key cryptoperiod wilting control">
+      <div class="health-top">
+        <span class="title">L5 cryptoperiod health (storage key age)</span>
+        <span id="healthReadout"><span class="health-badge fresh">100% fresh</span> · day 0 of 365</span>
+      </div>
+      <div class="health-slider-row">
+        <input id="ageSlider" type="range" min="0" max="365" step="1" value="0" aria-label="Storage key age in days" />
+        <div class="health-presets">
+          <button type="button" data-days="0">Fresh (d0)</button>
+          <button type="button" data-days="200">Aging (d200)</button>
+          <button type="button" data-days="320">Wilting (d320)</button>
+          <button type="button" data-days="365">Expired (d365)</button>
+          <button type="button" id="rotateStorage" class="grow" title="Simulate kf storage rotate: reset storage health to 100% without changing the living epoch">Rotate storage key</button>
+        </div>
+      </div>
+      <p class="health-note">Drives <code>cryptoperiodStatus().health</code> in <code>storage.mjs</code>: as a storage key ages toward 365 days, stems droop, petals tighten, and colors fade as a visual cue to run <code>kf storage rotate</code> + <code>kf reseal</code>.</p>
+    </div>
+
     <div class="lineage" id="lineage"></div>
 
     <main id="bouquet" class="bouquet feature" aria-live="polite"></main>
@@ -374,10 +418,11 @@
         </ul>
         <p class="muted">Honest trade-off: the storage keyring lives inside the
           passphrase-wrapped flower file, so anyone who steals both file and
-          passphrase can open stored files until hardware binding (milestone L4)
-          wraps the keyring to a device. If you specifically want a disposable
-          file that <code>kf grow</code> permanently destroys, pass
-          <code>kf encrypt --epoch</code> to seal under the ratcheting root.</p>
+          passphrase can open stored files unless you bind the flower to device
+          hardware with <code>kf bind</code> (L4 Linux TPM 2.0). If you
+          specifically want a disposable file that <code>kf grow</code>
+          permanently destroys, pass <code>kf encrypt --epoch</code> to seal
+          under the ratcheting root.</p>
       </section>
 
       <section>
@@ -427,14 +472,23 @@
       </section>
 
       <section>
-        <p class="kicker">Mechanic 06 · Why they bloom as one tied bunch</p>
-        <h2>A multicellular body, <span class="lead">not scattered cells.</span></h2>
+        <p class="kicker">Mechanic 06 · Genome-driven rendering &amp; wilting (L5)</p>
+        <h2>A multicellular body <span class="lead">that visibly ages with its storage key.</span></h2>
         <p>In the artificial-life simulation these genomes come from, cells had to
           earn teamwork: adhering to offspring into one body, sharing energy across
           bonds, signaling neighbors, and budding only once the body had enough
           reserve. The bouquet renderer mirrors that lineage by drawing every
           species the genome expresses together in one tied ASCII frame instead of
           unrelated tiles.</p>
+        <p>In milestone L5, rendering is fully deterministic from a flower's public
+          <code>view</code> tag (<code>HKDF-SHA384</code> under the dedicated
+          <code>"living/epoch/view"</code> label, never a slice of any key): both
+          species selection and every stem's layout and color sequence follow that
+          public tag. Separately, <code>cryptoperiodStatus().health</code> from
+          <code>storage.mjs</code> drives continuous wilting (droop, muted tones,
+          tighter petals) so a stale storage key is obvious at a glance. Run
+          <code>kf view</code> to print the public visual descriptor and viewer
+          link for any v2 flower.</p>
       </section>
     </div>
   </div>
@@ -445,24 +499,14 @@
     <a href="index.html">&larr; back to KEYflower</a>
   </footer>
 
-<script>
+<script type="module">
+import { phenotypeFromTag, clampHealth, wiltingMetrics } from "./flowers/lib/phenotype.mjs";
+
 (() => {
   "use strict";
 
-  // Species the live bouquet engine can grow (site/flowers/lib/*). The genome
-  // picks a few of these and they bloom together in one tied frame (bundle.html).
-  const FLOWERS = [
-    ["rose", "Rose"], ["sunflower", "Sunflower"], ["tulips", "Tulips"],
-    ["daisy", "Shasta daisies"], ["gerbera", "Gerbera daisies"], ["carnation", "Carnations"],
-    ["lilies", "Lilies"], ["cosmos", "Cosmos"], ["zinnia", "Zinnias"],
-    ["peony", "Peony"], ["chrysanthemum", "Chrysanthemum"],
-    ["aster", "Asters"], ["ranunculus", "Ranunculus"], ["scabiosa", "Scabiosa"],
-    ["lisianthus", "Lisianthus"], ["periwinkle", "Periwinkle"],
-    ["orchid", "Moth orchid"], ["calla-lily", "Calla lilies"], ["hydrangea", "Hydrangea"],
-    ["delphinium", "Delphinium"], ["mimosa", "Mimosa"], ["babys-breath", "Baby's breath"],
-    ["lily-of-the-valley", "Lily of the valley"], ["snapdragon", "Snapdragons"],
-  ];
-  const SIZE_MIN = 3, SIZE_MAX = 5;
+  const CRYPTOPERIOD_DAYS = 365;
+  const VIEW_TAG_RE = /^[0-9a-f]{32}$/i;
 
   const enc = new TextEncoder();
   const subtle = (self.crypto && self.crypto.subtle) || null;
@@ -483,69 +527,110 @@
   };
   const u32 = (n) => new Uint8Array([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
 
-  // ---- genome -> phenotype (the bouquet) ----
-  // a seedable PRNG so a genome always expresses the same bunch
-  function mulberry32(a) {
-    return () => {
-      a |= 0; a = (a + 0x6D2B79F5) | 0;
-      let t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-  function phenotype(genome) {
-    const seedNum = ((genome[0] << 24) | (genome[1] << 16) | (genome[2] << 8) | genome[3]) >>> 0;
-    const rand = mulberry32(seedNum);
-    const count = SIZE_MIN + Math.floor(rand() * (SIZE_MAX - SIZE_MIN + 1));
-    const deck = FLOWERS.slice();
-    for (let i = deck.length - 1; i > 0; i--) {
-      const j = Math.floor(rand() * (i + 1));
-      [deck[i], deck[j]] = [deck[j], deck[i]];
-    }
-    return deck.slice(0, count);
-  }
-
   // ---- state ----
-  let state = null; // { label, gen, genome, lineage:[{gen,fp,key}] }
+  // { mode: "sketch"|"view", label, gen, genome, viewTag, lineage:[{gen,fp,key}] }
+  let state = null;
+  let storageAgeDays = 0;
+  let liveTimer = null;
+  let bouquetFrame = null;
+  let bouquetLabel = null;
 
   const els = {
     bouquet: document.getElementById("bouquet"),
     panel: document.getElementById("panel"),
     lineage: document.getElementById("lineage"),
     seed: document.getElementById("seed"),
+    ageSlider: document.getElementById("ageSlider"),
+    healthReadout: document.getElementById("healthReadout"),
+    liveTick: document.getElementById("liveTick"),
+    rotateStorage: document.getElementById("rotateStorage"),
   };
 
-  function renderBouquet(genome) {
-    const picks = phenotype(genome);                 // which species, read from the genome
-    const mix = picks.map(([file]) => file).join(",");
-    const names = picks.map(([, name]) => name).join(" · ");
-    // Seed the engine from the genome too, so the same genome grows the same bunch.
-    const seed = hex(genome).slice(0, 12);
+  function currentHealth() {
+    return clampHealth(1 - storageAgeDays / CRYPTOPERIOD_DAYS);
+  }
+
+  function updateHealthUI({ syncIframe = true } = {}) {
+    const h = currentHealth();
+    const m = wiltingMetrics(h);
+    const pct = Math.round(h * 100);
+    els.ageSlider.value = String(Math.round(storageAgeDays));
+    els.healthReadout.innerHTML =
+      `<span class="health-badge ${m.state}">${pct}% ${m.state}</span> · day ${Math.round(storageAgeDays)} of ${CRYPTOPERIOD_DAYS}` +
+      (m.state === "expired" ? " (rotate storage key)" : "");
+    if (syncIframe && bouquetFrame && bouquetFrame.contentWindow) {
+      bouquetFrame.contentWindow.postMessage({ type: "kf:health", health: h }, "*");
+    }
+    syncLocationHash();
+  }
+
+  function renderBouquet(viewTag, epoch) {
+    const pheno = phenotypeFromTag(viewTag);
+    const mix = pheno.species.join(",");
+    const names = pheno.labels.join(" · ");
+    const h = currentHealth();
+    const hStr = h.toFixed(3).replace(/\.?0+$/, (s) => (s.startsWith(".") ? "" : s)) || "1";
+
     els.bouquet.classList.remove("feature");
     els.bouquet.classList.add("bundle");
+
+    if (bouquetFrame && bouquetFrame.contentWindow && bouquetFrame.dataset.loaded === "1") {
+      bouquetFrame.contentWindow.postMessage(
+        { type: "kf:update", view: viewTag, mix, seed: viewTag, health: h, epoch },
+        "*"
+      );
+      if (bouquetLabel) bouquetLabel.innerHTML = "<b>" + names + "</b>";
+      return;
+    }
+
     els.bouquet.innerHTML = "";
     const cell = document.createElement("div");
     cell.className = "stem";
     const frame = document.createElement("iframe");
-    frame.src = "flowers/bundle.html?mix=" + encodeURIComponent(mix) + "&seed=" + encodeURIComponent(seed);
-    frame.title = "a bunch of " + picks.length;
-    frame.loading = "lazy"; frame.setAttribute("scrolling", "no");
+    frame.src = `flowers/bundle.html?mix=${encodeURIComponent(mix)}&view=${encodeURIComponent(viewTag)}&health=${encodeURIComponent(hStr)}&epoch=${encodeURIComponent(epoch)}`;
+    frame.title = "a bunch of " + pheno.count;
+    frame.loading = "eager";
+    frame.setAttribute("scrolling", "no");
+    frame.addEventListener("load", () => {
+      frame.dataset.loaded = "1";
+      frame.contentWindow?.postMessage({ type: "kf:health", health: currentHealth() }, "*");
+    });
     const label = document.createElement("div");
-    label.className = "label"; label.innerHTML = "<b>" + names + "</b>";
+    label.className = "label";
+    label.innerHTML = "<b>" + names + "</b>";
     cell.append(frame, label);
     els.bouquet.append(cell);
+    bouquetFrame = frame;
+    bouquetLabel = label;
   }
 
   function renderPanel(noteHtml, keyHex) {
+    if (state.mode === "view") {
+      els.panel.innerHTML = `
+        <div class="row"><span class="k">Mode</span><span class="v"><span class="gen-badge">public view tag (L5)</span> · epoch ${state.gen}</span></div>
+        <div class="row"><span class="k">Public view</span><span class="v hex">${escapeHtml(state.viewTag)}</span></div>
+        <div class="row"><span class="k">Species</span><span class="v">${escapeHtml(phenotypeFromTag(state.viewTag).labels.join(" · "))}</span></div>
+        <div class="row"><span class="k">Mechanic</span><span class="note">${noteHtml}</span></div>`;
+      return;
+    }
     els.panel.innerHTML = `
       <div class="row"><span class="k">Visual seed</span><span class="v">${escapeHtml(state.label)}</span></div>
       <div class="row"><span class="k">Generation</span><span class="v"><span class="gen-badge">gen ${state.gen}</span></span></div>
       <div class="row"><span class="k">Genome hash</span><span class="v hex">${hex(state.genome)}</span></div>
+      <div class="row"><span class="k">Public view</span><span class="v hex">${escapeHtml(state.viewTag)}</span></div>
       <div class="row"><span class="k">HKDF msg key</span><span class="v key">${keyHex}</span></div>
       <div class="row"><span class="k">Mechanic</span><span class="note">${noteHtml}</span></div>`;
   }
 
   function renderLineage() {
+    if (state.mode === "view") {
+      els.lineage.innerHTML =
+        `<h4>Public view snapshot</h4>` +
+        `<ol><li class="now"><span class="g">epoch ${state.gen}</span>` +
+        `<span class="fp">view ${escapeHtml(state.viewTag)}</span>` +
+        `<span class="ky">no secret key material present</span></li></ol>`;
+      return;
+    }
     const rows = state.lineage.slice(-7);
     const hidden = state.lineage.length - rows.length;
     els.lineage.innerHTML =
@@ -553,33 +638,60 @@
       `<ol>` + rows.map((e) => {
         const now = (state.lineage.indexOf(e) === state.lineage.length - 1);
         return `<li class="${now ? "now" : ""}"><span class="g">gen ${e.gen}</span>` +
-          `<span class="fp">fp ${e.fp}&hellip;</span><span class="ky">key ${e.key}&hellip;</span></li>`;
+          `<span class="fp">view ${e.fp}&hellip;</span><span class="ky">key ${e.key}&hellip;</span></li>`;
       }).join("") + `</ol>`;
   }
 
   async function commit(noteHtml) {
     const key = await hkdf(state.genome, `keyflower/msg/${state.label}#${state.gen}`);
-    state.lineage.push({ gen: state.gen, fp: hex(state.genome).slice(0, 16), key: hex(key).slice(0, 16) });
-    renderBouquet(state.genome);
+    const viewBytes = await hkdf(state.genome, `living/epoch/view/${state.gen}`, 16);
+    state.viewTag = hex(viewBytes);
+    state.lineage.push({ gen: state.gen, fp: state.viewTag.slice(0, 16), key: hex(key).slice(0, 16) });
+    renderBouquet(state.viewTag, state.gen);
     renderPanel(noteHtml, hex(key));
     renderLineage();
+    syncLocationHash();
   }
 
-  // ---- the three verbs ----
-  async function plant(seedStr) {
-    const root = await sha256(enc.encode(seedStr));
-    state = { label: seedStr, gen: 0, genome: root, lineage: [] };
-    updateHash(seedStr);
-    await commit(`<b>Mechanic 01 (deterministic plant):</b> planted <b>${escapeHtml(seedStr)}</b> at generation 0. ` +
+  function loadPublicView(tagHex, epoch = 0) {
+    stopLiveTicks();
+    const clean = tagHex.trim().toLowerCase();
+    state = { mode: "view", label: clean, gen: Number.isFinite(Number(epoch)) ? Number(epoch) : 0, genome: null, viewTag: clean, lineage: [] };
+    renderBouquet(clean, state.gen);
+    renderPanel(
+      `<b>Milestone L5 (public view tag):</b> rendered directly from a 16-byte <code>LivingFlower.view()</code> / <code>viewTag()</code> output. ` +
+      `Both the species mix and every stem's layout and colour follow this tag deterministically, while revealing zero bits of the root or storage key.`,
+      null
+    );
+    renderLineage();
+    syncLocationHash();
+  }
+
+  // ---- the verbs ----
+  async function plant(inputStr) {
+    const trimmed = inputStr.trim();
+    if (VIEW_TAG_RE.test(trimmed)) {
+      loadPublicView(trimmed, 0);
+      return;
+    }
+    const root = await sha256(enc.encode(trimmed));
+    state = { mode: "sketch", label: trimmed, gen: 0, genome: root, viewTag: "", lineage: [] };
+    await commit(`<b>Mechanic 01 (deterministic plant):</b> planted <b>${escapeHtml(trimmed)}</b> at generation 0. ` +
       `Anyone with this seed gets the same starting genome and bouquet (0 bits of secrecy); in the real CLI, fresh CSPRNG entropy is mixed in via HKDF-SHA384.`);
   }
 
-  async function grow() {
+  async function grow(fromTimer = false) {
     if (!state) return;
+    if (state.mode === "view") {
+      // Stepping from a pasted public view tag starts a fresh sketch rooted on that tag
+      const root = await sha256(enc.encode(state.viewTag));
+      state = { mode: "sketch", label: state.viewTag.slice(0, 12), gen: state.gen, genome: root, viewTag: state.viewTag, lineage: [] };
+    }
     state.gen += 1;
     state.genome = await sha256(concat(state.genome, u32(state.gen)));
-    await commit(`<b>Mechanic 02 (one-way growth):</b> stepped to <b>gen ${state.gen}</b>. ` +
-      `The new root and HKDF message key cannot be rewound to <b>gen ${state.gen - 1}</b> (forward secrecy), while stored files stay safe under the flower's separate storage key.`);
+    const verb = fromTimer ? "Living tick (visual model)" : "Mechanic 02 (one-way growth)";
+    await commit(`<b>${verb}:</b> stepped to <b>gen ${state.gen}</b>. ` +
+      `The new root, public view tag, and HKDF message key cannot be rewound to <b>gen ${state.gen - 1}</b> (forward secrecy), while stored files stay safe under the separate storage key.`);
   }
 
   function randomSeed() {
@@ -591,6 +703,10 @@
 
   async function pollinate() {
     if (!state) return;
+    stopLiveTicks();
+    if (state.mode === "view") {
+      await plant(state.viewTag.slice(0, 12));
+    }
     const peerSeed = randomSeed();
     const peerRoot = await sha256(enc.encode(peerSeed));
     const selfRoot = state.genome;
@@ -598,18 +714,48 @@
     const [x, y] = hex(selfRoot) <= hex(peerRoot) ? [selfRoot, peerRoot] : [peerRoot, selfRoot];
     const shared = await sha256(concat(x, y));
     const selfFp = hex(selfRoot).slice(0, 12), peerFp = hex(peerRoot).slice(0, 12);
-    state = { label: `${state.label} ⧛ ${peerSeed}`, gen: 0, genome: shared, lineage: [] };
+    state = { mode: "sketch", label: `${state.label} ⧛ ${peerSeed}`, gen: 0, genome: shared, viewTag: "", lineage: [] };
     await commit(`<b>Mechanic 04 (commutative pollination):</b> crossed self&nbsp;${selfFp}&hellip; with peer <b>${escapeHtml(peerSeed)}</b> (${peerFp}&hellip;) in sorted order. ` +
       `Both sides derive the same shared root and shared storage key off the wire with no Diffie-Hellman.`);
+  }
+
+  function stopLiveTicks() {
+    if (liveTimer) {
+      clearInterval(liveTimer);
+      liveTimer = null;
+    }
+    els.liveTick.classList.remove("live-on");
+    els.liveTick.textContent = "Live ticks: off";
+  }
+
+  function toggleLiveTicks() {
+    if (liveTimer) {
+      stopLiveTicks();
+      return;
+    }
+    els.liveTick.classList.add("live-on");
+    els.liveTick.textContent = "Live ticks: on";
+    liveTimer = setInterval(() => { grow(true); }, 3500);
   }
 
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, (c) => (
       { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
-  function updateHash(seedStr) {
+
+  function syncLocationHash() {
+    if (!state) return;
     const url = new URL(location.href);
-    url.hash = "seed=" + encodeURIComponent(seedStr);
+    const p = new URLSearchParams();
+    if (state.mode === "view") {
+      p.set("view", state.viewTag);
+      if (state.gen) p.set("epoch", String(state.gen));
+    } else {
+      p.set("seed", state.label);
+    }
+    const h = currentHealth();
+    if (h < 0.999) p.set("health", h.toFixed(3).replace(/\.?0+$/, ""));
+    url.hash = p.toString();
     history.replaceState(null, "", url);
   }
 
@@ -619,15 +765,46 @@
       `<span class="note">Web Crypto needs a secure context (https or localhost). ` +
       `Open this page over https or http://localhost to run the live visual model.</span></div>`;
   } else {
-    document.getElementById("plant").addEventListener("click", () => plant(els.seed.value.trim() || randomSeed()));
-    document.getElementById("grow").addEventListener("click", grow);
+    document.getElementById("plant").addEventListener("click", () => { stopLiveTicks(); plant(els.seed.value.trim() || randomSeed()); });
+    document.getElementById("grow").addEventListener("click", () => grow(false));
     document.getElementById("pollinate").addEventListener("click", pollinate);
-    els.seed.addEventListener("keydown", (e) => { if (e.key === "Enter") plant(els.seed.value.trim() || randomSeed()); });
+    els.liveTick.addEventListener("click", toggleLiveTicks);
+    els.seed.addEventListener("keydown", (e) => { if (e.key === "Enter") { stopLiveTicks(); plant(els.seed.value.trim() || randomSeed()); } });
 
-    const fromHash = new URLSearchParams(location.hash.slice(1)).get("seed");
-    const initial = fromHash || randomSeed();
-    els.seed.value = initial;
-    plant(initial);
+    els.ageSlider.addEventListener("input", () => {
+      storageAgeDays = Number(els.ageSlider.value) || 0;
+      updateHealthUI();
+    });
+    document.querySelectorAll(".health-presets button[data-days]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        storageAgeDays = Number(btn.dataset.days) || 0;
+        updateHealthUI();
+      });
+    });
+    els.rotateStorage.addEventListener("click", () => {
+      storageAgeDays = 0;
+      updateHealthUI();
+    });
+
+    const hashParams = new URLSearchParams(location.hash.slice(1));
+    const queryParams = new URLSearchParams(location.search);
+    const initHealth = hashParams.get("health") ?? queryParams.get("health");
+    if (initHealth != null && initHealth !== "") {
+      storageAgeDays = Math.round((1 - clampHealth(initHealth)) * CRYPTOPERIOD_DAYS);
+    }
+    updateHealthUI({ syncIframe: false });
+
+    const fromView = hashParams.get("view") ?? queryParams.get("view");
+    const fromEpoch = hashParams.get("epoch") ?? queryParams.get("epoch") ?? "0";
+    const fromSeed = hashParams.get("seed") ?? queryParams.get("seed");
+    if (fromView && VIEW_TAG_RE.test(fromView.trim())) {
+      els.seed.value = fromView.trim();
+      loadPublicView(fromView.trim(), Number(fromEpoch) || 0);
+    } else {
+      const initial = fromSeed || randomSeed();
+      els.seed.value = initial;
+      plant(initial);
+    }
   }
 })();
 </script>

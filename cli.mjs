@@ -3,6 +3,7 @@
 //
 //   kf plant [--label NAME] [--grow N] [--bind] [--provider P] [--recovery FILE] [-f FILE] [--force]
 //   kf info  [-f FILE]
+//   kf view  [--json] [-f FILE]
 //   kf bind  [--provider P] [--recovery FILE] [--force] [-f FILE]
 //   kf unbind [-f FILE]
 //   kf grow  -n N [-f FILE]
@@ -43,8 +44,9 @@ import { writeAtomic } from "./src/fs.mjs";
 import { createInterface } from "node:readline";
 import {
   plant, grow, pollen, pollinate, verifyPollen, messageKey, backup, restore,
-  identityFingerprint, migrate, bindFlower, unbindFlower, isHardwareBound,
+  identityFingerprint, viewTag, migrate, bindFlower, unbindFlower, isHardwareBound,
 } from "./keyflower.mjs";
+import { phenotypeFromTag, wiltingMetrics, buildRenderUrls } from "./site/flowers/lib/phenotype.mjs";
 import { formatBindingInfo, defaultProviderId } from "./src/hwkey.mjs";
 import { suite as getSuite, randomBytes, seal, open, pubToWire } from "./src/suite.mjs";
 import {
@@ -479,6 +481,7 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
   kf plant [--label NAME] [--grow N] [--bind] [--provider tpm2|mock] [--recovery FILE] [-f FILE] [--force]
                                                             plant & press a new flower (--bind locks to device hardware)
   kf info  [-f FILE]                                        show label, generation, identity, storage & binding
+  kf view  [--json] [-f FILE]                               show public L5 view tag, species mix & wilting health
   kf bind  [--provider tpm2|mock] [--recovery FILE] [--force] [-f FILE]
                                                             bind an existing v2 flower to device hardware (L4)
   kf unbind [-f FILE]                                       remove hardware binding (requires the bound device)
@@ -864,10 +867,55 @@ async function main() {
       const pass = await promptHidden("Passphrase: ");
       const f = loadFlower(file, pass);
       const fp = identityFingerprint(f);
+      const tag = viewTag(f);
+      const pheno = phenotypeFromTag(tag);
+      const cnsa = getSuite(f.suite).cnsa2;
+      const cp = cnsa ? cryptoperiodStatus(f) : null;
+      const wilt = cp ? wiltingMetrics(cp.health) : null;
       console.log(`label:      ${f.label}\nsuite:      ${getSuite(f.suite).label}\ngeneration: ${f.generation}\nseed:       ${f.seed}\n` +
         `identity:   ${fp ?? "none (v1 flowers have no identity; run kf migrate)"}\n` +
-        `storage:    ${getSuite(f.suite).cnsa2 ? storageLine(cryptoperiodStatus(f)) : "none (v1 files are sealed under the root)"}\n` +
+        `view:       ${tag} (${pheno.labels.join(" · ")}${wilt ? `; ${Math.round(wilt.health * 100)}% ${wilt.state}` : ""})\n` +
+        `storage:    ${cp ? storageLine(cp) : "none (v1 files are sealed under the root)"}\n` +
         `bound to:   ${formatBindingInfo(f.hw)}\nfile:       ${file}`);
+      return;
+    }
+
+    case "view": {
+      const pass = await promptHidden("Passphrase: ");
+      const f = loadFlower(file, pass);
+      const cnsa = getSuite(f.suite).cnsa2;
+      const tag = viewTag(f);
+      const pheno = phenotypeFromTag(tag);
+      const cp = cnsa ? cryptoperiodStatus(f) : null;
+      const wilt = wiltingMetrics(cp ? cp.health : 1);
+      const urls = buildRenderUrls({ view: tag, health: wilt.health, epoch: f.generation });
+      if (opts.json) {
+        console.log(JSON.stringify({
+          label: f.label,
+          suite: f.suite,
+          epoch: f.generation,
+          view: tag,
+          species: pheno.species,
+          labels: pheno.labels,
+          health: wilt.health,
+          state: wilt.state,
+          storage: cp,
+          urls,
+        }));
+      } else {
+        const healthLine = cp
+          ? `${(wilt.health * 100).toFixed(1)}% (${wilt.state}; ${Math.floor(cp.ageDays)} of ${cp.cryptoperiodDays} days used${cp.expired ? " — EXPIRED: kf storage rotate" : ""})`
+          : "n/a (v1 flowers have no storage keyring)";
+        console.log(
+          `label:      ${f.label}\n` +
+          `epoch:      ${f.generation}\n` +
+          `view:       ${tag}\n` +
+          `species:    ${pheno.labels.join(" · ")}\n` +
+          `health:     ${healthLine}\n` +
+          `render:     ${urls.bundle}\n` +
+          `explainer:  ${urls.explainer}`
+        );
+      }
       return;
     }
 
@@ -1273,9 +1321,11 @@ async function main() {
         tickCount++;
         lastEpoch = e.epoch;
         const h = getHealth();
+        const pheno = phenotypeFromTag(e.view);
+        const w = wiltingMetrics(h.health);
         emit(
-          { event: "tick", epoch: e.epoch, view: e.view, storage: h },
-          `🌼 tick  epoch ${e.epoch}  view ${e.view}  storage-health ${(h.health * 100).toFixed(1)}%`,
+          { event: "tick", epoch: e.epoch, view: e.view, species: pheno.species, healthState: w.state, storage: h },
+          `🌼 tick  epoch ${e.epoch}  view ${e.view}  storage-health ${(h.health * 100).toFixed(1)}% (${w.state})`,
         );
         if (maxTicks != null && tickCount >= maxTicks) shutdown("ticks");
       });
@@ -1298,7 +1348,7 @@ async function main() {
           if (stopped) return;
           lastEpoch = e.epoch;
           emit(
-            { event: "migrated", received: e.received, epoch: e.epoch, view: e.view },
+            { event: "migrated", received: e.received, epoch: e.epoch, view: e.view, species: phenotypeFromTag(e.view).species },
             `🌼 migrated (#${e.received}, epoch ${e.epoch}, view ${e.view})`,
           );
           if (maxMigrations != null && e.received >= maxMigrations) shutdown("migrations");
@@ -1310,6 +1360,9 @@ async function main() {
       }
 
       const startHealth = getHealth();
+      const startView = living.view();
+      const startPheno = phenotypeFromTag(startView);
+      const startWilt = wiltingMetrics(startHealth.health);
       emit(
         {
           event: "start",
@@ -1318,7 +1371,9 @@ async function main() {
           identity: living.identity,
           bound: boundProvider,
           epoch: living.epoch,
-          view: living.view(),
+          view: startView,
+          species: startPheno.species,
+          healthState: startWilt.state,
           intervalMs,
           storage: startHealth,
           ...(migration ? {
@@ -1376,9 +1431,13 @@ async function main() {
           }
           if (op === ":view") {
             const h = getHealth();
+            const v = living.view();
+            const pheno = phenotypeFromTag(v);
+            const w = wiltingMetrics(h.health);
+            const urls = buildRenderUrls({ view: v, health: w.health, epoch: living.epoch });
             emit(
-              { event: "view", epoch: living.epoch, view: living.view(), storage: h },
-              `epoch ${living.epoch}  view ${living.view()}  storage-health ${(h.health * 100).toFixed(1)}%`,
+              { event: "view", epoch: living.epoch, view: v, species: pheno.species, labels: pheno.labels, healthState: w.state, storage: h, urls },
+              `epoch ${living.epoch}  view ${v}  species ${pheno.labels.join(" · ")}  storage-health ${(h.health * 100).toFixed(1)}% (${w.state})`,
               { toStdout: true },
             );
             prompt();

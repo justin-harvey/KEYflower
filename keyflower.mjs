@@ -195,6 +195,17 @@ export function identityFingerprint(flowerOrPollen) {
   return fingerprint(getSuite(flowerOrPollen.suite ?? flowerOrPollen.v ?? CURRENT), pub);
 }
 
+// Public 16-byte visual tag for the flower's current epoch (milestone L5).
+// Matches LivingFlower.view() byte-for-byte: HKDF under the dedicated
+// "living/epoch/view" label, so showing or sharing it reveals nothing about
+// the root key, storage keyring, or any session/message key.
+export function viewTag(flower) {
+  const s = getSuite(flower.suite);
+  const salt = Buffer.alloc(8);
+  salt.writeBigUInt64BE(BigInt(flower.generation));
+  return hkdf(s, flower.rootKey, salt, "living/epoch/view", 16).toString("hex");
+}
+
 // Grow the flower one or more generations. This is the SYMMETRIC RATCHET:
 //   - the genome mutates (deterministic diffusion — the mixer)
 //   - fresh entropy taps are folded in (the real secret: CSPRNG / a pollen grain /

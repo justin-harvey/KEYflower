@@ -14,6 +14,8 @@
 //
 // PIXI is expected on the global (loaded via the CDN <script> tag in the host page).
 
+import { makePrng, clampHealth, wiltingMetrics, applyWiltRgb, lerpRgbHex } from "./phenotype.mjs";
+
 const COLS = 130, ROWS = 130;        // ascii grid
 const CW = 6, CH = 10;               // pixel size of one character cell
 const SS = 2;                        // supersampling per cell
@@ -33,7 +35,6 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
 const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 const easeOutBack = (t) => { const c1 = 1.4, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
-const rnd = (a, b) => a + Math.random() * (b - a);
 const deg = Math.PI / 180;
 const normAngle = (a) => ((((a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
 const mixColor = (a, b, m, shade = 1) => {
@@ -54,27 +55,29 @@ function paintParts(handle, m) {
     part.tint = mixColor(from[part.role], to[part.role], mm, part.shade ?? 1);
   }
 }
-function colorTick(handle, local) {
+function colorTick(handle, local, rand, speed = 1) {
   if (!handle || !handle.palette || !handle.parts) return;
   const pal = handle.palette;
   if (handle._init === undefined) {
-    if (handle.colorFrom === undefined) handle.colorFrom = (Math.random() * pal.length) | 0;
+    if (handle.colorFrom === undefined) handle.colorFrom = (rand() * pal.length) | 0;
     handle.colorTo = handle.colorFrom;
     handle._nextChangeAt = FIRST_CHANGE;
     paintParts(handle, 1);
     handle._init = true;
   }
-  if (!handle._changing && local >= handle._nextChangeAt) {
+  if (speed <= 0) return;
+  const effLocal = local * speed;
+  if (!handle._changing && effLocal >= handle._nextChangeAt) {
     handle.colorFrom = handle.colorTo;
-    do { handle.colorTo = (Math.random() * pal.length) | 0; }
+    do { handle.colorTo = (rand() * pal.length) | 0; }
     while (pal.length > 1 && handle.colorTo === handle.colorFrom);
-    handle._changing = { start: local };
+    handle._changing = { start: effLocal };
   }
   if (handle._changing) {
-    const raw = clamp01((local - handle._changing.start) / FADE_TIME);
+    const raw = clamp01((effLocal - handle._changing.start) / FADE_TIME);
     paintParts(handle, easeInOut(raw));
     handle.pulse = Math.sin(raw * Math.PI) * (handle.pulseAmt || 0);
-    if (raw >= 1) { handle.pulse = 0; handle._changing = null; handle._nextChangeAt = local + HOLD_TIME; }
+    if (raw >= 1) { handle.pulse = 0; handle._changing = null; handle._nextChangeAt = effLocal + HOLD_TIME; }
   }
 }
 
@@ -93,10 +96,19 @@ function makeLeaf(PIXI, len, wide = 0.17, color = 0x2f9a35, vein = 0xb6f08a) {
  * Grow a bouquet into the page.
  * @param {Array} defs   - [{ species, x, y, L, d }] : which flower, where its head sits, its radius, start delay
  * @param {Object} registry - { [name]: speciesModule }
+ * @param {Object} [options] - { seed?: string|number|null, health?: number }
  */
-export async function run(defs, registry) {
+export async function run(defs, registry, options = {}) {
   const PIXI = globalThis.PIXI;
   if (!PIXI) throw new Error("PIXI global not found; load the pixi.js <script> before the engine.");
+
+  let activeDefs = defs;
+  let activeSeed = options.seed ?? null;
+  let currentHealth = clampHealth(options.health);
+  let targetHealth = currentHealth;
+
+  let sceneRand = makePrng(activeSeed);
+  const rnd = (a, b) => a + sceneRand() * (b - a);
 
   const api = {
     PIXI, clamp01, lerp, easeOutCubic, easeInOut, easeOutBack, rnd, deg, normAngle,
@@ -131,9 +143,13 @@ export async function run(defs, registry) {
       l.removeChildren().forEach((c) => c.destroy({ children: true })));
     flowers = [];
 
+    // Re-seed per build so replay() and identical ?seed/?view inputs always
+    // reproduce the exact same stems, leaves, head geometry, and colours.
+    sceneRand = makePrng(activeSeed);
+
     // draw back-to-front: heads higher up (smaller y) sit behind
-    const sorted = [...defs].sort((a, b) => a.y - b.y);
-    sorted.forEach((def) => {
+    const sorted = [...activeDefs].sort((a, b) => a.y - b.y);
+    sorted.forEach((def, idx) => {
       const species = registry[def.species];
       if (!species) throw new Error(`unknown species: ${def.species}`);
 
@@ -145,7 +161,7 @@ export async function run(defs, registry) {
       // leaves along the stem (species picks size + splay)
       const lf = species.leaf || {};
       const stops = lf.stops || [0.22, 0.4, 0.58];
-      const firstSide = Math.random() < 0.5 ? 1 : -1;
+      const firstSide = sceneRand() < 0.5 ? 1 : -1;
       const leaves = stops.map((t, i) => {
         const leaf = makeLeaf(PIXI, rnd(lf.lenMin ?? 170, lf.lenMax ?? 230), lf.wide ?? 0.26);
         leaf.t = t; leaf.side = i % 2 ? -firstSide : firstSide;
@@ -164,8 +180,12 @@ export async function run(defs, registry) {
       // the species fills `inner` and returns its private handle (parts + state)
       const handle = species.buildHead(inner, def.L, api);
 
+      // Per-flower deterministic colour stream so palette transitions stay stable
+      const colorRand = makePrng(activeSeed != null && activeSeed !== "" ? `${activeSeed}:color:${idx}` : null);
+      const lean = def.x < BASE.x - 4 ? -1 : def.x > BASE.x + 4 ? 1 : (idx % 2 === 0 ? 1 : -1);
+
       flowers.push({
-        def, species, sx, sy, ctrl, stemG, leaves, head, inner, handle,
+        def, species, sx, sy, ctrl, stemG, leaves, head, inner, handle, colorRand, lean,
         splay: (lf.splayDeg ?? 48) * deg,
         stemWidth: species.stemWidth ?? 16,
         headScaleY: species.headScaleY ?? 0.92,
@@ -174,64 +194,85 @@ export async function run(defs, registry) {
     });
   }
 
-  const bez = (f, t) => {
+  // Compute stem Bezier with optional cryptoperiod wilting sag.
+  const stemShape = (f, wilt, p) => {
+    const sag = p;
+    const tx = f.def.x + f.lean * wilt.stemSagX * sag;
+    const ty = f.def.y + wilt.stemSagY * sag;
+    const cx = f.ctrl.x + f.lean * wilt.stemSagX * 0.45 * sag;
+    const cy = f.ctrl.y + wilt.stemSagY * 0.35 * sag;
+    return { tx, ty, cx, cy };
+  };
+  const bez = (f, t, sh) => {
     const u = 1 - t;
     return {
-      x: u * u * f.sx + 2 * u * t * f.ctrl.x + t * t * f.def.x,
-      y: u * u * f.sy + 2 * u * t * f.ctrl.y + t * t * f.def.y,
+      x: u * u * f.sx + 2 * u * t * sh.cx + t * t * sh.tx,
+      y: u * u * f.sy + 2 * u * t * sh.cy + t * t * sh.ty,
     };
   };
-  const bezAngle = (f, t) => {
+  const bezAngle = (f, t, sh) => {
     const u = 1 - t;
-    const dx = 2 * u * (f.ctrl.x - f.sx) + 2 * t * (f.def.x - f.ctrl.x);
-    const dy = 2 * u * (f.ctrl.y - f.sy) + 2 * t * (f.def.y - f.ctrl.y);
+    const dx = 2 * u * (sh.cx - f.sx) + 2 * t * (sh.tx - sh.cx);
+    const dy = 2 * u * (sh.cy - f.sy) + 2 * t * (sh.ty - sh.cy);
     return Math.atan2(dx, -dy);
   };
 
   function updateScene(t) {
+    // Smoothly approach targetHealth when adjusted interactively via setHealth().
+    const dh = targetHealth - currentHealth;
+    if (Math.abs(dh) > 0.0005) currentHealth += dh * 0.14;
+    else currentHealth = targetHealth;
+
+    const wilt = wiltingMetrics(currentHealth);
+    const leafTint = lerpRgbHex(0xffffff, 0xc8b878, wilt.wilt);
+
     flowers.forEach((f) => {
       const local = t - f.def.d;
       const p = easeInOut(clamp01(local / STEM_TIME));
-      const o = easeOutBack(clamp01((local - BLOOM_DELAY) / BLOOM_TIME));
-      const oc = clamp01(o);
-      const sway = Math.sin(t * 1.3 + f.swayPhase) * 0.02;
+      const rawO = easeOutBack(clamp01((local - BLOOM_DELAY) / BLOOM_TIME));
+      const o = rawO * wilt.bloomCap;
+      const oc = clamp01(rawO) * wilt.bloomCap;
+      const sway = Math.sin(t * 1.3 + f.swayPhase) * 0.02 * wilt.swayAmp;
+      const sh = stemShape(f, wilt, p);
 
       // generic colour drift (species that declare a palette), then any custom
       // per-frame state the species wants; either may set handle.pulse
-      colorTick(f.handle, local);
+      colorTick(f.handle, local, f.colorRand, wilt.colorCycleSpeed);
       f.species.tick?.(f.handle, local, api);
-      const pulse = f.handle.pulse || 0;
+      const pulse = (f.handle.pulse || 0) * (1 - wilt.wilt * 0.8);
 
       // stem: polyline up to p
       f.stemG.clear();
       if (p > 0.001) {
         const N = 28, n = Math.max(2, Math.ceil(N * p));
         const pts = [];
-        for (let i = 0; i <= n; i++) pts.push(bez(f, (i / n) * p));
+        for (let i = 0; i <= n; i++) pts.push(bez(f, (i / n) * p, sh));
         f.stemG.moveTo(pts[0].x, pts[0].y);
         pts.forEach((q) => f.stemG.lineTo(q.x, q.y));
-        f.stemG.stroke({ width: f.stemWidth, color: 0x2a8a2e, cap: "round", join: "round" });
+        f.stemG.stroke({ width: f.stemWidth, color: wilt.stemColor, cap: "round", join: "round" });
         f.stemG.moveTo(pts[0].x - 2, pts[0].y);
         pts.forEach((q) => f.stemG.lineTo(q.x - 2, q.y));
-        f.stemG.stroke({ width: 3, color: 0x8fe07a, alpha: 0.7, cap: "round", join: "round" });
+        f.stemG.stroke({ width: 3, color: wilt.stemHighlight, alpha: 0.7, cap: "round", join: "round" });
       }
 
       // leaves
       f.leaves.forEach((leaf) => {
         const g = easeOutCubic(clamp01((p - leaf.t) / 0.25));
-        const q = bez(f, leaf.t);
+        const q = bez(f, leaf.t, sh);
         leaf.x = q.x; leaf.y = q.y;
-        leaf.rotation = bezAngle(f, leaf.t) + leaf.side * f.splay + sway * 2;
-        leaf.scale.set(g);
+        leaf.rotation = bezAngle(f, leaf.t, sh) + leaf.side * (f.splay + wilt.leafDroopRad) + sway * 2;
+        leaf.scale.set(g * wilt.leafScale);
+        leaf.tint = leafTint;
       });
 
-      // head: bud at stem tip, then bloom
-      const tip = bez(f, p);
+      // head: bud at stem tip, then bloom (+ gravity droop as storage key ages)
+      const tip = bez(f, p, sh);
       f.head.visible = p > 0.05;
       f.head.x = tip.x; f.head.y = tip.y;
-      const aligned = bezAngle(f, Math.max(p, 0.02));
-      // most heads nod to a fixed resting tilt as they open; some stay upright on the stem
-      f.head.rotation = (f.species.nod === false ? aligned : lerp(aligned, f.head.finalRot, easeInOut(oc))) + sway;
+      const aligned = bezAngle(f, Math.max(p, 0.02), sh);
+      const baseRot = f.species.nod === false ? aligned : lerp(aligned, f.head.finalRot, easeInOut(clamp01(rawO)));
+      const droop = f.lean * (f.species.nod === false ? wilt.uprightDroopRad * easeInOut(p) : wilt.droopRad * easeInOut(clamp01(rawO)));
+      f.head.rotation = baseRot + droop + sway;
       const budScale = lerp(f.species.budMin ?? 0.18, 1, o) * (1 + pulse);
       f.inner.scale.set(budScale, budScale * f.headScaleY);
 
@@ -249,9 +290,15 @@ export async function run(defs, registry) {
   const sprite = new PIXI.Sprite(PIXI.Texture.from(ascii));
   app.stage.addChild(sprite);
 
-  const stars = [...Array(90)].map(() => ({
-    c: Math.floor(rnd(0, COLS)), r: Math.floor(rnd(0, ROWS)), ph: rnd(0, 6.28), sp: rnd(0.8, 2.4),
-  }));
+  let stars = [];
+  function buildStars() {
+    const starRand = makePrng(activeSeed != null && activeSeed !== "" ? `${activeSeed}:stars` : null);
+    const srnd = (a, b) => a + starRand() * (b - a);
+    stars = [...Array(90)].map(() => ({
+      c: Math.floor(srnd(0, COLS)), r: Math.floor(srnd(0, ROWS)), ph: srnd(0, 6.28), sp: srnd(0.8, 2.4),
+    }));
+  }
+  buildStars();
 
   function readPixels() {
     const res = app.renderer.extract.pixels({ target: rt });
@@ -286,7 +333,11 @@ export async function run(defs, registry) {
         R *= inv; G *= inv; B *= inv;
         const lum = 0.299 * R + 0.587 * G + 0.114 * B;
         if (lum < 14) continue;
-        let idx = Math.round(clamp01(lum / 215) * (RAMP.length - 1));
+        if (currentHealth < 0.999) {
+          [R, G, B] = applyWiltRgb(R, G, B, currentHealth);
+        }
+        const postLum = 0.299 * R + 0.587 * G + 0.114 * B;
+        let idx = Math.round(clamp01(postLum / 215) * (RAMP.length - 1));
         const j = Math.random();
         if (j < 0.08) idx = Math.max(0, idx - 1); else if (j > 0.94) idx = Math.min(RAMP.length - 1, idx + 1);
         const k = 1.25;
@@ -297,9 +348,23 @@ export async function run(defs, registry) {
     sprite.texture.source.update();
   }
 
-  /* ---------- run / replay ---------- */
+  /* ---------- run / replay / live controls ---------- */
   let t0 = performance.now();
   function replay() { buildScene(); t0 = performance.now(); }
+  function setHealth(nextHealth, { immediate = false } = {}) {
+    targetHealth = clampHealth(nextHealth);
+    if (immediate) currentHealth = targetHealth;
+  }
+  function getHealth() { return targetHealth; }
+  function setDefs(nextDefs, { seed: nextSeed, health: nextHealth } = {}) {
+    if (Array.isArray(nextDefs) && nextDefs.length > 0) activeDefs = nextDefs;
+    if (nextSeed !== undefined) {
+      activeSeed = nextSeed;
+      buildStars();
+    }
+    if (nextHealth !== undefined) setHealth(nextHealth);
+    replay();
+  }
   buildScene();
 
   app.ticker.add(() => {
@@ -311,5 +376,5 @@ export async function run(defs, registry) {
   window.addEventListener("keydown", (e) => { if (e.key.toLowerCase() === "r") replay(); });
   window.addEventListener("pointerdown", replay);
 
-  return { app, replay };
+  return { app, replay, setHealth, getHealth, setDefs };
 }

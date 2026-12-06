@@ -631,4 +631,14 @@ section("16. Living flower CLI (`kf live` & air-gapped file-drop migration)");
   if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
 }
 
+// ---------------------------------------------------------------------------
+// 17. L5 genome-driven rendering & cryptoperiod wilting
+// ---------------------------------------------------------------------------
+section("17. L5 genome-driven rendering & cryptoperiod wilting");
+{
+  const r = spawnSync(process.execPath, [join(ROOT, "test", "l5-render.mjs")], { encoding: "utf8" });
+  check(r.status === 0, "test/l5-render.mjs exits clean");
+  if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
+}
+
 console.log(`\n${fail ? "✗" : "✓"} ${pass} passed, ${fail} failed.`);

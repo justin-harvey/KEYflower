@@ -21,7 +21,7 @@ one of them, and `test/kat.mjs` pins the exact byte outputs in [CRYPTO.md](./CRY
 
 ### Shipped today
 - **Post-quantum CLI keystore (`cli.mjs`, `keyflower.mjs`, `storage.mjs`, `src/fs.mjs`):** Passphrase-wrapped keyfiles (`0600`, atomic writes via `writeAtomic`), binary-safe `KFLW` file encryption under a stable per-flower storage keyring (`kf storage list|rotate|prune`) plus explicit `--epoch` root-sealed files, forward-secret epoch rotation (`kf grow`), and CNSA 2.0 suite v2 (`kf migrate` / `kf reseal`).
-- **Living KEYflower L1–L4 & `kf live` CLI (`living.mjs`, `storage.mjs`, `migration.mjs`, `src/hwkey.mjs`, `cli.mjs`):** Continuously evolving in-memory `LivingFlower` with CSPRNG taps on a timer (`kf live`, never serialized, wiped on exit; `--repl --json` for ephemeral epoch keys), stable AES-256 storage keyring with per-file HKDF-SHA384 keys and 365-day cryptoperiod so growth never locks out files, timer-driven ML-KEM-1024 + ML-DSA-87 automatic migration between paired flowers over `0600` file-drop spools (`kf live prekey` + `kf live --peer --inbox --outbox`), and optional **device hardware binding (L4)** via Linux TPM 2.0 (`kf plant --bind`, `kf bind`, `kf unbind`, optional `--recovery <file>`).
+- **Living KEYflower L1–L5 & `kf live` / `kf view` CLI (`living.mjs`, `storage.mjs`, `migration.mjs`, `src/hwkey.mjs`, `site/flowers/lib/phenotype.mjs`, `cli.mjs`):** Continuously evolving in-memory `LivingFlower` with CSPRNG taps on a timer (`kf live`, never serialized, wiped on exit; `--repl --json` for ephemeral epoch keys), stable AES-256 storage keyring with per-file HKDF-SHA384 keys and 365-day cryptoperiod so growth never locks out files, timer-driven ML-KEM-1024 + ML-DSA-87 automatic migration between paired flowers over `0600` file-drop spools (`kf live prekey` + `kf live --peer --inbox --outbox`), optional **device hardware binding (L4)** via Linux TPM 2.0 (`kf plant --bind`, `kf bind`, `kf unbind`, optional `--recovery <file>`), and **genome-driven rendering & cryptoperiod wilting (L5)** (`viewTag()`, `kf view [--json]`, deterministic `?seed`/`?view` stem/color rendering and continuous `?health` wilting in `site/flowers/` and `site/bouquet.html`).
 - **Air-gapped agentic communication (zero internet, zero PKI, zero broker):** Combine air-gapped out-of-band pollination (Animated QR fountain, GGwave acoustic audio, USB/file drop, or LAN WebRTC) with TPM-bound flowers (`kf bind`), RAM-only living epoch keys and file-drop re-keying (`kf live`), and deny-by-default (`--policy`) ML-KEM-1024 double-ratcheted MCP/agent tunnels (`kf mcp`, `kf tunnel`, `kf chat live`) over local `stdio`, Unix domain sockets (`0600`), or isolated LAN TCP. *(Honest scope: air-gapped means zero external network, CA, or broker dependencies — your chosen local medium moves the authenticated ciphertext; the ratchet remains unaudited and stock Node 24 has no FIPS 140-3 provider.)*
 - **Out-of-band pollination & transports:** Signed `ML-DSA-87` pollen exchange with `--expect` fingerprint pinning via CLI pipes (`kf pollen -o - | kf pollinate --peer -`) or browser transport skins in `site/pollinate.html` (Animated QR fountain, serverless WebRTC LAN, and GGwave acoustic — see [TRANSPORTS.md](./site/lib/TRANSPORTS.md)).
 - **Two-party KEM double ratchet (`ratchet.mjs`, `session.mjs`):** `ML-KEM-1024` + `HKDF-SHA384` + `AES-256-GCM` with `ML-DSA-87`-signed prekeys, opt-in `X25519` hybrid (`--hybrid`), and interactive/piped `kf chat start|send|recv|live`.
@@ -229,7 +229,7 @@ claim — security is at least the stronger of the two legs. Design and honest
 caveats: **[RATCHET-DESIGN.md](./RATCHET-DESIGN.md)**. It implements a known
 pattern and is **not an audited protocol**.
 
-## The living flower (L1–L4)
+## The living flower (L1–L5)
 
 Inspired by galapa-git's continuously evolving islands, `living.mjs` keeps a
 flower alive in memory and grows it on a timer. Every tick mutates the genome
@@ -242,6 +242,7 @@ node storage.mjs                 # L2: stable storage keyring self-test
 node migration.mjs               # L3: two flowers re-keying on timers (in-memory + file drop)
 node src/hwkey.mjs               # L4: hardware KEK provider self-test (mock + simulated TPM)
 KEYFLOWER_HW=tpm2 npm run test:hw # L4: verify against a real Linux TPM 2.0 (/dev/tpmrm0)
+npm run test:l5                  # L5: deterministic view-tag rendering & cryptoperiod wilting
 ```
 
 - **L1 (`living.mjs`):** a stolen RAM snapshot holds the current epoch's keys
@@ -264,6 +265,16 @@ KEYFLOWER_HW=tpm2 npm run test:hw # L4: verify against a real Linux TPM 2.0 (/de
   its passphrase to another machine fails with a clear hardware error; optional
   `--recovery <file>` exports a passphrase-only offline backup. See
   [CRYPTO.md](./CRYPTO.md) §11.
+- **L5 (`site/flowers/lib/phenotype.mjs`, `site/flowers/lib/engine.mjs`, `kf view`):**
+  every flower derives a public 16-byte `viewTag()` (byte-identical to
+  `LivingFlower.view()`, domain-separated under `"living/epoch/view"` so it
+  reveals zero bits of any key) that deterministically drives both species
+  selection and per-stem layout/color in `site/flowers/bundle.html` and
+  `site/bouquet.html`. Separately, `cryptoperiodStatus().health` (`1.0` fresh →
+  `0.0` expired) drives continuous visual wilting (stem sag, head/leaf droop,
+  tighter petals, muted dry tones) as a non-secret cue to run
+  `kf storage rotate` + `kf reseal`. Run `kf view [--json]` for any flower's
+  public visual descriptor and viewer links.
 
 ## Threat model & non-goals
 
