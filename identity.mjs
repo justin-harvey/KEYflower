@@ -30,12 +30,22 @@
 //   - Suite digest over payload bytes (supports buffered and streaming inputs),
 //     zero-secret and redundant-fingerprint refusal, optional CRL hook, and
 //     `--expect` / `@alias` (`sign` scope) pinning.
+//
+// Milestone ID4: Challenge-Response Proof of Possession (`*.challenge.json`,
+// `*.proof.json`, max 16 KiB / 32 KiB).
+//   - Domain-separated signature: UTF-8(`${s.domain}/id-proof\n${canonical(body)}`).
+//   - Single-use 32-byte CSPRNG nonces (64 lowercase hex chars), bounded TTL
+//     (`1s..300s`, default `60s`), configurable clock skew (default `30s`),
+//     exact `audience` match (relay defense), optional channel `binding`,
+//     zero-secret & redundant-fingerprint refusal, optional CRL hook, and
+//     stateful `createChallengeVerifier` with single-use consumption & expiry sweep.
 
 import { readFileSync, statSync } from "node:fs";
 import { writeAtomic } from "./src/fs.mjs";
 import {
   suite as getSuite,
   CURRENT,
+  randomBytes,
   digest,
   createHasher,
   canonical,
@@ -55,6 +65,21 @@ export const DETACHED_SIG_PURPOSE = "id-sign";
 export const DETACHED_SIG_MAX_BYTES = 32 * 1024;
 export const DEFAULT_SIGN_CONTEXT = "file";
 export const MAX_CONTEXT_LEN = 128;
+
+export const ID_CHALLENGE_KIND = "keyflower/id-challenge/v1";
+export const ID_PROOF_KIND = "keyflower/id-proof/v1";
+export const ID_PROOF_PURPOSE = "id-proof";
+export const ID_CHALLENGE_MAX_BYTES = 16 * 1024;
+export const ID_PROOF_MAX_BYTES = 32 * 1024;
+export const CHALLENGE_NONCE_BYTES = 32;
+export const MIN_CHALLENGE_TTL_SEC = 1;
+export const MAX_CHALLENGE_TTL_SEC = 300;
+export const DEFAULT_CHALLENGE_TTL_SEC = 60;
+export const DEFAULT_CLOCK_SKEW_SEC = 30;
+export const MAX_CLOCK_SKEW_SEC = 300;
+export const MAX_AUDIENCE_LEN = 256;
+export const MAX_BINDING_LEN = 512;
+export const DEFAULT_MAX_PENDING_CHALLENGES = 10_000;
 
 export const TRUST_STORE_VERSION = 1;
 export const TRUST_STORE_KIND = "keyflower/trusted-peers/v1";
@@ -89,6 +114,8 @@ const PROTO_POLLUTION_SET = new Set(PROTO_POLLUTION_KEYS);
 const TRUST_SCOPE_SET = new Set(TRUST_SCOPES);
 const TRUST_STORE_TOP_KEYS = new Set(["v", "kind", "peers"]);
 const TRUST_PEER_KEYS = new Set(["suite", "identity", "fingerprint", "scopes", "addedAt", "expiresAt", "note"]);
+const CHALLENGE_KEYS = new Set(["v", "kind", "nonce", "audience", "issuedAt", "expiresAt", "binding"]);
+const PROOF_BODY_KEYS = new Set(["v", "kind", "nonce", "audience", "issuedAt", "expiresAt", "binding", "identity"]);
 const DAY_MS = 86_400_000;
 const MAX_JSON_DEPTH = 16;
 
@@ -96,8 +123,11 @@ const MAX_JSON_DEPTH = 16;
 const UTC_ISO_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?Z$/;
 const CANONICAL_B64_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 const FINGERPRINT_HEX_RE = /^[0-9a-f]{32}$/;
+const CHALLENGE_NONCE_HEX_RE = /^[0-9a-f]{64}$/;
 const LOWER_HEX_RE = /^[0-9a-f]+$/;
 const ASCII_CONTEXT_RE = /^[\x20-\x7e]{1,128}$/;
+const ASCII_AUDIENCE_RE = /^[\x20-\x7e]{1,256}$/;
+const ASCII_BINDING_RE = /^[\x20-\x7e]{1,512}$/;
 const ALIAS_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const DIGEST_HEX_LEN_BY_SUITE = new Map();
 
@@ -1330,4 +1360,550 @@ export async function verifyArtifactStream(
     fingerprint: fp,
     signedAt: body.signedAt,
   };
+}
+
+// ---------------------------------------------------------------------------
+// ID4: Challenge-Response Proof of Possession (`*.challenge.json`, `*.proof.json`)
+// ---------------------------------------------------------------------------
+
+const idProofMessage = (s, body) => Buffer.from(`${s.domain}/${ID_PROOF_PURPOSE}\n${canonical(body)}`, "utf8");
+
+export function validateAudience(audience) {
+  if (typeof audience !== "string" || !ASCII_AUDIENCE_RE.test(audience) || audience.trim().length === 0) {
+    throw new Error(
+      `audience must be a non-empty printable ASCII string (1..${MAX_AUDIENCE_LEN} chars, no control characters)`,
+    );
+  }
+  return audience;
+}
+
+export function validateChannelBinding(binding) {
+  if (typeof binding !== "string" || !ASCII_BINDING_RE.test(binding) || binding.trim().length === 0) {
+    throw new Error(
+      `binding must be a non-empty printable ASCII string (1..${MAX_BINDING_LEN} chars, no control characters)`,
+    );
+  }
+  return binding;
+}
+
+export function validateChallengeNonce(nonce, fieldName = "nonce") {
+  if (typeof nonce !== "string" || !CHALLENGE_NONCE_HEX_RE.test(nonce)) {
+    throw new Error(`${fieldName} must be ${CHALLENGE_NONCE_BYTES * 2} lowercase hex characters (${CHALLENGE_NONCE_BYTES} bytes)`);
+  }
+  return nonce;
+}
+
+function validateChallengeTtlSec(ttlSec) {
+  if (
+    typeof ttlSec !== "number"
+    || !Number.isFinite(ttlSec)
+    || ttlSec < MIN_CHALLENGE_TTL_SEC
+    || ttlSec > MAX_CHALLENGE_TTL_SEC
+  ) {
+    throw new Error(`ttlSec must be a finite number in [${MIN_CHALLENGE_TTL_SEC}, ${MAX_CHALLENGE_TTL_SEC}]`);
+  }
+  return ttlSec;
+}
+
+function validateClockSkewSec(clockSkewSec) {
+  if (
+    typeof clockSkewSec !== "number"
+    || !Number.isFinite(clockSkewSec)
+    || clockSkewSec < 0
+    || clockSkewSec > MAX_CLOCK_SKEW_SEC
+  ) {
+    throw new Error(`clockSkewSec must be a finite number in [0, ${MAX_CLOCK_SKEW_SEC}]`);
+  }
+  return clockSkewSec;
+}
+
+function coerceBoundedObject(input, { maxBytes, label }) {
+  if (typeof input === "string" || Buffer.isBuffer(input) || input instanceof Uint8Array) {
+    return parseBoundedJson(input, { maxBytes, label });
+  }
+  if (isPlainObject(input)) {
+    assertNoProtoPollution(input, { label });
+    let serialized;
+    try {
+      serialized = JSON.stringify(input);
+    } catch {
+      throw new TypeError(`${label} object is not JSON-serializable`);
+    }
+    const byteLength = Buffer.byteLength(serialized, "utf8");
+    if (byteLength > maxBytes) {
+      throw new RangeError(`${label} exceeds maximum size of ${maxBytes} bytes (got ${byteLength})`);
+    }
+    return input;
+  }
+  throw new TypeError(`${label} must be a JSON string, Buffer, Uint8Array, or plain object`);
+}
+
+function validateChallengeLifetime(issuedMs, expiresMs, label) {
+  const lifetimeMs = expiresMs - issuedMs;
+  if (lifetimeMs < MIN_CHALLENGE_TTL_SEC * 1000 || lifetimeMs > MAX_CHALLENGE_TTL_SEC * 1000) {
+    throw new Error(
+      `${label} TTL must be between ${MIN_CHALLENGE_TTL_SEC}s and ${MAX_CHALLENGE_TTL_SEC}s`,
+    );
+  }
+}
+
+// Parse and strictly validate an ID4 challenge document.
+export function parseChallenge(challengeInput) {
+  const doc = coerceBoundedObject(challengeInput, {
+    maxBytes: ID_CHALLENGE_MAX_BYTES,
+    label: "identity challenge",
+  });
+  if (!isPlainObject(doc)) {
+    throw new Error("identity challenge must be a JSON object");
+  }
+  assertNoForbiddenSecrets(doc, { label: "identity challenge" });
+  if (Object.hasOwn(doc, "fingerprint")) {
+    throw new Error("identity challenge must not carry a redundant fingerprint field");
+  }
+  for (const k of Object.keys(doc)) {
+    if (!CHALLENGE_KEYS.has(k)) {
+      throw new Error(`identity challenge contains unexpected property "${k}"`);
+    }
+  }
+  if (doc.kind !== ID_CHALLENGE_KIND) {
+    throw new Error(`unexpected identity challenge kind "${doc.kind}" (expected "${ID_CHALLENGE_KIND}")`);
+  }
+  const s = requireSigSuite(doc.v);
+  const nonce = validateChallengeNonce(doc.nonce, "nonce");
+  const audience = validateAudience(doc.audience);
+  const issuedMs = parseUtcIso(doc.issuedAt, "issuedAt");
+  const expiresMs = parseUtcIso(doc.expiresAt, "expiresAt");
+  validateChallengeLifetime(issuedMs, expiresMs, "identity challenge");
+
+  let binding;
+  if (Object.hasOwn(doc, "binding")) {
+    binding = validateChannelBinding(doc.binding);
+  }
+
+  return {
+    s,
+    issuedMs,
+    expiresMs,
+    challenge: {
+      v: s.id,
+      kind: ID_CHALLENGE_KIND,
+      nonce,
+      audience,
+      issuedAt: doc.issuedAt,
+      expiresAt: doc.expiresAt,
+      ...(binding !== undefined ? { binding } : {}),
+    },
+  };
+}
+
+// Create a fresh nonce-bound ID4 proof-of-possession challenge.
+export function createChallenge({
+  audience,
+  ttlSec = DEFAULT_CHALLENGE_TTL_SEC,
+  binding,
+  suite = CURRENT,
+  now = Date.now(),
+} = {}) {
+  const s = requireSigSuite(suite);
+  const cleanAudience = validateAudience(audience);
+  const cleanTtl = validateChallengeTtlSec(ttlSec);
+  const issuedMs = resolveNowMs(now);
+  const expiresMs = issuedMs + Math.round(cleanTtl * 1000);
+
+  let cleanBinding;
+  if (binding !== undefined) {
+    if (binding === null) {
+      throw new TypeError("binding must be omitted when unset (never null)");
+    }
+    cleanBinding = validateChannelBinding(binding);
+  }
+
+  const challenge = {
+    v: s.id,
+    kind: ID_CHALLENGE_KIND,
+    nonce: randomBytes(CHALLENGE_NONCE_BYTES).toString("hex"),
+    audience: cleanAudience,
+    issuedAt: new Date(issuedMs).toISOString(),
+    expiresAt: new Date(expiresMs).toISOString(),
+    ...(cleanBinding !== undefined ? { binding: cleanBinding } : {}),
+  };
+
+  const bytes = Buffer.byteLength(JSON.stringify(challenge), "utf8");
+  if (bytes > ID_CHALLENGE_MAX_BYTES) {
+    throw new RangeError(`identity challenge exceeds maximum size of ${ID_CHALLENGE_MAX_BYTES} bytes (got ${bytes})`);
+  }
+  return challenge;
+}
+
+// Sign an ID4 challenge with a v2+ flower's identity keypair under `keyflower/v2/id-proof\n`.
+export function proveChallenge(
+  flower,
+  challengeInput,
+  {
+    expectAudience = null,
+    expectBinding = undefined,
+    now = Date.now(),
+    clockSkewSec = DEFAULT_CLOCK_SKEW_SEC,
+  } = {},
+) {
+  if (!flower || typeof flower !== "object") {
+    throw new TypeError("proveChallenge requires a flower object");
+  }
+  const s = requireSigSuite(flower.suite);
+  if (!flower.identity || typeof flower.identity.pub !== "string" || typeof flower.identity.priv !== "string") {
+    throw new Error("this flower has no identity keypair (run kf migrate)");
+  }
+  assertCanonicalBase64(flower.identity.pub, "flower.identity.pub");
+
+  const { s: challengeSuite, challenge, issuedMs, expiresMs } = parseChallenge(challengeInput);
+  if (challengeSuite.id !== s.id) {
+    throw new Error(`challenge requires suite v${challengeSuite.id}, but flower uses suite v${s.id}`);
+  }
+
+  if (expectAudience != null) {
+    const cleanExpectedAud = validateAudience(expectAudience);
+    if (challenge.audience !== cleanExpectedAud) {
+      throw new Error(`challenge audience is "${challenge.audience}", expected "${cleanExpectedAud}"`);
+    }
+  }
+  if (expectBinding !== undefined && expectBinding !== null) {
+    const cleanExpectedBinding = validateChannelBinding(expectBinding);
+    if (challenge.binding !== cleanExpectedBinding) {
+      throw new Error(
+        `challenge binding ${challenge.binding === undefined ? "is missing" : `is "${challenge.binding}"`}, expected "${cleanExpectedBinding}"`,
+      );
+    }
+  }
+
+  const nowMs = resolveNowMs(now);
+  const skewMs = validateClockSkewSec(clockSkewSec) * 1000;
+  if (nowMs > expiresMs + skewMs) {
+    throw new Error(`identity challenge expired at ${challenge.expiresAt}`);
+  }
+  if (issuedMs > nowMs + skewMs) {
+    throw new Error(`identity challenge issuedAt ${challenge.issuedAt} is in the future`);
+  }
+
+  // Construct strictly from explicit public allowlist — never spread `flower` or untrusted inputs.
+  const body = {
+    v: s.id,
+    kind: ID_PROOF_KIND,
+    nonce: challenge.nonce,
+    audience: challenge.audience,
+    issuedAt: challenge.issuedAt,
+    expiresAt: challenge.expiresAt,
+    ...(challenge.binding !== undefined ? { binding: challenge.binding } : {}),
+    identity: flower.identity.pub,
+  };
+
+  assertNoForbiddenSecrets(body, { label: "identity proof" });
+
+  const sig = signWire(s, flower.identity.priv, idProofMessage(s, body));
+  const proof = { ...body, sig };
+
+  const bytes = Buffer.byteLength(JSON.stringify(proof), "utf8");
+  if (bytes > ID_PROOF_MAX_BYTES) {
+    throw new RangeError(`identity proof exceeds maximum size of ${ID_PROOF_MAX_BYTES} bytes (got ${bytes})`);
+  }
+  return proof;
+}
+
+function validateProofStructure(doc) {
+  if (!isPlainObject(doc)) {
+    throw new Error("identity proof must be a JSON object");
+  }
+  assertNoForbiddenSecrets(doc, { label: "identity proof" });
+  if (Object.hasOwn(doc, "fingerprint")) {
+    throw new Error("identity proof must not carry a redundant fingerprint field (fingerprints are derived from identity)");
+  }
+  if (doc.kind !== ID_PROOF_KIND) {
+    throw new Error(`unexpected identity proof kind "${doc.kind}" (expected "${ID_PROOF_KIND}")`);
+  }
+  const s = requireSigSuite(doc.v);
+  validateChallengeNonce(doc.nonce, "nonce");
+  validateAudience(doc.audience);
+  const issuedMs = parseUtcIso(doc.issuedAt, "issuedAt");
+  const expiresMs = parseUtcIso(doc.expiresAt, "expiresAt");
+  validateChallengeLifetime(issuedMs, expiresMs, "identity proof");
+  if (Object.hasOwn(doc, "binding")) {
+    validateChannelBinding(doc.binding);
+  }
+  assertCanonicalBase64(doc.identity, "identity");
+  assertCanonicalBase64(doc.sig, "sig");
+  return { s, issuedMs, expiresMs };
+}
+
+// Strictly verify an ID4 proof of possession (stateless verification against
+// required `audience`, bounded TTL, clock skew, optional original `challenge`,
+// optional `expectedNonce`, optional channel `binding`, CRL hook, and pinning).
+// For single-use nonce replay defense, use `createChallengeVerifier`.
+export function verifyChallengeProof(
+  proofInput,
+  {
+    audience,
+    challenge = null,
+    expectedNonce = null,
+    binding = undefined,
+    expectFingerprint = null,
+    expectIdentity = null,
+    isRevoked = null,
+    now = Date.now(),
+    clockSkewSec = DEFAULT_CLOCK_SKEW_SEC,
+  } = {},
+) {
+  const cleanAudience = validateAudience(audience);
+  const nowMs = resolveNowMs(now);
+  const skewMs = validateClockSkewSec(clockSkewSec) * 1000;
+
+  let parsedChallenge = null;
+  if (challenge != null) {
+    parsedChallenge = parseChallenge(challenge).challenge;
+    if (parsedChallenge.audience !== cleanAudience) {
+      throw new Error(`challenge audience is "${parsedChallenge.audience}", expected "${cleanAudience}"`);
+    }
+  }
+
+  let cleanExpectedNonce = null;
+  if (expectedNonce != null) {
+    cleanExpectedNonce = validateChallengeNonce(expectedNonce, "expectedNonce");
+    if (parsedChallenge && parsedChallenge.nonce !== cleanExpectedNonce) {
+      throw new Error("expectedNonce does not match challenge nonce");
+    }
+  }
+
+  let hasExplicitBinding = false;
+  let cleanExpectedBinding;
+  if (binding !== undefined && binding !== null) {
+    hasExplicitBinding = true;
+    cleanExpectedBinding = validateChannelBinding(binding);
+    if (parsedChallenge && parsedChallenge.binding !== cleanExpectedBinding) {
+      throw new Error(
+        `challenge binding ${parsedChallenge.binding === undefined ? "is missing" : `is "${parsedChallenge.binding}"`}, expected "${cleanExpectedBinding}"`,
+      );
+    }
+  }
+
+  const doc = coerceBoundedObject(proofInput, {
+    maxBytes: ID_PROOF_MAX_BYTES,
+    label: "identity proof",
+  });
+  const { s, issuedMs, expiresMs } = validateProofStructure(doc);
+
+  // Strip ONLY `sig` before canonicalizing so no unauthenticated field can ride inside.
+  const { sig, ...body } = doc;
+  if (!verifyWire(s, body.identity, idProofMessage(s, body), sig)) {
+    throw new Error("identity proof signature is invalid (tampered, corrupt, or wrong key type)");
+  }
+
+  for (const k of Object.keys(body)) {
+    if (!PROOF_BODY_KEYS.has(k)) {
+      throw new Error(`identity proof contains unexpected property "${k}"`);
+    }
+  }
+
+  const fp = fingerprint(s, body.identity);
+  if (typeof isRevoked === "function" && isRevoked(fp)) {
+    throw new Error(`identity proof signer ${fp} is revoked`);
+  }
+
+  if (expectFingerprint != null) {
+    const expectedNorm = normalizeFingerprint(expectFingerprint);
+    const actualNorm = normalizeFingerprint(fp);
+    if (actualNorm !== expectedNorm) {
+      throw new Error(`identity proof fingerprint is ${fp}, expected ${expectFingerprint}`);
+    }
+  }
+
+  if (expectIdentity != null) {
+    if (typeof expectIdentity !== "string" || body.identity !== expectIdentity) {
+      throw new Error(`identity proof public key does not match pinned identity (fingerprint ${fp})`);
+    }
+  }
+
+  if (body.audience !== cleanAudience) {
+    throw new Error(`identity proof audience is "${body.audience}", expected "${cleanAudience}"`);
+  }
+
+  if (parsedChallenge) {
+    if (body.v !== parsedChallenge.v) {
+      throw new Error(`identity proof suite v${body.v} does not match challenge suite v${parsedChallenge.v}`);
+    }
+    if (body.nonce !== parsedChallenge.nonce) {
+      throw new Error("identity proof nonce does not match challenge nonce");
+    }
+    if (body.issuedAt !== parsedChallenge.issuedAt || body.expiresAt !== parsedChallenge.expiresAt) {
+      throw new Error("identity proof timestamps do not match challenge");
+    }
+    if (body.binding !== parsedChallenge.binding) {
+      throw new Error("identity proof channel binding does not match challenge");
+    }
+  }
+
+  if (cleanExpectedNonce !== null && body.nonce !== cleanExpectedNonce) {
+    throw new Error("identity proof nonce does not match expected nonce");
+  }
+
+  if (hasExplicitBinding) {
+    if (body.binding !== cleanExpectedBinding) {
+      throw new Error(
+        `identity proof binding ${body.binding === undefined ? "is missing" : `is "${body.binding}"`}, expected "${cleanExpectedBinding}"`,
+      );
+    }
+  } else if (!parsedChallenge && body.binding !== undefined) {
+    throw new Error("identity proof carries a channel binding, but verifier did not specify expected binding");
+  }
+
+  if (nowMs > expiresMs + skewMs) {
+    throw new Error(`identity proof expired at ${body.expiresAt}`);
+  }
+  if (issuedMs > nowMs + skewMs) {
+    throw new Error(`identity proof issuedAt ${body.issuedAt} is in the future`);
+  }
+
+  return {
+    valid: true,
+    suite: s.id,
+    kind: body.kind,
+    nonce: body.nonce,
+    audience: body.audience,
+    issuedAt: body.issuedAt,
+    expiresAt: body.expiresAt,
+    binding: body.binding ?? null,
+    identity: body.identity,
+    fingerprint: fp,
+  };
+}
+
+// Stateful single-use challenge-response verifier (ID-DESIGN.md §4.4).
+// Stores issued nonces with `{ audience, expiresAt, binding? }`, sweeps expired
+// entries automatically, refuses forged proofs without consuming valid pending
+// nonces, and deletes each nonce immediately upon first valid verification.
+export function createChallengeVerifier({
+  audience,
+  defaultTtlSec = DEFAULT_CHALLENGE_TTL_SEC,
+  clockSkewSec = DEFAULT_CLOCK_SKEW_SEC,
+  suite = CURRENT,
+  maxPending = DEFAULT_MAX_PENDING_CHALLENGES,
+  isRevoked = null,
+} = {}) {
+  const s = requireSigSuite(suite);
+  const cleanAudience = validateAudience(audience);
+  const cleanDefaultTtl = validateChallengeTtlSec(defaultTtlSec);
+  const cleanSkewSec = validateClockSkewSec(clockSkewSec);
+  const skewMs = cleanSkewSec * 1000;
+  if (!Number.isInteger(maxPending) || maxPending < 1) {
+    throw new Error("maxPending must be a positive integer");
+  }
+  if (isRevoked !== null && typeof isRevoked !== "function") {
+    throw new TypeError("isRevoked must be a function or null");
+  }
+
+  const pending = new Map();
+
+  function sweep(now = Date.now()) {
+    const nowMs = resolveNowMs(now);
+    let removed = 0;
+    for (const [nonce, entry] of pending) {
+      if (nowMs > entry.expiresMs + skewMs) {
+        pending.delete(nonce);
+        removed++;
+      }
+    }
+    return removed;
+  }
+
+  function issue({ ttlSec = cleanDefaultTtl, binding, now = Date.now() } = {}) {
+    const nowMs = resolveNowMs(now);
+    sweep(nowMs);
+    if (pending.size >= maxPending) {
+      throw new RangeError(`challenge verifier reached maximum pending challenges (${maxPending})`);
+    }
+    const challenge = createChallenge({
+      audience: cleanAudience,
+      ttlSec,
+      binding,
+      suite: s.id,
+      now: nowMs,
+    });
+    const issuedMs = parseUtcIso(challenge.issuedAt, "issuedAt");
+    const expiresMs = parseUtcIso(challenge.expiresAt, "expiresAt");
+    pending.set(challenge.nonce, { challenge, issuedMs, expiresMs });
+    return challenge;
+  }
+
+  function verify(
+    proofInput,
+    {
+      expectFingerprint = null,
+      expectIdentity = null,
+      binding = undefined,
+      isRevoked: callIsRevoked = null,
+      now = Date.now(),
+    } = {},
+  ) {
+    const nowMs = resolveNowMs(now);
+    if (callIsRevoked !== null && typeof callIsRevoked !== "function") {
+      throw new TypeError("isRevoked must be a function or null");
+    }
+
+    // Parse and validate proof envelope before consulting pending nonce map.
+    const doc = coerceBoundedObject(proofInput, {
+      maxBytes: ID_PROOF_MAX_BYTES,
+      label: "identity proof",
+    });
+    validateProofStructure(doc);
+
+    if (doc.audience !== cleanAudience) {
+      throw new Error(`identity proof audience is "${doc.audience}", expected "${cleanAudience}"`);
+    }
+
+    const entry = pending.get(doc.nonce);
+
+    // Sweep other expired entries without hiding expiry diagnostics for this nonce.
+    for (const [k, e] of pending) {
+      if (k !== doc.nonce && nowMs > e.expiresMs + skewMs) {
+        pending.delete(k);
+      }
+    }
+
+    if (!entry) {
+      throw new Error("unknown, expired, or already-used challenge nonce");
+    }
+
+    if (nowMs > entry.expiresMs + skewMs) {
+      pending.delete(doc.nonce);
+      throw new Error(`identity challenge expired at ${entry.challenge.expiresAt}`);
+    }
+
+    const combinedIsRevoked = (isRevoked || callIsRevoked)
+      ? (fp) => (typeof isRevoked === "function" && isRevoked(fp))
+        || (typeof callIsRevoked === "function" && callIsRevoked(fp))
+      : null;
+
+    const result = verifyChallengeProof(doc, {
+      audience: cleanAudience,
+      challenge: entry.challenge,
+      ...(binding !== undefined ? { binding } : {}),
+      expectFingerprint,
+      expectIdentity,
+      isRevoked: combinedIsRevoked,
+      now: nowMs,
+      clockSkewSec: cleanSkewSec,
+    });
+
+    // Single-use guarantee: consume nonce only after full cryptographic verification succeeds.
+    pending.delete(doc.nonce);
+    return result;
+  }
+
+  return Object.freeze({
+    audience: cleanAudience,
+    suite: s.id,
+    defaultTtlSec: cleanDefaultTtl,
+    clockSkewSec: cleanSkewSec,
+    issue,
+    verify,
+    sweep,
+    pendingCount: () => pending.size,
+  });
 }

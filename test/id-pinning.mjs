@@ -24,6 +24,10 @@ import {
   DETACHED_SIG_KIND,
   DETACHED_SIG_MAX_BYTES,
   DEFAULT_SIGN_CONTEXT,
+  ID_CHALLENGE_KIND,
+  ID_PROOF_KIND,
+  ID_CHALLENGE_MAX_BYTES,
+  ID_PROOF_MAX_BYTES,
   TRUST_STORE_VERSION,
   TRUST_STORE_KIND,
   TRUST_STORE_MAX_BYTES,
@@ -35,6 +39,8 @@ import {
   validateAlias,
   validateScopes,
   validateSignContext,
+  validateAudience,
+  validateChannelBinding,
   digestPayload,
   digestPayloadStream,
   signArtifactDigest,
@@ -43,6 +49,11 @@ import {
   verifyArtifactDigest,
   verifyArtifact,
   verifyArtifactStream,
+  createChallenge,
+  parseChallenge,
+  proveChallenge,
+  verifyChallengeProof,
+  createChallengeVerifier,
   createTrustStore,
   parseTrustStore,
   serializeTrustStore,
@@ -1346,6 +1357,483 @@ try {
       r = kf(["id", "sign", binFile, "-f", v1File], { env: envHome });
       check(r.status === 1 && /kf migrate/.test(r.stderr),
         "kf id sign refuses legacy suite v1 flower with kf migrate guidance");
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 8. ID4 — Challenge-Response Proof of Possession (Library API)
+  // -------------------------------------------------------------------------
+  section("8. ID4 library API — challenge-response proof of possession (ID-DESIGN.md §4.4)");
+  {
+    const s = getSuite(CURRENT);
+    const alice = plant({ label: "alice-id4" });
+    const bob = plant({ label: "bob-id4" });
+    const aliceFp = identityFingerprint(alice);
+    const bobFp = identityFingerprint(bob);
+    const t0 = Date.parse("2026-12-06T08:00:00.000Z");
+    const aud = "mcp-hub:unix:///tmp/hub.sock";
+
+    // 8a. Basic challenge -> prove -> stateless verify round-trip
+    const ch1 = createChallenge({ audience: aud, now: t0 });
+    const ch2 = createChallenge({ audience: aud, now: t0 });
+    check(ch1.v === CURRENT && ch1.kind === ID_CHALLENGE_KIND && ch1.audience === aud,
+      "createChallenge produces valid v2 keyflower/id-challenge/v1");
+    check(/^[0-9a-f]{64}$/.test(ch1.nonce) && ch1.nonce !== ch2.nonce,
+      "createChallenge mints unique 32-byte (64 lowercase hex) CSPRNG nonces");
+    check(Date.parse(ch1.expiresAt) - Date.parse(ch1.issuedAt) === 60_000 && !Object.hasOwn(ch1, "binding"),
+      "createChallenge defaults to 60s TTL and omits optional binding when unset");
+
+    const proof1 = proveChallenge(alice, ch1, { now: t0 + 5_000 });
+    check(proof1.v === CURRENT && proof1.kind === ID_PROOF_KIND && proof1.nonce === ch1.nonce && proof1.audience === aud,
+      "proveChallenge produces valid v2 keyflower/id-proof/v1 bound to challenge");
+    check(!Object.hasOwn(proof1, "fingerprint") && !Object.hasOwn(proof1, "binding"),
+      "proof omits redundant fingerprint and unset optional binding");
+    check(FORBIDDEN_SECRET_KEYS.every((k) => !Object.hasOwn(proof1, k)),
+      "proof carries zero secret keys");
+
+    const ver1 = verifyChallengeProof(proof1, {
+      audience: aud,
+      challenge: ch1,
+      expectFingerprint: aliceFp,
+      expectIdentity: alice.identity.pub,
+      now: t0 + 10_000,
+    });
+    check(ver1.valid === true && ver1.fingerprint === aliceFp && ver1.nonce === ch1.nonce && ver1.binding === null,
+      "verifyChallengeProof verifies valid proof with exact audience, challenge & full SPKI pin");
+
+    // 8b. Channel binding round-trip & mismatch enforcement
+    const chanBind = "tls-exporter:e3b0c44298fc1c149afbf4c8996fb924";
+    const boundCh = createChallenge({ audience: aud, ttlSec: 30, binding: chanBind, now: t0 });
+    check(boundCh.binding === chanBind, "createChallenge includes optional channel binding");
+    const boundProof = proveChallenge(alice, boundCh, { expectAudience: aud, expectBinding: chanBind, now: t0 + 1_000 });
+    check(boundProof.binding === chanBind, "proveChallenge copies channel binding into signed proof");
+    const boundVer = verifyChallengeProof(boundProof, {
+      audience: aud,
+      binding: chanBind,
+      expectFingerprint: aliceFp,
+      now: t0 + 2_000,
+    });
+    check(boundVer.valid === true && boundVer.binding === chanBind,
+      "verifyChallengeProof succeeds when channel binding matches");
+
+    check(throws(() => verifyChallengeProof(boundProof, { audience: aud, binding: "tls-exporter:wrong", now: t0 + 2_000 }), /binding/),
+      "verifyChallengeProof rejects mismatched channel binding");
+    check(throws(() => verifyChallengeProof(boundProof, { audience: aud, now: t0 + 2_000 }), /channel binding/),
+      "stateless verifyChallengeProof rejects bound proof when verifier omits expected binding");
+    check(throws(() => verifyChallengeProof(proof1, { audience: aud, binding: chanBind, now: t0 + 2_000 }), /binding is missing/),
+      "verifyChallengeProof rejects unbound proof when verifier expects channel binding");
+    check(throws(() => proveChallenge(alice, boundCh, { expectAudience: "other-svc", now: t0 + 1_000 }), /expected "other-svc"/),
+      "proveChallenge enforces prover-side expectAudience guard");
+    check(throws(() => proveChallenge(alice, boundCh, { expectBinding: "other-binding", now: t0 + 1_000 }), /expected "other-binding"/),
+      "proveChallenge enforces prover-side expectBinding guard");
+
+    // 8c. TTL bounds (1s..300s) & clock-skew checks
+    check(createChallenge({ audience: aud, ttlSec: 1, now: t0 }).expiresAt === new Date(t0 + 1_000).toISOString(),
+      "createChallenge accepts minimum 1s TTL");
+    check(createChallenge({ audience: aud, ttlSec: 300, now: t0 }).expiresAt === new Date(t0 + 300_000).toISOString(),
+      "createChallenge accepts maximum 300s TTL");
+    for (const badTtl of [0, 0.5, -5, 301, 3600, NaN, Infinity]) {
+      check(throws(() => createChallenge({ audience: aud, ttlSec: badTtl, now: t0 }), /ttlSec/),
+        `createChallenge rejects out-of-range TTL (${badTtl})`);
+    }
+
+    const tooLongCh = { ...ch1, expiresAt: new Date(t0 + 301_000).toISOString() };
+    check(throws(() => parseChallenge(tooLongCh), /TTL must be between 1s and 300s/),
+      "parseChallenge rejects crafted challenge with TTL > 300s");
+    check(throws(() => parseChallenge({ ...ch1, expiresAt: new Date(t0 + 500).toISOString() }), /TTL must be between 1s and 300s/),
+      "parseChallenge rejects crafted challenge with TTL < 1s");
+    check(throws(() => proveChallenge(alice, tooLongCh, { now: t0 }), /TTL must be between 1s and 300s/),
+      "proveChallenge refuses challenge exceeding 300s TTL");
+
+    // Expiry & clock skew
+    check(verifyChallengeProof(proof1, { audience: aud, now: t0 + 60_000 + 29_000 }).valid === true,
+      "verifyChallengeProof allows proof within default 30s clock skew");
+    check(throws(() => verifyChallengeProof(proof1, { audience: aud, now: t0 + 60_000 + 31_000 }), /expired/),
+      "verifyChallengeProof rejects proof beyond default 30s clock skew");
+    check(throws(() => verifyChallengeProof(proof1, { audience: aud, now: t0 + 60_001, clockSkewSec: 0 }), /expired/),
+      "verifyChallengeProof with clockSkewSec=0 rejects proof 1ms past expiresAt");
+    check(throws(() => verifyChallengeProof(proof1, { audience: aud, now: t0 - 31_000 }), /in the future/),
+      "verifyChallengeProof rejects future-dated proof beyond clock skew");
+    check(throws(() => proveChallenge(alice, ch1, { now: t0 + 91_000 }), /expired/),
+      "proveChallenge refuses to sign an expired challenge");
+    check(throws(() => proveChallenge(alice, ch1, { now: t0 - 31_000 }), /in the future/),
+      "proveChallenge refuses to sign a far-future challenge");
+
+    // 8d. Audience & relay defense + validation
+    for (const badAud of ["", "   ", "svc\nline", "a".repeat(257), "svc\u00e9"]) {
+      check(throws(() => validateAudience(badAud), /audience/),
+        `validateAudience rejects invalid audience (${JSON.stringify(badAud.slice(0, 16))})`);
+    }
+    for (const badBind of ["", "   ", "b\t1", "b".repeat(513)]) {
+      check(throws(() => validateChannelBinding(badBind), /binding/),
+        `validateChannelBinding rejects invalid binding (${JSON.stringify(badBind.slice(0, 16))})`);
+    }
+    check(throws(() => verifyChallengeProof(proof1, { audience: "service-B", now: t0 + 1_000 }), /expected "service-B"/),
+      "stateless verifyChallengeProof rejects proof minted for another audience (relay defense)");
+    check(throws(() => verifyChallengeProof(proof1, { audience: aud, challenge: ch2, now: t0 + 1_000 }), /nonce does not match/),
+      "verifyChallengeProof rejects proof whose nonce does not match supplied challenge");
+
+    // 8e. Stateful createChallengeVerifier: single-use nonce, DoS safety, sweep, maxPending, CRL
+    const verifierA = createChallengeVerifier({ audience: "service-A", defaultTtlSec: 30, clockSkewSec: 5 });
+    const verifierB = createChallengeVerifier({ audience: "service-B", defaultTtlSec: 30, clockSkewSec: 5 });
+    const vCh = verifierA.issue({ binding: "chan-42", now: t0 });
+    check(verifierA.pendingCount() === 1, "createChallengeVerifier tracks issued pending nonce");
+
+    const aliceVProof = proveChallenge(alice, vCh, { now: t0 + 1_000 });
+    const bobVProof = proveChallenge(bob, vCh, { now: t0 + 1_000 });
+
+    // Cross-audience relay to verifierB fails without touching verifierA
+    check(throws(() => verifierB.verify(aliceVProof, { now: t0 + 2_000 }), /expected "service-B"/),
+      "createChallengeVerifier rejects cross-audience proof relay");
+
+    // Forged/wrong-signer/revoked/wrong-binding attempts MUST NOT burn pending nonce
+    const forgedSigBuf = Buffer.from(aliceVProof.sig, "base64");
+    forgedSigBuf[0] ^= 0xff;
+    check(throws(() => verifierA.verify({ ...aliceVProof, sig: forgedSigBuf.toString("base64") }, { now: t0 + 2_000 }), /signature is invalid/),
+      "verifierA rejects forged signature");
+    check(verifierA.pendingCount() === 1, "forged proof attempt does not burn pending nonce");
+
+    check(throws(() => verifierA.verify(bobVProof, { expectFingerprint: aliceFp, now: t0 + 2_000 }), /expected/),
+      "verifierA rejects wrong signer when expectFingerprint is pinned");
+    check(verifierA.pendingCount() === 1, "wrong-signer attempt does not burn pending nonce");
+
+    check(throws(() => verifierA.verify(aliceVProof, { isRevoked: (fp) => fp === aliceFp, now: t0 + 2_000 }), /revoked/),
+      "verifierA fails closed when call-level CRL hook flags signer");
+    check(verifierA.pendingCount() === 1, "revoked attempt does not burn pending nonce");
+
+    check(throws(() => verifierA.verify(aliceVProof, { binding: "chan-99", now: t0 + 2_000 }), /expected "chan-99"/),
+      "verifierA rejects mismatched channel binding");
+    check(verifierA.pendingCount() === 1, "binding mismatch does not burn pending nonce");
+
+    // Legitimate proof succeeds once and immediately deletes nonce
+    const okV = verifierA.verify(aliceVProof, { expectFingerprint: aliceFp, expectIdentity: alice.identity.pub, now: t0 + 3_000 });
+    check(okV.valid === true && okV.fingerprint === aliceFp && okV.binding === "chan-42",
+      "verifierA accepts legitimate proof after prior failed attempts");
+    check(verifierA.pendingCount() === 0, "verifierA immediately deletes nonce after valid verification");
+
+    // Exact replay is rejected!
+    check(throws(() => verifierA.verify(aliceVProof, { now: t0 + 4_000 }), /unknown, expired, or already-used/),
+      "single-use verifier rejects exact replay of valid proof");
+
+    // Expiry & automatic sweep
+    const expCh = verifierA.issue({ ttlSec: 10, now: t0 });
+    const expProof = proveChallenge(alice, expCh, { now: t0 + 1_000 });
+    const oldCh = verifierA.issue({ ttlSec: 10, now: t0 });
+    check(verifierA.pendingCount() === 2, "verifierA holds two pending challenges");
+    check(throws(() => verifierA.verify(expProof, { now: t0 + 16_000 }), /expired/),
+      "verifierA rejects expired pending challenge with clear expired error");
+    check(verifierA.pendingCount() === 0, "verifierA sweeps expired pending entries on verify()");
+    check(oldCh.nonce !== expCh.nonce, "each issued challenge has a distinct nonce");
+
+    // maxPending cap & verifier-level isRevoked
+    const capped = createChallengeVerifier({
+      audience: "capped-svc",
+      maxPending: 2,
+      clockSkewSec: 0,
+      isRevoked: (fp) => fp === bobFp,
+    });
+    const cap1 = capped.issue({ ttlSec: 5, now: t0 });
+    const cap2 = capped.issue({ ttlSec: 5, now: t0 });
+    check(throws(() => capped.issue({ ttlSec: 5, now: t0 + 1_000 }), /maximum pending challenges/),
+      "createChallengeVerifier enforces maxPending bound while nonces are unexpired");
+    check(capped.sweep(t0 + 6_000) === 2 && capped.pendingCount() === 0,
+      "sweep() removes expired challenges and frees capacity");
+    const cap3 = capped.issue({ ttlSec: 5, now: t0 + 6_000 });
+    const bobCapProof = proveChallenge(bob, cap3, { now: t0 + 6_500 });
+    check(throws(() => capped.verify(bobCapProof, { now: t0 + 7_000 }), /revoked/),
+      "constructor-level isRevoked CRL hook fails closed in createChallengeVerifier");
+    check(cap1.nonce !== cap2.nonce && cap3.nonce !== cap1.nonce, "reissued challenges keep distinct nonces");
+
+    // 8f. Tamper, domain separation, redundant fingerprint, secrets, proto-pollution, size bounds, key substitution, v1, L4
+    const { sig: _pSig, ...proofBody } = proof1;
+    check(throws(() => verifyChallengeProof({ ...proof1, audience: "other-aud" }, { audience: "other-aud", now: t0 + 1_000 }), /signature is invalid/),
+      "tampered audience in proof fails signature verification");
+    check(throws(() => verifyChallengeProof({ ...proof1, nonce: ch2.nonce }, { audience: aud, now: t0 + 1_000 }), /signature is invalid/),
+      "tampered nonce in proof fails signature verification");
+    check(throws(() => verifyChallengeProof({ ...proof1, expiresAt: new Date(t0 + 120_000).toISOString() }, { audience: aud, now: t0 + 1_000 }), /signature is invalid/),
+      "tampered expiresAt in proof fails signature verification");
+    check(throws(() => verifyChallengeProof({ ...proof1, extra: "injected" }, { audience: aud, now: t0 + 1_000 }), /signature is invalid/),
+      "unauthenticated extra field appended to proof is rejected");
+
+    // Validly signed proof with unexpected extra field is also rejected
+    const extraBody = { ...proofBody, extra: "signed-extra" };
+    const extraSigned = {
+      ...extraBody,
+      sig: signWire(s, alice.identity.priv, Buffer.from(`${s.domain}/id-proof\n${canonical(extraBody)}`, "utf8")),
+    };
+    check(throws(() => verifyChallengeProof(extraSigned, { audience: aud, now: t0 + 1_000 }), /unexpected property "extra"/),
+      "proof carrying an unexpected signed field is rejected");
+
+    // Domain separation: id-card, id-sign, pollen, release must not verify as id-proof
+    for (const wrongDomain of ["id-card", "id-sign", "pollen", "release"]) {
+      const wrongMsg = Buffer.from(`${s.domain}/${wrongDomain}\n${canonical(proofBody)}`, "utf8");
+      const wrongSig = signWire(s, alice.identity.priv, wrongMsg);
+      check(throws(() => verifyChallengeProof({ ...proofBody, sig: wrongSig }, { audience: aud, now: t0 + 1_000 }), /signature is invalid/),
+        `domain separation rejects proof signed under keyflower/v2/${wrongDomain}`);
+    }
+
+    // Redundant fingerprint rejected even when validly signed
+    const fpProofBody = { ...proofBody, fingerprint: aliceFp };
+    const fpProofSigned = {
+      ...fpProofBody,
+      sig: signWire(s, alice.identity.priv, Buffer.from(`${s.domain}/id-proof\n${canonical(fpProofBody)}`, "utf8")),
+    };
+    check(throws(() => verifyChallengeProof(fpProofSigned, { audience: aud, now: t0 + 1_000 }), /redundant fingerprint/),
+      "proof carrying redundant fingerprint field is rejected even when validly signed");
+
+    // Zero-secret & prototype-pollution & size-bound enforcement
+    check(throws(() => verifyChallengeProof(pollen(alice), { audience: aud, now: t0 }), /forbidden secret field "genome"/),
+      "verifyChallengeProof rejects secret pollen grain");
+    check(throws(() => parseChallenge(pollen(alice)), /exceeds maximum size of 16384/),
+      "parseChallenge rejects ~23 KiB secret pollen grain at 16 KiB pre-parse ceiling");
+    let allChallengeSecretsRejected = true;
+    for (const secretKey of FORBIDDEN_SECRET_KEYS) {
+      if (!throws(() => parseChallenge({ ...ch1, [secretKey]: "leaked" }), /forbidden secret field/)) {
+        allChallengeSecretsRejected = false;
+      }
+    }
+    check(allChallengeSecretsRejected, `all ${FORBIDDEN_SECRET_KEYS.length} forbidden secret keys rejected in challenge`);
+    let allProofSecretsRejected = true;
+    for (const secretKey of FORBIDDEN_SECRET_KEYS) {
+      if (!throws(() => verifyChallengeProof({ ...proof1, [secretKey]: "leaked" }, { audience: aud, now: t0 }), /forbidden secret field/)) {
+        allProofSecretsRejected = false;
+      }
+    }
+    check(allProofSecretsRejected, `all ${FORBIDDEN_SECRET_KEYS.length} forbidden secret keys rejected in proof`);
+
+    check(throws(() => parseChallenge(`{"__proto__":{"polluted":true},"v":2}`), /forbidden property "__proto__"/),
+      "parseChallenge rejects __proto__ prototype pollution");
+    check(throws(() => verifyChallengeProof(`{"__proto__":{"polluted":true},"v":2}`, { audience: aud, now: t0 }), /forbidden property "__proto__"/),
+      "verifyChallengeProof rejects __proto__ prototype pollution");
+    check(throws(() => parseChallenge(" ".repeat(ID_CHALLENGE_MAX_BYTES + 1)), /exceeds maximum size of 16384/),
+      "parseChallenge enforces 16 KiB ceiling before JSON.parse");
+    check(throws(() => verifyChallengeProof(" ".repeat(ID_PROOF_MAX_BYTES + 1), { audience: aud, now: t0 }), /exceeds maximum size of 32768/),
+      "verifyChallengeProof enforces 32 KiB ceiling before JSON.parse");
+
+    // Key substitution (ML-KEM, X25519, wrong peer)
+    const kemPub = pubToWire(kemKeypair(s).publicKey);
+    const dhPub = pubToWire(dhKeypair().publicKey);
+    check(throws(() => verifyChallengeProof({ ...proof1, identity: kemPub }, { audience: aud, now: t0 + 1_000 }), /signature is invalid/),
+      "ML-KEM-1024 public key substituted into proof identity is rejected");
+    check(throws(() => verifyChallengeProof({ ...proof1, identity: dhPub }, { audience: aud, now: t0 + 1_000 }), /signature is invalid/),
+      "X25519 public key substituted into proof identity is rejected");
+    check(throws(() => verifyChallengeProof({ ...proof1, identity: bob.identity.pub }, { audience: aud, now: t0 + 1_000 }), /signature is invalid/),
+      "wrong peer identity substituted into proof is rejected");
+    check(throws(() => verifyChallengeProof(proof1, { audience: aud, expectIdentity: bob.identity.pub, now: t0 + 1_000 }), /does not match pinned identity/),
+      "verifyChallengeProof rejects mismatched expectIdentity");
+
+    // Suite v1 refusal
+    if (!CNSA_ONLY) {
+      const legacy = plant({ label: "v1-id4", suite: 1 });
+      check(throws(() => createChallenge({ audience: aud, suite: 1, now: t0 }), /kf migrate/),
+        "createChallenge refuses suite v1");
+      check(throws(() => proveChallenge(legacy, ch1, { now: t0 + 1_000 }), /kf migrate/),
+        "proveChallenge refuses suite v1 flower with kf migrate guidance");
+      check(throws(() => verifyChallengeProof({ ...proof1, v: 1 }, { audience: aud, now: t0 + 1_000 }), /kf migrate/),
+        "verifyChallengeProof refuses suite v1 proof");
+    } else {
+      check(throws(() => createChallenge({ audience: aud, suite: 1, now: t0 }), /CNSA-only/),
+        "createChallenge refuses suite v1 in CNSA-only mode");
+      check(throws(() => verifyChallengeProof({ ...proof1, v: 1 }, { audience: aud, now: t0 + 1_000 }), /CNSA-only/),
+        "verifyChallengeProof refuses suite v1 proof in CNSA-only mode");
+    }
+
+    // L4 hardware-bound flower proves cleanly with zero hw metadata
+    const hwFlower = plant({ label: "hw-prover" });
+    bindFlower(hwFlower, { provider: "mock" });
+    const hwRestored = restore(backup(hwFlower, "hw-pass"), "hw-pass");
+    const hwVerifier = createChallengeVerifier({ audience: "hw-service" });
+    const hwCh = hwVerifier.issue({ now: t0 });
+    const hwProof = proveChallenge(hwRestored, hwCh, { now: t0 + 1_000 });
+    check(!Object.hasOwn(hwProof, "hw") && !JSON.stringify(hwProof).includes("mock"),
+      "L4 hardware-bound flower produces clean proof with zero hw metadata");
+    check(hwVerifier.verify(hwProof, { expectFingerprint: identityFingerprint(hwFlower), now: t0 + 2_000 }).valid === true,
+      "proof from L4 hardware-bound flower verifies cleanly through createChallengeVerifier");
+  }
+
+  // -------------------------------------------------------------------------
+  // 9. ID4 CLI E2E — `kf id challenge`, `kf id prove`, `kf id verify-proof`
+  // -------------------------------------------------------------------------
+  section("9. ID4 CLI E2E — kf id challenge, prove & verify-proof (files, pipes, auth scope & L4)");
+  {
+    const pass = "id4-cli-passphrase";
+    const kfHome = join(dir, "id4-home");
+    const envHome = { KEYFLOWER_HOME: kfHome, KEYFLOWER_PASSPHRASE: pass };
+    const aliceF = join(dir, "id4-alice.flower");
+    const bobF = join(dir, "id4-bob.flower");
+    const aliceCardF = join(dir, "id4-alice.id.json");
+    const bobCardF = join(dir, "id4-bob.id.json");
+
+    check(kf(["plant", "--label", "alice-id4", "-f", aliceF], { env: envHome }).status === 0,
+      "plant alice flower for ID4 CLI tests");
+    check(kf(["plant", "--label", "bob-id4", "-f", bobF], { env: envHome }).status === 0,
+      "plant bob flower for ID4 CLI tests");
+    check(kf(["id", "export", "-f", aliceF, "-o", aliceCardF], { env: envHome }).status === 0,
+      "export alice card for ID4 CLI tests");
+    check(kf(["id", "export", "-f", bobF, "-o", bobCardF], { env: envHome }).status === 0,
+      "export bob card for ID4 CLI tests");
+
+    const aliceFp = JSON.parse(kf(["id", "verify", aliceCardF, "--json"]).stdout).fingerprint;
+    const bobFp = JSON.parse(kf(["id", "verify", bobCardF, "--json"]).stdout).fingerprint;
+
+    check(kf(["id", "trust", "alice", aliceCardF], { env: { KEYFLOWER_HOME: kfHome } }).status === 0,
+      "trust @alice with all canonical scopes");
+    check(kf(["id", "trust", "alice-sign-only", aliceCardF, "--scopes", "sign"], { env: { KEYFLOWER_HOME: kfHome } }).status === 0,
+      "trust @alice-sign-only without auth scope");
+    check(kf(["id", "trust", "bob", bobCardF], { env: { KEYFLOWER_HOME: kfHome } }).status === 0,
+      "trust @bob for wrong-signer checks");
+
+    // 9a. File-based round-trip with --ttl & --binding
+    const chFile = join(dir, "hub.challenge.json");
+    const proofFile = join(dir, "alice.proof.json");
+    const aud = "mcp-hub:unix:///tmp/id4.sock";
+    const bindStr = "tls-exporter:99aabbcc";
+
+    let r = kf(["id", "challenge", "--audience", aud, "--ttl", "45", "--binding", bindStr, "-o", chFile]);
+    check(r.status === 0 && existsSync(chFile), "kf id challenge writes challenge file");
+    check((statSync(chFile).mode & 0o777) === 0o644, "challenge file is written mode 0644");
+
+    r = kf(["id", "prove", chFile, "--audience", aud, "--binding", bindStr, "-o", proofFile, "-f", aliceF, "--json"], {
+      env: envHome,
+    });
+    const proveSummary = r.status === 0 ? JSON.parse(r.stdout) : null;
+    check(r.status === 0 && existsSync(proofFile) && proveSummary?.proved === true && proveSummary?.fingerprint === aliceFp,
+      "kf id prove writes proof file and emits structured --json summary");
+    check((statSync(proofFile).mode & 0o777) === 0o644, "proof file is written mode 0644");
+
+    r = kf([
+      "id", "verify-proof", proofFile,
+      "--audience", aud,
+      "--challenge", chFile,
+      "--binding", bindStr,
+      "--expect", "@alice",
+      "--json",
+    ], { env: { KEYFLOWER_HOME: kfHome } });
+    const verJson = r.status === 0 ? JSON.parse(r.stdout) : null;
+    check(r.status === 0 && verJson?.valid === true && verJson?.fingerprint === aliceFp
+      && verJson?.pinnedAlias === "alice" && verJson?.binding === bindStr && verJson?.audience === aud,
+      "kf id verify-proof verifies file-based proof with --challenge, --binding & --expect @alice");
+
+    // 9b. Stdin/stdout pipeline: challenge -> prove -> verify-proof
+    const pipeCh = kf(["id", "challenge", "--audience", "pipe-svc", "-o", "-"]);
+    check(pipeCh.status === 0 && JSON.parse(pipeCh.stdout).kind === ID_CHALLENGE_KIND && pipeCh.stderr.includes("issued challenge"),
+      "kf id challenge -o - emits pure JSON challenge to stdout and status to stderr");
+
+    const pipeProof = kf(["id", "prove", "-", "-o", "-", "-f", aliceF], {
+      input: pipeCh.stdout,
+      env: envHome,
+    });
+    check(pipeProof.status === 0 && JSON.parse(pipeProof.stdout).kind === ID_PROOF_KIND && pipeProof.stderr.includes("proved possession"),
+      "kf id prove - -o - signs piped challenge from stdin to stdout");
+
+    const pipeVer = kf(["id", "verify-proof", "-", "--audience", "pipe-svc", "--expect", "@alice"], {
+      input: pipeProof.stdout,
+      env: { KEYFLOWER_HOME: kfHome },
+    });
+    check(pipeVer.status === 0 && pipeVer.stdout.includes(aliceFp) && pipeVer.stdout.includes("@alice"),
+      "kf id verify-proof - verifies piped proof from stdin with @alice pin");
+
+    // 9c. Fail-closed CLI enforcement: auth scope, wrong signer, wrong audience, wrong binding, wrong challenge, expired
+    r = kf(["id", "verify-proof", proofFile, "--audience", aud, "--binding", bindStr, "--expect", "@alice-sign-only"], {
+      env: { KEYFLOWER_HOME: kfHome },
+    });
+    check(r.status === 1 && /does not allow scope "auth"/.test(r.stderr),
+      "kf id verify-proof --expect @alice-sign-only fails closed without 'auth' scope");
+
+    r = kf(["id", "verify-proof", proofFile, "--audience", aud, "--binding", bindStr, "--expect", "@bob"], {
+      env: { KEYFLOWER_HOME: kfHome },
+    });
+    check(r.status === 1 && /expected/.test(r.stderr),
+      "kf id verify-proof --expect @bob rejects proof signed by @alice");
+
+    r = kf(["id", "verify-proof", proofFile, "--audience", "wrong-service", "--binding", bindStr], {
+      env: { KEYFLOWER_HOME: kfHome },
+    });
+    check(r.status === 1 && /expected "wrong-service"/.test(r.stderr),
+      "kf id verify-proof fails closed on wrong --audience");
+
+    r = kf(["id", "verify-proof", proofFile, "--audience", aud, "--binding", "wrong-binding"], {
+      env: { KEYFLOWER_HOME: kfHome },
+    });
+    check(r.status === 1 && /expected "wrong-binding"/.test(r.stderr),
+      "kf id verify-proof fails closed on mismatched --binding");
+
+    r = kf(["id", "verify-proof", proofFile, "--audience", aud], {
+      env: { KEYFLOWER_HOME: kfHome },
+    });
+    check(r.status === 1 && /channel binding/.test(r.stderr),
+      "kf id verify-proof fails closed when proof has channel binding but --binding is omitted");
+
+    const otherChFile = join(dir, "other.challenge.json");
+    kf(["id", "challenge", "--audience", aud, "--binding", bindStr, "-o", otherChFile]);
+    r = kf(["id", "verify-proof", proofFile, "--audience", aud, "--challenge", otherChFile, "--binding", bindStr]);
+    check(r.status === 1 && /nonce does not match/.test(r.stderr),
+      "kf id verify-proof fails closed when --challenge has a different nonce");
+
+    // Expired challenge / proof via CLI
+    const expiredChFile = join(dir, "expired.challenge.json");
+    const pastT0 = Date.parse("2020-01-01T00:00:00.000Z");
+    const expiredChObj = createChallenge({ audience: aud, ttlSec: 10, now: pastT0 });
+    writeFileSync(expiredChFile, JSON.stringify(expiredChObj));
+    r = kf(["id", "prove", expiredChFile, "-f", aliceF], { env: envHome });
+    check(r.status === 1 && /expired/.test(r.stderr),
+      "kf id prove refuses an expired challenge");
+
+    const expiredProofFile = join(dir, "expired.proof.json");
+    const aliceMem = restore(readFileSync(aliceF, "utf8").trim(), pass);
+    const expiredProofObj = proveChallenge(aliceMem, expiredChObj, { now: pastT0 + 1_000 });
+    writeFileSync(expiredProofFile, JSON.stringify(expiredProofObj));
+    r = kf(["id", "verify-proof", expiredProofFile, "--audience", aud, "--clock-skew", "0"]);
+    check(r.status === 1 && /expired/.test(r.stderr),
+      "kf id verify-proof rejects an expired proof");
+
+    // Input & size-limit guards
+    r = kf(["id", "prove", "-", "-f", aliceF], { input: pipeCh.stdout, env: { KEYFLOWER_HOME: kfHome } });
+    check(r.status === 1 && /KEYFLOWER_PASSPHRASE/.test(r.stderr),
+      "kf id prove - fails cleanly when KEYFLOWER_PASSPHRASE is unset");
+
+    r = kf(["id", "verify-proof", "-", "--challenge", "-", "--audience", aud], { input: "{}" });
+    check(r.status === 1 && /both proof and challenge from stdin/.test(r.stderr),
+      "kf id verify-proof refuses reading both proof and challenge from stdin");
+
+    const bigChFile = join(dir, "oversized.challenge.json");
+    writeFileSync(bigChFile, " ".repeat(ID_CHALLENGE_MAX_BYTES + 10));
+    r = kf(["id", "prove", bigChFile, "-f", aliceF], { env: envHome });
+    check(r.status === 1 && /exceeds maximum size of 16384/.test(r.stderr),
+      "kf id prove rejects >16 KiB challenge before reading/parsing");
+
+    const bigProofFile = join(dir, "oversized.proof.json");
+    writeFileSync(bigProofFile, " ".repeat(ID_PROOF_MAX_BYTES + 10));
+    r = kf(["id", "verify-proof", bigProofFile, "--audience", aud]);
+    check(r.status === 1 && /exceeds maximum size of 32768/.test(r.stderr),
+      "kf id verify-proof rejects >32 KiB proof before reading/parsing");
+
+    // 9d. L4 hardware-bound flower CLI prove + verify-proof
+    const hwCliFlower = join(dir, "id4-hw.flower");
+    const hwCliProof = join(dir, "id4-hw.proof.json");
+    r = kf(["plant", "--label", "hw-id4", "--bind", "--provider", "mock", "-f", hwCliFlower], {
+      env: { ...envHome, KEYFLOWER_HW: "mock" },
+    });
+    check(r.status === 0, "kf plant --bind --provider mock succeeds for ID4");
+    r = kf(["id", "prove", chFile, "--audience", aud, "--binding", bindStr, "-o", hwCliProof, "-f", hwCliFlower], {
+      env: { ...envHome, KEYFLOWER_HW: "mock" },
+    });
+    check(r.status === 0 && existsSync(hwCliProof), "kf id prove works on L4 hardware-bound flower");
+    const hwProofObj = JSON.parse(readFileSync(hwCliProof, "utf8"));
+    check(!Object.hasOwn(hwProofObj, "hw"), "L4 bound flower CLI proof contains no hw metadata");
+    const hwInfoFp = kf(["info", "-f", hwCliFlower], { env: { ...envHome, KEYFLOWER_HW: "mock" } })
+      .stdout.match(/identity:\s+([0-9a-f ]{39})/i)?.[1]?.trim();
+    r = kf(["id", "verify-proof", hwCliProof, "--audience", aud, "--challenge", chFile, "--binding", bindStr, "--expect", hwInfoFp]);
+    check(r.status === 0 && bobFp.length > 0, "kf id verify-proof succeeds on proof from L4 hardware-bound flower");
+
+    // 9e. Suite v1 flower refused by CLI `kf id prove`
+    if (!CNSA_ONLY) {
+      const v1Flower = plant({ label: "v1-id4-cli", suite: 1 });
+      const v1File = join(dir, "id4-v1.flower");
+      writeFileSync(v1File, backup(v1Flower, pass), { mode: 0o600 });
+      r = kf(["id", "prove", chFile, "-f", v1File], { env: envHome });
+      check(r.status === 1 && /kf migrate/.test(r.stderr),
+        "kf id prove refuses legacy suite v1 flower with kf migrate guidance");
     }
   }
 } finally {

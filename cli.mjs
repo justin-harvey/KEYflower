@@ -11,7 +11,7 @@
 //   kf decrypt <in> [-o OUT] [-f FILE]
 //   kf pollen [-o OUT.json | -o -] [-f FILE]
 //   kf pollinate --peer PEER.json|- [--expect FINGERPRINT] [-f FILE]
-//   kf id [export|inspect|sign|verify|trust|list|untrust] ...
+//   kf id [export|inspect|sign|verify|challenge|prove|verify-proof|trust|list|untrust] ...
 //   kf passwd [-f FILE]
 //   kf migrate [-f FILE]
 //   kf reseal <file.kf>... [-o OUT] [-f FILE]
@@ -73,6 +73,8 @@ import {
   DETACHED_SIG_KIND,
   DETACHED_SIG_MAX_BYTES,
   DEFAULT_SIGN_CONTEXT,
+  ID_CHALLENGE_MAX_BYTES,
+  ID_PROOF_MAX_BYTES,
   TRUST_SCOPES,
   exportIdentityCard,
   verifyIdentityCard,
@@ -85,6 +87,9 @@ import {
   resolveExpectTarget,
   signArtifactStream,
   verifyArtifactStream,
+  createChallenge,
+  proveChallenge,
+  verifyChallengeProof,
 } from "./identity.mjs";
 import { openTunnelSession, DEFAULT_MAX_FRAME_BYTES } from "./src/tunnel-session.mjs";
 import { createReliableSession } from "./tunnel/reliable-frame.mjs";
@@ -672,6 +677,19 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
                                                             artifact signature against a payload file/stream (rejects
                                                             tamper, digest/context/signer mismatch, expired cards, and
                                                             secret leakage; @alias requires scope: sign)
+  kf id challenge --audience AUD [--ttl SEC] [--binding STR] [-o OUT.challenge.json | -o -] [--json]
+                                                            issue a nonce-bound proof-of-possession challenge (32B
+                                                            CSPRNG, bounded 1..300s TTL, 0644/stdout; no passphrase)
+  kf id prove <challenge.json | -> [--audience AUD] [--binding STR] [--clock-skew SEC]
+        [-o OUT.proof.json | -o -] [-f FILE] [--json]       prove possession of this flower's ML-DSA-87 identity
+                                                            against a challenge (L4 TPM-bound compatible; - reads
+                                                            challenge from stdin, needs KEYFLOWER_PASSPHRASE)
+  kf id verify-proof <proof.json | -> --audience AUD [--challenge FILE|-] [--nonce HEX] [--binding STR]
+        [--clock-skew SEC] [--expect FPR|@alias] [--trust-store FILE] [--json]
+                                                            strictly verify an ML-DSA-87 proof of possession against
+                                                            exact audience, TTL, optional challenge/binding, and signer
+                                                            pin (@alias requires scope: auth; use createChallengeVerifier
+                                                            in long-lived services for single-use nonce replay defense)
   kf id trust <alias> <card.id.json | -> [--scopes pollen,tunnel,sign,auth] [--expires ISO | --expires-days N]
         [--note TEXT] [--expect FPR] [--trust-store FILE] [--force] [--json]
                                                             verify and pin a public identity card under @alias in
@@ -2874,6 +2892,146 @@ async function main() {
           return;
         }
 
+        case "challenge": {
+          if (!opts.audience) die("id challenge requires --audience <AUD>");
+          let ttlSec;
+          if (opts.ttl != null) {
+            ttlSec = Number(opts.ttl);
+            if (!Number.isFinite(ttlSec)) die("--ttl must be a finite number in [1, 300]");
+          }
+
+          let challenge;
+          try {
+            challenge = createChallenge({
+              audience: opts.audience,
+              ...(ttlSec !== undefined ? { ttlSec } : {}),
+              ...(opts.binding !== undefined ? { binding: opts.binding } : {}),
+            });
+          } catch (e) { die(e?.message || String(e)); }
+
+          const toStdout = opts.out == null || opts.out === "-";
+          const json = JSON.stringify(challenge, null, opts.out === "-" ? 0 : 2);
+          if (opts.out === "-") {
+            process.stdout.write(json + "\n");
+            note(true, `issued challenge for "${challenge.audience}" (expires ${challenge.expiresAt})`);
+          } else if (opts.out) {
+            writeAtomic(opts.out, json + "\n", 0o644);
+            if (opts.json) {
+              console.log(JSON.stringify({ issued: true, out: opts.out, challenge }, null, 2));
+            } else {
+              ok(`issued challenge for "${challenge.audience}" (expires ${challenge.expiresAt}) → ${opts.out}`);
+            }
+          } else {
+            console.log(json);
+            note(toStdout, `issued challenge for "${challenge.audience}" (expires ${challenge.expiresAt})`);
+          }
+          return;
+        }
+
+        case "prove": {
+          const src = pos[1];
+          if (!src) die("id prove needs a challenge file (or - for stdin)");
+          if (src === "-" && process.env.KEYFLOWER_PASSPHRASE == null) {
+            die("cannot prompt for passphrase while reading challenge from stdin; set KEYFLOWER_PASSPHRASE");
+          }
+          let clockSkewSec;
+          if (opts["clock-skew"] != null) {
+            clockSkewSec = Number(opts["clock-skew"]);
+            if (!Number.isFinite(clockSkewSec)) die("--clock-skew must be a finite number in [0, 300]");
+          }
+
+          const rawChallenge = readBoundedArtifact(src, ID_CHALLENGE_MAX_BYTES, "identity challenge");
+          const pass = await promptHidden("Passphrase: ");
+          const f = loadFlower(file, pass);
+
+          let proof;
+          try {
+            proof = proveChallenge(f, rawChallenge, {
+              expectAudience: opts.audience ?? null,
+              ...(opts.binding !== undefined ? { expectBinding: opts.binding } : {}),
+              ...(clockSkewSec !== undefined ? { clockSkewSec } : {}),
+            });
+          } catch (e) { die(e?.message || String(e)); }
+
+          const fp = identityFingerprint(f);
+          const toStdout = opts.out == null || opts.out === "-";
+          const json = JSON.stringify(proof, null, opts.out === "-" ? 0 : 2);
+          if (opts.out === "-") {
+            process.stdout.write(json + "\n");
+            note(true, `proved possession for "${proof.audience}" (fingerprint: ${fp})`);
+          } else if (opts.out) {
+            writeAtomic(opts.out, json + "\n", 0o644);
+            if (opts.json) {
+              console.log(JSON.stringify({
+                proved: true,
+                out: opts.out,
+                suite: proof.v,
+                kind: proof.kind,
+                nonce: proof.nonce,
+                audience: proof.audience,
+                issuedAt: proof.issuedAt,
+                expiresAt: proof.expiresAt,
+                binding: proof.binding ?? null,
+                fingerprint: fp,
+              }, null, 2));
+            } else {
+              ok(`proved possession for "${proof.audience}" (fingerprint: ${fp}) → ${opts.out}`);
+            }
+          } else {
+            console.log(json);
+            note(toStdout, `proved possession for "${proof.audience}" (fingerprint: ${fp})`);
+          }
+          return;
+        }
+
+        case "verify-proof": {
+          const proofSrc = pos[1];
+          if (!proofSrc) die("id verify-proof needs a proof file (or - for stdin)");
+          if (!opts.audience) die("id verify-proof requires --audience <AUD>");
+          if (proofSrc === "-" && opts.challenge === "-") {
+            die("cannot read both proof and challenge from stdin");
+          }
+          let clockSkewSec;
+          if (opts["clock-skew"] != null) {
+            clockSkewSec = Number(opts["clock-skew"]);
+            if (!Number.isFinite(clockSkewSec)) die("--clock-skew must be a finite number in [0, 300]");
+          }
+
+          const resolvedExpect = resolveCliExpect(opts, "auth");
+          const rawProof = readBoundedArtifact(proofSrc, ID_PROOF_MAX_BYTES, "identity proof");
+          const rawChallenge = opts.challenge !== undefined
+            ? readBoundedArtifact(opts.challenge, ID_CHALLENGE_MAX_BYTES, "identity challenge")
+            : null;
+
+          let res;
+          try {
+            res = verifyChallengeProof(rawProof, {
+              audience: opts.audience,
+              challenge: rawChallenge,
+              expectedNonce: opts.nonce ?? null,
+              ...(opts.binding !== undefined ? { binding: opts.binding } : {}),
+              expectFingerprint: resolvedExpect?.fingerprint ?? null,
+              expectIdentity: resolvedExpect?.identity ?? null,
+              ...(clockSkewSec !== undefined ? { clockSkewSec } : {}),
+            });
+          } catch (e) { die(e?.message || String(e)); }
+
+          const output = resolvedExpect?.alias
+            ? { ...res, pinnedAlias: resolvedExpect.alias }
+            : res;
+          if (opts.json) {
+            console.log(JSON.stringify(output, null, 2));
+          } else {
+            const pinNote = resolvedExpect?.alias ? `, pinned @${resolvedExpect.alias}` : "";
+            const bindNote = res.binding ? `, binding: ${res.binding}` : "";
+            ok(
+              `verified identity proof for "${res.audience}" ` +
+              `(suite v${res.suite}, fingerprint: ${res.fingerprint}${pinNote}${bindNote})`,
+            );
+          }
+          return;
+        }
+
         case "trust": {
           const alias = pos[1];
           const src = pos[2];
@@ -2992,7 +3150,7 @@ async function main() {
         }
 
         default:
-          die(`unknown id subcommand "${sub}" (try: kf id export|inspect|sign|verify|trust|list|untrust)`);
+          die(`unknown id subcommand "${sub}" (try: kf id export|inspect|sign|verify|challenge|prove|verify-proof|trust|list|untrust)`);
       }
     }
 

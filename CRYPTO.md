@@ -502,7 +502,7 @@ unaudited-ratchet and same-host active-malware boundaries documented in §10 and
 
 ---
 
-## 13. Quantum-resistant peer identity & pinning (ID1–ID3 shipped; ID4–ID5 planned)
+## 13. Quantum-resistant peer identity & pinning (ID1–ID4 shipped; ID5 planned)
 
 **Goal.** Separate public post-quantum peer identity from secret `pollen`
 exchange (`0600`) by building a zero-dependency ML-DSA-87 identity card, local
@@ -522,7 +522,7 @@ existing ML-DSA-87 identity keypair (`ID-DESIGN.md`).
 | `keyflower/ratchet/v2/rekey\n` | `canonical(body)` | Shipped | `tunnel/reliable-frame.mjs` |
 | `keyflower/v2/id-card\n` | `canonical(body)` | Shipped (ID1) | `identity.mjs` |
 | `keyflower/v2/id-sign\n` | `canonical(body)` | Shipped (ID3) | `identity.mjs` |
-| `keyflower/v2/id-proof\n` | `canonical(body)` | Reserved (ID4) | `identity.mjs` (planned) |
+| `keyflower/v2/id-proof\n` | `canonical(body)` | Shipped (ID4) | `identity.mjs` |
 | `keyflower/v2/id-revoke\n` | `canonical(body)` | Reserved (ID5) | `identity.mjs` (planned) |
 | `keyflower/v2/id-rotate-old\n` | `canonical(body)` | Reserved (ID5) | `identity.mjs` (planned) |
 | `keyflower/v2/id-rotate-new\n` | `canonical(body)` | Reserved (ID5) | `identity.mjs` (planned) |
@@ -554,6 +554,20 @@ existing ML-DSA-87 identity keypair (`ID-DESIGN.md`).
   cross-domain/key-substituted/redundant-fingerprint/secret-leaking artifacts,
   enforce `--expect <fpr|@alias>` (`sign` scope), and support L4 TPM-bound
   flowers. `scripts/release.mjs` (`keyflower/v2/release\n`) remains untouched.
+- **Challenge-response proof of possession (ID4):** `createChallenge` /
+  `proveChallenge` / `verifyChallengeProof` and stateful
+  `createChallengeVerifier` (`kf id challenge|prove|verify-proof`) prove live
+  possession of a suite v2 ML-DSA-87 identity under domain
+  `keyflower/v2/id-proof\n` (`*.challenge.json` max 16 KiB, `*.proof.json` max
+  32 KiB, `0644`/transient). Each challenge mints a 32-byte CSPRNG nonce (64
+  lowercase hex chars), enforces bounded `1s..300s` TTL (default `60s`, default
+  `30s` clock skew), requires an exact `audience` match (relay defense), and
+  supports optional channel `binding` (e.g. outer TLS exporter).
+  `createChallengeVerifier` enforces single-use nonce consumption (deleting
+  each nonce immediately on first valid verification, refusing forged proofs
+  without burning pending nonces, and sweeping expired entries), while
+  `kf id verify-proof --expect @alias` enforces the `auth` trust-store scope
+  and L4 TPM-bound flowers prove seamlessly.
 - **Canonical fingerprint & injective JSON:** Fingerprints are always recomputed
   from `identity` via `src/suite.mjs` `fingerprint()`; all signed payloads use
   injective `canonical(body)` with pre-`JSON.parse` byte ceilings and
