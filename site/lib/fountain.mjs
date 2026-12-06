@@ -121,7 +121,7 @@ function plan(K, cdf, seed) {
 }
 
 // --- encoder: an endless droplet source over `bytes` ----------------------------
-export function createEncoder(bytes, { blockSize = 200 } = {}) {
+export function createEncoder(bytes, { blockSize = 200, startSeed } = {}) {
   if (!(bytes instanceof Uint8Array)) throw new TypeError("bytes must be a Uint8Array");
   if (bytes.length === 0) throw new Error("nothing to encode");
   if (blockSize < 1 || blockSize > 0xffff) throw new RangeError("blockSize out of range");
@@ -136,7 +136,9 @@ export function createEncoder(bytes, { blockSize = 200 } = {}) {
   }
   const crc = crc32(bytes);
   const cdf = solitonCdf(K);
-  let counter = (Math.random() * 0x100000000) >>> 0; // random base so sessions differ
+  let counter = startSeed != null
+    ? (startSeed >>> 0)
+    : ((Math.random() * 0x100000000) >>> 0); // random base so sessions differ
 
   function droplet(seed) {
     seed = seed >>> 0;

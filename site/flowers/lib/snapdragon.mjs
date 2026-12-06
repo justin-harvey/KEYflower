@@ -65,7 +65,7 @@ export default {
 
     const florets = [];
     const N = 14;
-    const base = L * 0.42, columnLen = L * 1.6, spread = L * 0.5;
+    const base = L * 0.38, columnLen = L * 1.35, spread = L * 0.44;
     for (let i = 0; i < N; i++) {
       const u = i / (N - 1);                 // 0 = open mouth near stem, 1 = bud at tip
       const isBud = u > 0.76;

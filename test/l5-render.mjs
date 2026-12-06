@@ -157,19 +157,20 @@ section("1. Species catalog parity (24 modules, zero Math.random)");
         destroy() {}
       }
       class MockGraphics extends MockContainer {
-        constructor() { super(); this.ops = []; }
-        clear() { this.ops.length = 0; return this; }
-        moveTo(x, y) { this.ops.push(["M", Math.round(x * 100), Math.round(y * 100)]); return this; }
-        lineTo(x, y) { this.ops.push(["L", Math.round(x * 100), Math.round(y * 100)]); return this; }
-        bezierCurveTo(a, b, c, d, e, f) { this.ops.push(["C", Math.round(a), Math.round(b), Math.round(c), Math.round(d), Math.round(e), Math.round(f)]); return this; }
-        quadraticCurveTo(a, b, c, d) { this.ops.push(["Q", Math.round(a), Math.round(b), Math.round(c), Math.round(d)]); return this; }
+        constructor() { super(); this.ops = []; this.pts = []; }
+        clear() { this.ops.length = 0; this.pts.length = 0; return this; }
+        _pt(x, y) { this.pts.push([x, y]); }
+        moveTo(x, y) { this._pt(x, y); this.ops.push(["M", Math.round(x * 100), Math.round(y * 100)]); return this; }
+        lineTo(x, y) { this._pt(x, y); this.ops.push(["L", Math.round(x * 100), Math.round(y * 100)]); return this; }
+        bezierCurveTo(a, b, c, d, e, f) { this._pt(a, b); this._pt(c, d); this._pt(e, f); this.ops.push(["C", Math.round(a), Math.round(b), Math.round(c), Math.round(d), Math.round(e), Math.round(f)]); return this; }
+        quadraticCurveTo(a, b, c, d) { this._pt(a, b); this._pt(c, d); this.ops.push(["Q", Math.round(a), Math.round(b), Math.round(c), Math.round(d)]); return this; }
         closePath() { this.ops.push(["Z"]); return this; }
-        circle(x, y, r) { this.ops.push(["O", Math.round(x), Math.round(y), Math.round(r)]); return this; }
-        ellipse(x, y, rx, ry) { this.ops.push(["E", Math.round(x), Math.round(y), Math.round(rx), Math.round(ry)]); return this; }
-        rect(x, y, w, h) { this.ops.push(["R", Math.round(x), Math.round(y), Math.round(w), Math.round(h)]); return this; }
-        roundRect(x, y, w, h, r) { this.ops.push(["RR", Math.round(x), Math.round(y), Math.round(w), Math.round(h), Math.round(r)]); return this; }
-        arc(x, y, r, s, e) { this.ops.push(["A", Math.round(x), Math.round(y), Math.round(r)]); return this; }
-        poly(pts) { this.ops.push(["P", pts.length]); return this; }
+        circle(x, y, r) { this._pt(x - r, y - r); this._pt(x + r, y + r); this.ops.push(["O", Math.round(x), Math.round(y), Math.round(r)]); return this; }
+        ellipse(x, y, rx, ry) { this._pt(x - rx, y - ry); this._pt(x + rx, y + ry); this.ops.push(["E", Math.round(x), Math.round(y), Math.round(rx), Math.round(ry)]); return this; }
+        rect(x, y, w, h) { this._pt(x, y); this._pt(x + w, y + h); this.ops.push(["R", Math.round(x), Math.round(y), Math.round(w), Math.round(h)]); return this; }
+        roundRect(x, y, w, h, r) { this._pt(x, y); this._pt(x + w, y + h); this.ops.push(["RR", Math.round(x), Math.round(y), Math.round(w), Math.round(h), Math.round(r)]); return this; }
+        arc(x, y, r, s, e) { this._pt(x - r, y - r); this._pt(x + r, y + r); this.ops.push(["A", Math.round(x), Math.round(y), Math.round(r)]); return this; }
+        poly(pts) { for (let i = 0; i < pts.length; i += 2) this._pt(pts[i], pts[i + 1]); this.ops.push(["P", pts.length]); return this; }
         fill(o) { this.ops.push(["F", o?.color ?? 0]); return this; }
         stroke(o) { this.ops.push(["S", o?.color ?? 0]); return this; }
       }
@@ -251,13 +252,39 @@ section("1. Species catalog parity (24 modules, zero Math.random)");
           asciiColors: drawCalls.slice(0, 5).map((d) => d.fill),
         };
       };
+      const boundsOf = (node, m = [1, 0, 0, 1, 0, 0], out = { minX: 1e9, maxX: -1e9, minY: 1e9, maxY: -1e9 }) => {
+        if (!node.visible) return out;
+        const c = Math.cos(node.rotation), s = Math.sin(node.rotation);
+        const a = c * node.scale.x, b = s * node.scale.x, d = -s * node.scale.y, e = c * node.scale.y;
+        const nm = [
+          m[0] * a + m[2] * b, m[1] * a + m[3] * b,
+          m[0] * d + m[2] * e, m[1] * d + m[3] * e,
+          m[0] * node.x + m[2] * node.y + m[4],
+          m[1] * node.x + m[3] * node.y + m[5],
+        ];
+        if (node.pts) {
+          for (const [x, y] of node.pts) {
+            const wx = nm[0] * x + nm[2] * y + nm[4];
+            const wy = nm[1] * x + nm[3] * y + nm[5];
+            if (wx < out.minX) out.minX = wx; if (wx > out.maxX) out.maxX = wx;
+            if (wy < out.minY) out.minY = wy; if (wy > out.maxY) out.maxY = wy;
+          }
+        }
+        for (const ch of node.children) boundsOf(ch, nm, out);
+        return out;
+      };
+      const headBounds = (timeMs) => {
+        fakeNow = timeMs;
+        for (const fn of tickerCallbacks) fn();
+        return boundsOf(lastRoot.children[0].children[2]);
+      };
       const restore = () => {
         globalThis.PIXI = prev.PIXI;
         globalThis.document = prev.document;
         globalThis.window = prev.window;
         globalThis.performance = prev.performance;
       };
-      return { snapshotScene, restore };
+      return { snapshotScene, headBounds, restore };
     }
 
     const defs = [
@@ -338,6 +365,44 @@ section("1. Species catalog parity (24 modules, zero Math.random)");
       envAll.restore();
     }
     check(allOk, "all 24 species build & render cleanly under seeded engine + wilting");
+
+    // Verify all 24 species stay inside the 780x1300 virtual frame in solo view
+    // and non-radial species stay inside the frame across 5-stem bouquets too.
+    const envBounds = makeMockEnv();
+    const overruns = [];
+    const NON_RADIAL = [
+      "snapdragon", "delphinium", "orchid", "lily-of-the-valley",
+      "mimosa", "babys-breath", "hydrangea", "calla-lily",
+    ];
+    try {
+      let t = 0;
+      const ctrlB = await runEngine([{ species: "rose", x: 390, y: 500, L: 275, d: 0 }], registry, { seed: "b0", health: 1 });
+      for (const sp of SPECIES_KEYS) {
+        ctrlB.setDefs([{ species: sp, x: 390, y: 500, L: 275, d: 0 }], { seed: `solo-${sp}`, health: 1 });
+        t += 8000;
+        const b = envBounds.headBounds(t);
+        if (b.minX < 0 || b.maxX > 780 || b.minY < 0 || b.maxY > 1300) {
+          overruns.push(`solo:${sp}(x:${Math.round(b.minX)}..${Math.round(b.maxX)},y:${Math.round(b.minY)}..${Math.round(b.maxY)})`);
+        }
+      }
+      const n5 = 5, L5 = Math.max(135, 200 - (n5 - 2) * 16);
+      const band5 = Math.min((n5 - 1) * L5 * 0.92, Math.max(0, 780 - 2 * L5 * 1.25));
+      for (const sp of NON_RADIAL) {
+        const defs5 = Array.from({ length: n5 }, (_, i) => {
+          const frac = i / (n5 - 1) - 0.5;
+          return { species: sp, x: 390 + frac * band5, y: 500 + frac * frac * 440 + (i % 2) * 46, L: L5, d: i * 0.45 };
+        });
+        ctrlB.setDefs(defs5, { seed: `bunch5-${sp}`, health: 1 });
+        t += 8000;
+        const b = envBounds.headBounds(t);
+        if (b.minX < 0 || b.maxX > 780 || b.minY < 0 || b.maxY > 1300) {
+          overruns.push(`5stem:${sp}(x:${Math.round(b.minX)}..${Math.round(b.maxX)},y:${Math.round(b.minY)}..${Math.round(b.maxY)})`);
+        }
+      }
+    } finally {
+      envBounds.restore();
+    }
+    check(overruns.length === 0, `all 24 solo + 8 non-radial 5-stem bouquets fit within 780x1300 frame${overruns.length ? ` (${overruns.join(", ")})` : ""}`);
   }
 }
 

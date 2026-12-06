@@ -45,7 +45,7 @@ export default {
       const end = start + 0.14;
       branchSegs.push({ x, y, x1, y1 });
       if (depth === 0 || rnd(0, 1) < 0.45) {
-        const puff = makePuff(L * rnd(0.03, 0.048), rnd(0.88, 1), clamp01(Math.hypot(x1, y1) / (L * 2)));
+        const puff = makePuff(L * rnd(0.032, 0.05), rnd(0.88, 1), clamp01(Math.hypot(x1, y1) / (L * 1.6)));
         puff.x = x1; puff.y = y1; puff.start = clamp01(end);
         puff.scale.set(0);
         inner.addChild(puff);
@@ -54,14 +54,14 @@ export default {
       if (depth === 0) return;
       const kids = depth > 1 ? 3 : 2;
       for (let i = 0; i < kids; i++) {
-        grow(x1, y1, ang + lerp(-0.85, 0.85, (i + 0.5) / kids) + rnd(-0.22, 0.22), len * rnd(0.58, 0.92), depth - 1, end);
+        grow(x1, y1, ang + lerp(-0.78, 0.78, (i + 0.5) / kids) + rnd(-0.18, 0.18), len * rnd(0.54, 0.78), depth - 1, end);
       }
     };
-    const base = L * 0.62;
+    const base = L * 0.46;
     [
-      { x: 0, y: 0, a: -0.08, len: base }, { x: 0, y: 0, a: -0.62, len: base * 0.85 }, { x: 0, y: 0, a: 0.56, len: base * 0.85 },
-      { x: 0, y: L * 0.5, a: -1.02, len: base * 0.72 }, { x: 0, y: L * 0.5, a: 0.98, len: base * 0.72 },
-      { x: 0, y: 0, a: -0.34, len: base * 0.53 }, { x: 0, y: 0, a: 0.3, len: base * 0.53 }, // shorter, fill the middle
+      { x: 0, y: 0, a: -0.08, len: base }, { x: 0, y: 0, a: -0.56, len: base * 0.82 }, { x: 0, y: 0, a: 0.52, len: base * 0.82 },
+      { x: 0, y: L * 0.34, a: -0.92, len: base * 0.68 }, { x: 0, y: L * 0.34, a: 0.88, len: base * 0.68 },
+      { x: 0, y: 0, a: -0.32, len: base * 0.52 }, { x: 0, y: 0, a: 0.28, len: base * 0.52 }, // shorter, fill the middle
     ].forEach((b) => grow(b.x, b.y, b.a, b.len, 3, 0));
 
     const branchG = new PIXI.Graphics();

@@ -258,25 +258,28 @@ try {
   );
 
   // Launch Alice & Bob concurrently over swapped file-drop directories.
-  // Alice auto-stops via `--migrations 3` (guarantees Bob has received >= 2
-  // regardless of which side won the deterministic initiator/responder split);
-  // Bob runs until SIGTERM once Alice completes.
+  // Use a generous --resend-after so whichever side finishes PBKDF2 unlock
+  // first does not flood same-chain resends into the peer's inbox before the
+  // peer completes turn-taking; Alice auto-stops via `--migrations 3` (which
+  // guarantees Bob has already absorbed >= 2 genuine turns in either role
+  // split), and we wait for Bob's 2nd migrated event before SIGTERM.
   const procA = spawnLive([
     "live", "-f", aliceF,
     "--peer", bobPol, "--expect", bobFp, "--prekey", alicePre,
     "--inbox", spoolA, "--outbox", spoolB,
     "--interval", "60000", "--migrate-ms", "30", "--poll-ms", "15",
-    "--migrations", "3", "--json",
+    "--resend-after", "100", "--migrations", "3", "--json",
   ]);
   const procB = spawnLive([
     "live", "-f", bobF,
     "--peer", alicePol, "--expect", aliceFp, "--prekey", bobPre,
     "--inbox", spoolB, "--outbox", spoolA,
     "--interval", "60000", "--migrate-ms", "30", "--poll-ms", "15",
-    "--json",
+    "--resend-after", "100", "--json",
   ]);
 
   const resA = await procA.done;
+  await procB.waitFor((_, evs) => evs.filter((e) => e.event === "migrated").length >= 2, 10_000);
   procB.child.kill("SIGTERM");
   const resB = await procB.done;
   check(resA.code === 0 && resB.code === 0,

@@ -6,11 +6,14 @@ _Last updated: 2026-12-06_
 
 - **State (2026-12-06):** Branch **`main`** synced with `origin/main` (tagged **`v0.2.0`** at `48257c2` with GitHub Release `v0.2.0` published and `keyflower-0.2.0.tgz` + `keyflower-0.2.0.tgz.sig` attached; `v0.1.0` tagged at `22abdf4`; Netlify auto-deploys from `main`). Working tree clean.
 - **Verified this session (Node `v24.23.0`; always `nvm use 24`, Node 22 fails guard):**
-  `npm test` **175/175** (0 §0 crypto-agility violations across 23 modules); `npm run test:net` **65/65**; `npm run test:site` **42/42**; `npm run test:camera` **OK**; `npm run test:webrtc` **OK**; `npm run fips:check` + `npm run test:fips` (clean SKIP); `npm run release:verify -- dist/keyflower-0.2.0.tgz` **OK** (ML-DSA-87 signer `680a 0f7f 69bb 4eed e915 0897 aa83 d085`) + unpacked-tarball smoke test (`cli.mjs`, `keyflower.mjs`, `ratchet.mjs`, `garden.mjs`, `test/kat.mjs`, `test/fuzz-properties.mjs`, `scripts/release.mjs verify`) **OK**.
+  `npm test` **175/175** (0 §0 crypto-agility violations across 23 modules); `npm run test:cnsa-only` **165/165**; `npm run test:l5` **68/68**; `npm run test:live` **46/46** (4× stress-tested); `npm run test:fountain` **16/16** (5× stress-tested); `npm run test:site` **42/42**.
 - **Landed this session on `main`:**
+  - **Quick engineering follow-ups (test stability, bouquet bounds & `~/field-sim` cleanup):**
+    - Eliminated `test/live-cli.mjs` §5 initiator/responder startup resend/auto-stop race (`--resend-after 100` + explicit `procB.waitFor` for 2 `migrated` events before `SIGTERM`).
+    - Added optional `startSeed` to `createEncoder()` in `site/lib/fountain.mjs` (making both `test/fountain.mjs` and `test/fuzz-properties.mjs` deterministic) and hardened `test/fountain.mjs` §1 with an 8-seed mean overhead check plus a tail-safe random-seed check.
+    - Tuned non-radial bouquet species extents (`babys-breath.mjs`, `snapdragon.mjs`, `delphinium.mjs`, `lily-of-the-valley.mjs`) and capped multi-stem horizontal spread in `site/flowers/bundle.html` so all 24 solo + 8 non-radial 5-stem bouquets fit inside the `780×1300` scene frame; added a frame-bounds regression check to `test/l5-render.mjs` (68/68).
+    - Cleaned up the 3 superseded uncommitted legacy PUF files in `~/field-sim` (`puf-companion.mjs`, `CRYPTO.md`, and the superseded `BACKLOG.md` hunk).
   - **Signed Release `v0.2.0` (`48257c2`, tag `v0.2.0`, GitHub Release #471443157):** Bumped `package.json` `0.1.0` → `0.2.0`, packed `dist/keyflower-0.2.0.tgz` (707.7 kB / 137 files, `sha256: 335e75d845b9f1d598bd223e6cc6826af95ec1b63d0921915b94ba3979b20ba2`, `sha384: e48e049d17c86d17f35f38c5b20f86106124e7959ea13c49cf51e46592aad139d96d42820296f7c20779b23396923a74`), signed offline with `~/Claudia/keyflower-internal-docs/release.key` (`dist/keyflower-0.2.0.tgz.sig`), verified against `keys/release.pub`, pushed `main` + `v0.2.0`, published GitHub pre-release bundling L7 + ID0–ID5 + Audit Prep & CI Hardening + Frontier Brand & Site/Transport Polish, and updated `tunnel/PRODUCTION-GATES.md`, `site/index.html`, `CRYPTO.md`, and `README.md`.
-- **Next concrete steps (all non-blocking):**
-  - **Optional engineering follow-ups:** tighten intermittent test flakes observed under load (`test/live-cli.mjs` §5 initiator/responder auto-stop race when `A=responder`; `test/fountain.mjs` random-seed tail overhead vs `1.7x` ceiling), bouquet engine visual tuning for non-radial species in `site/flowers/`, or optional cleanup of superseded legacy PUF files in `~/field-sim`.
 - **Human-only / external gates (`tunnel/PRODUCTION-GATES.md`):** independent crypto audit (Gate 1), real FIPS 140-3 host `npm run test:fips` (Gate 2), operational key/RAM hygiene review (Gate 3), real-device GGwave test (`npm run phone-serve`), and eyeballing the live Netlify deploy of the refreshed site pages. *(Gate 4 closed via `v0.1.0` and `v0.2.0`.)*
 
 ### Recently landed on `main` (2026-12-06 — Site & Transport Polish, commit `f3607d9`)
@@ -558,14 +561,11 @@ uses the shared leaf, not arrow leaves. All visual-only; the genome mapping is
 unchanged.
 
 **TODO (optional, follow-ups):**
-- Visual tuning pass in the browser — the non-radial forms were geometry-ported
-  but not eyeballed in-engine; spike/spray extents (`columnLen`, `span`, fan
-  spread) and `budMin` may want tweaking so big-`L` stems don't overrun the frame.
+- ~~Visual tuning pass — spike/spray extents (`columnLen`, `span`, fan spread) so big-`L` stems don't overrun the frame.~~ **DONE (2026-12-06):** tuned `babys-breath.mjs`, `snapdragon.mjs`, `delphinium.mjs`, `lily-of-the-valley.mjs`, and `bundle.html` multi-stem band cap; regression-tested in `test/l5-render.mjs`.
 - Restore the per-species flourishes dropped above if wanted (lisianthus buds,
   feather/arrow foliage) — would need a per-species leaf/stem-extra hook in the
   engine.
-- Thread `?seed` through the engine's `rnd` so per-stem layout/colour is fully
-  genome-deterministic (today only the species identity is). Netlify deploys on push.
+- ~~Thread `?seed` through the engine's `rnd` so per-stem layout/colour is fully genome-deterministic.~~ **DONE (L5).**
 
 ## Marketing site — narrative, plain-language, tooltips
 
@@ -732,7 +732,6 @@ git -c http.extraheader="Authorization: Basic $AUTH" \
 
 ## Note on the old location
 
-The original `~/field-sim` copies (`puf-companion.mjs` untracked + a CRYPTO.md +
-the `🔐 PUF Companion` edits in `~/field-sim/BACKLOG.md`) are **superseded** by
-this repo and were left uncommitted there. KEYflower is the canonical home. If
-you want a clean field-sim tree, delete those three (the user hasn't asked yet).
+The original `~/field-sim` copies (`puf-companion.mjs` untracked + `CRYPTO.md` +
+the `🔐 PUF Companion` edits in `~/field-sim/BACKLOG.md`) were **superseded** by
+this repo and cleaned up on 2026-12-06. KEYflower is the canonical home.

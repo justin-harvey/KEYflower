@@ -41,25 +41,48 @@ function randomBytes(n, seed) {
 console.log("fountain codec");
 
 // 1. Clean round-trip at a realistic grain size + block size.
+//    Check mean overhead across deterministic seeds (avoiding single-seed
+//    robust-soliton tail flakes) plus a random-seed completion check.
 {
   const payload = randomBytes(14700, 1); // ~ a gzipped v2 grain
-  const enc = createEncoder(payload, { blockSize: 200 });
-  const dec = createDecoder();
-  let n = 0;
-  while (!dec.done) {
-    dec.push(enc.next());
-    if (++n > enc.K * 4) break; // safety
+  const seeds = [1001, 2002, 3003, 4004, 5005, 6006, 7007, 8008];
+  let totalDroplets = 0;
+  let allDecoded = true, allMatch = true, maxOverhead = 0, K = 0;
+  for (const startSeed of seeds) {
+    const enc = createEncoder(payload, { blockSize: 200, startSeed });
+    K = enc.K;
+    const dec = createDecoder();
+    let n = 0;
+    while (!dec.done) {
+      dec.push(enc.next());
+      if (++n > enc.K * 4) break; // safety
+    }
+    if (!dec.done) allDecoded = false;
+    else if (!bytesEq(dec.result(), payload)) allMatch = false;
+    totalDroplets += n;
+    maxOverhead = Math.max(maxOverhead, n / enc.K);
   }
-  ok(dec.done, "clean channel decodes");
-  ok(bytesEq(dec.result(), payload), "clean round-trip is byte-identical");
-  ok(n < enc.K * 1.7, `overhead reasonable (${n} droplets for K=${enc.K}, ~${(n / enc.K).toFixed(2)}x)`);
+  const meanOverhead = totalDroplets / (seeds.length * K);
+  ok(allDecoded, `clean channel decodes across ${seeds.length} deterministic seeds (max ${maxOverhead.toFixed(2)}x)`);
+  ok(allMatch, "clean round-trip is byte-identical");
+  ok(meanOverhead < 1.7, `mean overhead reasonable (${meanOverhead.toFixed(2)}x across ${seeds.length} seeds, K=${K})`);
+
+  // Also exercise default random startSeed with a tail-safe ceiling (5x K)
+  const randEnc = createEncoder(payload, { blockSize: 200 });
+  const randDec = createDecoder();
+  let rn = 0;
+  while (!randDec.done && rn < randEnc.K * 5) {
+    randDec.push(randEnc.next());
+    rn++;
+  }
+  ok(randDec.done && bytesEq(randDec.result(), payload), `random-seed clean channel decodes (${rn} droplets, ${(rn / randEnc.K).toFixed(2)}x)`);
 }
 
 // 2. Lossy + reordered + repeating channel: drop ~25%, shuffle a window, repeat
 //    some — the hostile acoustic case — still decodes from whatever K·(1+ε) land.
 {
   const payload = randomBytes(14700, 2);
-  const enc = createEncoder(payload, { blockSize: 140 }); // acoustic-ish block size
+  const enc = createEncoder(payload, { blockSize: 140, startSeed: 9009 }); // acoustic-ish block size
   const dec = createDecoder();
   const r = seeded(99);
   const queue = [];

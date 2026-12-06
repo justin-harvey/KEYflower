@@ -45,7 +45,7 @@ export default {
     }
 
     const bells = [];
-    const N = 9, span = L * 1.4, size = L * 0.26;
+    const N = 9, span = L * 1.25, size = L * 0.25;
     for (let i = 0; i < N; i++) {
       const u = i / (N - 1);                 // 0 = open bell at the bottom, 1 = tight tip
       const side = i % 2 ? 1 : -1;

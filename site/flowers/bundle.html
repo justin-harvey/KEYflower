@@ -80,11 +80,12 @@
 
     // Lay the heads out as a tied bunch fanning from the shared base (BASE.x = 390).
     // Heads sit ~one radius apart so neighbours overlap by about half and read as one
-    // bunch; the row arches (middle highest) and alternates depth so they nest.
+    // bunch; the row arches (middle highest) and alternates depth so they nest, while
+    // keeping outer blooms comfortably inside the 780x1300 virtual frame.
     const n = mix.length;
-    const L = n <= 1 ? 275 : Math.max(150, 205 - (n - 2) * 12);
-    const gap = L * (n <= 2 ? 0.95 : 1.08);
-    const band = (n - 1) * gap;
+    const L = n <= 1 ? 275 : Math.max(135, 200 - (n - 2) * 16);
+    const gap = L * (n <= 2 ? 0.95 : 0.92);
+    const band = Math.min((n - 1) * gap, Math.max(0, 780 - 2 * L * 1.25));
     const archDepth = 110;
 
     const defs = mix.map((species, i) => {
