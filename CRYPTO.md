@@ -301,8 +301,8 @@ identity and a randomized signature, so 6.5 pins the root derivation itself:
 (the code is ready; the module is not ours to validate); third-party review of
 the v2 protocol, ratchet, and tunnel framing before any non-toy use; and
 publishing signed release artifacts alongside tagged releases (the ML-DSA-87
-project key is generated, `keys/release.pub` is committed, and `v0.1.0` is
-signed and verified via `npm run release:sign` / `npm run release:verify`).
+project key is generated, `keys/release.pub` is committed, and `v0.1.0` /
+`v0.2.0` are signed and verified via `npm run release:sign` / `npm run release:verify`).
 The X25519 + ML-KEM hybrid is **implemented as an opt-in**
 (`kf chat start --hybrid`), not the default: it is a strictly-additive
 classical leg concatenated into the root HKDF (see §4). It is off by default
