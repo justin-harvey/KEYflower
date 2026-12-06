@@ -1,0 +1,35 @@
+# Ready-to-deploy Fly.io config for a stateless KEYflower zero-trust rendezvous relay.
+# Customize `app` and `primary_region`, then run:
+#   fly launch --no-deploy --config relay/fly.toml --dockerfile relay/Dockerfile
+#   fly deploy --config relay/fly.toml --dockerfile relay/Dockerfile
+#
+# Optional operator access token (keeps random traffic off a private relay;
+# strictly separate from KEYflower's end-to-end ML-DSA-87 + ML-KEM-1024 crypto):
+#   fly secrets set KEYFLOWER_RELAY_TOKEN="$(openssl rand -hex 32)"
+
+app = "keyflower-relay"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8080"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "5s"
+    interval = "30s"
+    method = "GET"
+    path = "/healthz"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

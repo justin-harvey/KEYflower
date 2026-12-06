@@ -47,7 +47,7 @@ section("0. Crypto agility (algorithm names only in src/suite.mjs)");
   const ALLOWED = new Set(["src/suite.mjs", "src/runtime.mjs"]); // runtime.mjs probes key types
   const ALGO = /(["'`])(sha-?(256|384|512)|sha3-\d+|aes-\d+-gcm|ml-kem-\d+|ml-dsa-\d+|scrypt|pbkdf2|x25519|x448|ed25519|ecdh)\1/i;
   const CRYPTO_IMPORT = /from\s+["'](node:)?crypto["']|require\(\s*["'](node:)?crypto["']\s*\)/;
-  const files = ["keyflower.mjs", "ratchet.mjs", "living.mjs", "storage.mjs", "migration.mjs", "garden.mjs", "identity.mjs", "cli.mjs", "session.mjs"];
+  const files = ["keyflower.mjs", "ratchet.mjs", "living.mjs", "storage.mjs", "migration.mjs", "garden.mjs", "identity.mjs", "handshake.mjs", "cli.mjs", "session.mjs"];
   for (const d of ["src", "scripts", "tunnel", "bench"]) {
     if (existsSync(join(ROOT, d))) for (const f of readdirSync(join(ROOT, d))) if (f.endsWith(".mjs")) files.push(`${d}/${f}`);
   }
@@ -688,6 +688,16 @@ section("22. Zero-dep pollination transport skins (fountain, QR-fountain, GGwave
 for (const f of ["test/fountain.mjs", "test/qr-fountain.mjs", "test/audio-transport.mjs"]) {
   const r = spawnSync(process.execPath, [join(ROOT, f)], { encoding: "utf8" });
   check(r.status === 0, `${f} exits clean`);
+  if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
+}
+
+// ---------------------------------------------------------------------------
+// 23. Online agent availability: ML-KEM-1024 handshake, blind WS relay & MCP-over-relay
+// ---------------------------------------------------------------------------
+section("23. Online agent handshake, zero-trust WS relay & package exports");
+{
+  const r = spawnSync(process.execPath, [join(ROOT, "test", "online-relay.mjs")], { encoding: "utf8" });
+  check(r.status === 0, "test/online-relay.mjs exits clean");
   if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
 }
 

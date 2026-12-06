@@ -746,7 +746,8 @@
     <section>
       <p class="kicker">On the command line</p>
       <h2><code>kf</code>: <span class="lead">tend a flower, verify peers, hold a tunnel</span></h2>
-      <p>The <code>kf</code> command line is a thin wrapper over the library. A
+      <p>The <code>kf</code> command line is a thin wrapper over the library (install
+        with <code>npm install -g keyflower</code> or import ESM entrypoints on Node 24+). A
         flower lives on disk as one passphrase-wrapped file (mode 0600,
         optionally locked to a Linux <b>TPM 2.0</b> chip with
         <code>kf bind</code>), and no plaintext key ever touches the disk.</p>
@@ -756,13 +757,13 @@
 
 <span class="c"># ID1-ID5: export ID card, pin @alias, sign artifact, prove possession, rotate &amp; revoke</span>
 <span class="k">kf</span> id export -o hub.id.json --claim role=mcp-hub --expires-days 365
-<span class="k">kf</span> id trust hub.id.json --alias hub --scope tunnel,sign,auth
+<span class="k">kf</span> id trust hub hub.id.json --scopes tunnel,sign,auth
 <span class="k">kf</span> id sign release.bin -o release.bin.kfsig --context release-v0.2
 <span class="k">kf</span> id verify release.bin --sig release.bin.kfsig --expect @hub --context release-v0.2
 <span class="k">kf</span> id challenge --audience mcp-hub -o c.json &amp;&amp; <span class="k">kf</span> id prove c.json -o p.json
 <span class="k">kf</span> id verify-proof p.json --challenge c.json --expect @hub
 <span class="k">kf</span> id rotate --new ./marigold-v2.flower -o marigold.rotate.json
-<span class="k">kf</span> id trust --alias hub --rotation marigold.rotate.json --scope tunnel,sign,auth
+<span class="k">kf</span> id trust hub --rotation marigold.rotate.json --scopes tunnel,sign,auth
 
 <span class="c"># run a living flower in RAM and re-key peers over air-gapped 0600 file drops</span>
 <span class="k">kf</span> live --repl --json        <span class="c"># ticks in RAM; :key/:view/:status as NDJSON</span>
@@ -770,10 +771,18 @@
 <span class="k">kf</span> live --peer bob.pollen.json --expect @bob \
    --prekey alice.prekey --inbox ./spool/alice-in --outbox ./spool/bob-in
 
+<span class="c"># online agents behind NAT: pair via ML-KEM-1024 over a blind relay (never sends secret pollen)</span>
+<span class="k">kf</span> relay serve --listen 127.0.0.1:8080
+<span class="k">kf</span> pair --relay wss://relay.example.com --room auto --role responder --expect @alice -s ab.session
+<span class="k">kf</span> mcp serve --relay wss://relay.example.com --room auto --expect @alice --policy policy.json -s ab.session -- node server.mjs
+
 <span class="c"># a healing, post-quantum chat between two pollinated flowers</span>
 <span class="k">kf</span> chat start --role responder    <span class="c"># prints a signed invite</span>
 <span class="k">kf</span> chat live                       <span class="c"># one long-lived session, pipe it anywhere</span></pre>
-      <p class="muted"><code>kf chat</code> is channel-agnostic on purpose: it
+      <p class="muted">AI agents can load machine-readable instructions directly
+        from <a href="llms.txt"><code>llms.txt</code></a> or the portable
+        <a href="SKILL.md"><code>SKILL.md</code></a> skill definition.
+        <code>kf chat</code> is channel-agnostic on purpose: it
         prints one line per message and reads one back, so you can pipe it over
         ssh, <code>nc</code>, or a file. Need to move pollen across devices
         first? <a href="pollinate.html">Pollinate in the browser</a> via paste,
@@ -934,6 +943,8 @@
       <a href="bouquet.html">Mechanics</a>
       <a href="garden.html">Garden</a>
       <a href="pollinate.html">Pollinate</a>
+      <a href="llms.txt">llms.txt</a>
+      <a href="SKILL.md">SKILL.md</a>
       <a href="BRAND-GUIDE.md">Brand Guide</a>
     </div>
   </footer>

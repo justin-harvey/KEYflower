@@ -38,7 +38,7 @@
 
 import "./src/guard.mjs"; // FIRST: readable exit on Node < 24 (no ML-KEM / ML-DSA)
 import {
-  readFileSync, writeFileSync, existsSync, statSync, createReadStream,
+  readFileSync, writeFileSync, existsSync, statSync, createReadStream, unlinkSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -126,6 +126,22 @@ import {
 import { loadLivePolicyFile, MCP_HANDSHAKE_METHODS } from "./tunnel/mcp-policy.mjs";
 import { DEFAULT_PAD_BUCKET, validatePadBucket } from "./tunnel/padding.mjs";
 import { rotateTaskEpoch } from "./tunnel/lifecycle.mjs";
+import { deriveRelayRoom } from "./handshake.mjs";
+import {
+  createRelayServer,
+  DEFAULT_RELAY_MAX_ROOMS,
+  DEFAULT_RELAY_MAX_PEERS_PER_ROOM,
+  DEFAULT_RELAY_MAX_CONNS_PER_IP,
+  DEFAULT_RELAY_IDLE_TIMEOUT_MS,
+} from "./tunnel/relay-server.mjs";
+import {
+  isRelayEndpoint,
+  parseRelayEndpoint,
+  formatRelayEndpoint,
+  bindBridgeToRelay,
+  runOnlineHandshakeOverRelay,
+  DEFAULT_HANDSHAKE_TIMEOUT_MS,
+} from "./tunnel/relay-transport.mjs";
 
 // ---------------------------------------------------------------------------
 // paths & small utilities
@@ -835,33 +851,49 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
   kf chat live [-s SESSION]                                 live REPL: type to send, paste a wire line to
                                                             receive; one in-memory session, :q to quit
 
-  kf tunnel listen --listen <unix:///path|tcp://host:port> [-f FILE] [-s SESSION]
-        [--garden DIR --plot NAME --peer NAME] [--invite OUT.json] [--expect FPR|@alias] [--trust-store FILE] [--hybrid]
+  kf tunnel listen (--listen <unix:///path|tcp://host:port|ws[s]://.../room/ID> | --relay <ws[s]://...> --room <ID|auto>)
+        [-f FILE] [-s SESSION] [--garden DIR --plot NAME --peer NAME] [--invite OUT.json]
+        [--expect FPR|@alias] [--trust-store FILE] [--hybrid] [--auth-token STR] [--topic STR]
         [--framing line|length] [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES]
         [--json] [--no-reconnect] [--strict] [--force]
         [--tls --tls-cert PEM --tls-key PEM [--tls-ca PEM --tls-request-cert]]
-                                                            listen for a ratcheted line tunnel (stdio <-> net)
-  kf tunnel connect --connect <unix:///path|tcp://host:port> [-f FILE] [-s SESSION]
-        [--garden DIR --plot NAME --peer NAME] [--invite PEER.json] [--expect FPR|@alias] [--trust-store FILE]
+                                                            listen for a ratcheted line tunnel (stdio <-> net/relay)
+  kf tunnel connect (--connect <unix:///path|tcp://host:port|ws[s]://.../room/ID> | --relay <ws[s]://...> --room <ID|auto>)
+        [-f FILE] [-s SESSION] [--garden DIR --plot NAME --peer NAME] [--invite PEER.json]
+        [--expect FPR|@alias] [--trust-store FILE] [--auth-token STR] [--topic STR]
         [--framing line|length] [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES]
         [--json] [--no-reconnect] [--force]
         [--tls [--tls-ca PEM] [--tls-cert PEM --tls-key PEM] [--tls-servername HOST]]
-                                                            connect to a ratcheted line tunnel (stdio <-> net)
+                                                            connect to a ratcheted line tunnel (stdio <-> net/relay)
 
-  kf mcp serve --listen <unix:///path|tcp://host:port> [-f FILE] [-s SESSION]
-        [--garden DIR --plot NAME --peer NAME] [--invite OUT.json] [--expect FPR|@alias] [--trust-store FILE]
-        [--policy POLICY.json | --no-garden-policy] [--hybrid] [--framing line|length]
+  kf mcp serve (--listen <unix:///path|tcp://host:port|ws[s]://.../room/ID> | --relay <ws[s]://...> --room <ID|auto>)
+        [-f FILE] [-s SESSION] [--garden DIR --plot NAME --peer NAME] [--invite OUT.json]
+        [--expect FPR|@alias] [--trust-store FILE] [--policy POLICY.json | --no-garden-policy]
+        [--hybrid] [--auth-token STR] [--topic STR] [--framing line|length]
         [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES] [--no-reconnect]
         [--strict] [--force] [--tls ...] -- <mcp-server-cmd> [args...]
-                                                            expose a stdio MCP server over a PQ ratchet tunnel
+                                                            expose a stdio MCP server over a PQ ratchet tunnel/relay
                                                             (--policy or garden policy.json enforces live
                                                             deny-by-default authorization keyed off peer identity)
-  kf mcp connect --connect <unix:///path|tcp://host:port> [-f FILE] [-s SESSION]
-        [--garden DIR --plot NAME --peer NAME] [--invite PEER.json] [--expect FPR|@alias] [--trust-store FILE]
-        [--policy POLICY.json | --no-garden-policy] [--framing line|length]
+  kf mcp connect (--connect <unix:///path|tcp://host:port|ws[s]://.../room/ID> | --relay <ws[s]://...> --room <ID|auto>)
+        [-f FILE] [-s SESSION] [--garden DIR --plot NAME --peer NAME] [--invite PEER.json]
+        [--expect FPR|@alias] [--trust-store FILE] [--policy POLICY.json | --no-garden-policy]
+        [--auth-token STR] [--topic STR] [--framing line|length]
         [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES] [--no-reconnect]
         [--force] [--tls ...]
                                                             connect an MCP host's stdio to a remote kf mcp serve
+
+  kf pair --relay <ws[s]://...> --room <ID|auto> --role initiator|responder --expect <FPR|@alias>
+        [-f FILE] [-s SESSION] [--trust-store FILE] [--crl FILE] [--hybrid] [--topic STR]
+        [--auth-token STR] [--timeout-ms MS] [--tls-ca PEM] [--tls-servername HOST] [--force] [--json]
+                                                            pair two online agents via an authenticated ML-KEM-1024
+                                                            handshake over a blind relay (never sends secret pollen);
+                                                            saves a 0600 kf2sess: ratchet session ready for tunnel/mcp
+
+  kf relay serve [--listen <host:port>] [--max-rooms N] [--max-peers N] [--max-conns-per-ip N]
+        [--max-frame BYTES] [--idle-ms MS] [--auth-token STR]
+        [--tls --tls-cert PEM --tls-key PEM]                run a stateless zero-trust WebSocket rendezvous relay
+                                                            (blind ciphertext forwarder; env KEYFLOWER_RELAY_TOKEN)
 
 Default flower file:   ${DEFAULT_FILE}  (override with -f)
 Default chat session:  ${DEFAULT_SESSION}  (override with -s)
@@ -961,6 +993,24 @@ async function resolveNetEndpointContext({ isMcp, opts, file, sessionFile, label
   };
 }
 
+function resolveRelayOption(opts, endpointFlagValue, flower, expectFp) {
+  const rawSpec = opts.relay || endpointFlagValue;
+  if (!rawSpec) return null;
+  if (!opts.relay && !isRelayEndpoint(rawSpec)) return null;
+  let room = opts.room || null;
+  if (room === "auto") {
+    const myFp = identityFingerprint(flower);
+    if (!myFp) die("--room auto requires a suite v2+ flower with an ML-DSA-87 identity");
+    if (!expectFp) die("--room auto requires --expect <FPR|@alias>");
+    room = deriveRelayRoom(myFp, expectFp, { topic: opts.topic || "default", suite: flower.suite });
+  }
+  try {
+    return parseRelayEndpoint(rawSpec, { room });
+  } catch (e) {
+    die(e?.message || String(e));
+  }
+}
+
 async function runNetListenerCmd({
   isMcp,
   opts,
@@ -971,7 +1021,9 @@ async function runNetListenerCmd({
 }) {
   const label = isMcp ? "mcp-serve" : "tunnel-listen";
   if (opts.help) { console.log(USAGE); return; }
-  if (!opts.listen) die(`${isMcp ? "mcp serve" : "tunnel listen"} needs --listen <unix:///path.sock | tcp://host:port>`);
+  if (!opts.listen && !opts.relay) {
+    die(`${isMcp ? "mcp serve" : "tunnel listen"} needs --listen <unix:///path.sock | tcp://host:port | ws[s]://...> or --relay <ws[s]://...> --room <id|auto>`);
+  }
   let mcpCmd = null, mcpArgs = [];
   if (isMcp) {
     const cmdParts = extra.length > 0 ? extra : pos.slice(1);
@@ -985,11 +1037,14 @@ async function runNetListenerCmd({
   const rawPadBucket = parseOptionalInt(opts["pad-bucket"], "--pad-bucket", DEFAULT_PAD_BUCKET, { min: 0 });
   let padBucket;
   try { padBucket = validatePadBucket(rawPadBucket); } catch (e) { die(e?.message || String(e)); }
-  const tlsOpts = readTlsOptions(opts, true);
+  const useRelay = !!(opts.relay || isRelayEndpoint(opts.listen));
+  const tlsOpts = readTlsOptions(opts, !useRelay);
+  const authToken = opts["auth-token"] || process.env.KEYFLOWER_RELAY_TOKEN || null;
   const reconnectable = !opts["no-reconnect"];
   const abortOnDecryptError = !!opts.strict;
 
   const ctx = await resolveNetEndpointContext({ isMcp, opts, file, sessionFile, label });
+  const relayEp = useRelay ? resolveRelayOption(opts, opts.listen, ctx.flower, ctx.expect) : null;
 
   const { reliable } = openOrInitTunnel({
     role: "responder",
@@ -1040,6 +1095,41 @@ async function runNetListenerCmd({
         plainOut: process.stdout,
       });
 
+  if (relayEp) {
+    bound = bindBridgeToRelay(bridge, {
+      endpoint: relayEp.url,
+      maxFrameBytes,
+      idleTimeoutMs,
+      tls: tlsOpts,
+      authToken,
+      reconnect: reconnectable,
+      label,
+      stderr: process.stderr,
+    });
+
+    let shuttingDown = false;
+    const onSignal = () => {
+      if (shuttingDown) return;
+      shuttingDown = true;
+      note(true, `[${label}] shutting down`);
+      bound.client.close();
+      bridge.shutdown().catch(() => {});
+    };
+    process.on("SIGINT", onSignal);
+    process.on("SIGTERM", onSignal);
+
+    try {
+      await bound.client.connect();
+      note(true, `[${label}] listening via relay ${formatRelayEndpoint(relayEp)} (${padBucket ? `pad-bucket=${padBucket}, ` : ""}${ctx.policy ? `policy=deny-by-default(${ctx.policySource}), ` : ""}zero-trust blind relay)`);
+      await bridge.done;
+    } finally {
+      process.off("SIGINT", onSignal);
+      process.off("SIGTERM", onSignal);
+      bound.client.close();
+    }
+    return;
+  }
+
   bound = bindBridgeToListener(bridge, {
     endpoint: opts.listen,
     framing,
@@ -1080,17 +1170,22 @@ async function runNetClientCmd({
 }) {
   const label = isMcp ? "mcp-connect" : "tunnel-connect";
   if (opts.help) { console.log(USAGE); return; }
-  if (!opts.connect) die(`${isMcp ? "mcp connect" : "tunnel connect"} needs --connect <unix:///path.sock | tcp://host:port>`);
+  if (!opts.connect && !opts.relay) {
+    die(`${isMcp ? "mcp connect" : "tunnel connect"} needs --connect <unix:///path.sock | tcp://host:port | ws[s]://...> or --relay <ws[s]://...> --room <id|auto>`);
+  }
   const framing = opts.framing || DEFAULT_FRAMING;
   const maxFrameBytes = parseOptionalInt(opts["max-frame"], "--max-frame", DEFAULT_MAX_FRAME_BYTES, { min: 1024 });
   const idleTimeoutMs = parseOptionalInt(opts["idle-ms"], "--idle-ms", DEFAULT_IDLE_TIMEOUT_MS, { min: 0 });
   const rawPadBucket = parseOptionalInt(opts["pad-bucket"], "--pad-bucket", DEFAULT_PAD_BUCKET, { min: 0 });
   let padBucket;
   try { padBucket = validatePadBucket(rawPadBucket); } catch (e) { die(e?.message || String(e)); }
+  const useRelay = !!(opts.relay || isRelayEndpoint(opts.connect));
   const tlsOpts = readTlsOptions(opts, false);
+  const authToken = opts["auth-token"] || process.env.KEYFLOWER_RELAY_TOKEN || null;
   const reconnect = !opts["no-reconnect"];
 
   const ctx = await resolveNetEndpointContext({ isMcp, opts, file, sessionFile, label });
+  const relayEp = useRelay ? resolveRelayOption(opts, opts.connect, ctx.flower, ctx.expect) : null;
 
   const { reliable } = openOrInitTunnel({
     role: "initiator",
@@ -1129,16 +1224,27 @@ async function runNetClientCmd({
     },
   };
 
-  bound = bindBridgeToClient(clientWrapper, {
-    endpoint: opts.connect,
-    framing,
-    maxFrameBytes,
-    idleTimeoutMs,
-    tls: tlsOpts,
-    reconnect,
-    label,
-    stderr: process.stderr,
-  });
+  bound = relayEp
+    ? bindBridgeToRelay(clientWrapper, {
+        endpoint: relayEp.url,
+        maxFrameBytes,
+        idleTimeoutMs,
+        tls: tlsOpts,
+        authToken,
+        reconnect,
+        label,
+        stderr: process.stderr,
+      })
+    : bindBridgeToClient(clientWrapper, {
+        endpoint: opts.connect,
+        framing,
+        maxFrameBytes,
+        idleTimeoutMs,
+        tls: tlsOpts,
+        reconnect,
+        label,
+        stderr: process.stderr,
+      });
 
   let shuttingDown = false;
   const onSignal = () => {
@@ -1154,7 +1260,8 @@ async function runNetClientCmd({
   try {
     const initialConn = await bound.client.connect();
     const first = initialConn || await firstConnectPromise;
-    note(true, `[${label}] connected to ${formatEndpoint(bound.client.endpoint())} (framing=${framing}${padBucket ? `, pad-bucket=${padBucket}` : ""}${ctx.policy ? `, policy=deny-by-default(${ctx.policySource})` : ""}${tlsOpts ? ", outer-tls" : ""})`);
+    const epStr = relayEp ? formatRelayEndpoint(relayEp) : formatEndpoint(bound.client.endpoint());
+    note(true, `[${label}] connected to ${epStr} (${relayEp ? "zero-trust blind relay" : `framing=${framing}`}${padBucket ? `, pad-bucket=${padBucket}` : ""}${ctx.policy ? `, policy=deny-by-default(${ctx.policySource})` : ""}${tlsOpts ? ", outer-tls" : ""})`);
 
     const commonBridgeOpts = {
       reliable,
@@ -2114,6 +2221,140 @@ async function main() {
         default:
           die(`unknown mcp subcommand "${sub}" (try: kf mcp serve|connect)`);
       }
+    }
+
+    case "pair": {
+      if (opts.help) { console.log(USAGE); return; }
+      const role = opts.role;
+      if (role !== "initiator" && role !== "responder") {
+        die("pair needs --role initiator|responder");
+      }
+      if (!opts.relay) die("pair needs --relay <ws://host:port | wss://host/room/ID>");
+      if (!opts.expect) die("pair requires --expect <FPR|@alias> to pin the peer's ML-DSA-87 identity (refusing silent TOFU)");
+      const sessionFile = opts.session || DEFAULT_SESSION;
+      if (existsSync(sessionFile) && !opts.force) {
+        die(`session ${sessionFile} already exists (use --force to replace)`);
+      }
+      const resolvedExpect = resolveCliExpect(opts, "tunnel");
+      const { isRevoked } = cliRevocationChecker(opts);
+      const pass = await promptHidden("Passphrase: ");
+      const flower = loadFlower(file, pass);
+      const relayEp = resolveRelayOption(opts, null, flower, resolvedExpect.fingerprint);
+      const tlsOpts = readTlsOptions(opts, false);
+      const authToken = opts["auth-token"] || process.env.KEYFLOWER_RELAY_TOKEN || null;
+      const timeoutMs = parseOptionalInt(opts["timeout-ms"], "--timeout-ms", DEFAULT_HANDSHAKE_TIMEOUT_MS, { min: 1000 });
+      const maxFrameBytes = parseOptionalInt(opts["max-frame"], "--max-frame", DEFAULT_MAX_FRAME_BYTES, { min: 1024 });
+
+      let result;
+      try {
+        result = await runOnlineHandshakeOverRelay({
+          role,
+          flower,
+          endpoint: relayEp.url,
+          expectPeerFingerprint: resolvedExpect.fingerprint,
+          expectPeerIdentity: resolvedExpect.identity ?? null,
+          isRevoked,
+          hybrid: !!opts.hybrid,
+          tls: tlsOpts,
+          authToken,
+          maxFrameBytes,
+          timeoutMs,
+          stderr: opts.json ? process.stderr : process.stderr,
+        });
+      } catch (e) {
+        die(e?.message || String(e));
+      }
+
+      saveSession(result.session, sessionFile, pass);
+      // Remove any stale fast-checkpoint from an older session when --force replaced it.
+      const ckptPath = `${sessionFile}.ckpt`;
+      if (existsSync(ckptPath)) {
+        try { unlinkSync(ckptPath); } catch {}
+      }
+      result.sharedRoot.fill(0);
+
+      if (opts.json) {
+        console.log(JSON.stringify({
+          ok: true,
+          role,
+          session: sessionFile,
+          relay: relayEp.url,
+          room: result.room,
+          peerFingerprint: result.peerFingerprint,
+          hybrid: result.hybrid,
+          transcriptHash: result.transcriptHash,
+        }));
+      } else {
+        ok(`paired online (${role}${result.hybrid ? ", hybrid ML-KEM-1024 + X25519" : ", ML-KEM-1024"}) with ${result.peerFingerprint} in room "${result.room}" → ${sessionFile} (0600)`);
+      }
+      return;
+    }
+
+    case "relay": {
+      const sub = pos[0];
+      if (opts.help || !sub || sub === "help") { console.log(USAGE); return; }
+      if (sub !== "serve") die(`unknown relay subcommand "${sub}" (try: kf relay serve)`);
+
+      const listenSpec = opts.listen || "127.0.0.1:8080";
+      let host = "127.0.0.1", port = 8080;
+      const cleaned = listenSpec.replace(/^tcp:\/\//, "").replace(/^ws:\/\//, "").replace(/^wss:\/\//, "");
+      if (cleaned.startsWith("[")) {
+        const end = cleaned.indexOf("]");
+        if (end === -1 || cleaned[end + 1] !== ":") die(`invalid --listen "${listenSpec}" (expected [host]:port)`);
+        host = cleaned.slice(1, end);
+        port = Number(cleaned.slice(end + 2));
+      } else {
+        const idx = cleaned.lastIndexOf(":");
+        if (idx === -1) die(`invalid --listen "${listenSpec}" (expected host:port)`);
+        host = cleaned.slice(0, idx) || "127.0.0.1";
+        port = Number(cleaned.slice(idx + 1));
+      }
+      if (!Number.isInteger(port) || port < 0 || port > 65535) die(`invalid relay port in "${listenSpec}"`);
+
+      const tlsOpts = readTlsOptions(opts, true);
+      const authToken = opts["auth-token"] || process.env.KEYFLOWER_RELAY_TOKEN || null;
+      const maxFrameBytes = parseOptionalInt(opts["max-frame"], "--max-frame", DEFAULT_MAX_FRAME_BYTES, { min: 1024 });
+      const maxRooms = parseOptionalInt(opts["max-rooms"], "--max-rooms", DEFAULT_RELAY_MAX_ROOMS, { min: 1 });
+      const maxPeersPerRoom = parseOptionalInt(opts["max-peers"], "--max-peers", DEFAULT_RELAY_MAX_PEERS_PER_ROOM, { min: 2 });
+      const maxConnsPerIp = parseOptionalInt(opts["max-conns-per-ip"], "--max-conns-per-ip", DEFAULT_RELAY_MAX_CONNS_PER_IP, { min: 1 });
+      const idleTimeoutMs = parseOptionalInt(opts["idle-ms"], "--idle-ms", DEFAULT_RELAY_IDLE_TIMEOUT_MS, { min: 0 });
+
+      const relay = createRelayServer({
+        host,
+        port,
+        tls: tlsOpts,
+        authToken,
+        maxFrameBytes,
+        maxRooms,
+        maxPeersPerRoom,
+        maxConnsPerIp,
+        idleTimeoutMs,
+        stderr: process.stderr,
+      });
+
+      let stopping = false;
+      let resolveStop;
+      const donePromise = new Promise((r) => { resolveStop = r; });
+      const stop = () => {
+        if (stopping) return;
+        stopping = true;
+        note(true, "[relay] shutting down");
+        relay.close().finally(resolveStop);
+      };
+      process.on("SIGINT", stop);
+      process.on("SIGTERM", stop);
+
+      try {
+        const bound = await relay.listen();
+        if (opts.json) {
+          console.log(JSON.stringify({ ok: true, ...bound, maxRooms, maxPeersPerRoom, maxFrameBytes }));
+        }
+        await donePromise;
+      } finally {
+        process.off("SIGINT", stop);
+        process.off("SIGTERM", stop);
+      }
+      return;
     }
 
     case "garden": {

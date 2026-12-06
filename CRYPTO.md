@@ -602,3 +602,35 @@ existing ML-DSA-87 identity keypair (`ID-DESIGN.md`).
 - **Honest non-goals:** This is local-first post-quantum peer identity, not
   web login/SSO (OIDC/SAML/OAuth2), not WebAuthn/FIDO2, and not a global CA/PKI.
   It inherits KEYflower's keyfile / host-RAM boundary (§3.4, §11).
+
+---
+
+## 14. Online Agent Handshake & Zero-Trust Relay (`handshake.mjs`, `tunnel/relay-*.mjs`)
+
+Secret `0600` pollen grains (`*.pollen`) are designed for offline/air-gapped
+exchange (QR, acoustic GGwave, USB) and must **never** be transmitted over an
+untrusted network or public relay. For online agents behind NAT/firewalls,
+KEYflower provides a mutually authenticated 3-message ephemeral ML-KEM-1024
+handshake (`handshake.mjs`, `kf pair`) over a stateless blind WebSocket
+rendezvous relay (`tunnel/relay-server.mjs`, `tunnel/relay-transport.mjs`):
+
+- **Three dedicated ML-DSA-87 signature domains** (disjoint from all 11
+  existing domains in §13 / `ID-DESIGN.md`): `keyflower/v2/online-hello\n`,
+  `keyflower/v2/online-accept\n`, and `keyflower/v2/online-confirm\n`.
+- **Mutual post-quantum forward secrecy:** both initiator and responder
+  contribute fresh ephemeral ML-KEM-1024 shared secrets (`ss1 || ss2`, plus
+  optional ephemeral X25519 `|| dhSS` under `--hybrid` with strict downgrade
+  refusal) salted with the full SHA-384 transcript hash into HKDF-SHA384 to
+  derive the initial ratchet `sharedRoot` and explicit constant-time key
+  confirmation tag (`confirmTag`). Ephemeral secrets are wiped immediately on
+  completion.
+- **Fail-closed pinning & CRL:** both sides require `--expect <FPR|@alias>`
+  (no silent TOFU) and re-check the local CRL (`revoked.json`) before accepting
+  any peer identity.
+- **Blind relay boundary:** the relay sees only opaque room IDs (obscured via
+  `--room auto` -> `deriveRelayRoom()`), timing, and frame sizes (use
+  `--pad-bucket` to quantize plaintext length). It holds zero keys, sees zero
+  plaintext, and cannot impersonate or MITM pinned peers.
+- **Honest status:** like `ratchet.mjs`, `handshake.mjs` implements a standard
+  authenticated KEM key-exchange pattern over OpenSSL 3.5's vetted primitives
+  and awaits independent third-party cryptographic review (Gate 1).

@@ -250,6 +250,27 @@ Over Unix domain sockets (`0600`), TCP, or optional outer TLS/mTLS:
 }
 ```
 
+### 3.8 Authenticated Online ML-KEM-1024 Handshake (`handshake.mjs`)
+
+Used by online agents (`kf pair`) so secret `0600` pollen grains never cross an untrusted network or relay. Pre-`JSON.parse` ceiling: `HANDSHAKE_MAX_BYTES = 64 KiB`; suite v2+ only; fail-closed identity pinning (`expectPeerFingerprint` / `expectPeerIdentity`) and local CRL (`isRevoked`) enforcement.
+
+- **Phase 1 (`hello`, Initiator -> Responder):**
+  Signed with Initiator ML-DSA-87 over `UTF-8("keyflower/v2/online-hello\n" + canonical(body))`:
+  `{ v: 2, kind: "keyflower/online-handshake/v1", phase: "hello", room, nonceA, identity, kemPub, hybrid, [dhPub], sig }`
+- **Phase 2 (`accept`, Responder -> Initiator):**
+  Responder encapsulates `ss1` (`kemCt`) to `hello.kemPub`, mints ephemeral `kemPub` (+ optional `dhPub`) and signed ratchet `prekeyBundle`, and signs over `UTF-8("keyflower/v2/online-accept\n" + canonical(body))`:
+  `{ v: 2, kind: "keyflower/online-handshake/v1", phase: "accept", room, nonceA, nonceB, identity, kemCt, kemPub, prekeyBundle, hybrid, [dhPub], helloDigest, sig }`
+- **Phase 3 (`confirm`, Initiator -> Responder):**
+  Initiator decapsulates `ss1`, encapsulates `ss2` (`kemCt`) to `accept.kemPub` (+ optional X25519 `dhSS`), computes `transcriptHash = SHA-384("keyflower/v2/online-handshake/transcript\n" + canonical(...))`, derives `sharedRoot = HKDF-SHA384(ss1 || ss2 [|| dhSS], transcriptHash, "keyflower/v2/online-handshake/root", 32)` and `confirmTag = SHA-384(HKDF-SHA384(ikm, transcriptHash, "keyflower/v2/online-handshake/confirm", 32) || transcriptHash)`, and signs over `UTF-8("keyflower/v2/online-confirm\n" + canonical(body))`:
+  `{ v: 2, kind: "keyflower/online-handshake/v1", phase: "confirm", room, nonceA, nonceB, identity, kemCt, acceptDigest, confirmTag, sig }`
+- **Opaque deterministic room ID (`--room auto`):**
+  `deriveRelayRoom(fpA, fpB, { topic })` -> `"kf-" + hex(SHA-384("keyflower/v2/relay-room\n" + canonical({ peers: sorted([fpA, fpB]), topic }))[0..15])`.
+
+### 3.9 Zero-Trust WebSocket Rendezvous Relay (`tunnel/relay-server.mjs`, `tunnel/relay-transport.mjs`)
+
+- Standard RFC 6455 WebSocket over `ws://` or `wss://` at `/room/<roomId>` (`roomId` matching `/^[A-Za-z0-9._:-]{1,128}$/`), plus `GET /healthz` returning non-secret JSON stats.
+- Strictly blind ciphertext forwarder: holds zero keys, writes nothing to disk, enforces 2-peer room cap (HTTP `409 Conflict` on 3rd peer), `maxFrameBytes = 1 MiB`, per-IP connection cap, per-connection frame rate limit, bounded pending queue for startup races, and optional `Authorization: Bearer <token>` header.
+
 ---
 
 ## 4. Peer Identity & Pinning Artifacts (ID1–ID5, `identity.mjs`)

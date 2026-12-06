@@ -1,18 +1,65 @@
 {
   "name": "keyflower",
-  "version": "0.2.0",
-  "description": "A software-PUF keystore you grow like a flower: an evolving genome as symmetric, post-quantum key material.",
+  "version": "0.3.0",
+  "description": "Zero-dependency post-quantum keystore, ML-DSA-87 peer identity & CRL pinning, authenticated online ML-KEM-1024 agent pairing, zero-trust relay, and encrypted MCP tunnels for Node 24+.",
   "type": "module",
-  "private": true,
+  "license": "MIT",
+  "author": "Justin Harvey",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/justin-harvey/KEYflower.git"
+  },
+  "homepage": "https://github.com/justin-harvey/KEYflower#readme",
+  "bugs": {
+    "url": "https://github.com/justin-harvey/KEYflower/issues"
+  },
+  "keywords": [
+    "post-quantum",
+    "cnsa-2.0",
+    "ml-kem",
+    "ml-dsa",
+    "double-ratchet",
+    "keystore",
+    "mcp",
+    "ai-agents",
+    "agent-to-agent",
+    "zero-trust",
+    "tunnel",
+    "relay",
+    "zero-dependency"
+  ],
   "engines": {
     "node": ">=24"
   },
   "bin": {
-    "kf": "./cli.mjs"
+    "kf": "./cli.mjs",
+    "keyflower": "./cli.mjs"
+  },
+  "exports": {
+    ".": "./keyflower.mjs",
+    "./handshake": "./handshake.mjs",
+    "./ratchet": "./ratchet.mjs",
+    "./identity": "./identity.mjs",
+    "./session": "./session.mjs",
+    "./living": "./living.mjs",
+    "./storage": "./storage.mjs",
+    "./migration": "./migration.mjs",
+    "./garden": "./garden.mjs",
+    "./suite": "./src/suite.mjs",
+    "./tunnel/session": "./src/tunnel-session.mjs",
+    "./tunnel/reliable": "./tunnel/reliable-frame.mjs",
+    "./tunnel/net": "./tunnel/net-transport.mjs",
+    "./tunnel/relay": "./tunnel/relay-transport.mjs",
+    "./tunnel/relay-server": "./tunnel/relay-server.mjs",
+    "./tunnel/mcp": "./tunnel/mcp-bridge.mjs",
+    "./tunnel/policy": "./tunnel/mcp-policy.mjs",
+    "./tunnel/padding": "./tunnel/padding.mjs",
+    "./package.json": "./package.json"
   },
   "files": [
     "cli.mjs",
     "garden.mjs",
+    "handshake.mjs",
     "identity.mjs",
     "keyflower.mjs",
     "living.mjs",
@@ -22,11 +69,14 @@
     "storage.mjs",
     "src/",
     "tunnel/",
+    "relay/",
     "scripts/",
     "keys/release.pub",
     "site/",
     "test/",
     "bench/",
+    "LICENSE",
+    "SKILL.md",
     "README.md",
     "CRYPTO.md",
     "CRYPTO-INVENTORY.md",
@@ -46,6 +96,7 @@
     "test:reliable": "node test/reliable-frame.mjs",
     "test:mcp": "node test/mcp-ratchet.mjs",
     "test:net": "node test/net-transport.mjs",
+    "test:online": "node test/online-relay.mjs",
     "test:policy": "node test/m5-policy-lifecycle.mjs",
     "test:living": "node living.mjs",
     "test:storage": "node storage.mjs",
