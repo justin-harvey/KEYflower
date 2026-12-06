@@ -499,3 +499,49 @@ process/container (which only requires that plot's passphrase and isolated
 endpoint link). Pairwise migration and garden-backed tunnels inherit the same
 unaudited-ratchet and same-host active-malware boundaries documented in §10 and
 §11.
+
+---
+
+## 13. Quantum-resistant peer identity & pinning (ID0 specification — planned ID1–ID5)
+
+**Goal.** Separate public post-quantum peer identity from secret `pollen`
+exchange (`0600`) by building a zero-dependency ML-DSA-87 identity card, local
+pinning store, detached artifact signing, nonce-bound challenge-response proof
+of possession, and signed revocation/rotation layer on top of suite v2's
+existing ML-DSA-87 identity keypair (`ID-DESIGN.md`).
+
+**Signature domain-separation registry (all ML-DSA-87 signatures sign
+`UTF-8("<prefix>\n" + <payload>)`):**
+
+| Prefix | Payload | Status | Module |
+|---|---|---|---|
+| `keyflower/v2/pollen\n` | `canonical(body)` | Shipped | `keyflower.mjs` |
+| `keyflower/v2/migrant\n` | `canonical(body)` | Shipped | `migration.mjs` |
+| `keyflower/v2/release\n` | `<sha384-hex>` | Shipped | `scripts/release.mjs` |
+| `keyflower/ratchet/v2/prekey\n` | `canonical(body)` | Shipped | `ratchet.mjs` |
+| `keyflower/ratchet/v2/rekey\n` | `canonical(body)` | Shipped | `tunnel/reliable-frame.mjs` |
+| `keyflower/v2/id-card\n` | `canonical(body)` | Reserved (ID1) | `identity.mjs` (planned) |
+| `keyflower/v2/id-sign\n` | `canonical(body)` | Reserved (ID3) | `identity.mjs` (planned) |
+| `keyflower/v2/id-proof\n` | `canonical(body)` | Reserved (ID4) | `identity.mjs` (planned) |
+| `keyflower/v2/id-revoke\n` | `canonical(body)` | Reserved (ID5) | `identity.mjs` (planned) |
+| `keyflower/v2/id-rotate-old\n` | `canonical(body)` | Reserved (ID5) | `identity.mjs` (planned) |
+| `keyflower/v2/id-rotate-new\n` | `canonical(body)` | Reserved (ID5) | `identity.mjs` (planned) |
+
+**Invariants locked by ID0 (`ID-DESIGN.md`):**
+- **Suite v2+ only:** Requires `s.sig` (`ML-DSA-87` + `SHA-384`); legacy suite
+  v1 flowers have no identity key and are refused cleanly.
+- **Zero-secret public cards:** `*.id.json` (`0644`) carries only the ML-DSA-87
+  SPKI public key and public metadata (never `rootKey`, `genome`, `storage`,
+  `priv`, `hw`, `prekey`, or `sharedRoot`), keeping public identity completely
+  separate from secret `pollen`.
+- **Canonical fingerprint & injective JSON:** Fingerprints are always recomputed
+  from `identity` via `src/suite.mjs` `fingerprint()`; all signed payloads use
+  injective `canonical(body)` with pre-`JSON.parse` byte ceilings and
+  prototype-pollution guards.
+- **Role separation & fail-closed CRL:** Key rotation uses distinct
+  `id-rotate-old` and `id-rotate-new` prefixes (`oldIdentity !== newIdentity`);
+  a verified revocation in the local CRL (`revoked.json`) overrides local trust
+  pins and `--expect`.
+- **Honest non-goals:** This is local-first post-quantum peer identity, not
+  web login/SSO (OIDC/SAML/OAuth2), not WebAuthn/FIDO2, and not a global CA/PKI.
+  It inherits KEYflower's keyfile / host-RAM boundary (§3.4, §11).

@@ -28,7 +28,8 @@
     "README.md",
     "CRYPTO.md",
     "CRYPTO-INVENTORY.md",
-    "RATCHET-DESIGN.md"
+    "RATCHET-DESIGN.md",
+    "ID-DESIGN.md"
   ],
   "scripts": {
     "test": "node test/run.mjs",
