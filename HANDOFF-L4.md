@@ -1,5 +1,7 @@
 # Handoff: KEYflower milestone L4 (hardware binding) — for a session on the user's machine
 
+> **Status: SHIPPED (2026-12-05, commit `0f42d9a` on `main`).** Implemented in `src/hwkey.mjs`, `src/suite.mjs` (`TPM_PARENT_PROFILES`), `keyflower.mjs`, `cli.mjs`, `test/run.mjs` (§10c), `test/hw-real.mjs`, and `CRYPTO.md` §11. Verified on Linux Nuvoton TPM 2.0 (`/dev/tpmrm0`): `npm test` 163/163, `npm run test:cnsa-only` 153/153, `KEYFLOWER_HW=tpm2 npm run test:hw` 14/14. Kept below as the historical design record.
+
 _Written 2026-12-03 by the cloud session that built CNSA 2.0 (M0–M6) and living-flower L1–L3.
 L4 needs real hardware, which the cloud session doesn't have. Start here._
 

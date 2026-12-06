@@ -4,21 +4,14 @@ _Last updated: 2026-12-05_
 
 ## ▶ NEXT SESSION PICKUP
 
-- **State (2026-12-05):** Branch **`main`** (synced with `origin/main`), clean working tree.
+- **State (2026-12-05):** Branch **`main`** at `0f42d9a` (pushed to `origin/main`; plus this handoff doc commit locally ahead by 1), clean working tree.
 - **Verified gates (Node `v24.23.0`; always `nvm use 24`, Node 22 fails guard):**
-  `npm test` **163/163**, `npm run test:cnsa-only` **153/153**, `KEYFLOWER_HW=tpm2 npm run test:hw` **14/14** (verified on real Linux Nuvoton TPM 2.0 `/dev/tpmrm0`), `npm run test:hw` (clean SKIP without `KEYFLOWER_HW`);
+  `npm test` **163/163**, `npm run test:cnsa-only` **153/153**, `KEYFLOWER_HW=tpm2 npm run test:hw` **14/14** (real Linux Nuvoton TPM 2.0 `/dev/tpmrm0`, requires `tpm2-tools` + `tss` group), `npm run test:hw` (clean SKIP without `KEYFLOWER_HW`);
   zero §0 crypto-agility violations across all 21 checked modules (including `src/hwkey.mjs`).
-- **Landed this session on `main` (Milestone L4: Hardware Binding — real-TPM verified):**
-  - **`src/suite.mjs`:** Added `TPM_PARENT_PROFILES` requiring 256-bit AES symmetric wrapping (`aes256cfb`; SHA-384 preferred and enforced in CNSA-only mode; never downgrades to AES-128).
-  - **`src/hwkey.mjs`:** Added `HwKeyError`, `mock` software provider (CI/tests only, explicitly labelled not hardware-bound), and `tpm2` Linux TPM 2.0 provider (`tpm2-tools` over `/dev/tpmrm0` / `TPM2TOOLS_TCTI`, non-PCR-bound Owner-hierarchy storage parent, `fixedtpm|fixedparent|userwithauth` sealed child, 32-byte KEK passed strictly on stdin/stdout, built-in self-test).
-  - **`keyflower.mjs`:** Added `bindFlower`, `unbindFlower`, `isHardwareBound`; updated v2 `backup`/`restore` so bound flowers wrap `rootKey`, `identity.priv`, and `storage` under the device KEK inside the outer passphrase layer (zero plaintext keys outside `hw.blob`, AAD-bound to flower + handle), plus `{ hw: false }` for explicit offline recovery copies; added self-test §10.
-  - **`cli.mjs`:** Wired `kf plant --bind [--provider tpm2|mock] [--recovery FILE]`, `kf bind`, `kf unbind`, `kf info` `bound to:` line, and clear `HwKeyError` surfacing (never misreported as "wrong passphrase").
-  - **Tests & Docs:** Added `test/run.mjs` §10c (+18 checks) + `src/hwkey.mjs` in §1, real-hardware test `test/hw-real.mjs` (`npm run test:hw`, 14/14 on real TPM 2.0), `CRYPTO.md` §11, and `README.md` L4 updates.
-- **Next concrete step:** Commit/push L4 when ready, then choose next track: `kf live` CLI for living flowers/migration (`living.mjs` + `migration.mjs`), L5 (genome-driven rendering/wilting), or L6 (gardens). *(Optional housekeeping: prune merged branches `living`, `messaging`, `cnsa2`, `pq-ratchet-and-mobile-scroll`.)*
-- **Landed earlier on `main` (pushed to `origin/main`):**
-  - **`5e8f9f0` — Site mechanics explainer:** Reframed `site/bouquet.html` as a step-by-step mechanics explainer (4-role key map, interactive bouquet kept as visual model, banner + links pointing to `site/pollinate.html` as the live demo); aligned `site/index.html` and `site/pollinate.html`.
-  - **`94ee9bb` — Living KEYflower L1–L3:** Integrated `living.mjs` (L1 in-memory ticking flower), `storage.mjs` (L2 stable AES-256 storage keyring + `kf storage list|rotate|prune` + `kf encrypt --epoch` for M5 root-locked task artifacts), `migration.mjs` (L3 timer-driven ML-KEM-1024 + ML-DSA-87 migration), `HANDOFF-L4.md`, and docs (`CRYPTO.md` §9–10, `README.md`, `tunnel/PRODUCTION-GATES.md`).
-  - *(Earlier 2026-12-05 on `main`, `5c33012` / `e905ef1`: full M0–M5 Agentic PQC Tunnel / MCP bridge & policy suite.)*
+- **Landed this session on `main` (pushed to `origin/main`):**
+  - **`0f42d9a` — Living KEYflower L4 (Hardware Binding):** Added `TPM_PARENT_PROFILES` (`aes256cfb`, SHA-384 preferred / enforced in CNSA-only mode) in `src/suite.mjs`; `src/hwkey.mjs` (`HwKeyError`, `tpm2` Linux TPM 2.0 provider over `/dev/tpmrm0` with stdin/stdout-only KEK handling & non-PCR Owner hierarchy + `mock` software test provider); double-locked v2 `backup`/`restore` + `bindFlower`/`unbindFlower`/`isHardwareBound` in `keyflower.mjs` (zero plaintext `rootKey`/`identity.priv`/`storage` outside `hw.blob`); `kf plant --bind`, `kf bind`, `kf unbind`, `--recovery <file>`, and `kf info` `bound to:` in `cli.mjs`; `test/run.mjs` §10c (+18 checks), `test/hw-real.mjs`, `CRYPTO.md` §11, and `README.md`.
+  - *(Earlier 2026-12-05 on `main`: `94ee9bb` L1–L3 living flowers, `5e8f9f0` site mechanics explainer, `5c33012`/`e905ef1` M0–M5 Agentic PQC Tunnel.)*
+- **Next concrete step:** Pick the next Living KEYflower track — **`kf live` CLI** (wrapping `living.mjs` + `migration.mjs` in `cli.mjs`), **L5** (genome-driven rendering & cryptoperiod wilting), or **L6** (gardens). *(Optional housekeeping: prune merged branches `living`, `messaging`, `cnsa2`, `pq-ratchet-and-mobile-scroll`.)*
 - **Human-only / external gates (`tunnel/PRODUCTION-GATES.md`):** independent crypto audit, real FIPS 140-3 host (`npm run test:fips`), operational key/RAM hygiene review, signed release publication (`npm pack` + `release:sign`), and real-device GGwave test (`npm run phone-serve`).
 
 ## 🔧 Docs & hardening pass (2026-12-05) — `improvements/` reconciled
