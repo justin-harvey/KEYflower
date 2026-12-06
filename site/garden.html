@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>KEYflower: multi-flower garden view (L6)</title>
+<title>KEYflower: multi-flower garden view (L6-L7)</title>
 <meta name="description" content="Visualize and orchestrate a multi-flower KEYflower garden: per-tenant and per-task plots, ring/star/mesh post-quantum migration topologies, live epoch ticks, and cryptoperiod wilting alerts." />
 <style>
   :root {
@@ -202,12 +202,14 @@
 
 <div class="wrap">
   <section class="bluf">
-    <p class="kicker">Living KEYflower · Milestone L6</p>
+    <p class="kicker">Living KEYflower · Milestones L6-L7</p>
     <h1>One garden, <span class="lead">many isolated flowers</span></h1>
     <p>A KEYflower <b>garden</b> orchestrates separate flowers per tenant, agent, or task in one
-      coordinated lifecycle. Each plot keeps its own living root, ML-DSA-87 identity, and L2 storage
-      keyring, while pairwise ML-KEM-1024 migrations run along a <b>ring</b>, <b>star</b>, or
-      <b>mesh</b> topology. Retiring a plot wipes its RAM keys and drops only its edges.</p>
+      coordinated lifecycle. Each plot keeps its own living root, ML-DSA-87 identity, L2 storage
+      keyring, and optional independent passphrase (<code>--own-passphrase</code>), while pairwise
+      ML-KEM-1024 migrations and encrypted <code>kf mcp</code> / <code>kf tunnel</code> channels run
+      along a <b>ring</b>, <b>star</b>, or <b>mesh</b> topology. Retiring a plot wipes its RAM keys,
+      drops only its edges, and revokes its MCP policy live.</p>
     <p style="color:var(--dim);font-size:12.5px">Strictly public view: this page renders only
       non-secret 16-byte <code>view()</code> tags, storage cryptoperiod health ratios, and topology
       labels. Paste the output of <code>kf garden view --json</code> or open any
