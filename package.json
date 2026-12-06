@@ -28,6 +28,7 @@
     "test:migration": "node migration.mjs",
     "test:live": "node test/live-cli.mjs",
     "test:l5": "node test/l5-render.mjs",
+    "test:garden": "node test/l6-garden.mjs",
     "test:hw": "node test/hw-real.mjs",
     "test:camera": "node test/qr-camera.mjs",
     "test:webrtc": "node test/webrtc-lan.mjs",

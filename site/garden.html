@@ -1,0 +1,896 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KEYflower: multi-flower garden view (L6)</title>
+<meta name="description" content="Visualize and orchestrate a multi-flower KEYflower garden: per-tenant and per-task plots, ring/star/mesh post-quantum migration topologies, live epoch ticks, and cryptoperiod wilting alerts." />
+<style>
+  :root {
+    --bg: #000; --ink: #e9e9e9; --dim: #ffffff88; --faint: #ffffff55;
+    --gold: #f6c62a; --leaf: #8fe07a; --line: #ffffff1a; --panel: #0b0b0b;
+    --panel2: #0d0d0d; --warn: #e89a42; --bad: #d96b52;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.6 "SF Mono", Menlo, Consolas, ui-monospace, monospace; min-height: 100%; }
+  a { color: var(--gold); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  header.bar { position: sticky; top: 0; z-index: 20; background: #000000eb;
+    backdrop-filter: blur(6px); border-bottom: 1px solid var(--line);
+    padding: 12px 18px; display: flex; flex-wrap: wrap; gap: 10px 14px;
+    align-items: center; justify-content: space-between; }
+  .bar-left, .bar-right { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .brand { font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; }
+  .brand .bud { color: var(--gold); }
+  .brand a { color: inherit; }
+  .nav-links { display: flex; gap: 10px; font-size: 12.5px; color: var(--dim); }
+  .nav-links a { color: var(--dim); }
+  .nav-links a:hover { color: var(--gold); }
+
+  select, input[type="text"], textarea {
+    background: var(--panel2); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px;
+  }
+  select:focus, input[type="text"]:focus, textarea:focus { outline: none; border-color: var(--gold); }
+
+  button { font: inherit; font-size: 12.5px; cursor: pointer; border-radius: 999px;
+    border: 1px solid var(--line); background: #000; color: var(--ink);
+    padding: 6px 13px; transition: border-color .2s, color .2s, background .2s; white-space: nowrap; }
+  button:hover { border-color: var(--gold); color: var(--gold); }
+  button.primary { border-color: var(--gold); color: var(--gold); }
+  button.primary:hover { background: #1a1405; }
+  button.grow { border-color: #2f9a3566; color: var(--leaf); }
+  button.grow:hover { background: #0a1a0c; border-color: var(--leaf); }
+  button.live-on { border-color: var(--leaf); color: var(--leaf); background: #0a1a0c; }
+  button.danger { border-color: #d96b5255; color: var(--bad); }
+  button.danger:hover { border-color: var(--bad); background: #1c0c09; }
+
+  .wrap { max-width: 1220px; margin: 0 auto; padding: 0 18px 80px; }
+
+  .bluf { margin: 20px 0 16px; border: 1px solid var(--line); border-left: 3px solid var(--leaf);
+    border-radius: 14px; background: linear-gradient(180deg, #071008, var(--panel)); padding: 16px 20px; }
+  .bluf .kicker { color: var(--gold); font-size: 12px; letter-spacing: 0.14em;
+    text-transform: uppercase; margin: 0 0 6px; }
+  .bluf h1 { font-size: clamp(18px, 3vw, 24px); margin: 0 0 8px; }
+  .bluf h1 .lead { color: var(--leaf); }
+  .bluf p { margin: 0 0 8px; color: #d5d5d5; font-size: 13.5px; }
+  .bluf p:last-child { margin-bottom: 0; }
+  .bluf code { color: var(--gold); }
+
+  /* ---- import / add panels ---- */
+  .drawer { margin: 0 0 16px; border: 1px solid var(--line); border-radius: 14px;
+    background: var(--panel); padding: 14px 16px; display: none; gap: 10px; }
+  .drawer.open { display: grid; }
+  .drawer-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .drawer textarea { width: 100%; min-height: 92px; resize: vertical; font-size: 12px; }
+  .drawer .hint { color: var(--dim); font-size: 12px; margin: 0; }
+  .drawer .err { color: var(--bad); font-size: 12.5px; margin: 0; }
+
+  /* ---- alert strip ---- */
+  .alert-strip { margin: 0 0 16px; border: 1px solid #e89a4255; border-left: 3px solid var(--warn);
+    border-radius: 12px; background: #161006; padding: 10px 14px;
+    display: none; flex-wrap: wrap; gap: 10px 14px; align-items: center; justify-content: space-between;
+    font-size: 13px; }
+  .alert-strip.show { display: flex; }
+  .alert-strip b { color: var(--warn); }
+
+  /* ---- topology + summary row ---- */
+  .overview { display: grid; gap: 16px; margin: 0 0 20px; }
+  @media (min-width: 860px) { .overview { grid-template-columns: 1.2fr 1fr; } }
+
+  .card-box { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 14px 16px; }
+  .card-box h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--dim); }
+
+  .topo-wrap { position: relative; min-height: 230px; display: flex; align-items: center; justify-content: center; }
+  .topo-wrap svg { width: 100%; max-height: 260px; display: block; }
+  .topo-edge { stroke: #ffffff2a; stroke-width: 1.8; transition: stroke .25s, stroke-width .25s; }
+  .topo-edge.pulse { stroke: var(--gold); stroke-width: 3; }
+  .topo-edge.external { stroke-dasharray: 5 4; stroke: #8fe07a55; }
+  .topo-node { cursor: pointer; }
+  .topo-node circle { fill: #0e140e; stroke: var(--leaf); stroke-width: 2; transition: stroke .2s, r .2s; }
+  .topo-node.aging circle { stroke: var(--gold); }
+  .topo-node.wilting circle { stroke: var(--warn); }
+  .topo-node.expired circle { stroke: var(--bad); }
+  .topo-node.hub circle { stroke-width: 3; }
+  .topo-node.active circle { fill: #1f1b08; stroke: var(--gold); }
+  .topo-node text { fill: var(--ink); font: 11.5px "SF Mono", Menlo, monospace; text-anchor: middle; pointer-events: none; }
+  .topo-node .sub { fill: var(--dim); font-size: 9.5px; }
+
+  .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
+  .stat { border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); padding: 10px 12px; }
+  .stat .k { color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
+  .stat .v { font-size: 18px; font-weight: 700; color: #fff; margin-top: 2px; }
+  .stat .v.leaf { color: var(--leaf); }
+  .stat .v.gold { color: var(--gold); }
+  .stat .v.warn { color: var(--warn); }
+
+  .event-log { border: 1px solid var(--line); border-radius: 10px; background: var(--panel2);
+    padding: 8px 10px; max-height: 125px; overflow-y: auto; font-size: 12px; color: var(--dim); }
+  .event-log .ev { padding: 2px 0; border-bottom: 1px solid #ffffff0a; }
+  .event-log .ev:last-child { border-bottom: 0; }
+  .event-log .ev b { color: var(--leaf); font-weight: 600; }
+  .event-log .ev .mig { color: var(--gold); }
+
+  /* ---- multi-flower grid ---- */
+  .plots-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+  .plot-card { border: 1px solid var(--line); border-radius: 16px; background: var(--panel);
+    overflow: hidden; display: flex; flex-direction: column; transition: border-color .2s; }
+  .plot-card.highlight { border-color: var(--gold); }
+  .plot-head { padding: 12px 14px 10px; border-bottom: 1px solid var(--line);
+    display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; justify-content: space-between; }
+  .plot-title { font-weight: 700; color: #fff; font-size: 15px; display: flex; align-items: center; gap: 6px; }
+  .pill { display: inline-block; border: 1px solid var(--line); border-radius: 999px;
+    padding: 1px 8px; font-size: 11px; color: var(--dim); }
+  .pill.tenant { color: var(--gold); border-color: #f6c62a44; }
+  .pill.task { color: var(--leaf); border-color: #8fe07a44; }
+  .pill.hub { color: #fff; border-color: #ffffff55; background: #1d1a08; }
+  .pill.fresh { color: var(--leaf); border-color: #2f9a3566; }
+  .pill.aging { color: var(--gold); border-color: #f6c62a66; }
+  .pill.wilting { color: var(--warn); border-color: #e89a4266; }
+  .pill.expired { color: var(--bad); border-color: #d96b5266; }
+
+  .plot-frame { position: relative; aspect-ratio: 3 / 4; max-height: 300px; width: 100%; background: #000;
+    border-bottom: 1px solid var(--line); }
+  .plot-frame iframe { width: 100%; height: 100%; border: 0; display: block; }
+  @media (pointer: coarse) { .plot-frame iframe { pointer-events: none; } }
+
+  .plot-meta { padding: 10px 14px; display: grid; gap: 8px; font-size: 12px; }
+  .meta-line { display: flex; justify-content: space-between; gap: 8px; color: var(--dim); }
+  .meta-line code { color: var(--leaf); word-break: break-all; }
+  .species-line { color: #cfcfcf; font-size: 11.5px; }
+
+  .wilt-row { display: grid; gap: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+  .wilt-row label { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--dim); }
+  .wilt-row input[type="range"] { width: 100%; accent-color: var(--leaf); cursor: pointer; }
+
+  .plot-actions { padding: 10px 14px 12px; border-top: 1px solid var(--line);
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; }
+  .plot-actions .left, .plot-actions .right { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .plot-actions button { font-size: 11.5px; padding: 4px 10px; }
+  .plot-actions a { font-size: 11.5px; }
+
+  .cli-snippet { margin-top: 24px; border: 1px solid var(--line); border-radius: 14px;
+    background: var(--panel); padding: 16px 18px; }
+  .cli-snippet h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--dim); }
+  .cli-snippet pre { margin: 0; background: #070707; border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px 14px; overflow-x: auto; font-size: 12.5px; color: #d7d7d7; }
+  .cli-snippet .c { color: var(--faint); }
+  .cli-snippet .k { color: var(--leaf); }
+
+  footer { border-top: 1px solid var(--line); padding: 26px 18px 54px;
+    text-align: center; color: var(--faint); font-size: 13px; }
+
+  .scrollrail { position: fixed; top: 0; right: 0; width: 14px; height: 100%;
+    z-index: 60; display: none; touch-action: none; -webkit-tap-highlight-color: transparent; }
+  .scrollrail .thumb { position: absolute; top: 0; right: 3px; width: 8px; min-height: 44px;
+    border-radius: 999px; background: var(--gold); opacity: .5;
+    transition: opacity .2s, width .15s; will-change: transform; }
+  .scrollrail.active .thumb { opacity: .9; width: 10px; }
+  @media (pointer: coarse) { .scrollrail { display: block; } }
+</style>
+</head>
+<body>
+
+<div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
+
+<header class="bar">
+  <div class="bar-left">
+    <span class="brand"><a href="index.html">KEY<span class="bud">flower</span></a> / garden</span>
+    <span class="nav-links">
+      <a href="bouquet.html">mechanics</a>
+      <a href="pollinate.html">pollinate</a>
+    </span>
+    <label for="topoSelect" style="font-size:12px;color:var(--dim)">topology</label>
+    <select id="topoSelect" aria-label="Migration topology">
+      <option value="ring">ring</option>
+      <option value="star">star</option>
+      <option value="mesh">mesh</option>
+      <option value="none">none</option>
+    </select>
+    <select id="hubSelect" aria-label="Star topology hub" style="display:none"></select>
+  </div>
+  <div class="bar-right">
+    <button class="grow" id="tickAllBtn" type="button">Tick all</button>
+    <button class="primary" id="migrateBtn" type="button">Pulse migration</button>
+    <button id="liveBtn" type="button">Live ticks: off</button>
+    <button id="togglePlantBtn" type="button">+ Plant plot</button>
+    <button id="toggleImportBtn" type="button">Import JSON</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <section class="bluf">
+    <p class="kicker">Living KEYflower · Milestone L6</p>
+    <h1>One garden, <span class="lead">many isolated flowers</span></h1>
+    <p>A KEYflower <b>garden</b> orchestrates separate flowers per tenant, agent, or task in one
+      coordinated lifecycle. Each plot keeps its own living root, ML-DSA-87 identity, and L2 storage
+      keyring, while pairwise ML-KEM-1024 migrations run along a <b>ring</b>, <b>star</b>, or
+      <b>mesh</b> topology. Retiring a plot wipes its RAM keys and drops only its edges.</p>
+    <p style="color:var(--dim);font-size:12.5px">Strictly public view: this page renders only
+      non-secret 16-byte <code>view()</code> tags, storage cryptoperiod health ratios, and topology
+      labels. Paste the output of <code>kf garden view --json</code> or open any
+      <code>garden.html#g=...</code> link printed by the CLI.</p>
+  </section>
+
+  <section class="drawer" id="plantDrawer" aria-label="Plant a new plot">
+    <div class="drawer-row">
+      <input id="newPlotName" type="text" placeholder="plot name (e.g. tenant-c)" maxlength="64" />
+      <input id="newPlotTenant" type="text" placeholder="tenant (optional)" maxlength="64" />
+      <input id="newPlotTask" type="text" placeholder="task (optional)" maxlength="64" />
+      <button class="grow" id="confirmPlantBtn" type="button">Plant in garden</button>
+      <button id="cancelPlantBtn" type="button">Close</button>
+    </div>
+    <p class="hint">Plot names use letters, digits, dots, underscores, or hyphens (no path segments).</p>
+    <p class="err" id="plantErr"></p>
+  </section>
+
+  <section class="drawer" id="importDrawer" aria-label="Import CLI garden JSON">
+    <p class="hint">Paste JSON from <code>kf garden view --json</code> (or <code>kf garden status --json</code>), or paste a <code>garden.html#g=...</code> URL:</p>
+    <textarea id="importText" placeholder='{"name":"ops-garden","topology":"ring","plots":[...],"edges":[...]}'></textarea>
+    <div class="drawer-row">
+      <button class="primary" id="applyImportBtn" type="button">Load garden view</button>
+      <button id="copyShareBtn" type="button">Copy #g= share link</button>
+      <button id="resetDemoBtn" type="button">Reset demo garden</button>
+      <button id="cancelImportBtn" type="button">Close</button>
+    </div>
+    <p class="err" id="importErr"></p>
+  </section>
+
+  <div class="alert-strip" id="alertStrip" role="status">
+    <span id="alertText"></span>
+    <button class="primary" id="rotateAlertsBtn" type="button">Rotate aging keys</button>
+  </div>
+
+  <section class="overview">
+    <div class="card-box">
+      <h2 id="topoHeading">Topology map</h2>
+      <div class="topo-wrap">
+        <svg id="topoSvg" viewBox="0 0 460 250" role="img" aria-label="Garden migration topology graph"></svg>
+      </div>
+    </div>
+    <div class="card-box">
+      <h2>Garden status</h2>
+      <div class="stats-grid">
+        <div class="stat"><div class="k">Garden</div><div class="v" id="statName">demo-garden</div></div>
+        <div class="stat"><div class="k">Plots / Links</div><div class="v leaf" id="statCounts">0 / 0</div></div>
+        <div class="stat"><div class="k">Total Ticks</div><div class="v gold" id="statTicks">0</div></div>
+        <div class="stat"><div class="k">Wilting Alerts</div><div class="v warn" id="statAlerts">0</div></div>
+      </div>
+      <div class="event-log" id="eventLog" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section class="plots-grid" id="plotsGrid" aria-label="Garden flower plots"></section>
+
+  <section class="cli-snippet">
+    <h2>Run a real garden on Node 24+</h2>
+    <pre><span class="c"># initialize a multi-flower garden and plant isolated tenant/task plots (one shared passphrase)</span>
+<span class="k">kf</span> garden init --name ops --topology ring --dir ./ops-garden
+<span class="k">kf</span> garden plant hub     --tenant core   --dir ./ops-garden
+<span class="k">kf</span> garden plant acme    --tenant acme   --task billing --dir ./ops-garden
+<span class="k">kf</span> garden plant globex  --tenant globex --task audit   --dir ./ops-garden
+
+<span class="c"># wire pairwise ML-KEM-1024 + ML-DSA-87 migration links and inspect public status/viewer URL</span>
+<span class="k">kf</span> garden wire   --dir ./ops-garden
+<span class="k">kf</span> garden view   --dir ./ops-garden --json
+
+<span class="c"># run the whole garden in RAM (coordinated ticks + 0600 file-drop migration + REPL)</span>
+<span class="k">kf</span> garden live   --dir ./ops-garden --repl --json</pre>
+  </section>
+</div>
+
+<footer>
+  KEY<span style="color:var(--gold)">flower</span> · L6 multi-flower gardens ·
+  <a href="index.html">overview</a> ·
+  <a href="bouquet.html">mechanics explainer</a> ·
+  <a href="pollinate.html">pollination demo</a>
+</footer>
+
+<script type="module">
+  import { phenotypeFromTag, wiltingMetrics, clampHealth } from "./flowers/lib/phenotype.mjs";
+  import {
+    TOPOLOGIES, validatePlotName, topologyEdges,
+    normalizeGardenView, encodeGardenHash, decodeGardenHash,
+  } from "./flowers/lib/garden-view.mjs";
+
+  const CRYPTOPERIOD_DAYS = 365;
+  const subtle = window.crypto && window.crypto.subtle;
+  const enc = new TextEncoder();
+
+  const els = {
+    topoSelect: document.getElementById("topoSelect"),
+    hubSelect: document.getElementById("hubSelect"),
+    tickAllBtn: document.getElementById("tickAllBtn"),
+    migrateBtn: document.getElementById("migrateBtn"),
+    liveBtn: document.getElementById("liveBtn"),
+    togglePlantBtn: document.getElementById("togglePlantBtn"),
+    toggleImportBtn: document.getElementById("toggleImportBtn"),
+    plantDrawer: document.getElementById("plantDrawer"),
+    newPlotName: document.getElementById("newPlotName"),
+    newPlotTenant: document.getElementById("newPlotTenant"),
+    newPlotTask: document.getElementById("newPlotTask"),
+    confirmPlantBtn: document.getElementById("confirmPlantBtn"),
+    cancelPlantBtn: document.getElementById("cancelPlantBtn"),
+    plantErr: document.getElementById("plantErr"),
+    importDrawer: document.getElementById("importDrawer"),
+    importText: document.getElementById("importText"),
+    applyImportBtn: document.getElementById("applyImportBtn"),
+    copyShareBtn: document.getElementById("copyShareBtn"),
+    resetDemoBtn: document.getElementById("resetDemoBtn"),
+    cancelImportBtn: document.getElementById("cancelImportBtn"),
+    importErr: document.getElementById("importErr"),
+    alertStrip: document.getElementById("alertStrip"),
+    alertText: document.getElementById("alertText"),
+    rotateAlertsBtn: document.getElementById("rotateAlertsBtn"),
+    topoHeading: document.getElementById("topoHeading"),
+    topoSvg: document.getElementById("topoSvg"),
+    statName: document.getElementById("statName"),
+    statCounts: document.getElementById("statCounts"),
+    statTicks: document.getElementById("statTicks"),
+    statAlerts: document.getElementById("statAlerts"),
+    eventLog: document.getElementById("eventLog"),
+    plotsGrid: document.getElementById("plotsGrid"),
+  };
+
+  let garden = null;
+  let totalTicks = 0;
+  let liveTimer = null;
+  let activeEdgeSet = new Set();
+  let highlightedPlot = null;
+  const iframeByPlot = new Map();
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (c) => (
+      { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  // Visual-only tag advancement for the browser garden sketch (real CNSA 2.0
+  // HKDF-SHA384 living roots run in Node 24+ via `kf garden live`).
+  async function nextVisualTag(prevTag, salt) {
+    const input = `${prevTag || "seed"}:${salt}:${Date.now()}:${Math.random()}`;
+    if (subtle) {
+      const digest = new Uint8Array(await subtle.digest("SHA-256", enc.encode(input)));
+      return [...digest.slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    }
+    let h1 = 2166136261 >>> 0, h2 = 33554467 >>> 0;
+    for (let i = 0; i < input.length; i++) {
+      h1 = Math.imul(h1 ^ input.charCodeAt(i), 16777619) >>> 0;
+      h2 = Math.imul(h2 ^ (input.charCodeAt(i) + i), 2246822519) >>> 0;
+    }
+    return (h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0")).repeat(2);
+  }
+
+  function defaultDemoGarden() {
+    return normalizeGardenView({
+      name: "ops-garden",
+      topology: "ring",
+      plots: [
+        { name: "hub", tenant: "core", epoch: 4, view: "4c9a12f08e31b7d204f9a61e8c33d019", health: 0.96 },
+        { name: "tenant-a", tenant: "acme", task: "billing", epoch: 7, view: "91f3e07b22a4d90877c10e4a5b28f13c", health: 0.74 },
+        { name: "tenant-b", tenant: "globex", task: "audit", epoch: 12, view: "e208b4c97a15f3d062a91c48de03b751", health: 0.18 },
+        { name: "task-eval", tenant: "research", task: "run-42", epoch: 2, view: "7d41c80a53f6e29b18d074ac39f2e605", health: 0.91 },
+      ],
+      edges: topologyEdges(["hub", "tenant-a", "tenant-b", "task-eval"], "ring"),
+    });
+  }
+
+  function logEvent(html) {
+    const div = document.createElement("div");
+    div.className = "ev";
+    div.innerHTML = html;
+    els.eventLog.prepend(div);
+    while (els.eventLog.children.length > 24) els.eventLog.lastChild.remove();
+  }
+
+  function syncHash() {
+    if (!garden) return;
+    try {
+      const url = new URL(location.href);
+      url.hash = `g=${encodeGardenHash(garden)}`;
+      history.replaceState(null, "", url);
+    } catch (_) {}
+  }
+
+  function recomputeTopologyEdges() {
+    const names = garden.plots.map((p) => p.name);
+    const extEdges = garden.edges.filter((e) => e.mode === "external");
+    if (garden.topology === "star" && names.length >= 2) {
+      if (!garden.hub || !names.includes(garden.hub)) garden.hub = names[0];
+    } else {
+      garden.hub = null;
+    }
+    const local = topologyEdges(names, garden.topology, { hub: garden.hub }).map(([a, b]) => ({
+      id: `${a}--${b}`, a, b, mode: "local",
+    }));
+    garden.edges = [...local, ...extEdges];
+  }
+
+  function renderHubSelector() {
+    const show = garden.topology === "star" && garden.plots.length >= 2;
+    els.hubSelect.style.display = show ? "" : "none";
+    if (!show) return;
+    els.hubSelect.innerHTML = garden.plots
+      .map((p) => `<option value="${escapeHtml(p.name)}"${p.name === garden.hub ? " selected" : ""}>hub: ${escapeHtml(p.name)}</option>`)
+      .join("");
+  }
+
+  function renderStatsAndAlerts() {
+    els.topoSelect.value = garden.topology;
+    renderHubSelector();
+    els.statName.textContent = garden.name;
+    els.statCounts.textContent = `${garden.plots.length} / ${garden.edges.length}`;
+    els.statTicks.textContent = String(totalTicks);
+
+    const alerts = garden.plots.filter((p) => p.health < 0.25);
+    els.statAlerts.textContent = String(alerts.length);
+    if (alerts.length > 0) {
+      const summary = alerts.map((p) => `${p.name} (${Math.round(p.health * 100)}% ${p.healthState})`).join(", ");
+      els.alertText.innerHTML = `<b>Storage key alert:</b> ${escapeHtml(summary)}. Rotate keys to restore full cryptoperiod health.`;
+      els.alertStrip.classList.add("show");
+    } else {
+      els.alertStrip.classList.remove("show");
+    }
+    els.topoHeading.textContent = `Topology map (${garden.topology}${garden.hub ? `, hub: ${garden.hub}` : ""})`;
+  }
+
+  function renderTopologySvg() {
+    const svg = els.topoSvg;
+    const W = 460, H = 250, cx = W / 2, cy = H / 2;
+    const plots = garden.plots;
+    const pos = new Map();
+
+    if (plots.length === 1) {
+      pos.set(plots[0].name, { x: cx, y: cy });
+    } else if (garden.topology === "star" && garden.hub && plots.some((p) => p.name === garden.hub)) {
+      pos.set(garden.hub, { x: cx, y: cy });
+      const spokes = plots.filter((p) => p.name !== garden.hub);
+      spokes.forEach((p, i) => {
+        const ang = -Math.PI / 2 + (i / spokes.length) * Math.PI * 2;
+        pos.set(p.name, { x: cx + Math.cos(ang) * 145, y: cy + Math.sin(ang) * 84 });
+      });
+    } else {
+      plots.forEach((p, i) => {
+        const ang = -Math.PI / 2 + (i / Math.max(1, plots.length)) * Math.PI * 2;
+        pos.set(p.name, { x: cx + Math.cos(ang) * 145, y: cy + Math.sin(ang) * 84 });
+      });
+    }
+
+    const parts = [];
+    for (const ed of garden.edges) {
+      const pA = pos.get(ed.a);
+      const pB = pos.get(ed.b);
+      if (!pA || !pB) continue;
+      const cls = `topo-edge${ed.mode === "external" ? " external" : ""}${activeEdgeSet.has(ed.id) ? " pulse" : ""}`;
+      parts.push(`<line class="${cls}" x1="${pA.x.toFixed(1)}" y1="${pA.y.toFixed(1)}" x2="${pB.x.toFixed(1)}" y2="${pB.y.toFixed(1)}" />`);
+    }
+    for (const p of plots) {
+      const pt = pos.get(p.name);
+      if (!pt) continue;
+      const isHub = garden.hub === p.name;
+      const isActive = highlightedPlot === p.name;
+      const cls = `topo-node ${p.healthState}${isHub ? " hub" : ""}${isActive ? " active" : ""}`;
+      parts.push(
+        `<g class="${cls}" data-plot="${escapeHtml(p.name)}" transform="translate(${pt.x.toFixed(1)},${pt.y.toFixed(1)})">` +
+        `<circle r="${isHub ? 24 : 20}" />` +
+        `<text y="-2">${escapeHtml(p.name.slice(0, 10))}</text>` +
+        `<text class="sub" y="11">e${p.epoch} · ${Math.round(p.health * 100)}%</text>` +
+        `</g>`
+      );
+    }
+    svg.innerHTML = parts.join("");
+    svg.querySelectorAll(".topo-node").forEach((g) => {
+      g.addEventListener("click", () => {
+        const name = g.getAttribute("data-plot");
+        highlightedPlot = highlightedPlot === name ? null : name;
+        renderTopologySvg();
+        els.plotsGrid.querySelectorAll(".plot-card").forEach((c) => {
+          const match = c.getAttribute("data-plot") === highlightedPlot;
+          c.classList.toggle("highlight", match);
+          if (match) c.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        });
+      });
+    });
+  }
+
+  function updateCardInPlace(plot) {
+    const card = els.plotsGrid.querySelector(`.plot-card[data-plot="${CSS.escape(plot.name)}"]`);
+    if (!card) return;
+    const wilt = wiltingMetrics(plot.health);
+    plot.health = wilt.health;
+    plot.healthState = wilt.state;
+    const pheno = phenotypeFromTag(plot.view || plot.name);
+    plot.species = pheno.species;
+    plot.labels = pheno.labels;
+
+    const badge = card.querySelector("[data-role='health-badge']");
+    if (badge) {
+      badge.className = `pill ${wilt.state}`;
+      badge.textContent = `${Math.round(wilt.health * 100)}% ${wilt.state}`;
+    }
+    const epochEl = card.querySelector("[data-role='epoch']");
+    if (epochEl) epochEl.textContent = `epoch ${plot.epoch}`;
+    const viewEl = card.querySelector("[data-role='view']");
+    if (viewEl) viewEl.textContent = plot.view ? plot.view.slice(0, 16) : plot.name;
+    const speciesEl = card.querySelector("[data-role='species']");
+    if (speciesEl) speciesEl.textContent = pheno.labels.join(" · ");
+    const ageLabel = card.querySelector("[data-role='age-label']");
+    const ageDays = Math.round((1 - wilt.health) * CRYPTOPERIOD_DAYS);
+    if (ageLabel) ageLabel.textContent = `${ageDays} / ${CRYPTOPERIOD_DAYS} days`;
+    const slider = card.querySelector("input[type='range']");
+    if (slider) slider.value = String(ageDays);
+    const link = card.querySelector("[data-role='explainer-link']");
+    if (link) {
+      const hStr = wilt.health.toFixed(3).replace(/\.?0+$/, (s) => (s.startsWith(".") ? "" : s));
+      link.href = `bouquet.html#view=${encodeURIComponent(plot.view)}&epoch=${plot.epoch}&health=${hStr}`;
+    }
+
+    const iframe = iframeByPlot.get(plot.name);
+    if (iframe && iframe.contentWindow) {
+      iframe.contentWindow.postMessage({
+        type: "kf:update",
+        view: plot.view || plot.name,
+        health: wilt.health,
+        epoch: plot.epoch,
+      }, "*");
+    }
+  }
+
+  function renderPlotsGrid() {
+    iframeByPlot.clear();
+    els.plotsGrid.innerHTML = "";
+    for (const plot of garden.plots) {
+      const wilt = wiltingMetrics(plot.health);
+      const pheno = phenotypeFromTag(plot.view || plot.name);
+      const ageDays = Math.round((1 - wilt.health) * CRYPTOPERIOD_DAYS);
+      const hStr = wilt.health.toFixed(3).replace(/\.?0+$/, (s) => (s.startsWith(".") ? "" : s));
+      const bundleSrc = `flowers/bundle.html?view=${encodeURIComponent(plot.view || plot.name)}&health=${hStr}&epoch=${plot.epoch}`;
+      const explainerHref = `bouquet.html#view=${encodeURIComponent(plot.view || plot.name)}&epoch=${plot.epoch}&health=${hStr}`;
+
+      const card = document.createElement("article");
+      card.className = `plot-card${highlightedPlot === plot.name ? " highlight" : ""}`;
+      card.setAttribute("data-plot", plot.name);
+      card.innerHTML =
+        `<div class="plot-head">` +
+          `<div class="plot-title">${escapeHtml(plot.name)}` +
+            `${garden.hub === plot.name ? `<span class="pill hub">hub</span>` : ""}` +
+          `</div>` +
+          `<div style="display:flex;gap:4px;flex-wrap:wrap">` +
+            `${plot.tenant ? `<span class="pill tenant">${escapeHtml(plot.tenant)}</span>` : ""}` +
+            `${plot.task ? `<span class="pill task">${escapeHtml(plot.task)}</span>` : ""}` +
+            `<span class="pill ${wilt.state}" data-role="health-badge">${Math.round(wilt.health * 100)}% ${wilt.state}</span>` +
+          `</div>` +
+        `</div>` +
+        `<div class="plot-frame"><iframe src="${bundleSrc}" title="Plot ${escapeHtml(plot.name)} bouquet" loading="lazy" scrolling="no"></iframe></div>` +
+        `<div class="plot-meta">` +
+          `<div class="meta-line"><span data-role="epoch">epoch ${plot.epoch}</span><code data-role="view">${escapeHtml((plot.view || plot.name).slice(0, 16))}</code></div>` +
+          `<div class="species-line" data-role="species">${escapeHtml(pheno.labels.join(" · "))}</div>` +
+          `<div class="wilt-row">` +
+            `<label><span>storage age</span><span data-role="age-label">${ageDays} / ${CRYPTOPERIOD_DAYS} days</span></label>` +
+            `<input type="range" min="0" max="${CRYPTOPERIOD_DAYS}" value="${ageDays}" aria-label="Storage age for ${escapeHtml(plot.name)}" />` +
+          `</div>` +
+        `</div>` +
+        `<div class="plot-actions">` +
+          `<div class="left">` +
+            `<button class="grow" type="button" data-act="tick">Tick</button>` +
+            `<button class="primary" type="button" data-act="rotate">Rotate key</button>` +
+            `<a data-role="explainer-link" href="${explainerHref}">Inspect &rarr;</a>` +
+          `</div>` +
+          `<div class="right">` +
+            `<button class="danger" type="button" data-act="retire">Retire</button>` +
+          `</div>` +
+        `</div>`;
+
+      const iframe = card.querySelector("iframe");
+      iframeByPlot.set(plot.name, iframe);
+
+      const slider = card.querySelector("input[type='range']");
+      slider.addEventListener("input", () => {
+        const d = Number(slider.value) || 0;
+        plot.health = clampHealth(1 - d / CRYPTOPERIOD_DAYS);
+        updateCardInPlace(plot);
+        renderStatsAndAlerts();
+        renderTopologySvg();
+        syncHash();
+      });
+
+      card.querySelector("[data-act='tick']").addEventListener("click", () => tickPlot(plot));
+      card.querySelector("[data-act='rotate']").addEventListener("click", () => {
+        plot.health = 1;
+        updateCardInPlace(plot);
+        renderStatsAndAlerts();
+        renderTopologySvg();
+        logEvent(`<b>${escapeHtml(plot.name)}</b> rotated L2 storage key (100% fresh)`);
+        syncHash();
+      });
+      card.querySelector("[data-act='retire']").addEventListener("click", () => retirePlot(plot.name));
+
+      els.plotsGrid.appendChild(card);
+    }
+  }
+
+  async function tickPlot(plot, { silent = false } = {}) {
+    plot.epoch += 1;
+    plot.view = await nextVisualTag(plot.view || plot.name, `tick:${plot.name}:${plot.epoch}`);
+    totalTicks += 1;
+    updateCardInPlace(plot);
+    if (!silent) {
+      renderStatsAndAlerts();
+      renderTopologySvg();
+      logEvent(`<b>${escapeHtml(plot.name)}</b> ticked to epoch ${plot.epoch} (${escapeHtml(plot.view.slice(0, 10))}...)`);
+      syncHash();
+    }
+  }
+
+  async function tickAll() {
+    for (const p of garden.plots) await tickPlot(p, { silent: true });
+    renderStatsAndAlerts();
+    renderTopologySvg();
+    logEvent(`<b>garden</b> ticked all ${garden.plots.length} plot(s)`);
+    syncHash();
+  }
+
+  async function pulseMigrations() {
+    if (garden.edges.length === 0) {
+      logEvent(`no active migration edges (switch topology to ring, star, or mesh)`);
+      return;
+    }
+    activeEdgeSet = new Set(garden.edges.map((e) => e.id));
+    renderTopologySvg();
+
+    const touched = new Set();
+    for (const ed of garden.edges) {
+      touched.add(ed.a);
+      touched.add(ed.b);
+    }
+    for (const p of garden.plots) {
+      if (!touched.has(p.name)) continue;
+      p.epoch += 1;
+      p.view = await nextVisualTag(p.view || p.name, `mig:${p.name}:${p.epoch}`);
+      totalTicks += 1;
+      updateCardInPlace(p);
+    }
+    renderStatsAndAlerts();
+    renderTopologySvg();
+    logEvent(`<span class="mig">migration pulse</span> across ${garden.edges.length} edge(s) (${garden.topology})`);
+    syncHash();
+
+    setTimeout(() => {
+      activeEdgeSet.clear();
+      renderTopologySvg();
+    }, 900);
+  }
+
+  function retirePlot(name) {
+    if (garden.plots.length <= 1) {
+      logEvent(`kept last plot <b>${escapeHtml(name)}</b> (plant another plot before retiring it)`);
+      return;
+    }
+    const beforeEdges = garden.edges.length;
+    garden.plots = garden.plots.filter((p) => p.name !== name);
+    garden.edges = garden.edges.filter((e) => e.a !== name && e.b !== name);
+    if (garden.hub === name) garden.hub = garden.plots[0]?.name ?? null;
+    if (highlightedPlot === name) highlightedPlot = null;
+    const dropped = beforeEdges - garden.edges.length;
+    renderStatsAndAlerts();
+    renderTopologySvg();
+    renderPlotsGrid();
+    logEvent(`retired <b>${escapeHtml(name)}</b> (dropped ${dropped} edge(s); sibling plots intact)`);
+    syncHash();
+  }
+
+  function stopLive() {
+    if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+    els.liveBtn.classList.remove("live-on");
+    els.liveBtn.textContent = "Live ticks: off";
+  }
+
+  function toggleLive() {
+    if (liveTimer) { stopLive(); return; }
+    els.liveBtn.classList.add("live-on");
+    els.liveBtn.textContent = "Live ticks: on";
+    let step = 0;
+    liveTimer = setInterval(() => {
+      step++;
+      if (step % 2 === 0 && garden.edges.length > 0) pulseMigrations();
+      else tickAll();
+    }, 4000);
+  }
+
+  function loadGarden(nextGarden, noteText) {
+    stopLive();
+    garden = normalizeGardenView(nextGarden);
+    highlightedPlot = null;
+    activeEdgeSet.clear();
+    renderStatsAndAlerts();
+    renderTopologySvg();
+    renderPlotsGrid();
+    if (noteText) logEvent(noteText);
+    syncHash();
+  }
+
+  // ---- wire controls ----
+  els.topoSelect.addEventListener("change", () => {
+    if (!TOPOLOGIES.includes(els.topoSelect.value)) return;
+    garden.topology = els.topoSelect.value;
+    recomputeTopologyEdges();
+    renderStatsAndAlerts();
+    renderTopologySvg();
+    renderPlotsGrid();
+    logEvent(`topology set to <b>${escapeHtml(garden.topology)}</b> (${garden.edges.length} edge(s))`);
+    syncHash();
+  });
+
+  els.hubSelect.addEventListener("change", () => {
+    garden.hub = els.hubSelect.value;
+    recomputeTopologyEdges();
+    renderStatsAndAlerts();
+    renderTopologySvg();
+    renderPlotsGrid();
+    logEvent(`star hub set to <b>${escapeHtml(garden.hub)}</b>`);
+    syncHash();
+  });
+
+  els.tickAllBtn.addEventListener("click", tickAll);
+  els.migrateBtn.addEventListener("click", pulseMigrations);
+  els.liveBtn.addEventListener("click", toggleLive);
+
+  els.rotateAlertsBtn.addEventListener("click", () => {
+    let n = 0;
+    for (const p of garden.plots) {
+      if (p.health < 0.25) {
+        p.health = 1;
+        updateCardInPlace(p);
+        n++;
+      }
+    }
+    renderStatsAndAlerts();
+    renderTopologySvg();
+    logEvent(`rotated storage keys on <b>${n}</b> aging plot(s)`);
+    syncHash();
+  });
+
+  els.togglePlantBtn.addEventListener("click", () => {
+    els.importDrawer.classList.remove("open");
+    els.plantDrawer.classList.toggle("open");
+    els.plantErr.textContent = "";
+    if (els.plantDrawer.classList.contains("open")) els.newPlotName.focus();
+  });
+  els.cancelPlantBtn.addEventListener("click", () => els.plantDrawer.classList.remove("open"));
+
+  els.confirmPlantBtn.addEventListener("click", async () => {
+    els.plantErr.textContent = "";
+    let name;
+    try { name = validatePlotName(els.newPlotName.value.trim()); }
+    catch (e) { els.plantErr.textContent = e.message; return; }
+    if (garden.plots.some((p) => p.name === name)) {
+      els.plantErr.textContent = `plot "${name}" already exists in this garden`;
+      return;
+    }
+    const view = await nextVisualTag(name, "plant");
+    const pheno = phenotypeFromTag(view);
+    garden.plots.push({
+      name,
+      label: name,
+      tenant: els.newPlotTenant.value.trim() || null,
+      task: els.newPlotTask.value.trim() || null,
+      identity: null,
+      epoch: 0,
+      view,
+      species: pheno.species,
+      labels: pheno.labels,
+      health: 1,
+      healthState: "fresh",
+      bound: null,
+    });
+    recomputeTopologyEdges();
+    renderStatsAndAlerts();
+    renderTopologySvg();
+    renderPlotsGrid();
+    logEvent(`planted plot <b>${escapeHtml(name)}</b>`);
+    els.newPlotName.value = "";
+    els.newPlotTenant.value = "";
+    els.newPlotTask.value = "";
+    els.plantDrawer.classList.remove("open");
+    syncHash();
+  });
+
+  els.toggleImportBtn.addEventListener("click", () => {
+    els.plantDrawer.classList.remove("open");
+    els.importDrawer.classList.toggle("open");
+    els.importErr.textContent = "";
+  });
+  els.cancelImportBtn.addEventListener("click", () => els.importDrawer.classList.remove("open"));
+
+  els.applyImportBtn.addEventListener("click", () => {
+    els.importErr.textContent = "";
+    const raw = els.importText.value.trim();
+    if (!raw) { els.importErr.textContent = "paste JSON or a #g= link first"; return; }
+    try {
+      let parsed;
+      if (raw.includes("#g=") || raw.startsWith("g=")) {
+        const frag = raw.includes("#") ? raw.slice(raw.indexOf("#") + 1) : raw;
+        parsed = decodeGardenHash(frag);
+      } else {
+        const obj = JSON.parse(raw);
+        parsed = obj.publicView ? obj.publicView : obj;
+      }
+      if (!parsed || !Array.isArray(parsed.plots) || parsed.plots.length === 0) {
+        throw new Error("descriptor must include at least one plot");
+      }
+      loadGarden(parsed, `loaded garden <b>${escapeHtml(parsed.name || "garden")}</b> (${parsed.plots.length} plot(s))`);
+      els.importDrawer.classList.remove("open");
+    } catch (e) {
+      els.importErr.textContent = e.message || String(e);
+    }
+  });
+
+  els.copyShareBtn.addEventListener("click", async () => {
+    try {
+      const share = `${location.origin}${location.pathname}#g=${encodeGardenHash(garden)}`;
+      await navigator.clipboard.writeText(share);
+      logEvent(`copied public share link to clipboard`);
+    } catch {
+      logEvent(`share hash updated in the address bar`);
+    }
+  });
+
+  els.resetDemoBtn.addEventListener("click", () => {
+    loadGarden(defaultDemoGarden(), `reset to default 4-plot demo garden`);
+    els.importDrawer.classList.remove("open");
+  });
+
+  // ---- boot from #g= hash or default demo ----
+  let initial = null;
+  if (location.hash && location.hash.includes("g=")) {
+    try { initial = decodeGardenHash(location.hash); } catch (_) {}
+  }
+  if (initial && initial.plots.length > 0) {
+    loadGarden(initial, `loaded <b>${escapeHtml(initial.name)}</b> from public #g= link (${initial.plots.length} plot(s))`);
+  } else {
+    loadGarden(defaultDemoGarden(), `demo garden ready (4 plots in a ring; tenant-b is wilting at 18%)`);
+  }
+</script>
+
+<script>
+(function () {
+  var rail = document.getElementById('scrollrail');
+  if (!rail || !window.PointerEvent) return;
+  var thumb = rail.querySelector('.thumb');
+  var doc = document.documentElement;
+  var dragging = false;
+  function maxScroll() { return Math.max(0, doc.scrollHeight - doc.clientHeight); }
+  function layout() {
+    var m = maxScroll();
+    if (m <= 0) { rail.style.display = 'none'; return; }
+    rail.style.display = '';
+    var trackH = rail.clientHeight;
+    var th = Math.max(44, trackH * doc.clientHeight / doc.scrollHeight);
+    thumb.style.height = th + 'px';
+    thumb.style.transform = 'translateY(' + (window.scrollY / m) * (trackH - th) + 'px)';
+  }
+  function scrollToPointer(clientY) {
+    var trackH = rail.clientHeight, th = thumb.offsetHeight;
+    var frac = (clientY - rail.getBoundingClientRect().top - th / 2) / (trackH - th);
+    frac = frac < 0 ? 0 : frac > 1 ? 1 : frac;
+    window.scrollTo(0, frac * maxScroll());
+  }
+  rail.addEventListener('pointerdown', function (e) {
+    dragging = true; rail.classList.add('active');
+    try { rail.setPointerCapture(e.pointerId); } catch (_) {}
+    scrollToPointer(e.clientY); e.preventDefault();
+  });
+  rail.addEventListener('pointermove', function (e) { if (dragging) { scrollToPointer(e.clientY); e.preventDefault(); } });
+  function end() { dragging = false; rail.classList.remove('active'); }
+  rail.addEventListener('pointerup', end);
+  rail.addEventListener('pointercancel', end);
+  window.addEventListener('scroll', layout, { passive: true });
+  window.addEventListener('resize', layout);
+  window.addEventListener('load', layout);
+  if (window.ResizeObserver) new ResizeObserver(layout).observe(document.body);
+  layout();
+})();
+</script>
+</body>
+</html>

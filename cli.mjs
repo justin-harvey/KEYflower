@@ -19,6 +19,7 @@
 //   kf live [--interval MS] [--ticks N] [--migrations N] [--repl] [--json]
 //           [--peer PEER.json --inbox DIR --outbox DIR [--prekey FILE] [--expect FPR]
 //            [--migrate-ms MS] [--poll-ms MS] [--resend-after N]] [-f FILE]
+//   kf garden [init|plant|link|wire|status|list|view|rotate|retire|live] [-d DIR]
 //
 // AT-REST MODEL (the chosen design): a flower lives on disk as the *same*
 // PBKDF2-SHA384 (v2) / scrypt (v1) + AES-256-GCM blob that `backup()` produces
@@ -59,6 +60,11 @@ import {
 import { sealSession, openSession, sealPrekey, openPrekey } from "./session.mjs";
 import { LivingFlower } from "./living.mjs";
 import { Migration, fileDropTransport, isInitiator } from "./migration.mjs";
+import {
+  initGardenDir, plantInGarden, linkInGarden, wireTopologyInGarden,
+  linkExternalInGarden, rotatePlotStorageInGarden, retireInGarden,
+  inspectGardenDir, openGardenRuntime,
+} from "./garden.mjs";
 import { openTunnelSession, DEFAULT_MAX_FRAME_BYTES } from "./src/tunnel-session.mjs";
 import { createReliableSession } from "./tunnel/reliable-frame.mjs";
 import {
@@ -86,6 +92,7 @@ import { rotateTaskEpoch } from "./tunnel/lifecycle.mjs";
 const HOME = process.env.KEYFLOWER_HOME || join(homedir(), ".keyflower");
 const DEFAULT_FILE = join(HOME, "default.flower");
 const DEFAULT_SESSION = join(HOME, "default.session");
+const DEFAULT_GARDEN = join(HOME, "garden");
 
 const die = (msg) => { console.error(`kf: ${msg}`); process.exit(1); };
 const ok = (msg) => console.log(`🌼 ${msg}`);
@@ -313,9 +320,9 @@ function openFile(flower, buf) {
 
 function parse(argv) {
   const opts = {}, pos = [], extra = [];
-  const alias = { f: "file", o: "out", n: "num", l: "label", s: "session", h: "help" };
+  const alias = { f: "file", o: "out", n: "num", l: "label", s: "session", h: "help", d: "dir" };
   const boolFlags = new Set([
-    "force", "hybrid", "help", "no-reconnect", "json", "strict", "epoch", "bind", "repl",
+    "force", "hybrid", "help", "no-reconnect", "json", "strict", "epoch", "bind", "repl", "scrub",
     "tls", "tls-request-cert", "tls-insecure",
   ]);
   for (let i = 0; i < argv.length; i++) {
@@ -519,6 +526,27 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
                                                             0600 file-drop directories (works fully air-gapped).
                                                             --repl reads :key/:tick/:view/:step/:status/:q
                                                             commands from stdin; --json emits NDJSON events.
+
+  kf garden init [--name NAME] [--topology none|ring|star|mesh] [--hub PLOT] [-d DIR] [--force]
+                                                            initialize a multi-flower garden workspace (0700)
+  kf garden plant <name> [--label L] [--tenant T] [--task K] [--grow N]
+        [--bind [--provider P] [--recovery FILE]] [-d DIR] [--force]
+                                                            plant an isolated plot flower (0600) in the garden
+  kf garden link <plotA> <plotB> [-d DIR] [--force]         pair two plots with an isolated migration link
+  kf garden link --plot NAME --peer PEER.json --peer-name P --inbox DIR --outbox DIR
+        [--prekey FILE] [--expect FPR] [--pollen OUT.json] [-d DIR] [--force]
+                                                            link one plot to an external peer (air-gapped)
+  kf garden wire [--topology ring|star|mesh|none] [--hub PLOT] [-d DIR] [--force]
+                                                            wire all missing edges for the garden topology
+  kf garden status|list [--json] [-d DIR]                   show plots, health/wilting alerts & topology (public)
+  kf garden view [--json] [-d DIR]                          public garden descriptor & garden.html#g= viewer URL
+  kf garden rotate <name> [-d DIR]                          rotate a plot's L2 storage key (relieves wilting)
+  kf garden retire <name> [--scrub] [--retire-session FILE] [-d DIR]
+                                                            retire a tenant/task plot, advance epoch & drop links
+  kf garden live [--interval MS] [--migrate-ms MS] [--poll-ms MS] [--resend-after N]
+        [--ticks N] [--migrations N] [--transport filedrop|memory] [--repl] [--json] [-d DIR]
+                                                            run the whole garden in RAM with coordinated ticks
+                                                            and multi-peer migrations (one shared passphrase)
 
   kf chat start --role initiator|responder [-f FILE] [-s SESSION]
         responder also: --invite OUT.json [--hybrid]  (the ML-DSA-signed prekey; give it to the initiator)
@@ -1709,6 +1737,483 @@ async function main() {
           return;
         default:
           die(`unknown mcp subcommand "${sub}" (try: kf mcp serve|connect)`);
+      }
+    }
+
+    case "garden": {
+      const sub = pos[0];
+      const gardenDir = resolve(opts.dir || DEFAULT_GARDEN);
+      if (opts.help || !sub || sub === "help") { console.log(USAGE); return; }
+
+      switch (sub) {
+        case "init": {
+          let manifest;
+          try {
+            manifest = initGardenDir(gardenDir, {
+              name: opts.name || null,
+              topology: opts.topology || "ring",
+              hub: opts.hub || null,
+              force: !!opts.force,
+            });
+          } catch (e) { die(e?.message || String(e)); }
+          ok(`initialized garden "${manifest.name}" (topology: ${manifest.topology}${manifest.hub ? `, hub: ${manifest.hub}` : ""}) → ${gardenDir}`);
+          return;
+        }
+
+        case "plant": {
+          const plotName = pos[1];
+          if (!plotName) die("garden plant needs a plot name (e.g. kf garden plant alpha --tenant acme)");
+          if (opts.recovery && !opts.bind) die("--recovery only applies with --bind");
+          if (opts.provider && !opts.bind) die("--provider only applies with --bind");
+          if (opts.recovery && existsSync(opts.recovery) && !opts.force) {
+            die(`recovery file ${opts.recovery} already exists (use --force to replace)`);
+          }
+          const growN = parseOptionalInt(opts.grow, "--grow", 0, { min: 0 });
+          const pass = await newPassphrase();
+          let res;
+          try {
+            res = plantInGarden(gardenDir, plotName, pass, {
+              label: opts.label || plotName,
+              tenant: opts.tenant || null,
+              task: opts.task || null,
+              growN,
+              bind: !!opts.bind,
+              provider: opts.provider || (opts.bind ? defaultProviderId() : null),
+              recovery: opts.recovery || null,
+              force: !!opts.force,
+            });
+          } catch (e) { die(e?.message || String(e)); }
+          const tags = [
+            res.meta.tenant ? `tenant=${res.meta.tenant}` : null,
+            res.meta.task ? `task=${res.meta.task}` : null,
+            res.boundInfo ? `bound=${res.boundInfo.provider}` : null,
+          ].filter(Boolean).join(", ");
+          ok(`planted plot "${plotName}" at epoch ${res.meta.epoch}${tags ? ` (${tags})` : ""} → ${res.file}`);
+          if (res.boundInfo && !res.boundInfo.hardwareBound) {
+            note(true, `WARNING: provider "${res.boundInfo.provider}" is a SOFTWARE MOCK (not hardware-bound; for testing only)`);
+          }
+          if (opts.recovery) {
+            ok(`offline recovery copy (passphrase-only, NOT device-bound) → ${opts.recovery}`);
+          }
+          return;
+        }
+
+        case "link": {
+          const pass = await promptHidden("Garden passphrase: ");
+          if (opts.peer) {
+            const plotName = opts.plot || pos[1];
+            const peerName = opts["peer-name"] || pos[2];
+            if (!plotName) die("external garden link needs --plot <name> (or positional plot name)");
+            if (!peerName) die("external garden link needs --peer-name <name>");
+            if (!opts.inbox || !opts.outbox) die("external garden link needs --inbox DIR and --outbox DIR");
+            let peerPollen;
+            try { peerPollen = JSON.parse(readFileSync(opts.peer, "utf8")); }
+            catch { die(`cannot read peer pollen at ${opts.peer}`); }
+            let ownPrekey = null;
+            if (opts.prekey) {
+              ownPrekey = loadPrekey(opts.prekey, pass).prekey;
+            }
+            let res;
+            try {
+              res = linkExternalInGarden(gardenDir, plotName, peerPollen, pass, {
+                peerName,
+                expectPeerFingerprint: opts.expect ?? null,
+                ownPrekey,
+                inbox: resolve(opts.inbox),
+                outbox: resolve(opts.outbox),
+                force: !!opts.force,
+              });
+            } catch (e) { die(e?.message || String(e)); }
+            if (opts.pollen) {
+              writeAtomic(opts.pollen, JSON.stringify(res.ownPollen, null, 2), 0o600);
+              ok(`exported matching signed pollen for "${plotName}" → ${opts.pollen}`);
+            }
+            ok(`linked plot "${plotName}" <-> external peer "${peerName}" (${res.peerFingerprint}) → ${res.edge.id}`);
+            return;
+          }
+
+          const plotA = pos[1], plotB = pos[2];
+          if (!plotA || !plotB) die("garden link needs two plot names (e.g. kf garden link alpha bravo)");
+          let edge;
+          try { edge = linkInGarden(gardenDir, plotA, plotB, pass, { force: !!opts.force }); }
+          catch (e) { die(e?.message || String(e)); }
+          ok(`linked plots ${edge.a} <-> ${edge.b} → ${edge.file}`);
+          return;
+        }
+
+        case "wire": {
+          const pass = await promptHidden("Garden passphrase: ");
+          let res;
+          try {
+            res = wireTopologyInGarden(gardenDir, pass, {
+              topology: opts.topology || null,
+              hub: opts.hub || null,
+              force: !!opts.force,
+            });
+          } catch (e) { die(e?.message || String(e)); }
+          ok(`wired ${res.topology} topology${res.hub ? ` (hub: ${res.hub})` : ""}: ${res.created.length} created, ${res.skipped.length} kept`);
+          return;
+        }
+
+        case "status":
+        case "list": {
+          let info;
+          try { info = inspectGardenDir(gardenDir); }
+          catch (e) { die(e?.message || String(e)); }
+          if (opts.json) {
+            console.log(JSON.stringify(info));
+            return;
+          }
+          console.log(
+            `garden:     ${info.name}\n` +
+            `dir:        ${info.dir}\n` +
+            `topology:   ${info.topology}${info.hub ? ` (hub: ${info.hub})` : ""}\n` +
+            `plots:      ${info.plotCount}  links: ${info.linkCount}\n` +
+            `viewer:     ${info.viewerUrl}`
+          );
+          if (info.plots.length === 0) {
+            console.log("  (no plots planted yet — run: kf garden plant <name>)");
+          } else {
+            for (const p of info.plots) {
+              const scope = [
+                p.tenant ? `tenant:${p.tenant}` : null,
+                p.task ? `task:${p.task}` : null,
+                p.bound ? `hw:${p.bound}` : null,
+              ].filter(Boolean).join(" ");
+              console.log(
+                `  • ${p.name}${scope ? ` [${scope}]` : ""}  epoch=${p.epoch}  ` +
+                `health=${Math.round(p.health * 100)}% (${p.healthState})  ` +
+                `view=${p.view.slice(0, 12)}... (${p.labels.join(" · ")})`
+              );
+            }
+          }
+          if (info.edges.length > 0) {
+            console.log("links:");
+            for (const e of info.edges) {
+              console.log(`  • ${e.a} <-> ${e.b} (${e.mode}${e.peerFingerprint ? `, peer ${e.peerFingerprint}` : ""})`);
+            }
+          }
+          if (info.alerts.length > 0) {
+            console.log("alerts:");
+            for (const a of info.alerts) {
+              console.log(`  ! ${a.plot}: ${a.state} (${Math.round(a.health * 100)}%) — run: ${a.action}`);
+            }
+          }
+          return;
+        }
+
+        case "view": {
+          let info;
+          try { info = inspectGardenDir(gardenDir); }
+          catch (e) { die(e?.message || String(e)); }
+          const out = {
+            ...info.publicView,
+            alerts: info.alerts,
+            viewerUrl: info.viewerUrl,
+          };
+          if (opts.json) {
+            console.log(JSON.stringify(out));
+          } else {
+            console.log(
+              `garden:     ${out.name}\n` +
+              `topology:   ${out.topology}${out.hub ? ` (hub: ${out.hub})` : ""}\n` +
+              `plots:      ${out.plots.length}  edges: ${out.edges.length}\n` +
+              `viewer:     ${out.viewerUrl}`
+            );
+            for (const p of out.plots) {
+              console.log(`  • ${p.name}: view=${p.view}  health=${Math.round(p.health * 100)}% (${p.healthState})  species=${p.labels.join(" · ")}`);
+            }
+          }
+          return;
+        }
+
+        case "rotate": {
+          const plotName = pos[1];
+          if (!plotName) die("garden rotate needs a plot name (e.g. kf garden rotate alpha)");
+          const pass = await promptHidden("Garden passphrase: ");
+          let rot;
+          try { rot = rotatePlotStorageInGarden(gardenDir, plotName, pass); }
+          catch (e) { die(e?.message || String(e)); }
+          ok(`rotated storage key for plot "${plotName}": retired ${rot.retired}, current ${rot.current}`);
+          return;
+        }
+
+        case "retire": {
+          const plotName = pos[1];
+          if (!plotName) die("garden retire needs a plot name (e.g. kf garden retire task-a --scrub)");
+          const pass = await promptHidden("Garden passphrase: ");
+          const retireSessions = opts["retire-session"] ? [opts["retire-session"]] : [];
+          let res;
+          try {
+            res = retireInGarden(gardenDir, plotName, pass, {
+              scrub: !!opts.scrub,
+              retireSessions,
+            });
+          } catch (e) { die(e?.message || String(e)); }
+          ok(`retired plot "${plotName}" (removed ${res.removedEdges.length} link(s)${res.scrubbedFlower ? ", scrubbed flower file" : ", advanced task epoch"})`);
+          return;
+        }
+
+        case "live": {
+          const intervalMs = parseOptionalInt(opts.interval, "--interval", 10_000, { min: 10 });
+          const migrateMs = parseOptionalInt(opts["migrate-ms"], "--migrate-ms", 60_000, { min: 10 });
+          const pollMs = parseOptionalInt(opts["poll-ms"], "--poll-ms", 200, { min: 10 });
+          const resendAfter = parseOptionalInt(opts["resend-after"], "--resend-after", 3, { min: 1 });
+          const maxTicks = opts.ticks != null ? parseOptionalInt(opts.ticks, "--ticks", 0, { min: 1 }) : null;
+          const maxMigrations = opts.migrations != null ? parseOptionalInt(opts.migrations, "--migrations", 0, { min: 1 }) : null;
+          const transport = opts.transport || "filedrop";
+          if (transport !== "filedrop" && transport !== "memory") {
+            die('--transport must be "filedrop" or "memory"');
+          }
+          const jsonMode = !!opts.json;
+          const replMode = !!opts.repl;
+
+          const pass = await promptHidden("Garden passphrase: ");
+          let garden;
+          try {
+            garden = openGardenRuntime(gardenDir, pass, {
+              intervalMs,
+              migrateMs,
+              pollMs,
+              resendAfter,
+              transport,
+            });
+          } catch (e) { die(e?.message || String(e)); }
+
+          const emit = (obj, humanLine, { toStdout = false } = {}) => {
+            if (jsonMode) process.stdout.write(JSON.stringify(obj) + "\n");
+            else if (humanLine) {
+              if (toStdout) process.stdout.write(humanLine + "\n");
+              else process.stderr.write(humanLine + "\n");
+            }
+          };
+
+          let totalTicks = 0;
+          let totalMigrations = 0;
+          let stopped = false;
+          let rl = null;
+          let keepAlive = null;
+          let resolveDone;
+          const done = new Promise((r) => { resolveDone = r; });
+
+          const shutdown = (reason) => {
+            if (stopped) return;
+            stopped = true;
+            if (keepAlive) { clearInterval(keepAlive); keepAlive = null; }
+            process.off("SIGINT", onSigInt);
+            process.off("SIGTERM", onSigTerm);
+            if (rl) { try { rl.close(); } catch {} rl = null; }
+            const finalStatus = garden.alive ? { plots: garden.size, links: garden.linkCount } : { plots: 0, links: 0 };
+            garden.stop();
+            emit(
+              { event: "stop", reason, totalTicks, totalMigrations, wiped: true, ...finalStatus },
+              `🌼 garden "${garden.name}" stopped (${reason}); ${totalTicks} tick(s), ${totalMigrations} migration(s), all living roots wiped from RAM`,
+            );
+            resolveDone();
+          };
+          const onSigInt = () => shutdown("SIGINT");
+          const onSigTerm = () => shutdown("SIGTERM");
+          process.on("SIGINT", onSigInt);
+          process.on("SIGTERM", onSigTerm);
+
+          const maybeFinish = () => {
+            if (stopped) return;
+            const ticksDone = maxTicks == null || totalTicks >= maxTicks;
+            const migsDone = maxMigrations == null || totalMigrations >= maxMigrations;
+            if ((maxTicks != null || maxMigrations != null) && ticksDone && migsDone) {
+              shutdown("limit");
+            }
+          };
+
+          garden.on("tick", (e) => {
+            totalTicks++;
+            const pheno = phenotypeFromTag(e.view);
+            emit(
+              { event: "tick", plot: e.plot, tenant: e.tenant, task: e.task, epoch: e.epoch, view: e.view, species: pheno.species },
+              `🌼 [${e.plot}] tick epoch=${e.epoch} view=${e.view}`,
+            );
+            maybeFinish();
+          });
+
+          garden.on("migration-sent", (e) => {
+            emit(
+              { event: "migration-sent", link: e.link, from: e.from, to: e.to, why: e.why, stepped: e.stepped, bytes: e.bytes },
+              `🌼 [${e.link}] sent ${e.why} (${e.from} -> ${e.to}, ${e.bytes} B)`,
+            );
+          });
+
+          garden.on("migrated", (e) => {
+            totalMigrations++;
+            emit(
+              { event: "migrated", link: e.link, plot: e.plot, peer: e.peer, received: e.received, epoch: e.epoch, view: e.view },
+              `🌼 [${e.link}] migrated ${e.plot} <- ${e.peer} (epoch ${e.epoch}, #${e.received})`,
+            );
+            maybeFinish();
+          });
+
+          garden.on("rejected", (e) => {
+            emit(
+              { event: "rejected", link: e.link, plot: e.plot, peer: e.peer, reason: e.reason },
+              `kf: [${e.link}] rejected migrant on ${e.plot}: ${e.reason}`,
+            );
+          });
+
+          garden.on("retire", (e) => {
+            emit(
+              { event: "retire", ...e },
+              `🌼 retired plot "${e.plot}" in RAM (removed ${e.removedLinks.length} link(s))`,
+            );
+          });
+
+          garden.on("error", (e) => {
+            emit(
+              { event: "error", plot: e.plot, message: e.error?.message || String(e.error) },
+              `kf: [${e.plot}] error: ${e.error?.message || String(e.error)}`,
+            );
+          });
+
+          const startStatus = garden.status();
+          emit(
+            {
+              event: "start",
+              name: startStatus.name,
+              topology: startStatus.topology,
+              hub: startStatus.hub,
+              transport,
+              plotCount: startStatus.plotCount,
+              linkCount: startStatus.linkCount,
+              plots: startStatus.plots.map((p) => ({
+                name: p.name, tenant: p.tenant, task: p.task, epoch: p.epoch, view: p.view, health: p.health, healthState: p.healthState,
+              })),
+              alerts: startStatus.alerts,
+              viewerUrl: startStatus.viewerUrl,
+            },
+            `🌼 garden "${startStatus.name}" live in RAM (${startStatus.plotCount} plots, ${startStatus.linkCount} ${transport} links, topology=${startStatus.topology})` +
+              (replMode ? " — REPL: :status, :view, :key <plot> [purpose] [bytes], :tick [plot], :step, :retire <plot>, :q" : ""),
+          );
+
+          garden.start();
+          keepAlive = setInterval(() => {}, 60_000);
+
+          if (replMode) {
+            const isTTY = !!process.stdin.isTTY;
+            const prompt = () => { if (isTTY && !jsonMode && !stopped) process.stderr.write("garden> "); };
+            rl = createInterface({ input: process.stdin, terminal: false });
+            prompt();
+            rl.on("line", (raw) => {
+              if (stopped) return;
+              const line = raw.trim();
+              if (!line) { prompt(); return; }
+              const parts = line.split(/\s+/);
+              const op = parts[0];
+              if (op === ":q" || op === ":quit") { shutdown("quit"); return; }
+              if (op === ":help") {
+                emit(
+                  { event: "help", commands: [":status", ":view", ":key <plot> [purpose] [bytes]", ":tick [plot]", ":step", ":retire <plot>", ":q"] },
+                  "commands: :status | :view | :key <plot> [purpose] [bytes] | :tick [plot] | :step | :retire <plot> | :q",
+                );
+                prompt();
+                return;
+              }
+              if (op === ":status") {
+                const st = garden.status();
+                emit(
+                  { event: "status", ...st },
+                  `garden "${st.name}": ${st.plotCount} plots, ${st.linkCount} links, ${st.alerts.length} alert(s)`,
+                  { toStdout: true },
+                );
+                prompt();
+                return;
+              }
+              if (op === ":view") {
+                const pv = garden.publicView();
+                emit(
+                  { event: "view", ...pv },
+                  `viewer: ${pv.viewerUrl}`,
+                  { toStdout: true },
+                );
+                prompt();
+                return;
+              }
+              if (op === ":tick") {
+                const target = parts[1];
+                try {
+                  if (target) garden.tick(target);
+                  else garden.tickAll();
+                } catch (e) {
+                  emit({ event: "error", message: e?.message || String(e) }, `kf: ${e?.message || String(e)}`);
+                }
+                prompt();
+                return;
+              }
+              if (op === ":step") {
+                const sent = garden.stepMigrations();
+                emit(
+                  { event: "step", sent },
+                  `🌼 stepped garden migrations (${sent} migrant(s) sent)`,
+                  { toStdout: true },
+                );
+                prompt();
+                return;
+              }
+              if (op === ":key") {
+                const plotName = parts[1];
+                const purpose = parts[2] || "session";
+                const bytes = parts[3] != null ? Number(parts[3]) : 32;
+                if (!plotName) {
+                  emit({ event: "error", message: ":key requires a plot name" }, "kf: usage: :key <plot> [purpose] [bytes]");
+                  prompt();
+                  return;
+                }
+                if (!Number.isInteger(bytes) || bytes < 1 || bytes > 256) {
+                  emit({ event: "error", message: "key length must be an integer 1..256" }, "kf: key length must be an integer 1..256");
+                  prompt();
+                  return;
+                }
+                try {
+                  const keyHex = garden.epochKey(plotName, purpose, bytes).toString("hex");
+                  const ep = garden.getPlot(plotName).living.epoch;
+                  emit(
+                    { event: "key", plot: plotName, epoch: ep, purpose, bytes, key: keyHex },
+                    `key ${plotName}/${purpose} (epoch ${ep}): ${keyHex}`,
+                    { toStdout: true },
+                  );
+                } catch (e) {
+                  emit({ event: "error", message: e?.message || String(e) }, `kf: ${e?.message || String(e)}`);
+                }
+                prompt();
+                return;
+              }
+              if (op === ":retire") {
+                const plotName = parts[1];
+                if (!plotName) {
+                  emit({ event: "error", message: ":retire requires a plot name" }, "kf: usage: :retire <plot>");
+                  prompt();
+                  return;
+                }
+                try {
+                  garden.retirePlot(plotName);
+                } catch (e) {
+                  emit({ event: "error", message: e?.message || String(e) }, `kf: ${e?.message || String(e)}`);
+                }
+                prompt();
+                return;
+              }
+              emit(
+                { event: "error", message: `unknown command "${op}"` },
+                `kf: unknown command "${op}" (try :status, :view, :key, :tick, :step, :retire, :help, :q)`,
+              );
+              prompt();
+            });
+            rl.on("close", () => { if (!stopped) shutdown("eof"); });
+          }
+
+          await done;
+          return;
+        }
+
+        default:
+          die(`unknown garden subcommand "${sub}" (try: kf garden init|plant|link|wire|status|list|view|rotate|retire|live)`);
       }
     }
 

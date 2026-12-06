@@ -460,3 +460,29 @@ unseal). Hardware binding applies only to suite v2 flowers; the in-memory
 living root (`living.mjs`) never touches disk and is unaffected. Losing the
 bound device (or clearing the TPM) permanently loses access unless an offline
 `--recovery` copy was saved beforehand.
+
+---
+
+## 12. Gardens: multi-flower orchestration (living-flower milestone L6)
+
+**Goal.** Coordinate multiple isolated `LivingFlower` instances (`garden.mjs`,
+`kf garden`) under one lifecycle: per-tenant / per-task flower plots, multi-peer
+L3 migration topologies (`ring`, `star`, `mesh`, or explicit links), aggregated
+L2/L5 storage cryptoperiod wilting alerts, and clean single-plot or whole-garden
+RAM wipes.
+
+| Piece | Construction |
+|---|---|
+| Plot isolation | Each plot is a full suite v2 flower (`plots/<name>.flower`, mode `0600`) with its own ML-DSA-87 identity, living root, and L2 storage keyring (optionally L4 TPM-bound). |
+| Pairwise edge independence | Each migration link `(A, B)` mints fresh per-edge ML-KEM-1024 prekeys (`responderPrekey`) and derives its own pairwise `sharedRoot` via `deriveSharedRoot` from the two verified ML-DSA-87 signed pollen grains (with embedded prekey bundles), without mutating either plot's personal root or sharing tenant storage keyrings. A third plot `C` in the same garden cannot decrypt or forge `A <-> B` migrants. |
+| On-disk workspace | Directory mode `0700`. `garden.json` (`0600`) holds strictly PUBLIC metadata (names, tenant/task labels, identity fingerprints, public 16-byte `view()` tags, storage creation timestamps, and edge topology — zero secrets). Secrets live exclusively in `plots/<name>.flower` (`backup()` envelope) and `edges/<edge>.link` (`kf2edge:` PBKDF2-HMAC-SHA384 + AES-256-GCM envelope with authenticated header AAD). |
+| Shared passphrase (v1 workspace) | All plots and edge links in a local garden currently unlock under one shared passphrase (re-use `kf bind` for L4 device locking). |
+| RAM-only runtime | `Garden` (`garden.mjs`) refuses `JSON.stringify` (`toJSON()` throws); `stop()` stops all migration timers, closes transports, and calls `LivingFlower.stop()` on every plot. `retirePlot(name)` / `kf garden retire <name> [--scrub]` stops and removes only the links touching `<name>`, advances its task epoch (`rotateTaskEpoch`), scrubs `.link` files (and optionally `plots/<name>.flower`), and leaves sibling plots and unrelated edges running untouched. |
+| Public multi-flower viewer | `site/flowers/lib/garden-view.mjs` + `site/garden.html` render only public `view()` tags, storage health ratios, and topology edges (`garden.html#g=...`); no keys or passphrases ever enter the browser. |
+
+**Honest limits.** Sharing one workspace passphrase means anyone with the garden
+directory and that passphrase can unlock every plot unless plots are L4 hardware-
+bound; per-plot isolation inside a single Node process is cryptographic key
+separation (and clean per-plot retirement), not OS-process or memory-address-
+space isolation. Pairwise migration inherits the same unaudited-ratchet and
+same-host active-malware boundaries documented in §10 and §11.

@@ -22,6 +22,7 @@ import {
 
 const PREFIX = "kf2sess:"; // marks a session blob (distinct from a flower backup)
 const PREKEY_PREFIX = "kf2pre:"; // marks a sealed ML-KEM prekey pair (for kf live migration)
+const EDGE_PREFIX = "kf2edge:"; // marks a sealed garden migration link (L6)
 const MAX_ITERATIONS = 10_000_000; // upper bound on a stored PBKDF2 work factor (DoS guard)
 
 // --- session <-> JSON -------------------------------------------------------
@@ -149,5 +150,82 @@ export function openPrekey(blob, passphrase) {
     suite: p.suite,
     prekey: { publicKey: pubFromWire(p.pub), privateKey: privFromWire(p.priv) },
     bundle: p.bundle ?? null,
+  };
+}
+
+// --- sealed garden migration link (L6) --------------------------------------
+// Holds pairwise bootstrap state (sharedRoot + per-edge ML-KEM prekeys + signed
+// bundles + pinned peer ML-DSA-87 identities) passphrase-wrapped on disk (0600)
+// using the same authenticated suite envelope.
+
+const encodePrekey = (pk) => ({ pub: pubToWire(pk.publicKey), priv: privToWire(pk.privateKey) });
+const decodePrekey = (o) => ({ publicKey: pubFromWire(o.pub), privateKey: privFromWire(o.priv) });
+
+export function sealEdge(edge, passphrase) {
+  const s = getSuite(edge.suite);
+  if (!s.cnsa2) throw new Error(`garden links require a CNSA 2.0 suite (got suite v${s.id})`);
+  if (!Buffer.isBuffer(edge.sharedRoot) && !(edge.sharedRoot instanceof Uint8Array)) {
+    throw new TypeError("garden link requires a binary sharedRoot");
+  }
+  const mode = edge.mode === "external" ? "external" : "local";
+  const payload = mode === "local"
+    ? {
+        suite: s.id,
+        mode,
+        a: edge.a,
+        b: edge.b,
+        sharedRoot: Buffer.from(edge.sharedRoot).toString("hex"),
+        prekeyA: encodePrekey(edge.prekeyA),
+        prekeyB: encodePrekey(edge.prekeyB),
+        bundleA: edge.bundleA,
+        bundleB: edge.bundleB,
+        identityA: edge.identityA,
+        identityB: edge.identityB,
+      }
+    : {
+        suite: s.id,
+        mode,
+        plot: edge.plot,
+        peerName: edge.peerName,
+        sharedRoot: Buffer.from(edge.sharedRoot).toString("hex"),
+        ownPrekey: encodePrekey(edge.ownPrekey),
+        peerBundle: edge.peerBundle,
+        peerIdentity: edge.peerIdentity,
+      };
+  return sealEnvelope(EDGE_PREFIX, s.id, payload, passphrase);
+}
+
+export function openEdge(blob, passphrase) {
+  const p = openEnvelope(EDGE_PREFIX, "garden link", blob, passphrase);
+  if (typeof p.sharedRoot !== "string") throw new Error("garden link payload is incomplete");
+  const sharedRoot = Buffer.from(p.sharedRoot, "hex");
+  if (p.mode === "external") {
+    if (!p.ownPrekey?.pub || !p.ownPrekey?.priv) throw new Error("external garden link prekey is incomplete");
+    return {
+      suite: p.suite,
+      mode: "external",
+      plot: p.plot,
+      peerName: p.peerName,
+      sharedRoot,
+      ownPrekey: decodePrekey(p.ownPrekey),
+      peerBundle: p.peerBundle,
+      peerIdentity: p.peerIdentity,
+    };
+  }
+  if (!p.prekeyA?.pub || !p.prekeyA?.priv || !p.prekeyB?.pub || !p.prekeyB?.priv) {
+    throw new Error("local garden link prekeys are incomplete");
+  }
+  return {
+    suite: p.suite,
+    mode: "local",
+    a: p.a,
+    b: p.b,
+    sharedRoot,
+    prekeyA: decodePrekey(p.prekeyA),
+    prekeyB: decodePrekey(p.prekeyB),
+    bundleA: p.bundleA,
+    bundleB: p.bundleB,
+    identityA: p.identityA,
+    identityB: p.identityB,
   };
 }
