@@ -4,14 +4,15 @@ _Last updated: 2026-12-05_
 
 ## ▶ NEXT SESSION PICKUP
 
-- **State (2026-12-05):** Branch **`main`** at `0f42d9a` (pushed to `origin/main`; plus this handoff doc commit locally ahead by 1), clean working tree.
+- **State (2026-12-05):** Branch **`main`** with `kf live` CLI + air-gapped agentic communication docs/site updates committed and pushed to `origin/main` (clean working tree).
 - **Verified gates (Node `v24.23.0`; always `nvm use 24`, Node 22 fails guard):**
-  `npm test` **163/163**, `npm run test:cnsa-only` **153/153**, `KEYFLOWER_HW=tpm2 npm run test:hw` **14/14** (real Linux Nuvoton TPM 2.0 `/dev/tpmrm0`, requires `tpm2-tools` + `tss` group), `npm run test:hw` (clean SKIP without `KEYFLOWER_HW`);
-  zero §0 crypto-agility violations across all 21 checked modules (including `src/hwkey.mjs`).
-- **Landed this session on `main` (pushed to `origin/main`):**
+  `npm test` **164/164**, `npm run test:cnsa-only` **154/154**, `npm run test:live` **46/46** (44/44 in CNSA-only mode), `KEYFLOWER_HW=tpm2 npm run test:hw` **14/14** (real Linux Nuvoton TPM 2.0 `/dev/tpmrm0`), `npm run test:hw` (clean SKIP without `KEYFLOWER_HW`);
+  zero §0 crypto-agility violations across all 21 checked modules.
+- **Landed on `main` (2026-12-05):**
+  - **`kf live` CLI & Air-Gapped Agentic Comms:** Added `sealPrekey`/`openPrekey` (`kf2pre:` suite envelope) in `session.mjs`; `kf live prekey` (passphrase-sealed `0600` ML-KEM-1024 prekey + optional signed pollen with embedded prekey) and `kf live` (foreground RAM-only `LivingFlower` runner with `--interval`, `--ticks`, `--migrations`, `--repl` `:key/:tick/:view/:step/:status/:q`, `--json` NDJSON, clean `SIGINT`/`SIGTERM` RAM wipe, L4 TPM-bound compatibility, and L3 air-gapped `0600` file-drop peer migration via `--peer --expect --prekey --inbox --outbox --migrate-ms --poll-ms --resend-after`) in `cli.mjs`; `test/live-cli.mjs` (`npm run test:live`, 46 checks, wired into `test/run.mjs` §16); updated `README.md`, `site/index.html`, and `site/bouquet.html` to call out air-gapped agentic communication and `kf live` / L4 TPM binding (zero em dashes on site).
   - **`0f42d9a` — Living KEYflower L4 (Hardware Binding):** Added `TPM_PARENT_PROFILES` (`aes256cfb`, SHA-384 preferred / enforced in CNSA-only mode) in `src/suite.mjs`; `src/hwkey.mjs` (`HwKeyError`, `tpm2` Linux TPM 2.0 provider over `/dev/tpmrm0` with stdin/stdout-only KEK handling & non-PCR Owner hierarchy + `mock` software test provider); double-locked v2 `backup`/`restore` + `bindFlower`/`unbindFlower`/`isHardwareBound` in `keyflower.mjs` (zero plaintext `rootKey`/`identity.priv`/`storage` outside `hw.blob`); `kf plant --bind`, `kf bind`, `kf unbind`, `--recovery <file>`, and `kf info` `bound to:` in `cli.mjs`; `test/run.mjs` §10c (+18 checks), `test/hw-real.mjs`, `CRYPTO.md` §11, and `README.md`.
   - *(Earlier 2026-12-05 on `main`: `94ee9bb` L1–L3 living flowers, `5e8f9f0` site mechanics explainer, `5c33012`/`e905ef1` M0–M5 Agentic PQC Tunnel.)*
-- **Next concrete step:** Pick the next Living KEYflower track — **`kf live` CLI** (wrapping `living.mjs` + `migration.mjs` in `cli.mjs`), **L5** (genome-driven rendering & cryptoperiod wilting), or **L6** (gardens). *(Optional housekeeping: prune merged branches `living`, `messaging`, `cnsa2`, `pq-ratchet-and-mobile-scroll`.)*
+- **Next concrete step:** Pick the next Living KEYflower track — **L5** (genome-driven rendering & cryptoperiod wilting using `LivingFlower.view()` + `cryptoperiodStatus().health`) or **L6** (gardens). *(Optional housekeeping: prune merged branches `living`, `messaging`, `cnsa2`, `pq-ratchet-and-mobile-scroll`, or publish a signed release artifact.)*
 - **Human-only / external gates (`tunnel/PRODUCTION-GATES.md`):** independent crypto audit, real FIPS 140-3 host (`npm run test:fips`), operational key/RAM hygiene review, signed release publication (`npm pack` + `release:sign`), and real-device GGwave test (`npm run phone-serve`).
 
 ## 🔧 Docs & hardening pass (2026-12-05) — `improvements/` reconciled

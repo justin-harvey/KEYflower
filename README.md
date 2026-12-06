@@ -1,11 +1,12 @@
 # 🌼 KEYflower
 
-**A local-first, zero-dependency post-quantum keystore and self-healing KEM double-ratchet messenger/tunnel built on Node 24's native ML-KEM-1024, ML-DSA-87, HKDF-SHA384, and AES-256-GCM.**
+**A local-first, zero-dependency post-quantum keystore and air-gapped agentic communication toolkit (self-healing ML-KEM-1024 double-ratchet messenger, MCP tunnel, and RAM-only living flowers) built on Node 24's native ML-KEM-1024, ML-DSA-87, HKDF-SHA384, and AES-256-GCM.**
 
-KEYflower's goal is practical, auditable post-quantum cryptography with **zero runtime dependencies**: a local keyfile you grow forward for forward secrecy, out-of-band pollination with no interactive Diffie-Hellman transcript, and a self-healing two-party ratchet built to extend into **lightweight PQC message tunnels and agent-to-agent / MCP (`stdio`, Unix socket, TCP) channels**. It wraps key-state lifecycle in an artificial-life metaphor ("flowers" you *plant*, *grow*, and *pollinate*), while keeping every cryptographic operation inside vetted primitives. Requires **Node 24+** (OpenSSL 3.5, for native ML-KEM / ML-DSA). Zero build step.
+KEYflower's goal is practical, auditable post-quantum cryptography with **zero runtime dependencies and zero cloud/PKI/broker infrastructure**: a local keyfile (optionally TPM 2.0 bound) you grow forward for forward secrecy, out-of-band air-gapped pollination (QR fountain, GGwave acoustic, USB/file drop, or LAN WebRTC) with no interactive Diffie-Hellman transcript, RAM-only living flowers with `0600` file-drop peer re-keying (`kf live`), and self-healing two-party ratchets built for **air-gapped and offline-first agent-to-agent / MCP (`stdio`, Unix socket, isolated LAN TCP) channels**. It wraps key-state lifecycle in an artificial-life metaphor ("flowers" you *plant*, *grow*, and *pollinate*), while keeping every cryptographic operation inside vetted primitives. Requires **Node 24+** (OpenSSL 3.5, for native ML-KEM / ML-DSA). Zero build step.
 
 ```bash
-npm test                # KATs, tamper checks, suite isolation, CLI, tunnels, living L1-L4 (163 checks)
+npm test                # KATs, tamper checks, suite isolation, CLI, tunnels, living L1-L4 + kf live (164 checks)
+npm run test:live       # kf live CLI E2E: RAM-only ticks, --repl epoch keys, L4 mock, air-gapped file-drop migration (46 checks)
 node keyflower.mjs      # proves seed-replay resistance + HKDF-vs-raw-slice entropy
 node ratchet.mjs        # proves forward secrecy + post-compromise self-healing
 node living.mjs         # L1: flower evolving on a timer in memory
@@ -20,7 +21,8 @@ one of them, and `test/kat.mjs` pins the exact byte outputs in [CRYPTO.md](./CRY
 
 ### Shipped today
 - **Post-quantum CLI keystore (`cli.mjs`, `keyflower.mjs`, `storage.mjs`, `src/fs.mjs`):** Passphrase-wrapped keyfiles (`0600`, atomic writes via `writeAtomic`), binary-safe `KFLW` file encryption under a stable per-flower storage keyring (`kf storage list|rotate|prune`) plus explicit `--epoch` root-sealed files, forward-secret epoch rotation (`kf grow`), and CNSA 2.0 suite v2 (`kf migrate` / `kf reseal`).
-- **Living KEYflower L1–L4 (`living.mjs`, `storage.mjs`, `migration.mjs`, `src/hwkey.mjs`):** Continuously evolving in-memory `LivingFlower` with CSPRNG taps on a timer (never serialized; stolen snapshots go stale on the next tick), stable AES-256 storage keyring with per-file HKDF-SHA384 keys and 365-day cryptoperiod so growth never locks out files, timer-driven ML-KEM-1024 + ML-DSA-87 automatic migration between paired flowers, and optional **device hardware binding (L4)** via Linux TPM 2.0 (`kf plant --bind`, `kf bind`, `kf unbind`, optional `--recovery <file>`).
+- **Living KEYflower L1–L4 & `kf live` CLI (`living.mjs`, `storage.mjs`, `migration.mjs`, `src/hwkey.mjs`, `cli.mjs`):** Continuously evolving in-memory `LivingFlower` with CSPRNG taps on a timer (`kf live`, never serialized, wiped on exit; `--repl --json` for ephemeral epoch keys), stable AES-256 storage keyring with per-file HKDF-SHA384 keys and 365-day cryptoperiod so growth never locks out files, timer-driven ML-KEM-1024 + ML-DSA-87 automatic migration between paired flowers over `0600` file-drop spools (`kf live prekey` + `kf live --peer --inbox --outbox`), and optional **device hardware binding (L4)** via Linux TPM 2.0 (`kf plant --bind`, `kf bind`, `kf unbind`, optional `--recovery <file>`).
+- **Air-gapped agentic communication (zero internet, zero PKI, zero broker):** Combine air-gapped out-of-band pollination (Animated QR fountain, GGwave acoustic audio, USB/file drop, or LAN WebRTC) with TPM-bound flowers (`kf bind`), RAM-only living epoch keys and file-drop re-keying (`kf live`), and deny-by-default (`--policy`) ML-KEM-1024 double-ratcheted MCP/agent tunnels (`kf mcp`, `kf tunnel`, `kf chat live`) over local `stdio`, Unix domain sockets (`0600`), or isolated LAN TCP. *(Honest scope: air-gapped means zero external network, CA, or broker dependencies — your chosen local medium moves the authenticated ciphertext; the ratchet remains unaudited and stock Node 24 has no FIPS 140-3 provider.)*
 - **Out-of-band pollination & transports:** Signed `ML-DSA-87` pollen exchange with `--expect` fingerprint pinning via CLI pipes (`kf pollen -o - | kf pollinate --peer -`) or browser transport skins in `site/pollinate.html` (Animated QR fountain, serverless WebRTC LAN, and GGwave acoustic — see [TRANSPORTS.md](./site/lib/TRANSPORTS.md)).
 - **Two-party KEM double ratchet (`ratchet.mjs`, `session.mjs`):** `ML-KEM-1024` + `HKDF-SHA384` + `AES-256-GCM` with `ML-DSA-87`-signed prekeys, opt-in `X25519` hybrid (`--hybrid`), and interactive/piped `kf chat start|send|recv|live`.
 
@@ -117,6 +119,15 @@ node cli.mjs chat start --role initiator --invite bob.invite.json --expect "<Bob
 node cli.mjs chat send --text "hello bob" -o m1.kfmsg               # encrypt + advance the ratchet
 node cli.mjs chat recv m1.kfmsg                                      # decrypt + advance the ratchet
 node cli.mjs chat live                                               # line-oriented REPL (one in-memory session)
+
+# living flowers (L1 + L3) & air-gapped file-drop re-keying (RAM-only root, wiped on exit)
+node cli.mjs live --interval 10000 --repl --json       # tick in RAM, derive :key/:view/:status as NDJSON
+node cli.mjs live prekey -f alice.flower -o alice.prekey --pollen alice.pollen.json
+node cli.mjs live prekey -f bob.flower   -o bob.prekey   --pollen bob.pollen.json
+node cli.mjs pollinate -f alice.flower --own alice.pollen.json --peer bob.pollen.json --expect "<Bob's fingerprint>"
+node cli.mjs pollinate -f bob.flower   --own bob.pollen.json   --peer alice.pollen.json --expect "<Alice's fingerprint>"
+node cli.mjs live -f alice.flower --peer bob.pollen.json --expect "<Bob's fingerprint>" --prekey alice.prekey --inbox ./spool/alice-in --outbox ./spool/bob-in
+node cli.mjs live -f bob.flower   --peer alice.pollen.json --expect "<Alice's fingerprint>" --prekey bob.prekey --inbox ./spool/bob-in --outbox ./spool/alice-in
 
 # two-process PQ network tunnels & MCP stdio bridge over Unix domain sockets or TCP
 node cli.mjs mcp serve --listen unix:///tmp/kf-mcp.sock --invite bob.invite.json --expect "<Alice's fingerprint>" --policy policy.json --pad-bucket 512 -- node my-mcp-server.mjs

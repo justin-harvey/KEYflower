@@ -26,6 +26,7 @@
     "test:living": "node living.mjs",
     "test:storage": "node storage.mjs",
     "test:migration": "node migration.mjs",
+    "test:live": "node test/live-cli.mjs",
     "test:hw": "node test/hw-real.mjs",
     "test:camera": "node test/qr-camera.mjs",
     "test:webrtc": "node test/webrtc-lan.mjs",

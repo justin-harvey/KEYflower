@@ -14,6 +14,10 @@
 //   kf migrate [-f FILE]
 //   kf reseal <file.kf>... [-o OUT] [-f FILE]
 //   kf storage [list|rotate|prune --force] [-f FILE]
+//   kf live prekey [-o OUT.prekey] [--pollen OUT.json|-] [--bundle OUT.json] [--force] [-f FILE]
+//   kf live [--interval MS] [--ticks N] [--migrations N] [--repl] [--json]
+//           [--peer PEER.json --inbox DIR --outbox DIR [--prekey FILE] [--expect FPR]
+//            [--migrate-ms MS] [--poll-ms MS] [--resend-after N]] [-f FILE]
 //
 // AT-REST MODEL (the chosen design): a flower lives on disk as the *same*
 // PBKDF2-SHA384 (v2) / scrypt (v1) + AES-256-GCM blob that `backup()` produces
@@ -34,7 +38,7 @@ import {
   readFileSync, writeFileSync, existsSync, statSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { writeAtomic } from "./src/fs.mjs";
 import { createInterface } from "node:readline";
 import {
@@ -50,7 +54,9 @@ import {
 import {
   responderPrekey, initInitiator, initResponder, ratchetEncrypt, ratchetDecrypt, prekeyBundle,
 } from "./ratchet.mjs";
-import { sealSession, openSession } from "./session.mjs";
+import { sealSession, openSession, sealPrekey, openPrekey } from "./session.mjs";
+import { LivingFlower } from "./living.mjs";
+import { Migration, fileDropTransport, isInitiator } from "./migration.mjs";
 import { openTunnelSession, DEFAULT_MAX_FRAME_BYTES } from "./src/tunnel-session.mjs";
 import { createReliableSession } from "./tunnel/reliable-frame.mjs";
 import {
@@ -189,6 +195,20 @@ function loadSession(file, pass) {
   catch (e) { die(/CNSA-only/.test(e?.message) ? e.message : "wrong passphrase, or the session file is corrupt"); }
 }
 
+function savePrekey(prekey, meta, file, pass) {
+  writeAtomic(file, sealPrekey(prekey, meta, pass), 0o600);
+}
+
+function loadPrekey(file, pass) {
+  let blob;
+  try { blob = readFileSync(file, "utf8"); }
+  catch { die(`no migration prekey at ${file} (create one with: kf live prekey -o ${file})`); }
+  try { return openPrekey(blob.trim(), pass); }
+  catch (e) { die(/CNSA-only/.test(e?.message) ? e.message : "wrong passphrase, or the migration prekey file is corrupt"); }
+}
+
+const normalizeFpr = (fp) => String(fp).replace(/\s+/g, "").toLowerCase();
+
 // A chat wire message is single-line JSON with a `header` object (see `chat
 // send`). `kf chat live` uses this to tell an incoming wire (→ decrypt) from a
 // line of text to send; a `:send`/`:recv` prefix forces the choice for the rare
@@ -293,7 +313,7 @@ function parse(argv) {
   const opts = {}, pos = [], extra = [];
   const alias = { f: "file", o: "out", n: "num", l: "label", s: "session", h: "help" };
   const boolFlags = new Set([
-    "force", "hybrid", "help", "no-reconnect", "json", "strict", "epoch", "bind",
+    "force", "hybrid", "help", "no-reconnect", "json", "strict", "epoch", "bind", "repl",
     "tls", "tls-request-cert", "tls-insecure",
   ]);
   for (let i = 0; i < argv.length; i++) {
@@ -481,6 +501,21 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
   kf migrate [-f FILE]                                      upgrade a v1 flower to suite v2 (CNSA 2.0)
   kf reseal <file.kf>... [-o OUT] [-f FILE]                 re-encrypt sealed files under the current storage key
   kf storage [list|rotate|prune --force] [-f FILE]          manage the stable storage keys files are sealed under
+
+  kf live prekey [-o OUT.prekey] [--pollen OUT.json|-] [--bundle OUT.json] [--force] [-f FILE]
+                                                            mint a passphrase-sealed ML-KEM-1024 prekey for
+                                                            living migration; optionally export signed pollen
+                                                            with the prekey bundle embedded
+  kf live [--interval MS] [--ticks N] [--migrations N] [--repl] [--json] [-f FILE]
+        [--peer PEER.pollen.json --inbox DIR --outbox DIR [--prekey FILE] [--expect FPR]
+         [--migrate-ms MS] [--poll-ms MS] [--resend-after N]]
+                                                            run a living flower in RAM (ticks with fresh CSPRNG
+                                                            taps, never writes the living root to disk, wipes
+                                                            RAM on exit). With --peer/--inbox/--outbox, runs
+                                                            timed ML-KEM-1024 + ML-DSA-87 peer migration over
+                                                            0600 file-drop directories (works fully air-gapped).
+                                                            --repl reads :key/:tick/:view/:step/:status/:q
+                                                            commands from stdin; --json emits NDJSON events.
 
   kf chat start --role initiator|responder [-f FILE] [-s SESSION]
         responder also: --invite OUT.json [--hybrid]  (the ML-DSA-signed prekey; give it to the initiator)
@@ -1043,6 +1078,385 @@ async function main() {
         return;
       }
       die(`unknown storage command "${sub}" (list, rotate, prune)`);
+    }
+
+    case "live": {
+      if (opts.help || pos[0] === "help") { console.log(USAGE); return; }
+
+      if (pos[0] === "prekey") {
+        const outPrekey = opts.out || `${file}.prekey`;
+        if (existsSync(outPrekey) && !opts.force) die(`${outPrekey} already exists (use --force to replace)`);
+        if (opts.pollen && opts.pollen !== "-" && existsSync(opts.pollen) && !opts.force) {
+          die(`${opts.pollen} already exists (use --force to replace)`);
+        }
+        if (opts.bundle && existsSync(opts.bundle) && !opts.force) {
+          die(`${opts.bundle} already exists (use --force to replace)`);
+        }
+        const pass = await promptHidden("Passphrase: ");
+        const f = loadFlower(file, pass);
+        const s = getSuite(f.suite);
+        if (!s.cnsa2) die(`kf live prekey requires a CNSA 2.0 flower (this one is suite v${s.id}; kf migrate first)`);
+        const prekey = responderPrekey(f.suite);
+        const bundle = prekeyBundle(f.identity, prekey, f.suite);
+        savePrekey(prekey, { suite: f.suite, bundle }, outPrekey, pass);
+        const fp = identityFingerprint(f);
+        const toStdout = opts.pollen === "-";
+        if (opts.bundle) writeAtomic(opts.bundle, JSON.stringify(bundle, null, 2), 0o644);
+        if (opts.pollen) {
+          const grainObj = pollen(f, { prekey: bundle });
+          if (toStdout) process.stdout.write(JSON.stringify(grainObj) + "\n");
+          else writeAtomic(opts.pollen, JSON.stringify(grainObj, null, 2), 0o600);
+        }
+        note(toStdout, `sealed migration prekey (${s.label}) → ${outPrekey}`);
+        if (opts.pollen && !toStdout) note(toStdout, `pollen with signed prekey → ${opts.pollen}`);
+        if (opts.bundle) note(toStdout, `signed prekey bundle → ${opts.bundle}`);
+        if (fp) note(toStdout, `your identity fingerprint: ${fp} (share out-of-band so your peer can --expect it)`);
+        return;
+      }
+
+      if (pos[0]) die(`unknown live subcommand "${pos[0]}" (try: kf live [options] or kf live prekey [options])`);
+
+      const intervalMs = parseOptionalInt(opts.interval, "--interval", 10_000, { min: 10 });
+      const maxTicks = opts.ticks != null ? parseOptionalInt(opts.ticks, "--ticks", 0, { min: 1 }) : null;
+      const maxMigrations = opts.migrations != null ? parseOptionalInt(opts.migrations, "--migrations", 0, { min: 1 }) : null;
+      const wantsMigration = !!(
+        opts.peer || opts.inbox || opts.outbox || opts.prekey
+        || opts["migrate-ms"] || opts["poll-ms"] || opts["resend-after"] || maxMigrations != null
+      );
+
+      let migrateMs = 60_000, pollMs = 1_000, resendAfter = 3;
+      if (wantsMigration) {
+        if (!opts.peer || !opts.inbox || !opts.outbox) {
+          die("live migration requires --peer <peer-pollen.json>, --inbox <dir>, and --outbox <dir>");
+        }
+        if (resolve(opts.inbox) === resolve(opts.outbox)) {
+          die("--inbox and --outbox must be different directories");
+        }
+        migrateMs = parseOptionalInt(opts["migrate-ms"], "--migrate-ms", 60_000, { min: 10 });
+        pollMs = parseOptionalInt(opts["poll-ms"], "--poll-ms", 1_000, { min: 10 });
+        resendAfter = parseOptionalInt(opts["resend-after"], "--resend-after", 3, { min: 1 });
+      }
+
+      const pass = await promptHidden("Passphrase: ");
+      const f = loadFlower(file, pass);
+      const s = getSuite(f.suite);
+      if (!s.cnsa2) die(`only CNSA 2.0 flowers can live (this one is suite v${s.id}; kf migrate first)`);
+
+      const sharedRoot = wantsMigration ? Buffer.from(f.rootKey) : null;
+      const boundProvider = isHardwareBound(f) ? f.hw.provider : null;
+      const label = f.label;
+      const curStorage = currentStorageKey(f);
+      const cpPeriodDays = f.storage.cryptoperiodDays;
+      const cpCreated = curStorage.created;
+      const cpId = curStorage.id;
+      const getHealth = () => {
+        const ageDays = (Date.now() - cpCreated) / 86_400_000;
+        const remainingDays = cpPeriodDays - ageDays;
+        return {
+          id: cpId,
+          ageDays: Number(ageDays.toFixed(4)),
+          cryptoperiodDays: cpPeriodDays,
+          remainingDays: Number(remainingDays.toFixed(4)),
+          expired: ageDays >= cpPeriodDays,
+          health: Number(Math.max(0, 1 - ageDays / cpPeriodDays).toFixed(4)),
+        };
+      };
+
+      let peer = null, peerFp = null, ownPrekey = null;
+      if (wantsMigration) {
+        try { peer = JSON.parse(readFileSync(opts.peer, "utf8")); }
+        catch { die(`cannot read peer pollen at ${opts.peer}`); }
+        if (peer?.v !== f.suite) {
+          die(`peer pollen at ${opts.peer} is suite v${peer?.v ?? "unknown"}, expected suite v${f.suite}`);
+        }
+        if (!verifyPollen(peer)) {
+          die(`peer pollen at ${opts.peer} has a missing or invalid signature`);
+        }
+        peerFp = identityFingerprint(peer);
+        if (opts.expect != null) {
+          if (!peerFp || normalizeFpr(peerFp) !== normalizeFpr(opts.expect)) {
+            die(`peer identity fingerprint is ${peerFp ?? "missing"}, expected ${opts.expect}`);
+          }
+        }
+        if (peer.identity === f.identity?.pub) {
+          die("a flower cannot migrate with itself (peer pollen has the same identity)");
+        }
+        const role = isInitiator(f.identity.pub, peer.identity) ? "initiator" : "responder";
+        if (role === "initiator" && !peer.prekey) {
+          die(`peer pollen at ${opts.peer} has no signed prekey bundle (peer should export with: kf live prekey --pollen <file>)`);
+        }
+        if (opts.prekey) {
+          const loadedPre = loadPrekey(opts.prekey, pass);
+          if (loadedPre.suite !== f.suite) {
+            die(`migration prekey at ${opts.prekey} is suite v${loadedPre.suite}, expected suite v${f.suite}`);
+          }
+          ownPrekey = loadedPre.prekey;
+        } else if (role === "responder") {
+          die("this flower is the migration responder; pass --prekey <file> created by: kf live prekey");
+        }
+      }
+
+      const living = new LivingFlower(f, { intervalMs });
+      let transport = null, migration = null;
+      if (wantsMigration) {
+        transport = fileDropTransport({ inbox: opts.inbox, outbox: opts.outbox, pollMs });
+        try {
+          migration = new Migration({
+            living,
+            sharedRoot,
+            ownPrekey,
+            peerBundle: peer.prekey ?? null,
+            peerIdentity: peer.identity,
+            transport,
+            intervalMs: migrateMs,
+            resendAfter,
+            suite: f.suite,
+          });
+        } catch (e) {
+          transport.close();
+          sharedRoot?.fill(0);
+          living.stop();
+          die(e?.message || String(e));
+        }
+        if (opts.expect == null) {
+          note(true, `WARNING: peer identity ${peerFp} is not pinned — confirm out-of-band or pass --expect "${peerFp}"`);
+        }
+      }
+
+      const asJson = !!opts.json;
+      const useRepl = !!opts.repl || (!!process.stdin.isTTY && maxTicks == null && maxMigrations == null);
+      const emit = (obj, humanMsg, { toStdout = false } = {}) => {
+        if (asJson) process.stdout.write(JSON.stringify(obj) + "\n");
+        else if (toStdout || !useRepl) console.log(humanMsg);
+        else process.stderr.write(humanMsg + "\n");
+      };
+
+      let tickCount = 0;
+      let lastEpoch = living.epoch;
+      let stopped = false;
+      let keepAlive = null;
+      let rl = null;
+      let stopResolve = null;
+      const done = new Promise((res) => { stopResolve = res; });
+
+      const onSigInt = () => shutdown("SIGINT");
+      const onSigTerm = () => shutdown("SIGTERM");
+
+      function shutdown(reason = "stop") {
+        if (stopped) return;
+        stopped = true;
+        if (keepAlive) { clearInterval(keepAlive); keepAlive = null; }
+        process.removeListener("SIGINT", onSigInt);
+        process.removeListener("SIGTERM", onSigTerm);
+        if (rl) { const curRl = rl; rl = null; curRl.close(); }
+        if (migration) migration.stop();
+        if (transport) transport.close();
+        if (sharedRoot) sharedRoot.fill(0);
+        const finalEpoch = living.alive ? living.epoch : lastEpoch;
+        living.stop();
+        emit(
+          {
+            event: "stop",
+            reason,
+            epoch: finalEpoch,
+            ticks: tickCount,
+            sent: migration?.sent ?? 0,
+            received: migration?.received ?? 0,
+          },
+          `🌼 living "${label}" stopped (${reason}, epoch ${finalEpoch}, RAM keys wiped)`,
+        );
+        stopResolve?.();
+      }
+
+      living.on("tick", (e) => {
+        if (stopped) return;
+        tickCount++;
+        lastEpoch = e.epoch;
+        const h = getHealth();
+        emit(
+          { event: "tick", epoch: e.epoch, view: e.view, storage: h },
+          `🌼 tick  epoch ${e.epoch}  view ${e.view}  storage-health ${(h.health * 100).toFixed(1)}%`,
+        );
+        if (maxTicks != null && tickCount >= maxTicks) shutdown("ticks");
+      });
+
+      living.on("error", (err) => {
+        if (stopped) return;
+        const msg = err?.message || String(err);
+        emit({ event: "error", message: msg }, `kf: live error: ${msg}`);
+      });
+
+      if (migration) {
+        migration.on("sent", (e) => {
+          if (stopped) return;
+          emit(
+            { event: "sent", why: e.why, stepped: e.stepped, bytes: e.bytes, sent: migration.sent, epoch: living.epoch },
+            `🌼 migrant sent (${e.why}, ${e.bytes} B, #${migration.sent})`,
+          );
+        });
+        migration.on("migrated", (e) => {
+          if (stopped) return;
+          lastEpoch = e.epoch;
+          emit(
+            { event: "migrated", received: e.received, epoch: e.epoch, view: e.view },
+            `🌼 migrated (#${e.received}, epoch ${e.epoch}, view ${e.view})`,
+          );
+          if (maxMigrations != null && e.received >= maxMigrations) shutdown("migrations");
+        });
+        migration.on("rejected", (reason) => {
+          if (stopped) return;
+          emit({ event: "rejected", reason }, `kf: migrant rejected: ${reason}`);
+        });
+      }
+
+      const startHealth = getHealth();
+      emit(
+        {
+          event: "start",
+          label,
+          suite: living.suite,
+          identity: living.identity,
+          bound: boundProvider,
+          epoch: living.epoch,
+          view: living.view(),
+          intervalMs,
+          storage: startHealth,
+          ...(migration ? {
+            migration: {
+              role: migration.role,
+              peer: peerFp,
+              pinned: opts.expect != null,
+              inbox: opts.inbox,
+              outbox: opts.outbox,
+              migrateMs,
+              pollMs,
+            },
+          } : {}),
+        },
+        `🌼 living "${label}" (${s.label}, identity ${living.identity}${boundProvider ? `, bound: ${boundProvider}` : ""}) — epoch ${living.epoch}, view ${living.view()}, interval ${intervalMs} ms` +
+          (migration ? `\n🌼 migration active (${migration.role}, peer ${peerFp}${opts.expect != null ? ", pinned" : ", UNPINNED"}, inbox ${opts.inbox}, outbox ${opts.outbox})` : "") +
+          (useRepl ? "\n🌼 commands: :key [purpose] [bytes], :tick, :view, :step, :status, :help, :q" : ""),
+      );
+
+      living.start();
+      if (migration) {
+        transport.pollNow();
+        migration.start();
+      }
+
+      keepAlive = setInterval(() => {}, 60_000);
+      process.on("SIGINT", onSigInt);
+      process.on("SIGTERM", onSigTerm);
+
+      if (useRepl) {
+        const isTTY = !!process.stdin.isTTY;
+        const prompt = () => { if (isTTY && !asJson && !stopped) process.stderr.write("kf-live> "); };
+        rl = createInterface({ input: process.stdin, terminal: false });
+        prompt();
+        rl.on("line", (raw) => {
+          if (stopped) return;
+          const line = raw.trim();
+          if (!line) { prompt(); return; }
+          const parts = line.split(/\s+/);
+          const op = parts[0];
+          if (op === ":q" || op === ":quit") { shutdown("quit"); return; }
+          if (op === ":help") {
+            emit(
+              { event: "help", commands: [":key [purpose] [bytes]", ":tick", ":view", ":step", ":status", ":q"] },
+              "commands: :key [purpose] [bytes] | :tick | :view | :step | :status | :q",
+              { toStdout: true },
+            );
+            prompt();
+            return;
+          }
+          if (op === ":tick") {
+            living.tick();
+            prompt();
+            return;
+          }
+          if (op === ":view") {
+            const h = getHealth();
+            emit(
+              { event: "view", epoch: living.epoch, view: living.view(), storage: h },
+              `epoch ${living.epoch}  view ${living.view()}  storage-health ${(h.health * 100).toFixed(1)}%`,
+              { toStdout: true },
+            );
+            prompt();
+            return;
+          }
+          if (op === ":step") {
+            if (!migration) {
+              emit({ event: "error", message: "migration is not enabled" }, "kf: migration is not enabled");
+            } else {
+              const sent = migration.step();
+              if (!sent) {
+                emit(
+                  { event: "step", sent: false, turnIsMine: migration.turnIsMine },
+                  "🌼 migration step skipped (waiting for peer turn)",
+                  { toStdout: true },
+                );
+              }
+            }
+            prompt();
+            return;
+          }
+          if (op === ":status") {
+            const h = getHealth();
+            emit(
+              {
+                event: "status",
+                label,
+                identity: living.identity,
+                bound: boundProvider,
+                epoch: living.epoch,
+                view: living.view(),
+                ticks: tickCount,
+                storage: h,
+                ...(migration ? {
+                  migration: {
+                    role: migration.role,
+                    turnIsMine: migration.turnIsMine,
+                    sent: migration.sent,
+                    received: migration.received,
+                    peer: peerFp,
+                  },
+                } : {}),
+              },
+              `label: ${label}  epoch: ${living.epoch}  view: ${living.view()}  ticks: ${tickCount}  storage: ${(h.health * 100).toFixed(1)}%` +
+                (migration ? `  migration: ${migration.role} (sent ${migration.sent}, recv ${migration.received})` : ""),
+              { toStdout: true },
+            );
+            prompt();
+            return;
+          }
+          if (op === ":key") {
+            const purpose = parts[1] || "session";
+            const bytes = parts[2] != null ? Number(parts[2]) : 32;
+            if (!Number.isInteger(bytes) || bytes < 1 || bytes > 256) {
+              emit({ event: "error", message: "key length must be an integer 1..256" }, "kf: key length must be an integer 1..256");
+              prompt();
+              return;
+            }
+            const keyHex = living.epochKey(purpose, bytes).toString("hex");
+            emit(
+              { event: "key", epoch: living.epoch, purpose, bytes, key: keyHex },
+              `key ${purpose} (epoch ${living.epoch}): ${keyHex}`,
+              { toStdout: true },
+            );
+            prompt();
+            return;
+          }
+          emit(
+            { event: "error", message: `unknown command "${op}"` },
+            `kf: unknown command "${op}" (try :key, :tick, :view, :step, :status, :help, :q)`,
+          );
+          prompt();
+        });
+        rl.on("close", () => { if (!stopped) shutdown("eof"); });
+      }
+
+      await done;
+      return;
     }
 
     case "passwd": {

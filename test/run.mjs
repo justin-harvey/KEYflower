@@ -621,4 +621,14 @@ section("15. Policy boundary, fixed-bucket padding & task epoch rotation (M5)");
   if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
 }
 
+// ---------------------------------------------------------------------------
+// 16. Living flower CLI (`kf live` & `kf live prekey`, L1 + L3 + L4)
+// ---------------------------------------------------------------------------
+section("16. Living flower CLI (`kf live` & air-gapped file-drop migration)");
+{
+  const r = spawnSync(process.execPath, [join(ROOT, "test", "live-cli.mjs")], { encoding: "utf8" });
+  check(r.status === 0, "test/live-cli.mjs exits clean");
+  if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
+}
+
 console.log(`\n${fail ? "✗" : "✓"} ${pass} passed, ${fail} failed.`);

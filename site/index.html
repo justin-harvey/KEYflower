@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>KEYflower: post-quantum keystore and agentic tunnel</title>
-<meta name="description" content="A local-first, zero-dependency post-quantum keystore, out-of-band pollination tool, and self-healing ML-KEM-1024 double-ratchet messenger built for CLI workflows, agent-to-agent channels, and MCP bridges on Node 24+." />
+<title>KEYflower: post-quantum keystore and air-gapped agentic tunnel</title>
+<meta name="description" content="A local-first, zero-dependency post-quantum keystore, air-gapped agentic communication toolkit, out-of-band pollination tool, and self-healing ML-KEM-1024 double-ratchet messenger built for CLI workflows, agent-to-agent channels, and MCP bridges on Node 24+." />
 <style>
   :root {
     --bg: #000;
@@ -126,9 +126,9 @@
     <div class="hero-copy">
       <h1 class="mark">KEY<span class="bud">flower</span></h1>
       <p class="tag">A local-first, <span class="term" tabindex="0" data-tip="Still safe against a future large quantum computer, which would break today's RSA, ECC, and Diffie-Hellman handshakes.">post-quantum</span>
-        keystore and self-healing
+        keystore and air-gapped agentic
         <span class="term" tabindex="0" data-tip="A two-party chat protocol that rotates keys on every message and heals after a leak using ML-KEM-1024.">double-ratchet</span>
-        tunnel on Node 24+: grow keys like a garden, pair out of band, and wrap CLI or AI agent streams with zero third-party crypto deps.</p>
+        tunnel on Node 24+: grow keys in RAM, pair across air gaps, and run offline AI agent or MCP channels with zero cloud, PKI, or third-party crypto deps.</p>
       <div class="cta">
         <a class="btn" href="bouquet.html">How the mechanics work &rarr;</a>
         <a class="btn ghost" href="pollinate.html">Open pollination demo &rarr;</a>
@@ -224,11 +224,21 @@
       <p class="kicker">On the command line</p>
       <h2><code>kf</code>: <span class="lead">tend a flower, hold a chat</span></h2>
       <p>The <code>kf</code> command line is a thin wrapper over the library. A
-        flower lives on disk as one passphrase-wrapped file (mode 0600), and no
-        plaintext key ever touches the disk.</p>
-      <pre><span class="c"># plant a flower and lock a file with it</span>
-<span class="k">kf</span> plant --label marigold --grow 5
-<span class="k">kf</span> encrypt secret.pdf        <span class="c"># -> secret.pdf.kf</span>
+        flower lives on disk as one passphrase-wrapped file (mode 0600,
+        optionally locked to a Linux <b>TPM 2.0</b> chip with
+        <code>kf bind</code>), and no plaintext key ever touches the disk. With
+        <code>kf live</code>, a flower ticks forward in RAM with fresh CSPRNG
+        taps, derives ephemeral epoch keys over a JSON REPL, and wipes RAM on
+        exit without persisting the living root.</p>
+      <pre><span class="c"># plant a TPM-bound flower and lock a file with it</span>
+<span class="k">kf</span> plant --label marigold --bind
+<span class="k">kf</span> encrypt secret.pdf        <span class="c"># -&gt; secret.pdf.kf (survives growth)</span>
+
+<span class="c"># run a living flower in RAM and re-key peers over air-gapped 0600 file drops</span>
+<span class="k">kf</span> live --repl --json        <span class="c"># ticks in RAM; :key/:view/:status as NDJSON</span>
+<span class="k">kf</span> live prekey -o alice.prekey --pollen alice.pollen.json
+<span class="k">kf</span> live --peer bob.pollen.json --expect "&lt;Bob's fingerprint&gt;" \
+   --prekey alice.prekey --inbox ./spool/alice-in --outbox ./spool/bob-in
 
 <span class="c"># a healing, post-quantum chat between two pollinated flowers</span>
 <span class="k">kf</span> chat start --role responder    <span class="c"># prints a signed invite</span>
@@ -244,12 +254,19 @@
     </section>
 
     <section>
-      <p class="kicker">Agentic &amp; MCP tunnels</p>
-      <h2>From CLI chat to <span class="lead">agentic tunnels</span></h2>
-      <p>KEYflower extends its line-by-line ratchet into a lightweight,
-        zero-dependency post-quantum tunnel for <b>agent-to-agent</b> and
-        <b><span class="term" tabindex="0" data-tip="Model Context Protocol: the JSON-RPC protocol AI hosts use to talk to local or remote tool servers over stdio, sockets, or HTTP.">MCP</span></b>
-        tool streams on Node 24+, without standing up a PKI or TLS server.</p>
+      <p class="kicker">Air-gapped agentic &amp; MCP communication</p>
+      <h2>Zero internet, zero PKI: <span class="lead">air-gapped agentic tunnels</span></h2>
+      <p>KEYflower turns its post-quantum ratchet and living flowers into an
+        <b>air-gapped agentic communication</b> stack for <b>agent-to-agent</b>
+        and <b><span class="term" tabindex="0" data-tip="Model Context Protocol: the JSON-RPC protocol AI hosts use to talk to local or remote tool servers over stdio, sockets, or HTTP.">MCP</span></b>
+        tool streams on Node 24+, with zero runtime dependencies, no cloud relay,
+        and no certificate authority. Bootstrap pairs across a physical air gap
+        via Animated QR fountain, GGwave acoustic sound, or removable media, lock
+        keys to local TPM 2.0 hardware (<code>kf bind</code>), keep living roots
+        in RAM with asynchronous <code>0600</code> file-drop re-keying
+        (<code>kf live</code>), and tunnel live MCP traffic over local
+        <code>stdio</code>, Unix sockets, or isolated LAN TCP with
+        deny-by-default tool authorization (<code>--policy</code>).</p>
       <ul class="garden">
         <li><b>M0 · Baseline &amp; scope lock (done):</b> shared atomic keyfile
           writes (<code>src/fs.mjs</code>), standardized
@@ -341,19 +358,23 @@
 <span class="k">node</span> keyflower.mjs
 <span class="c"># prove forward secrecy + post-compromise self-healing</span>
 <span class="k">node</span> ratchet.mjs
-<span class="c"># L1-L3 living flower: memory ticks, stable storage keyring, timed migration</span>
+<span class="c"># L1-L4 living flowers &amp; air-gapped kf live CLI (ticks, storage, migration, TPM mock)</span>
 <span class="k">node</span> living.mjs
 <span class="k">node</span> storage.mjs
 <span class="k">node</span> migration.mjs
-<span class="c"># the full gate: KATs, CLI, chat, hybrid, tunnels, MCP, policy, living L1-L3, FIPS (143 checks)</span>
+<span class="k">npm</span> run test:live       <span class="c"># 46 checks: kf live REPL, L4 mock, two-process file-drop migration</span>
+<span class="c"># the full gate: KATs, CLI, chat, hybrid, tunnels, MCP, policy, living L1-L4 + kf live, FIPS (164 checks)</span>
 <span class="k">npm</span> test</pre>
-      <p class="muted">The gate runs 143 checks: both lessons, tamper
-        rejection, forward secrecy, pollination, pressing then reviving a flower,
-        the self-healing chat (pure v2, hybrid, and live), the agent/MCP tunnel
-        and policy suites, the living-flower L1-L3 modules (in-memory ticks,
-        stable storage keys, timed migration), and a FIPS-readiness probe. The
-        ratchet and reliable framing are unaudited implementations of known
-        patterns.
+      <p class="muted">The gate runs 164 checks (plus 46 inside
+        <code>test:live</code>): both lessons, tamper rejection, forward secrecy,
+        pollination, pressing then reviving a flower, the self-healing chat
+        (pure v2, hybrid, and live), the agent/MCP tunnel and policy suites, the
+        living-flower L1-L4 modules (in-memory ticks, stable storage keys, timed
+        migration, Linux TPM 2.0 hardware binding and mock provider, and the
+        air-gapped <code>kf live</code> CLI), and a FIPS-readiness probe. Air-gapped
+        here means zero external network, PKI, or broker dependencies (your
+        chosen local medium moves the authenticated ciphertext). The ratchet and
+        reliable framing are unaudited implementations of known patterns.
         Releases are signed with the project's <b>ML-DSA-87</b> key, so a
         published build can be checked against <code>keys/release.pub</code>. The
         full threat model, reproducible known-answer vectors, and tunnel gates

@@ -227,8 +227,8 @@
           taps mixed with <code><span class="term" tabindex="0" data-tip="A standard key-derivation function, here on SHA-384. It turns raw secret bytes into clean, full-strength keys.">HKDF-SHA384</span></code>.</span></li>
         <li><span class="verb">2. Grow &amp; tick</span><span>Push the root one way
           with fresh randomness on <code>kf grow</code> or on a live memory timer
-          (<code>living.mjs</code>). Old roots can never be recovered
-          (<b><span class="term" tabindex="0" data-tip="Stealing today's key still can't unlock yesterday's messages.">forward secrecy</span></b>),
+          with <code>kf live</code> (<code>living.mjs</code>). Old roots can never
+          be recovered (<b><span class="term" tabindex="0" data-tip="Stealing today's key still can't unlock yesterday's messages.">forward secrecy</span></b>),
           and a stolen live snapshot goes stale at the next tick.</span></li>
         <li><span class="verb">3. Separate keys</span><span>Stored files live under
           a dedicated <b>storage keyring</b> (<code>storage.mjs</code>) with a fresh
@@ -240,13 +240,16 @@
           pollen off the wire so two peers derive the same shared root and shared
           storage key with <b>no Diffie-Hellman</b> transcript to harvest.</span></li>
         <li><span class="verb">5. Heal &amp; migrate</span><span>In two-way chat,
-          agent/MCP tunnels, or timed background migration (<code>migration.mjs</code>),
-          each turn runs an <code><span class="term" tabindex="0" data-tip="A post-quantum key-exchange standard from NIST (FIPS 203, also called Kyber), Category 5, used to re-key the chat.">ML-KEM-1024</span></code>
+          air-gapped agent/MCP tunnels, or timed <code>kf live</code> file-drop
+          migration (<code>migration.mjs</code>), each turn runs an
+          <code><span class="term" tabindex="0" data-tip="A post-quantum key-exchange standard from NIST (FIPS 203, also called Kyber), Category 5, used to re-key the chat.">ML-KEM-1024</span></code>
           step so a full session theft heals after one round (unaudited implementation).</span></li>
-        <li><span class="verb">6. Seal at rest</span><span>Press the flower to disk
+        <li><span class="verb">6. Seal &amp; bind</span><span>Press the flower to disk
           mode <code>0600</code> under <code><span class="term" tabindex="0" data-tip="A password-based key function (NIST SP 800-132) built to be slow, so guessing your passphrase is expensive.">PBKDF2-HMAC-SHA384</span></code>
-          + <code><span class="term" tabindex="0" data-tip="The standard symmetric cipher that actually scrambles your data, with built-in tamper detection.">AES-256-GCM</span></code>.
-          A living flower's ticking root stays in RAM and is never serialized.</span></li>
+          + <code><span class="term" tabindex="0" data-tip="The standard symmetric cipher that actually scrambles your data, with built-in tamper detection.">AES-256-GCM</span></code>,
+          and optionally bind it to local Linux TPM 2.0 hardware with
+          <code>kf bind</code>. A living flower's ticking root stays in RAM and is
+          never serialized.</span></li>
       </ul>
     </section>
 

@@ -21,6 +21,7 @@ import {
 } from "./src/suite.mjs";
 
 const PREFIX = "kf2sess:"; // marks a session blob (distinct from a flower backup)
+const PREKEY_PREFIX = "kf2pre:"; // marks a sealed ML-KEM prekey pair (for kf live migration)
 const MAX_ITERATIONS = 10_000_000; // upper bound on a stored PBKDF2 work factor (DoS guard)
 
 // --- session <-> JSON -------------------------------------------------------
@@ -79,22 +80,22 @@ export function deserializeSession(o) {
 // PREFIX + base64( hlen(2) | header{v,kdf} | salt(32) | nonce(12) | tag(16) | ct )
 // where `hlen(2) | header` is AEAD AAD, so the suite id and work factor are bound.
 
-export function sealSession(st, passphrase) {
-  const s = getSuite(st.suite);
-  const payload = Buffer.from(JSON.stringify(serializeSession(st)), "utf8");
+function sealEnvelope(prefix, suiteId, payloadObj, passphrase) {
+  const s = getSuite(suiteId);
+  const payload = Buffer.from(JSON.stringify(payloadObj), "utf8");
   const header = Buffer.from(JSON.stringify({ v: s.id, kdf: s.stretch }), "utf8");
   const hlen = Buffer.alloc(2); hlen.writeUInt16BE(header.length, 0);
   const aad = Buffer.concat([hlen, header]);
   const salt = randomBytes(32);
   const nonce = randomBytes(12);
   const { ciphertext, tag } = seal(s, stretch(s, passphrase, salt), nonce, payload, aad);
-  return PREFIX + Buffer.concat([aad, salt, nonce, tag, ciphertext]).toString("base64");
+  return prefix + Buffer.concat([aad, salt, nonce, tag, ciphertext]).toString("base64");
 }
 
-export function openSession(blob, passphrase) {
+function openEnvelope(prefix, label, blob, passphrase) {
   blob = blob.trim();
-  if (!blob.startsWith(PREFIX)) throw new Error("not a KEYflower chat session");
-  const buf = Buffer.from(blob.slice(PREFIX.length), "base64");
+  if (!blob.startsWith(prefix)) throw new Error(`not a KEYflower ${label}`);
+  const buf = Buffer.from(blob.slice(prefix.length), "base64");
   const hlen = buf.readUInt16BE(0);
   const aad = buf.subarray(0, 2 + hlen);
   const header = JSON.parse(buf.subarray(2, 2 + hlen).toString("utf8"));
@@ -105,15 +106,48 @@ export function openSession(blob, passphrase) {
   // Checks are driven off the suite's own stretch params, so this file names no
   // algorithm: a hash-bearing KDF must match the suite hash; an iteration-bearing
   // one must stay within a sane bound.
-  if (kdf.kind !== s.stretch.kind) throw new Error("session header names an unexpected passphrase KDF");
-  if (s.stretch.hash != null && kdf.hash !== s.stretch.hash) throw new Error("session header names an unexpected KDF hash");
-  if (s.stretch.iterations != null && !(kdf.iterations <= MAX_ITERATIONS)) throw new Error("session header work factor out of range");
+  if (kdf.kind !== s.stretch.kind) throw new Error(`${label} header names an unexpected passphrase KDF`);
+  if (s.stretch.hash != null && kdf.hash !== s.stretch.hash) throw new Error(`${label} header names an unexpected KDF hash`);
+  if (s.stretch.iterations != null && !(kdf.iterations <= MAX_ITERATIONS)) throw new Error(`${label} header work factor out of range`);
   let q = 2 + hlen;
   const salt = buf.subarray(q, q + 32); q += 32;
   const nonce = buf.subarray(q, q + 12); q += 12;
   const tag = buf.subarray(q, q + 16); q += 16;
   const ct = buf.subarray(q);
   const payload = JSON.parse(open(s, stretch(s, passphrase, salt, kdf), nonce, ct, tag, aad).toString("utf8"));
-  if (payload.suite !== s.id) throw new Error("session payload suite does not match its header");
-  return deserializeSession(payload);
+  if (payload.suite !== s.id) throw new Error(`${label} payload suite does not match its header`);
+  return payload;
+}
+
+export function sealSession(st, passphrase) {
+  return sealEnvelope(PREFIX, st.suite, serializeSession(st), passphrase);
+}
+
+export function openSession(blob, passphrase) {
+  return deserializeSession(openEnvelope(PREFIX, "chat session", blob, passphrase));
+}
+
+// --- sealed migration prekey pair (for `kf live prekey` / `kf live`) --------
+// Keeps the responder's private KEM prekey passphrase-wrapped on disk (0600)
+// using the same suite envelope as chat sessions.
+
+export function sealPrekey(prekey, { suite, bundle = null }, passphrase) {
+  const s = getSuite(suite);
+  if (!s.cnsa2) throw new Error(`migration prekeys require a CNSA 2.0 suite (got suite v${s.id})`);
+  return sealEnvelope(PREKEY_PREFIX, s.id, {
+    suite: s.id,
+    pub: pubToWire(prekey.publicKey),
+    priv: privToWire(prekey.privateKey),
+    ...(bundle ? { bundle } : {}),
+  }, passphrase);
+}
+
+export function openPrekey(blob, passphrase) {
+  const p = openEnvelope(PREKEY_PREFIX, "migration prekey", blob, passphrase);
+  if (typeof p.pub !== "string" || typeof p.priv !== "string") throw new Error("migration prekey payload is incomplete");
+  return {
+    suite: p.suite,
+    prekey: { publicKey: pubFromWire(p.pub), privateKey: privFromWire(p.priv) },
+    bundle: p.bundle ?? null,
+  };
 }
