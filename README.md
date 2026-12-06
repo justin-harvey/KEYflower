@@ -5,10 +5,11 @@
 KEYflower's goal is practical, auditable post-quantum cryptography with **zero runtime dependencies and zero cloud/PKI/broker infrastructure**: a local keyfile (optionally TPM 2.0 bound) you grow forward for forward secrecy, out-of-band air-gapped pollination (QR fountain, GGwave acoustic, USB/file drop, or LAN WebRTC) with no interactive Diffie-Hellman transcript, RAM-only living flowers with `0600` file-drop peer re-keying (`kf live`), and self-healing two-party ratchets built for **air-gapped and offline-first agent-to-agent / MCP (`stdio`, Unix socket, isolated LAN TCP) channels**. It wraps key-state lifecycle in an artificial-life metaphor ("flowers" you *plant*, *grow*, and *pollinate*), while keeping every cryptographic operation inside vetted primitives. Requires **Node 24+** (OpenSSL 3.5, for native ML-KEM / ML-DSA). Zero build step.
 
 ```bash
-npm test                # KATs, tamper checks, suite isolation, CLI, tunnels, living L1-L6 + kf live/garden
+npm test                # KATs, tamper checks, suite isolation, CLI, tunnels, living L1-L7 + kf live/garden
 npm run test:live       # kf live CLI E2E: RAM-only ticks, --repl epoch keys, L4 mock, air-gapped file-drop migration (46 checks)
 npm run test:l5         # L5 deterministic view-tag rendering, cryptoperiod wilting & kf view (67 checks)
 npm run test:garden     # L6 multi-flower gardens: ring/star/mesh topologies, tenant isolation, kf garden CLI & site viewer
+npm run test:l7         # L7 garden-backed MCP/tunnel endpoints, per-plot passphrases & live policy revocation (55 checks)
 node keyflower.mjs      # proves seed-replay resistance + HKDF-vs-raw-slice entropy
 node ratchet.mjs        # proves forward secrecy + post-compromise self-healing
 node living.mjs         # L1: flower evolving on a timer in memory
@@ -24,7 +25,7 @@ them, and `test/kat.mjs` pins the exact byte outputs in [CRYPTO.md](./CRYPTO.md)
 
 ### Shipped today
 - **Post-quantum CLI keystore (`cli.mjs`, `keyflower.mjs`, `storage.mjs`, `src/fs.mjs`):** Passphrase-wrapped keyfiles (`0600`, atomic writes via `writeAtomic`), binary-safe `KFLW` file encryption under a stable per-flower storage keyring (`kf storage list|rotate|prune`) plus explicit `--epoch` root-sealed files, forward-secret epoch rotation (`kf grow`), and CNSA 2.0 suite v2 (`kf migrate` / `kf reseal`).
-- **Living KEYflower L1–L6 & `kf live` / `kf view` / `kf garden` CLI (`living.mjs`, `storage.mjs`, `migration.mjs`, `garden.mjs`, `src/hwkey.mjs`, `site/flowers/lib/phenotype.mjs`, `site/flowers/lib/garden-view.mjs`, `cli.mjs`):** Continuously evolving in-memory `LivingFlower` with CSPRNG taps on a timer (`kf live`, never serialized, wiped on exit; `--repl --json` for ephemeral epoch keys), stable AES-256 storage keyring with per-file HKDF-SHA384 keys and 365-day cryptoperiod so growth never locks out files, timer-driven ML-KEM-1024 + ML-DSA-87 automatic migration between paired flowers over `0600` file-drop spools (`kf live prekey` + `kf live --peer --inbox --outbox`), optional **device hardware binding (L4)** via Linux TPM 2.0 (`kf plant --bind`, `kf bind`, `kf unbind`, optional `--recovery <file>`), **genome-driven rendering & cryptoperiod wilting (L5)** (`viewTag()`, `kf view [--json]`, deterministic `?seed`/`?view` stem/color rendering and continuous `?health` wilting in `site/flowers/` and `site/bouquet.html`), and **multi-flower gardens (L6)** (`Garden`, `kf garden init|plant|link|wire|status|view|rotate|retire|live`, ring/star/mesh migration topologies with independent pairwise edge roots, per-tenant/task plot isolation, and the multi-flower viewer in `site/garden.html`).
+- **Living KEYflower L1–L7 & `kf live` / `kf view` / `kf garden` CLI (`living.mjs`, `storage.mjs`, `migration.mjs`, `garden.mjs`, `src/hwkey.mjs`, `site/flowers/lib/phenotype.mjs`, `site/flowers/lib/garden-view.mjs`, `cli.mjs`):** Continuously evolving in-memory `LivingFlower` with CSPRNG taps on a timer (`kf live`, never serialized, wiped on exit; `--repl --json` for ephemeral epoch keys), stable AES-256 storage keyring with per-file HKDF-SHA384 keys and 365-day cryptoperiod so growth never locks out files, timer-driven ML-KEM-1024 + ML-DSA-87 automatic migration between paired flowers over `0600` file-drop spools (`kf live prekey` + `kf live --peer --inbox --outbox`), optional **device hardware binding (L4)** via Linux TPM 2.0 (`kf plant --bind`, `kf bind`, `kf unbind`, optional `--recovery <file>`), **genome-driven rendering & cryptoperiod wilting (L5)** (`viewTag()`, `kf view [--json]`, deterministic `?seed`/`?view` stem/color rendering and continuous `?health` wilting in `site/flowers/` and `site/bouquet.html`), **multi-flower gardens (L6)** (`Garden`, `kf garden init|plant|link|wire|status|view|rotate|retire|live`, ring/star/mesh migration topologies with independent pairwise edge roots, per-tenant/task plot isolation, and the multi-flower viewer in `site/garden.html`), and **garden-backed MCP/tunnel & multi-operator isolation (L7)** (per-plot passphrases via `--own-passphrase` / `kf garden passwd` / isolated per-plot edge endpoints, direct `kf tunnel` / `kf mcp --garden DIR --plot A --peer B` attachment with domain-separated tunnel roots and auto-pinned ML-DSA-87 peer fingerprints, `kf garden policy grant|revoke|sync|show`, and live fail-closed policy revocation on `kf garden retire`).
 - **Air-gapped agentic communication (zero internet, zero PKI, zero broker):** Combine air-gapped out-of-band pollination (Animated QR fountain, GGwave acoustic audio, USB/file drop, or LAN WebRTC) with TPM-bound flowers (`kf bind`), RAM-only living epoch keys and file-drop re-keying (`kf live`), and deny-by-default (`--policy`) ML-KEM-1024 double-ratcheted MCP/agent tunnels (`kf mcp`, `kf tunnel`, `kf chat live`) over local `stdio`, Unix domain sockets (`0600`), or isolated LAN TCP. *(Honest scope: air-gapped means zero external network, CA, or broker dependencies — your chosen local medium moves the authenticated ciphertext; the ratchet remains unaudited and stock Node 24 has no FIPS 140-3 provider.)*
 - **Out-of-band pollination & transports:** Signed `ML-DSA-87` pollen exchange with `--expect` fingerprint pinning via CLI pipes (`kf pollen -o - | kf pollinate --peer -`) or browser transport skins in `site/pollinate.html` (Animated QR fountain, serverless WebRTC LAN, and GGwave acoustic — see [TRANSPORTS.md](./site/lib/TRANSPORTS.md)).
 - **Two-party KEM double ratchet (`ratchet.mjs`, `session.mjs`):** `ML-KEM-1024` + `HKDF-SHA384` + `AES-256-GCM` with `ML-DSA-87`-signed prekeys, opt-in `X25519` hybrid (`--hybrid`), and interactive/piped `kf chat start|send|recv|live`.
@@ -132,16 +133,20 @@ node cli.mjs pollinate -f bob.flower   --own bob.pollen.json   --peer alice.poll
 node cli.mjs live -f alice.flower --peer bob.pollen.json --expect "<Bob's fingerprint>" --prekey alice.prekey --inbox ./spool/alice-in --outbox ./spool/bob-in
 node cli.mjs live -f bob.flower   --peer alice.pollen.json --expect "<Alice's fingerprint>" --prekey bob.prekey --inbox ./spool/bob-in --outbox ./spool/alice-in
 
-# multi-flower gardens (L6: ring/star/mesh topology, per-tenant/task plots, shared passphrase)
-node cli.mjs garden init --name ops --topology ring --dir ./ops-garden
-node cli.mjs garden plant hub    --tenant core   --dir ./ops-garden
-node cli.mjs garden plant acme   --tenant acme   --task billing --dir ./ops-garden
-node cli.mjs garden plant globex --tenant globex --task audit   --dir ./ops-garden
-node cli.mjs garden wire   --dir ./ops-garden                    # pairwise ML-KEM-1024 + ML-DSA-87 links
+# multi-flower gardens (L6-L7: topologies, per-plot passphrases, garden-backed MCP & policy sync)
+node cli.mjs garden init --name ops --topology star --hub hub --dir ./ops-garden
+node cli.mjs garden plant hub    --tenant core   --own-passphrase --dir ./ops-garden
+node cli.mjs garden plant acme   --tenant acme   --task billing --own-passphrase --dir ./ops-garden
+node cli.mjs garden plant globex --tenant globex --task audit   --own-passphrase --dir ./ops-garden
+node cli.mjs garden wire   --dir ./ops-garden                    # isolated per-plot ML-KEM-1024 + ML-DSA-87 endpoints
+node cli.mjs garden passwd acme  --dir ./ops-garden              # rotate one plot's passphrase independently
+node cli.mjs garden policy grant acme --tools echo,add --dir ./ops-garden  # deny-by-default MCP policy by plot name
 node cli.mjs garden status --dir ./ops-garden                    # public status, wilting alerts & viewer URL
 node cli.mjs garden view   --dir ./ops-garden --json             # public JSON for site/garden.html
 node cli.mjs garden live   --dir ./ops-garden --repl --json      # run all plots + file-drop migrations in RAM
-node cli.mjs garden retire globex --scrub --dir ./ops-garden     # advance epoch, drop links & scrub plot
+node cli.mjs mcp serve   --garden ./ops-garden --plot hub  --peer acme --listen unix:///tmp/hub.sock -- node my-mcp-server.mjs
+node cli.mjs mcp connect --garden ./ops-garden --plot acme --peer hub  --connect unix:///tmp/hub.sock
+node cli.mjs garden retire acme --scrub --dir ./ops-garden       # scrubs plot/links/sessions & revokes MCP policy live
 
 # two-process PQ network tunnels & MCP stdio bridge over Unix domain sockets or TCP
 node cli.mjs mcp serve --listen unix:///tmp/kf-mcp.sock --invite bob.invite.json --expect "<Alice's fingerprint>" --policy policy.json --pad-bucket 512 -- node my-mcp-server.mjs
@@ -243,7 +248,7 @@ claim — security is at least the stronger of the two legs. Design and honest
 caveats: **[RATCHET-DESIGN.md](./RATCHET-DESIGN.md)**. It implements a known
 pattern and is **not an audited protocol**.
 
-## The living flower (L1–L6)
+## The living flower (L1–L7)
 
 Inspired by galapa-git's continuously evolving islands, `living.mjs` keeps a
 flower alive in memory and grows it on a timer. Every tick mutates the genome
@@ -259,6 +264,7 @@ KEYFLOWER_HW=tpm2 npm run test:hw # L4: verify against a real Linux TPM 2.0 (/de
 npm run test:l5                  # L5: deterministic view-tag rendering & cryptoperiod wilting
 node garden.mjs                  # L6: multi-flower garden self-test (ring/star/mesh, tenant isolation)
 npm run test:garden              # L6: full garden CLI, file-drop, external peer & site viewer E2E
+npm run test:l7                  # L7: per-plot passphrases, garden-backed MCP/tunnels & live policy revocation
 ```
 
 - **L1 (`living.mjs`):** a stolen RAM snapshot holds the current epoch's keys
@@ -293,13 +299,26 @@ npm run test:garden              # L6: full garden CLI, file-drop, external peer
   public visual descriptor and viewer links.
 - **L6 (`garden.mjs`, `site/flowers/lib/garden-view.mjs`, `site/garden.html`, `kf garden`):**
   multi-flower orchestration across per-tenant and per-task plots (`0600`
-  individual flower files under a `0700` garden directory, shared passphrase,
-  strictly public `garden.json` manifest) with pairwise-independent L3
-  migration links (`kf2edge:` envelopes) across `ring`, `star`, `mesh`, or
+  individual flower files under a `0700` garden directory, shared or per-plot
+  passphrases, strictly public `garden.json` manifest) with pairwise-independent
+  L3 migration links (`kf2edge:` envelopes) across `ring`, `star`, `mesh`, or
   explicit local/external edges, coordinated `kf garden live` RAM ticks and
   clean single-plot retirement (`kf garden retire --scrub`), garden-wide
   cryptoperiod wilting alerts, and the multi-flower browser viewer at
-  `site/garden.html` (`garden.html#g=...`). See [CRYPTO.md](./CRYPTO.md) §12.
+  `site/garden.html` (`garden.html#g=...`).
+- **L7 (`garden.mjs`, `session.mjs`, `tunnel/mcp-policy.mjs`, `tunnel/mcp-bridge.mjs`, `cli.mjs`):**
+  multi-operator isolation and garden-backed MCP/tunnels. Plots can hold
+  independent passphrases (`kf garden plant --own-passphrase`, `kf garden passwd`,
+  `KEYFLOWER_PLOT_PASSPHRASE_<PLOT>`) with isolated per-plot edge endpoint files
+  (`edges/<edge>.<plot>.link`, mode `0600`) so operators never share a master
+  secret or see sibling private prekeys. `kf tunnel` and `kf mcp` attach directly
+  to any linked garden plot (`--garden DIR --plot A --peer B`) with zero manual
+  invite exchange (or `--hybrid --invite`), domain-separated `HKDF-SHA384` tunnel
+  roots, and automatic ML-DSA-87 peer fingerprint pinning. `kf garden policy
+  grant|revoke|sync|show` manages deny-by-default `<garden>/policy.json`, and
+  `kf garden retire` atomically scrubs garden-managed sessions and revokes the
+  retired plot's fingerprint so already-running `kf mcp serve` instances fail
+  closed on the very next call. See [CRYPTO.md](./CRYPTO.md) §12.
 
 ## Threat model & non-goals
 

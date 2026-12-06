@@ -29,9 +29,9 @@
 
 import { EventEmitter } from "node:events";
 import {
-  existsSync, mkdirSync, readFileSync, rmSync,
+  existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import {
   plant, grow, pollen, verifyPollen, pollenBody, deriveSharedRoot,
   identityFingerprint, viewTag, backup, restore, bindFlower,
@@ -41,11 +41,20 @@ import { Migration, memoryTransportPair, fileDropTransport } from "./migration.m
 import {
   ensureStorage, cryptoperiodStatus, rotateStorageKey, DEFAULT_CRYPTOPERIOD_DAYS,
 } from "./storage.mjs";
-import { responderPrekey, prekeyBundle } from "./ratchet.mjs";
+import { responderPrekey, prekeyBundle, verifyPrekeyBundle } from "./ratchet.mjs";
 import { sealEdge, openEdge } from "./session.mjs";
-import { suite as getSuite, CURRENT } from "./src/suite.mjs";
+import { suite as getSuite, CURRENT, hkdf } from "./src/suite.mjs";
 import { writeAtomic } from "./src/fs.mjs";
 import { rotateTaskEpoch, scrubAndUnlink } from "./tunnel/lifecycle.mjs";
+import {
+  readPolicyDocument,
+  writePolicyDocument,
+  upsertPolicyPeer,
+  revokePolicyPeer,
+  prunePolicyPeers,
+  normalizeFingerprint,
+  formatFingerprint,
+} from "./tunnel/mcp-policy.mjs";
 import { phenotypeFromTag, wiltingMetrics } from "./site/flowers/lib/phenotype.mjs";
 import {
   TOPOLOGIES, validatePlotName, edgeKey, topologyEdges,
@@ -657,17 +666,91 @@ export class Garden extends EventEmitter {
 }
 
 // ---------------------------------------------------------------------------
-// On-disk Garden Workspace Helpers (used by `kf garden` CLI)
+// On-disk Garden Workspace Helpers (used by `kf garden`, `kf tunnel`, `kf mcp`)
 // ---------------------------------------------------------------------------
 // Layout inside <gardenDir> (mode 0700):
-//   garden.json                  — mode 0600, strictly PUBLIC manifest (no secrets)
-//   plots/<name>.flower          — mode 0600, standard backup() flower blob
-//   edges/<edgeId>.link          — mode 0600, kf2edge: passphrase-wrapped link blob
-//   spools/<edgeId>/<a-in|b-in>  — mode 0700, 0600 file-drop migrant directories
+//   garden.json                    — mode 0600, strictly PUBLIC manifest (no secrets)
+//   policy.json                    — mode 0600, optional deny-by-default MCP policy (L7)
+//   plots/<name>.flower            — mode 0600, standard backup() flower blob
+//   edges/<edgeId>.<plot>.link     — mode 0600, per-plot isolated endpoint link (L7)
+//   edges/<edgeId>.link            — mode 0600, combined local or external link blob
+//   sessions/<plot>--<peer>.session— mode 0600, garden-backed tunnel/MCP session (L7)
+//   spools/<edgeId>/<a-in|b-in>    — mode 0700, 0600 file-drop migrant directories
 
 const manifestPath = (dir) => join(dir, "garden.json");
 const plotFilePath = (dir, name) => join(dir, "plots", `${validatePlotName(name)}.flower`);
 const edgeFilePath = (dir, id) => join(dir, "edges", `${id}.link`);
+const edgeEndpointFilePath = (dir, id, plotName) => join(dir, "edges", `${id}.${validatePlotName(plotName)}.link`);
+const sessionsDirPath = (dir) => join(dir, "sessions");
+const gardenSessionFilePath = (dir, plotName, peerName) =>
+  join(sessionsDirPath(dir), `${validatePlotName(plotName)}--${validatePlotName(peerName)}.session`);
+
+// Resolve a passphrase for a plot, edge, or garden from either a single shared
+// string (L6 compatible), a structured map `{ garden?, default?, plots?, edges? }`,
+// or a callback `(kind, id) => string` (L7 multi-operator isolation).
+export function resolvePassphrase(passSpec, kind, id) {
+  if (typeof passSpec === "string") {
+    if (!passSpec) throw new Error(`empty passphrase for ${kind} "${id}"`);
+    return passSpec;
+  }
+  if (typeof passSpec === "function") {
+    const val = passSpec(kind, id);
+    if (typeof val !== "string" || !val) {
+      throw new Error(`missing passphrase for ${kind} "${id}"`);
+    }
+    return val;
+  }
+  if (passSpec && typeof passSpec === "object") {
+    let val = null;
+    if (kind === "plot") {
+      val = passSpec.plots?.[id] ?? passSpec.default ?? passSpec.garden ?? null;
+    } else if (kind === "edge") {
+      val = passSpec.edges?.[id] ?? passSpec.garden ?? passSpec.default ?? null;
+    } else {
+      val = passSpec.garden ?? passSpec.default ?? null;
+    }
+    if (typeof val === "string" && val.length > 0) return val;
+  }
+  throw new Error(`missing passphrase for ${kind} "${id}"`);
+}
+
+function resolveOptionalEdgePassphrase(passSpec, edgeId, passA, passB) {
+  if (typeof passSpec === "string") return passSpec;
+  if (typeof passSpec === "function") {
+    try {
+      const val = passSpec("edge", edgeId);
+      if (typeof val === "string" && val.length > 0) return val;
+    } catch { /* no shared edge passphrase in strict multi-operator mode */ }
+    return passA === passB ? passA : null;
+  }
+  if (passSpec && typeof passSpec === "object") {
+    const explicit = passSpec.edges?.[edgeId] ?? passSpec.garden ?? passSpec.default ?? null;
+    if (typeof explicit === "string" && explicit.length > 0) return explicit;
+    return passA === passB ? passA : null;
+  }
+  return null;
+}
+
+// Derive a domain-separated 32-byte tunnel root from a garden edge's pairwise
+// sharedRoot so L7 tunnel/MCP sessions are cryptographically independent of L3
+// migration ratchets running on the same edge.
+export function deriveGardenTunnelRoot(suiteId, sharedRoot, edgeId) {
+  const s = getSuite(suiteId);
+  if (!s.cnsa2) throw new Error(`garden tunnels require a CNSA 2.0 suite (got suite v${s.id})`);
+  if (!Buffer.isBuffer(sharedRoot) && !(sharedRoot instanceof Uint8Array)) {
+    throw new TypeError("deriveGardenTunnelRoot requires a binary sharedRoot");
+  }
+  if (typeof edgeId !== "string" || !edgeId.length) {
+    throw new TypeError("deriveGardenTunnelRoot requires a non-empty edgeId");
+  }
+  return hkdf(
+    s,
+    Buffer.from(sharedRoot),
+    Buffer.from("keyflower/garden-tunnel/v1", "utf8"),
+    `edge:${edgeId}`,
+    32,
+  );
+}
 
 export function loadGardenManifest(dir) {
   const p = manifestPath(dir);
@@ -701,12 +784,14 @@ export function initGardenDir(dir, {
   mkdirSync(join(dir, "plots"), { recursive: true, mode: 0o700 });
   mkdirSync(join(dir, "edges"), { recursive: true, mode: 0o700 });
   mkdirSync(join(dir, "spools"), { recursive: true, mode: 0o700 });
+  mkdirSync(sessionsDirPath(dir), { recursive: true, mode: 0o700 });
 
   const manifest = {
     v: MANIFEST_VERSION,
     name: name || basename(dir) || "garden",
     topology,
     hub: hub ?? null,
+    policy: null,
     created: Date.now(),
     plots: {},
     edges: [],
@@ -715,7 +800,7 @@ export function initGardenDir(dir, {
   return manifest;
 }
 
-function manifestPlotMeta(name, flower, { tenant = null, task = null } = {}) {
+function manifestPlotMeta(name, flower, { tenant = null, task = null, ownPassphrase = false } = {}) {
   ensureStorage(flower);
   return {
     name,
@@ -723,6 +808,7 @@ function manifestPlotMeta(name, flower, { tenant = null, task = null } = {}) {
     file: `plots/${name}.flower`,
     tenant: tenant ?? null,
     task: task ?? null,
+    ownPassphrase: !!ownPassphrase,
     suite: flower.suite,
     epoch: flower.generation,
     identity: identityFingerprint(flower),
@@ -742,6 +828,7 @@ export function plantInGarden(dir, name, passphrase, {
   bind = false,
   provider = null,
   recovery = null,
+  ownPassphrase = false,
   force = false,
 } = {}) {
   validatePlotName(name);
@@ -750,6 +837,7 @@ export function plantInGarden(dir, name, passphrase, {
   if ((manifest.plots[name] || existsSync(pf)) && !force) {
     throw new Error(`plot "${name}" already exists in garden "${manifest.name}" (use --force to replace)`);
   }
+  const plotPass = resolvePassphrase(passphrase, "plot", name);
   const flower = plant({ label: label || name });
   if (growN > 0) grow(flower, [], growN);
 
@@ -759,14 +847,83 @@ export function plantInGarden(dir, name, passphrase, {
   }
   if (recovery) {
     if (!bind) throw new Error("--recovery only applies with --bind");
-    writeAtomic(recovery, backup(flower, passphrase, { hw: false }), 0o600);
+    writeAtomic(recovery, backup(flower, plotPass, { hw: false }), 0o600);
   }
-  writeAtomic(pf, backup(flower, passphrase), 0o600);
+  writeAtomic(pf, backup(flower, plotPass), 0o600);
 
-  const meta = manifestPlotMeta(name, flower, { tenant, task });
+  const meta = manifestPlotMeta(name, flower, { tenant, task, ownPassphrase });
   manifest.plots[name] = meta;
   saveGardenManifest(dir, manifest);
   return { meta, file: pf, boundInfo };
+}
+
+// Rotate a single plot's passphrase independently (L7 multi-operator isolation).
+// Re-seals the plot's flower file, its isolated endpoint link files, and any
+// external links owned by this plot without touching sibling plots.
+export function passwdPlotInGarden(dir, name, oldPassphrase, newPassphrase) {
+  validatePlotName(name);
+  const manifest = loadGardenManifest(dir);
+  const plotRec = manifest.plots[name];
+  if (!plotRec) throw new Error(`unknown plot "${name}"`);
+  const oldPass = resolvePassphrase(oldPassphrase, "plot", name);
+  const newPass = resolvePassphrase(newPassphrase, "plot", name);
+
+  const pf = plotFilePath(dir, name);
+  const flower = restore(readFileSync(pf, "utf8").trim(), oldPass);
+
+  // Prepare re-sealed edge blobs in memory BEFORE writing anything so an
+  // unreadable edge fails cleanly before mutating disk state.
+  const pendingWrites = [];
+  const rekeyedEdges = [];
+
+  for (const e of manifest.edges) {
+    if (e.mode === "local" && (e.a === name || e.b === name)) {
+      const isA = e.a === name;
+      const peer = isA ? e.b : e.a;
+      const epRel = isA ? e.endpointA : e.endpointB;
+      const epPath = epRel ? join(dir, epRel) : edgeEndpointFilePath(dir, e.id, name);
+      if (existsSync(epPath)) {
+        const ep = openEdge(readFileSync(epPath, "utf8").trim(), oldPass);
+        pendingWrites.push({ path: epPath, blob: sealEdge(ep, newPass) });
+        if (isA) e.endpointA = `edges/${e.id}.${name}.link`;
+        else e.endpointB = `edges/${e.id}.${name}.link`;
+        rekeyedEdges.push(e.id);
+      } else if (e.file && existsSync(join(dir, e.file))) {
+        // Legacy L6 local edge without endpoint files: extract ONLY this plot's
+        // side into its own isolated endpoint file under newPass.
+        const full = openEdge(readFileSync(join(dir, e.file), "utf8").trim(), oldPass);
+        const epObj = {
+          suite: full.suite,
+          mode: "endpoint",
+          edgeId: e.id,
+          plot: name,
+          peer,
+          sharedRoot: full.sharedRoot,
+          ownPrekey: isA ? full.prekeyA : full.prekeyB,
+          peerBundle: isA ? full.bundleB : full.bundleA,
+          peerIdentity: isA ? full.identityB : full.identityA,
+          peerFingerprint: manifest.plots[peer]?.identity ?? identityFingerprint(isA ? full.bundleB : full.bundleA),
+        };
+        pendingWrites.push({ path: epPath, blob: sealEdge(epObj, newPass) });
+        if (isA) e.endpointA = `edges/${e.id}.${name}.link`;
+        else e.endpointB = `edges/${e.id}.${name}.link`;
+        rekeyedEdges.push(e.id);
+      }
+    } else if (e.mode === "external" && e.a === name && e.file && existsSync(join(dir, e.file))) {
+      const fullPath = join(dir, e.file);
+      const ext = openEdge(readFileSync(fullPath, "utf8").trim(), oldPass);
+      pendingWrites.push({ path: fullPath, blob: sealEdge(ext, newPass) });
+      rekeyedEdges.push(e.id);
+    }
+  }
+
+  writeAtomic(pf, backup(flower, newPass), 0o600);
+  for (const w of pendingWrites) {
+    writeAtomic(w.path, w.blob, 0o600);
+  }
+  plotRec.ownPassphrase = true;
+  saveGardenManifest(dir, manifest);
+  return { plot: name, rekeyedEdges };
 }
 
 export function linkInGarden(dir, plotA, plotB, passphrase, { force = false } = {}) {
@@ -784,24 +941,64 @@ export function linkInGarden(dir, plotA, plotB, passphrase, { force = false } = 
     throw new Error(`edge "${id}" already exists (use --force to re-key it)`);
   }
 
-  const fA = restore(readFileSync(plotFilePath(dir, a), "utf8").trim(), passphrase);
-  const fB = restore(readFileSync(plotFilePath(dir, b), "utf8").trim(), passphrase);
+  const passA = resolvePassphrase(passphrase, "plot", a);
+  const passB = resolvePassphrase(passphrase, "plot", b);
+  const fA = restore(readFileSync(plotFilePath(dir, a), "utf8").trim(), passA);
+  const fB = restore(readFileSync(plotFilePath(dir, b), "utf8").trim(), passB);
   const material = pairPlotFlowers(fA, fB);
 
-  const ef = edgeFilePath(dir, id);
-  writeAtomic(ef, sealEdge({
+  // Always write per-plot isolated endpoint files so each operator can open
+  // their own side of the edge (and garden-backed tunnels) using ONLY their
+  // own plot passphrase without ever seeing the peer's private prekey.
+  const epPathA = edgeEndpointFilePath(dir, id, a);
+  const epPathB = edgeEndpointFilePath(dir, id, b);
+  writeAtomic(epPathA, sealEdge({
     suite: material.suite,
-    mode: "local",
-    a,
-    b,
+    mode: "endpoint",
+    edgeId: id,
+    plot: a,
+    peer: b,
     sharedRoot: material.sharedRoot,
-    prekeyA: material.prekeyA,
-    prekeyB: material.prekeyB,
-    bundleA: material.bundleA,
-    bundleB: material.bundleB,
-    identityA: material.identityA,
-    identityB: material.identityB,
-  }, passphrase), 0o600);
+    ownPrekey: material.prekeyA,
+    peerBundle: material.bundleB,
+    peerIdentity: material.identityB,
+    peerFingerprint: material.fingerprintB,
+  }, passA), 0o600);
+  writeAtomic(epPathB, sealEdge({
+    suite: material.suite,
+    mode: "endpoint",
+    edgeId: id,
+    plot: b,
+    peer: a,
+    sharedRoot: material.sharedRoot,
+    ownPrekey: material.prekeyB,
+    peerBundle: material.bundleA,
+    peerIdentity: material.identityA,
+    peerFingerprint: material.fingerprintA,
+  }, passB), 0o600);
+
+  // Write the combined L6 edge file only when a shared garden/edge passphrase
+  // is in effect (avoid combining both private prekeys under one secret in
+  // strict multi-operator mode).
+  const edgePass = resolveOptionalEdgePassphrase(passphrase, id, passA, passB);
+  const ef = edgeFilePath(dir, id);
+  if (edgePass) {
+    writeAtomic(ef, sealEdge({
+      suite: material.suite,
+      mode: "local",
+      a,
+      b,
+      sharedRoot: material.sharedRoot,
+      prekeyA: material.prekeyA,
+      prekeyB: material.prekeyB,
+      bundleA: material.bundleA,
+      bundleB: material.bundleB,
+      identityA: material.identityA,
+      identityB: material.identityB,
+    }, edgePass), 0o600);
+  } else if (existsSync(ef)) {
+    scrubAndUnlink(ef);
+  }
 
   const spoolBase = join(dir, "spools", id);
   const inboxA = join(spoolBase, `${a}-in`);
@@ -814,7 +1011,9 @@ export function linkInGarden(dir, plotA, plotB, passphrase, { force = false } = 
     mode: "local",
     a,
     b,
-    file: `edges/${id}.link`,
+    ...(edgePass ? { file: `edges/${id}.link` } : {}),
+    endpointA: `edges/${id}.${a}.link`,
+    endpointB: `edges/${id}.${b}.link`,
     inboxA: `spools/${id}/${a}-in`,
     inboxB: `spools/${id}/${b}-in`,
     created: Date.now(),
@@ -875,7 +1074,8 @@ export function linkExternalInGarden(dir, plotName, peerPollen, passphrase, {
     throw new Error(`external link "${id}" already exists (use --force to replace)`);
   }
 
-  const flower = restore(readFileSync(plotFilePath(dir, plotName), "utf8").trim(), passphrase);
+  const plotPass = resolvePassphrase(passphrase, "plot", plotName);
+  const flower = restore(readFileSync(plotFilePath(dir, plotName), "utf8").trim(), plotPass);
   const paired = pairExternalPeer(flower, peerPollen, { ownPrekey, expectPeerFingerprint });
 
   const ef = edgeFilePath(dir, id);
@@ -888,7 +1088,7 @@ export function linkExternalInGarden(dir, plotName, peerPollen, passphrase, {
     ownPrekey: paired.ownPrekey,
     peerBundle: paired.peerBundle,
     peerIdentity: paired.peerIdentity,
-  }, passphrase), 0o600);
+  }, plotPass), 0o600);
 
   mkdirSync(inbox, { recursive: true, mode: 0o700 });
   mkdirSync(outbox, { recursive: true, mode: 0o700 });
@@ -914,48 +1114,356 @@ export function rotatePlotStorageInGarden(dir, name, passphrase, { now = Date.no
   validatePlotName(name);
   const manifest = loadGardenManifest(dir);
   if (!manifest.plots[name]) throw new Error(`unknown plot "${name}"`);
+  const plotPass = resolvePassphrase(passphrase, "plot", name);
   const pf = plotFilePath(dir, name);
-  const flower = restore(readFileSync(pf, "utf8").trim(), passphrase);
+  const flower = restore(readFileSync(pf, "utf8").trim(), plotPass);
   const rot = rotateStorageKey(flower, { now });
-  writeAtomic(pf, backup(flower, passphrase), 0o600);
+  writeAtomic(pf, backup(flower, plotPass), 0o600);
   manifest.plots[name].storage = snapshotStorageMeta(flower);
   saveGardenManifest(dir, manifest);
   return rot;
 }
 
+// ---------------------------------------------------------------------------
+// Garden-backed MCP/Tunnel Endpoints & Policy Sync (L7)
+// ---------------------------------------------------------------------------
+
+function resolveGardenPeerIdentity(manifest, peerOrFp) {
+  if (typeof peerOrFp !== "string" || !peerOrFp.trim()) {
+    throw new Error("expected a garden plot name, external peer name, or 32-hex identity fingerprint");
+  }
+  const normFp = normalizeFingerprint(peerOrFp);
+  if (normFp) {
+    const formatted = formatFingerprint(normFp);
+    const plotMatch = Object.values(manifest.plots).find((p) => p.identity && normalizeFingerprint(p.identity) === normFp);
+    const extMatch = manifest.edges.find((e) => e.mode === "external" && e.peerFingerprint && normalizeFingerprint(e.peerFingerprint) === normFp);
+    return {
+      fingerprint: formatted,
+      label: plotMatch?.name ?? extMatch?.b ?? null,
+      kind: plotMatch ? "plot" : extMatch ? "external" : "fingerprint",
+    };
+  }
+  const plotRec = manifest.plots[peerOrFp];
+  if (plotRec) {
+    if (!plotRec.identity) throw new Error(`plot "${peerOrFp}" has no identity fingerprint in manifest`);
+    const parts = [peerOrFp];
+    if (plotRec.tenant) parts.push(`tenant:${plotRec.tenant}`);
+    if (plotRec.task) parts.push(`task:${plotRec.task}`);
+    return {
+      fingerprint: formatFingerprint(plotRec.identity) ?? plotRec.identity,
+      label: parts.join(" "),
+      kind: "plot",
+    };
+  }
+  const extEdge = manifest.edges.find((e) => e.mode === "external" && e.b === peerOrFp && e.peerFingerprint);
+  if (extEdge) {
+    return {
+      fingerprint: formatFingerprint(extEdge.peerFingerprint) ?? extEdge.peerFingerprint,
+      label: `ext:${peerOrFp}`,
+      kind: "external",
+    };
+  }
+  throw new Error(`unknown garden plot, external peer, or fingerprint "${peerOrFp}"`);
+}
+
+function defaultGardenPolicyFile(dir, manifest) {
+  return join(dir, manifest.policy || "policy.json");
+}
+
+function activeGardenFingerprints(manifest) {
+  const fps = new Set();
+  for (const p of Object.values(manifest.plots)) {
+    const norm = normalizeFingerprint(p.identity);
+    if (norm) fps.add(norm);
+  }
+  for (const e of manifest.edges) {
+    if (e.mode === "external" && e.peerFingerprint) {
+      const norm = normalizeFingerprint(e.peerFingerprint);
+      if (norm) fps.add(norm);
+    }
+  }
+  return [...fps].map((f) => formatFingerprint(f));
+}
+
+// Grant or update a deny-by-default MCP policy rule for a garden plot, external
+// peer, or raw ML-DSA-87 identity fingerprint.
+export function grantGardenPolicy(dir, peerOrFp, rule = {}, { policyPath = null } = {}) {
+  const manifest = loadGardenManifest(dir);
+  const resolved = resolveGardenPeerIdentity(manifest, peerOrFp);
+  const targetFile = policyPath ? resolve(policyPath) : defaultGardenPolicyFile(dir, manifest);
+  const baseDoc = existsSync(targetFile)
+    ? readPolicyDocument(targetFile)
+    : { v: 1, default: "deny", peers: {} };
+  const mergedRule = {
+    ...(resolved.label && rule.label == null ? { label: resolved.label } : {}),
+    ...rule,
+  };
+  const { doc: nextDoc, fingerprint } = upsertPolicyPeer(baseDoc, resolved.fingerprint, mergedRule);
+  writePolicyDocument(targetFile, nextDoc, { mode: 0o600 });
+
+  if (!policyPath && !manifest.policy) {
+    manifest.policy = "policy.json";
+    saveGardenManifest(dir, manifest);
+  }
+  return { file: targetFile, fingerprint, peer: peerOrFp, kind: resolved.kind, doc: nextDoc };
+}
+
+// Revoke a plot, external peer, or raw fingerprint from the garden (or explicit)
+// MCP policy file atomically.
+export function revokeGardenPolicy(dir, peerOrFp, { policyPath = null } = {}) {
+  const manifest = loadGardenManifest(dir);
+  const resolved = resolveGardenPeerIdentity(manifest, peerOrFp);
+  const targetFile = policyPath ? resolve(policyPath) : defaultGardenPolicyFile(dir, manifest);
+  if (!existsSync(targetFile)) {
+    return { file: targetFile, fingerprint: resolved.fingerprint, revoked: false, doc: null };
+  }
+  const baseDoc = readPolicyDocument(targetFile);
+  const { doc: nextDoc, revoked, fingerprint } = revokePolicyPeer(baseDoc, resolved.fingerprint);
+  writePolicyDocument(targetFile, nextDoc, { mode: 0o600 });
+  return { file: targetFile, fingerprint, revoked, doc: nextDoc };
+}
+
+// Synchronize an MCP policy file with the active garden manifest, pruning any
+// fingerprints that no longer belong to an active plot or external link.
+export function syncGardenPolicy(dir, { policyPath = null } = {}) {
+  const manifest = loadGardenManifest(dir);
+  const targetFile = policyPath ? resolve(policyPath) : defaultGardenPolicyFile(dir, manifest);
+  const active = activeGardenFingerprints(manifest);
+  const baseDoc = existsSync(targetFile)
+    ? readPolicyDocument(targetFile)
+    : { v: 1, default: "deny", peers: {} };
+  const { doc: nextDoc, removed } = prunePolicyPeers(baseDoc, active);
+  writePolicyDocument(targetFile, nextDoc, { mode: 0o600 });
+  if (!policyPath && !manifest.policy) {
+    manifest.policy = "policy.json";
+    saveGardenManifest(dir, manifest);
+  }
+  return { file: targetFile, activeCount: active.length, removed, doc: nextDoc };
+}
+
+// Inspect a garden's MCP policy file alongside active garden plot/peer status.
+export function inspectGardenPolicy(dir, { policyPath = null } = {}) {
+  const manifest = loadGardenManifest(dir);
+  const targetFile = policyPath ? resolve(policyPath) : defaultGardenPolicyFile(dir, manifest);
+  const activeSet = new Set(activeGardenFingerprints(manifest).map((f) => normalizeFingerprint(f)));
+  if (!existsSync(targetFile)) {
+    return { exists: false, file: targetFile, peers: [], staleCount: 0, doc: null };
+  }
+  const doc = readPolicyDocument(targetFile);
+  const peers = Object.entries(doc.peers || {}).map(([fp, rule]) => {
+    const norm = normalizeFingerprint(fp);
+    const plotMatch = Object.values(manifest.plots).find((p) => p.identity && normalizeFingerprint(p.identity) === norm);
+    const extMatch = manifest.edges.find((e) => e.mode === "external" && e.peerFingerprint && normalizeFingerprint(e.peerFingerprint) === norm);
+    return {
+      fingerprint: formatFingerprint(norm) ?? fp,
+      label: rule.label ?? null,
+      plot: plotMatch?.name ?? null,
+      externalPeer: extMatch?.b ?? null,
+      active: !!(norm && activeSet.has(norm)),
+      methods: rule.methods ?? [],
+      tools: rule.tools ?? [],
+      denyTools: rule.denyTools ?? [],
+      resources: rule.resources ?? [],
+      denyResources: rule.denyResources ?? [],
+      prompts: rule.prompts ?? [],
+      denyPrompts: rule.denyPrompts ?? [],
+      allowBatch: rule.allowBatch === true,
+    };
+  });
+  return {
+    exists: true,
+    file: targetFile,
+    peers,
+    staleCount: peers.filter((p) => !p.active).length,
+    doc,
+  };
+}
+
+// Unlock one plot and its pairwise edge material for direct `kf tunnel` /
+// `kf mcp` attachment (L7). Uses ONLY `plotName`'s own passphrase and isolated
+// endpoint edge file so sibling plots' passphrases and private keys are never
+// touched. Fails closed if the plot is retired or unlinked.
+export function openGardenTunnelEndpoint(dir, plotName, peerName, passphrase) {
+  validatePlotName(plotName);
+  validatePlotName(peerName);
+  const manifest = loadGardenManifest(dir);
+  const plotRec = manifest.plots[plotName];
+  if (!plotRec) {
+    throw new Error(`plot "${plotName}" does not exist or has been retired from garden "${manifest.name}"`);
+  }
+
+  const localId = edgeKey(plotName, peerName);
+  const extId = `ext-${plotName}--${peerName}`;
+  const edgeRec = manifest.edges.find((e) => (
+    (e.mode === "local" && e.id === localId)
+    || (e.mode === "external" && e.id === extId)
+  ));
+  if (!edgeRec) {
+    throw new Error(`no garden link between plot "${plotName}" and peer "${peerName}" (link with: kf garden link ${plotName} ${peerName})`);
+  }
+
+  const plotPass = resolvePassphrase(passphrase, "plot", plotName);
+  const flower = restore(readFileSync(plotFilePath(dir, plotName), "utf8").trim(), plotPass);
+
+  let suiteId, sharedRoot, ownPrekey, peerBundle, peerIdentity, manifestPeerFp;
+  if (edgeRec.mode === "local") {
+    const isA = edgeRec.a === plotName;
+    const epRel = isA ? edgeRec.endpointA : edgeRec.endpointB;
+    const epPath = epRel ? join(dir, epRel) : null;
+    if (epPath && existsSync(epPath)) {
+      const ep = openEdge(readFileSync(epPath, "utf8").trim(), plotPass);
+      suiteId = ep.suite;
+      sharedRoot = ep.sharedRoot;
+      ownPrekey = ep.ownPrekey;
+      peerBundle = ep.peerBundle;
+      peerIdentity = ep.peerIdentity;
+      manifestPeerFp = manifest.plots[peerName]?.identity ?? ep.peerFingerprint ?? null;
+    } else if (edgeRec.file && existsSync(join(dir, edgeRec.file))) {
+      let edgePass;
+      try { edgePass = resolvePassphrase(passphrase, "edge", edgeRec.id); }
+      catch { edgePass = plotPass; }
+      const full = openEdge(readFileSync(join(dir, edgeRec.file), "utf8").trim(), edgePass);
+      suiteId = full.suite;
+      sharedRoot = full.sharedRoot;
+      ownPrekey = isA ? full.prekeyA : full.prekeyB;
+      peerBundle = isA ? full.bundleB : full.bundleA;
+      peerIdentity = isA ? full.identityB : full.identityA;
+      manifestPeerFp = manifest.plots[peerName]?.identity ?? null;
+    } else {
+      throw new Error(`garden link file for "${edgeRec.id}" is missing`);
+    }
+  } else {
+    const extPath = join(dir, edgeRec.file);
+    if (!existsSync(extPath)) throw new Error(`external garden link file for "${edgeRec.id}" is missing`);
+    const ext = openEdge(readFileSync(extPath, "utf8").trim(), plotPass);
+    suiteId = ext.suite;
+    sharedRoot = ext.sharedRoot;
+    ownPrekey = ext.ownPrekey;
+    peerBundle = ext.peerBundle;
+    peerIdentity = ext.peerIdentity;
+    manifestPeerFp = edgeRec.peerFingerprint ?? null;
+  }
+
+  if (!verifyPrekeyBundle(peerBundle, suiteId)) {
+    throw new Error(`garden edge "${edgeRec.id}" peer prekey bundle failed signature verification`);
+  }
+  const verifiedPeerFp = identityFingerprint(peerBundle);
+  if (manifestPeerFp && normalizeFingerprint(manifestPeerFp) !== normalizeFingerprint(verifiedPeerFp)) {
+    throw new Error(`garden edge "${edgeRec.id}" peer fingerprint mismatch (${verifiedPeerFp} != ${manifestPeerFp})`);
+  }
+
+  const tunnelRoot = deriveGardenTunnelRoot(suiteId, sharedRoot, edgeRec.id);
+  mkdirSync(sessionsDirPath(dir), { recursive: true, mode: 0o700 });
+  const sessionFile = gardenSessionFilePath(dir, plotName, peerName);
+  const candidatePolicy = manifest.policy ? join(dir, manifest.policy) : null;
+  const policyFile = candidatePolicy && existsSync(candidatePolicy) ? candidatePolicy : null;
+
+  return {
+    dir,
+    gardenName: manifest.name,
+    plot: plotName,
+    peer: peerName,
+    edgeId: edgeRec.id,
+    mode: edgeRec.mode,
+    suite: suiteId,
+    flower,
+    passphrase: plotPass,
+    tunnelRoot,
+    ownPrekey,
+    peerBundle,
+    peerIdentity,
+    peerFingerprint: verifiedPeerFp,
+    sessionFile,
+    policyFile,
+  };
+}
+
+function discoverGardenPlotSessions(dir, plotName) {
+  const sdir = sessionsDirPath(dir);
+  if (!existsSync(sdir)) return { sessionFiles: [], inviteFiles: [] };
+  const prefix = `${plotName}--`;
+  const suffix = `--${plotName}.session`;
+  const inviteSuffix = `--${plotName}.session.invite.json`;
+  const sessionFiles = [];
+  const inviteFiles = [];
+  for (const entry of readdirSync(sdir)) {
+    const full = join(sdir, entry);
+    if (entry.endsWith(".session") && (entry.startsWith(prefix) || entry.endsWith(suffix))) {
+      sessionFiles.push(full);
+    } else if (entry.endsWith(".session.invite.json") && (entry.startsWith(prefix) || entry.endsWith(inviteSuffix))) {
+      inviteFiles.push(full);
+    }
+  }
+  return { sessionFiles, inviteFiles };
+}
+
 export function retireInGarden(dir, name, passphrase, {
   scrub = false,
   retireSessions = [],
+  policyPaths = [],
 } = {}) {
   validatePlotName(name);
   const manifest = loadGardenManifest(dir);
   const plotRec = manifest.plots[name];
   if (!plotRec) throw new Error(`unknown plot "${name}"`);
 
+  const discovered = discoverGardenPlotSessions(dir, name);
+  const allRetireSessions = [...new Set([...retireSessions, ...discovered.sessionFiles])];
+
   const pf = plotFilePath(dir, name);
   let rotation = null;
+  const scrubbedSessions = [];
+
   if (existsSync(pf)) {
-    const flower = restore(readFileSync(pf, "utf8").trim(), passphrase);
-    rotation = rotateTaskEpoch(flower, {
-      generations: 1,
-      tenant: plotRec.tenant,
-      task: plotRec.task || `retire:${name}`,
-      retireSessions,
-    });
-    if (scrub) {
+    if (passphrase != null) {
+      const plotPass = resolvePassphrase(passphrase, "plot", name);
+      const flower = restore(readFileSync(pf, "utf8").trim(), plotPass);
+      rotation = rotateTaskEpoch(flower, {
+        generations: 1,
+        tenant: plotRec.tenant,
+        task: plotRec.task || `retire:${name}`,
+        retireSessions: allRetireSessions,
+      });
+      scrubbedSessions.push(...rotation.retiredFiles);
+      if (scrub) {
+        scrubAndUnlink(pf);
+      } else {
+        writeAtomic(pf, backup(flower, plotPass), 0o600);
+      }
+    } else if (scrub) {
       scrubAndUnlink(pf);
+      for (const sPath of allRetireSessions) {
+        for (const candidate of [sPath, `${sPath}.ckpt`]) {
+          if (scrubAndUnlink(candidate)) scrubbedSessions.push(candidate);
+        }
+      }
     } else {
-      writeAtomic(pf, backup(flower, passphrase), 0o600);
+      throw new Error(`retiring plot "${name}" without --scrub requires the plot passphrase`);
+    }
+  } else {
+    for (const sPath of allRetireSessions) {
+      for (const candidate of [sPath, `${sPath}.ckpt`]) {
+        if (scrubAndUnlink(candidate)) scrubbedSessions.push(candidate);
+      }
     }
   }
 
+  for (const inv of discovered.inviteFiles) {
+    if (scrubAndUnlink(inv)) scrubbedSessions.push(inv);
+  }
+
   const removedEdges = [];
+  const removedExternalFps = [];
   const keptEdges = [];
   for (const e of manifest.edges) {
     if (e.a === name || e.b === name) {
-      scrubAndUnlink(join(dir, e.file));
+      if (e.file) scrubAndUnlink(join(dir, e.file));
+      if (e.endpointA) scrubAndUnlink(join(dir, e.endpointA));
+      if (e.endpointB) scrubAndUnlink(join(dir, e.endpointB));
       if (e.mode === "local") {
         rmSync(join(dir, "spools", e.id), { recursive: true, force: true });
+      } else if (e.mode === "external" && e.peerFingerprint) {
+        removedExternalFps.push(e.peerFingerprint);
       }
       removedEdges.push(e.id);
     } else {
@@ -971,12 +1479,51 @@ export function retireInGarden(dir, name, passphrase, {
   }
   saveGardenManifest(dir, manifest);
 
+  // Sync / revoke retired identity (and any orphaned external peer identities)
+  // from the garden policy file and any explicit external policy files.
+  const stillActive = new Set(activeGardenFingerprints(manifest).map((f) => normalizeFingerprint(f)));
+  const toRevoke = [];
+  if (plotRec.identity && normalizeFingerprint(plotRec.identity)) {
+    toRevoke.push(plotRec.identity);
+  }
+  for (const extFp of removedExternalFps) {
+    const norm = normalizeFingerprint(extFp);
+    if (norm && !stillActive.has(norm)) toRevoke.push(extFp);
+  }
+
+  const targetPolicies = new Set();
+  if (manifest.policy) targetPolicies.add(resolve(join(dir, manifest.policy)));
+  const defaultPol = resolve(join(dir, "policy.json"));
+  if (existsSync(defaultPol)) targetPolicies.add(defaultPol);
+  for (const p of policyPaths || []) {
+    if (typeof p === "string" && p.trim()) targetPolicies.add(resolve(p));
+  }
+
+  const revokedPolicies = [];
+  for (const polFile of targetPolicies) {
+    if (!existsSync(polFile) || toRevoke.length === 0) continue;
+    let doc = readPolicyDocument(polFile);
+    const revokedFps = [];
+    for (const fp of toRevoke) {
+      const r = revokePolicyPeer(doc, fp);
+      doc = r.doc;
+      if (r.revoked) revokedFps.push(r.fingerprint);
+    }
+    if (revokedFps.length > 0) {
+      writePolicyDocument(polFile, doc, { mode: 0o600 });
+      revokedPolicies.push({ file: polFile, fingerprints: revokedFps });
+    }
+  }
+
   return {
     plot: name,
+    identity: plotRec.identity ?? null,
     tenant: plotRec.tenant,
     task: plotRec.task,
     scrubbedFlower: scrub,
     removedEdges,
+    scrubbedSessions,
+    revokedPolicies,
     rotation,
   };
 }
@@ -996,6 +1543,7 @@ export function inspectGardenDir(dir, { now = Date.now() } = {}) {
       label: p.label || n,
       tenant: p.tenant ?? null,
       task: p.task ?? null,
+      ownPassphrase: !!p.ownPassphrase,
       identity: p.identity ?? null,
       epoch: p.epoch ?? 0,
       view: p.view ?? "",
@@ -1042,6 +1590,7 @@ export function inspectGardenDir(dir, { now = Date.now() } = {}) {
     name: manifest.name,
     topology: manifest.topology,
     hub: manifest.hub,
+    policy: manifest.policy ?? null,
     plotCount: plots.length,
     linkCount: edges.length,
     plots,
@@ -1052,8 +1601,9 @@ export function inspectGardenDir(dir, { now = Date.now() } = {}) {
   };
 }
 
-// Unlock all plots and migration edges from a garden directory under the
-// shared passphrase and return a ready-to-run in-memory Garden.
+// Unlock all plots and migration edges from a garden directory under either a
+// single shared passphrase or a per-plot passphrase map/resolver, and return a
+// ready-to-run in-memory Garden.
 export function openGardenRuntime(dir, passphrase, {
   intervalMs = 10_000,
   migrateMs = 60_000,
@@ -1075,7 +1625,8 @@ export function openGardenRuntime(dir, passphrase, {
   for (const n of names) {
     const rec = manifest.plots[n];
     const pf = plotFilePath(dir, n);
-    const flower = restore(readFileSync(pf, "utf8").trim(), passphrase);
+    const plotPass = resolvePassphrase(passphrase, "plot", n);
+    const flower = restore(readFileSync(pf, "utf8").trim(), plotPass);
     garden.addPlot(n, flower, {
       tenant: rec.tenant ?? null,
       task: rec.task ?? null,
@@ -1084,9 +1635,30 @@ export function openGardenRuntime(dir, passphrase, {
   }
 
   for (const e of manifest.edges) {
-    const raw = readFileSync(join(dir, e.file), "utf8").trim();
-    const edge = openEdge(raw, passphrase);
-    if (edge.mode === "local") {
+    if (e.mode === "local") {
+      let edge;
+      const epPathA = e.endpointA ? join(dir, e.endpointA) : null;
+      const epPathB = e.endpointB ? join(dir, e.endpointB) : null;
+      if (epPathA && epPathB && existsSync(epPathA) && existsSync(epPathB)) {
+        const epA = openEdge(readFileSync(epPathA, "utf8").trim(), resolvePassphrase(passphrase, "plot", e.a));
+        const epB = openEdge(readFileSync(epPathB, "utf8").trim(), resolvePassphrase(passphrase, "plot", e.b));
+        edge = {
+          suite: epA.suite,
+          mode: "local",
+          a: e.a,
+          b: e.b,
+          sharedRoot: epA.sharedRoot,
+          prekeyA: epA.ownPrekey,
+          prekeyB: epB.ownPrekey,
+          bundleA: epB.peerBundle,
+          bundleB: epA.peerBundle,
+          identityA: epB.peerIdentity,
+          identityB: epA.peerIdentity,
+        };
+      } else {
+        const raw = readFileSync(join(dir, e.file), "utf8").trim();
+        edge = openEdge(raw, resolvePassphrase(passphrase, "edge", e.id));
+      }
       let tA, tB;
       if (transport === "memory") {
         [tA, tB] = memoryTransportPair();
@@ -1104,6 +1676,11 @@ export function openGardenRuntime(dir, passphrase, {
         resendAfter,
       });
     } else {
+      const raw = readFileSync(join(dir, e.file), "utf8").trim();
+      let extPass;
+      try { extPass = resolvePassphrase(passphrase, "plot", e.a); }
+      catch { extPass = resolvePassphrase(passphrase, "edge", e.id); }
+      const edge = openEdge(raw, extPass);
       const t = fileDropTransport({ inbox: e.inbox, outbox: e.outbox, pollMs });
       garden.connectPeer(edge.plot, {
         peerName: edge.peerName,

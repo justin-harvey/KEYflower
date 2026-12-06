@@ -19,7 +19,7 @@
 //   kf live [--interval MS] [--ticks N] [--migrations N] [--repl] [--json]
 //           [--peer PEER.json --inbox DIR --outbox DIR [--prekey FILE] [--expect FPR]
 //            [--migrate-ms MS] [--poll-ms MS] [--resend-after N]] [-f FILE]
-//   kf garden [init|plant|link|wire|status|list|view|rotate|retire|live] [-d DIR]
+//   kf garden [init|plant|passwd|link|wire|policy|status|list|view|rotate|retire|live] [-d DIR]
 //
 // AT-REST MODEL (the chosen design): a flower lives on disk as the *same*
 // PBKDF2-SHA384 (v2) / scrypt (v1) + AES-256-GCM blob that `backup()` produces
@@ -61,9 +61,11 @@ import { sealSession, openSession, sealPrekey, openPrekey } from "./session.mjs"
 import { LivingFlower } from "./living.mjs";
 import { Migration, fileDropTransport, isInitiator } from "./migration.mjs";
 import {
-  initGardenDir, plantInGarden, linkInGarden, wireTopologyInGarden,
+  initGardenDir, plantInGarden, passwdPlotInGarden, linkInGarden, wireTopologyInGarden,
   linkExternalInGarden, rotatePlotStorageInGarden, retireInGarden,
-  inspectGardenDir, openGardenRuntime,
+  inspectGardenDir, openGardenRuntime, loadGardenManifest,
+  openGardenTunnelEndpoint, grantGardenPolicy, revokeGardenPolicy,
+  syncGardenPolicy, inspectGardenPolicy,
 } from "./garden.mjs";
 import { openTunnelSession, DEFAULT_MAX_FRAME_BYTES } from "./src/tunnel-session.mjs";
 import { createReliableSession } from "./tunnel/reliable-frame.mjs";
@@ -81,7 +83,7 @@ import {
   bindBridgeToListener,
   bindBridgeToClient,
 } from "./tunnel/net-transport.mjs";
-import { loadPolicyFile } from "./tunnel/mcp-policy.mjs";
+import { loadLivePolicyFile, MCP_HANDSHAKE_METHODS } from "./tunnel/mcp-policy.mjs";
 import { DEFAULT_PAD_BUCKET, validatePadBucket } from "./tunnel/padding.mjs";
 import { rotateTaskEpoch } from "./tunnel/lifecycle.mjs";
 
@@ -141,7 +143,7 @@ function promptLine(query) {
   });
 }
 
-async function newPassphrase() {
+async function newPassphrase(query = "New passphrase: ") {
   // Scripting/test hook: KEYFLOWER_NEW_PASSPHRASE supplies the *new* passphrase
   // non-interactively so `passwd` can be exercised with a different passphrase
   // than the current one (which comes from KEYFLOWER_PASSPHRASE). Checked first
@@ -149,11 +151,95 @@ async function newPassphrase() {
   // falls through to KEYFLOWER_PASSPHRASE.
   if (process.env.KEYFLOWER_NEW_PASSPHRASE != null) return process.env.KEYFLOWER_NEW_PASSPHRASE;
   if (process.env.KEYFLOWER_PASSPHRASE != null) return process.env.KEYFLOWER_PASSPHRASE;
-  const a = await promptHidden("New passphrase: ");
+  const a = await promptHidden(query);
   if (!a) die("empty passphrase");
   const b = await promptHidden("Confirm passphrase: ");
   if (a !== b) die("passphrases do not match");
   return a;
+}
+
+// Per-plot passphrase env var name (L7 multi-operator isolation), e.g.
+// plot "task-a" -> KEYFLOWER_PLOT_PASSPHRASE_TASK_A.
+function plotEnvVar(plotName) {
+  return `KEYFLOWER_PLOT_PASSPHRASE_${String(plotName).toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`;
+}
+
+function promptHiddenStrict(query) {
+  return new Promise((resolve) => {
+    const stdin = process.stdin;
+    if (!stdin.isTTY) die(`no TTY for passphrase (${query.trim()}); set KEYFLOWER_PLOT_PASSPHRASE_<PLOT> or KEYFLOWER_PASSPHRASE`);
+    process.stdout.write(query);
+    const wasRaw = stdin.isRaw;
+    stdin.setRawMode(true);
+    stdin.resume();
+    let buf = "";
+    const cleanup = () => { stdin.removeListener("data", onData); stdin.setRawMode(wasRaw); stdin.pause(); };
+    const onData = (d) => {
+      for (const ch of d.toString("utf8")) {
+        if (ch === "\r" || ch === "\n" || ch === "\u0004") { cleanup(); process.stdout.write("\n"); return resolve(buf); }
+        if (ch === "\u0003") { cleanup(); process.stdout.write("\n"); process.exit(130); }
+        if (ch === "\u007f" || ch === "\b") { buf = buf.slice(0, -1); continue; }
+        buf += ch;
+      }
+    };
+    stdin.on("data", onData);
+  });
+}
+
+async function promptPlotPassphrase(plotName, query = null) {
+  const envVal = process.env[plotEnvVar(plotName)];
+  if (envVal != null && envVal.length > 0) return envVal;
+  return promptHidden(query || `Passphrase for plot "${plotName}": `);
+}
+
+async function newPlotPassphrase(plotName, { ownPassphrase = false } = {}) {
+  const envVal = process.env[plotEnvVar(plotName)];
+  if (envVal != null && envVal.length > 0) return envVal;
+  if (process.env.KEYFLOWER_NEW_PASSPHRASE != null) return process.env.KEYFLOWER_NEW_PASSPHRASE;
+  if (process.env.KEYFLOWER_PASSPHRASE != null) return process.env.KEYFLOWER_PASSPHRASE;
+  const a = await promptHiddenStrict(ownPassphrase ? `Plot passphrase for "${plotName}": ` : "New passphrase: ");
+  if (!a) die("empty passphrase");
+  const b = await promptHiddenStrict("Confirm passphrase: ");
+  if (a !== b) die("passphrases do not match");
+  return a;
+}
+
+// Build a passphrase map `{ garden?, plots }` for multi-plot garden commands
+// (`link`, `wire`, `live`). Supports both single shared passphrase (L6) and
+// strict per-plot passphrases (L7) with zero shared garden secret.
+async function resolveGardenPassphrases(gardenDir, plotNames) {
+  let manifest;
+  try { manifest = loadGardenManifest(gardenDir); }
+  catch (e) { die(e?.message || String(e)); }
+
+  const plots = {};
+  const sharedPlots = [];
+  for (const name of plotNames) {
+    const envVal = process.env[plotEnvVar(name)];
+    if (envVal != null && envVal.length > 0) {
+      plots[name] = envVal;
+    } else if (manifest.plots[name]?.ownPassphrase) {
+      plots[name] = await promptHidden(`Passphrase for plot "${name}": `);
+    } else {
+      sharedPlots.push(name);
+    }
+  }
+
+  let gardenPass = null;
+  if (sharedPlots.length > 0) {
+    gardenPass = await promptHidden("Garden passphrase: ");
+    for (const name of sharedPlots) plots[name] = gardenPass;
+  } else if (process.env.KEYFLOWER_PASSPHRASE != null && plotNames.length === 0) {
+    gardenPass = process.env.KEYFLOWER_PASSPHRASE;
+  }
+
+  return gardenPass != null ? { garden: gardenPass, plots } : { plots };
+}
+
+function parseCsvFlag(val) {
+  if (val == null) return null;
+  const items = String(val).split(",").map((s) => s.trim()).filter(Boolean);
+  return items;
 }
 
 // ---------------------------------------------------------------------------
@@ -324,6 +410,7 @@ function parse(argv) {
   const boolFlags = new Set([
     "force", "hybrid", "help", "no-reconnect", "json", "strict", "epoch", "bind", "repl", "scrub",
     "tls", "tls-request-cert", "tls-insecure",
+    "own-passphrase", "no-garden-policy", "allow-batch",
   ]);
   for (let i = 0; i < argv.length; i++) {
     let a = argv[i];
@@ -399,6 +486,11 @@ function loadInviteObject(invitePath, suiteId) {
 function openOrInitTunnel({
   role,
   flower,
+  sharedRoot = null,
+  prekey = null,
+  defaultInvite = null,
+  peerIdentity = null,
+  gardenEdgeId = null,
   sessionFile,
   passphrase,
   invitePath,
@@ -426,10 +518,13 @@ function openOrInitTunnel({
     }
     note(true, `[${label}] resumed ${role} session from ${existsSync(ckptFile) ? ckptFile : sessionFile}`);
   } else if (role === "responder") {
+    const useGardenPrekey = !!(prekey && !hybrid && !invitePath);
     let created;
     try {
       created = createResponderBridgeSession({
         flower,
+        ...(sharedRoot ? { sharedRoot } : {}),
+        ...(useGardenPrekey ? { prekey } : {}),
         hybrid: !!hybrid,
         sessionFile,
         passphrase,
@@ -440,22 +535,32 @@ function openOrInitTunnel({
       die(e?.message || String(e));
     }
     actor = created.actor;
-    const outInvite = invitePath || `${sessionFile}.invite.json`;
-    writeAtomic(outInvite, JSON.stringify(created.invite, null, 2), 0o644);
-    note(true, `[${label}] responder session ready (${getSuite(created.suite).label}${created.hybrid ? ", hybrid" : ""}) → ${sessionFile}`);
-    note(true, `[${label}] signed invite → ${outInvite}`);
-    if (created.fingerprint) {
+    if (!useGardenPrekey || invitePath) {
+      const outInvite = invitePath || `${sessionFile}.invite.json`;
+      writeAtomic(outInvite, JSON.stringify(created.invite, null, 2), 0o644);
+      note(true, `[${label}] signed invite → ${outInvite}`);
+    }
+    note(true, `[${label}] responder session ready (${getSuite(created.suite).label}${created.hybrid ? ", hybrid" : ""}${gardenEdgeId ? `, garden edge ${gardenEdgeId}` : ""}) → ${sessionFile}`);
+    if (created.fingerprint && !gardenEdgeId) {
       note(true, `[${label}] your identity fingerprint: ${created.fingerprint} (share out-of-band for --expect)`);
     }
   } else {
-    if (!invitePath) die(`${label} requires --invite <responder-invite.json> when starting a new session`);
-    const invite = loadInviteObject(invitePath, flower.suite);
+    let invite = null;
+    if (invitePath) {
+      invite = loadInviteObject(invitePath, flower.suite);
+    } else if (defaultInvite) {
+      invite = defaultInvite;
+    } else {
+      die(`${label} requires --invite <responder-invite.json> when starting a new session`);
+    }
     let created;
     try {
       created = createInitiatorBridgeSession({
         flower,
+        ...(sharedRoot ? { sharedRoot } : {}),
         invite,
         expectPeerFingerprint: expect ?? null,
+        ...(peerIdentity != null ? { peerIdentity } : {}),
         sessionFile,
         passphrase,
         persist: "every",
@@ -465,7 +570,7 @@ function openOrInitTunnel({
       die(e?.message || String(e));
     }
     actor = created.actor;
-    note(true, `[${label}] initiator session ready (${getSuite(created.suite).label}${created.hybrid ? ", hybrid" : ""}) → ${sessionFile}`);
+    note(true, `[${label}] initiator session ready (${getSuite(created.suite).label}${created.hybrid ? ", hybrid" : ""}${gardenEdgeId ? `, garden edge ${gardenEdgeId}` : ""}) → ${sessionFile}`);
     if (created.peerFingerprint && expect == null) {
       note(true, `[${label}] WARNING: invite signed by ${created.peerFingerprint} — pin it out-of-band with --expect`);
     }
@@ -529,24 +634,37 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
 
   kf garden init [--name NAME] [--topology none|ring|star|mesh] [--hub PLOT] [-d DIR] [--force]
                                                             initialize a multi-flower garden workspace (0700)
-  kf garden plant <name> [--label L] [--tenant T] [--task K] [--grow N]
+  kf garden plant <name> [--label L] [--tenant T] [--task K] [--grow N] [--own-passphrase]
         [--bind [--provider P] [--recovery FILE]] [-d DIR] [--force]
                                                             plant an isolated plot flower (0600) in the garden
-  kf garden link <plotA> <plotB> [-d DIR] [--force]         pair two plots with an isolated migration link
+                                                            (--own-passphrase isolates this plot from any shared
+                                                            garden passphrase; env KEYFLOWER_PLOT_PASSPHRASE_<PLOT>)
+  kf garden passwd <name> [-d DIR]                          rotate one plot's passphrase & its edge endpoints
+                                                            without touching sibling plots
+  kf garden link <plotA> <plotB> [-d DIR] [--force]         pair two plots with isolated per-plot edge endpoints
   kf garden link --plot NAME --peer PEER.json --peer-name P --inbox DIR --outbox DIR
         [--prekey FILE] [--expect FPR] [--pollen OUT.json] [-d DIR] [--force]
                                                             link one plot to an external peer (air-gapped)
   kf garden wire [--topology ring|star|mesh|none] [--hub PLOT] [-d DIR] [--force]
                                                             wire all missing edges for the garden topology
+  kf garden policy show [--json] [--policy FILE] [-d DIR]   inspect garden MCP policy & active/stale peers
+  kf garden policy grant <plot|peer|fpr> [--methods M,...] [--tools T,...] [--deny-tools T,...]
+        [--resources R,...] [--deny-resources R,...] [--prompts P,...] [--deny-prompts P,...]
+        [--label L] [--allow-batch] [--policy FILE] [-d DIR]
+                                                            grant deny-by-default MCP scopes to a plot/peer
+  kf garden policy revoke <plot|peer|fpr> [--policy FILE] [-d DIR]
+                                                            revoke a peer's ML-DSA-87 identity from MCP policy
+  kf garden policy sync [--policy FILE] [-d DIR]            prune retired/stale identities from MCP policy
   kf garden status|list [--json] [-d DIR]                   show plots, health/wilting alerts & topology (public)
   kf garden view [--json] [-d DIR]                          public garden descriptor & garden.html#g= viewer URL
   kf garden rotate <name> [-d DIR]                          rotate a plot's L2 storage key (relieves wilting)
-  kf garden retire <name> [--scrub] [--retire-session FILE] [-d DIR]
-                                                            retire a tenant/task plot, advance epoch & drop links
+  kf garden retire <name> [--scrub] [--retire-session FILE] [--policy FILE] [-d DIR]
+                                                            retire a plot, advance epoch, scrub links & sessions,
+                                                            and revoke its fingerprint from garden/external policies
   kf garden live [--interval MS] [--migrate-ms MS] [--poll-ms MS] [--resend-after N]
         [--ticks N] [--migrations N] [--transport filedrop|memory] [--repl] [--json] [-d DIR]
                                                             run the whole garden in RAM with coordinated ticks
-                                                            and multi-peer migrations (one shared passphrase)
+                                                            and multi-peer migrations (shared or per-plot passphrases)
 
   kf chat start --role initiator|responder [-f FILE] [-s SESSION]
         responder also: --invite OUT.json [--hybrid]  (the ML-DSA-signed prekey; give it to the initiator)
@@ -560,26 +678,29 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
                                                             receive; one in-memory session, :q to quit
 
   kf tunnel listen --listen <unix:///path|tcp://host:port> [-f FILE] [-s SESSION]
-        [--invite OUT.json] [--expect FPR] [--hybrid] [--framing line|length]
-        [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES] [--json]
-        [--no-reconnect] [--strict] [--force]
+        [--garden DIR --plot NAME --peer NAME] [--invite OUT.json] [--expect FPR] [--hybrid]
+        [--framing line|length] [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES]
+        [--json] [--no-reconnect] [--strict] [--force]
         [--tls --tls-cert PEM --tls-key PEM [--tls-ca PEM --tls-request-cert]]
                                                             listen for a ratcheted line tunnel (stdio <-> net)
   kf tunnel connect --connect <unix:///path|tcp://host:port> [-f FILE] [-s SESSION]
-        [--invite PEER.json] [--expect FPR] [--framing line|length] [--pad-bucket BYTES]
-        [--idle-ms MS] [--max-frame BYTES] [--json] [--no-reconnect] [--force]
+        [--garden DIR --plot NAME --peer NAME] [--invite PEER.json] [--expect FPR]
+        [--framing line|length] [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES]
+        [--json] [--no-reconnect] [--force]
         [--tls [--tls-ca PEM] [--tls-cert PEM --tls-key PEM] [--tls-servername HOST]]
                                                             connect to a ratcheted line tunnel (stdio <-> net)
 
   kf mcp serve --listen <unix:///path|tcp://host:port> [-f FILE] [-s SESSION]
-        [--invite OUT.json] [--expect FPR] [--policy POLICY.json] [--hybrid]
-        [--framing line|length] [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES]
-        [--no-reconnect] [--strict] [--force] [--tls ...] -- <mcp-server-cmd> [args...]
+        [--garden DIR --plot NAME --peer NAME] [--invite OUT.json] [--expect FPR]
+        [--policy POLICY.json | --no-garden-policy] [--hybrid] [--framing line|length]
+        [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES] [--no-reconnect]
+        [--strict] [--force] [--tls ...] -- <mcp-server-cmd> [args...]
                                                             expose a stdio MCP server over a PQ ratchet tunnel
-                                                            (--policy enforces deny-by-default tool/resource
-                                                            authorization keyed off --expect identity)
+                                                            (--policy or garden policy.json enforces live
+                                                            deny-by-default authorization keyed off peer identity)
   kf mcp connect --connect <unix:///path|tcp://host:port> [-f FILE] [-s SESSION]
-        [--invite PEER.json] [--expect FPR] [--policy POLICY.json] [--framing line|length]
+        [--garden DIR --plot NAME --peer NAME] [--invite PEER.json] [--expect FPR]
+        [--policy POLICY.json | --no-garden-policy] [--framing line|length]
         [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES] [--no-reconnect]
         [--force] [--tls ...]
                                                             connect an MCP host's stdio to a remote kf mcp serve
@@ -598,6 +719,79 @@ Pre-production prerequisites: see tunnel/PRODUCTION-GATES.md and tunnel/README.m
 // ---------------------------------------------------------------------------
 // commands
 // ---------------------------------------------------------------------------
+
+async function resolveNetEndpointContext({ isMcp, opts, file, sessionFile, label }) {
+  const gardenMode = !!(opts.garden || opts.plot);
+  if (opts.policy && !isMcp) die("--policy is supported on kf mcp serve|connect");
+  if (opts["no-garden-policy"] && !isMcp) die("--no-garden-policy is supported on kf mcp serve|connect");
+
+  if (!gardenMode) {
+    let policy = null;
+    if (opts.policy) {
+      if (!opts.expect) {
+        die("--policy requires --expect <peer-fingerprint> so authorization is bound to a verified ML-DSA-87 identity");
+      }
+      try { policy = loadLivePolicyFile(opts.policy); } catch (e) { die(e?.message || String(e)); }
+    }
+    const pass = await promptHidden("Passphrase: ");
+    const flower = loadFlower(file, pass);
+    return {
+      flower,
+      passphrase: pass,
+      sessionFile,
+      expect: opts.expect ?? null,
+      policy,
+      policySource: policy ? "file" : null,
+      sharedRoot: null,
+      ownPrekey: null,
+      peerBundle: null,
+      peerIdentity: null,
+      gardenEdgeId: null,
+    };
+  }
+
+  if (!opts.plot) die(`${label} with --garden requires --plot <plot-name>`);
+  if (!opts.peer) die(`${label} with --garden/--plot requires --peer <peer-name>`);
+  const gardenDir = resolve(opts.garden || opts.dir || DEFAULT_GARDEN);
+  const pass = await promptPlotPassphrase(opts.plot);
+  let ep;
+  try {
+    ep = openGardenTunnelEndpoint(gardenDir, opts.plot, opts.peer, pass);
+  } catch (e) {
+    die(e?.message || String(e));
+  }
+
+  if (opts.expect != null && normalizeFpr(opts.expect) !== normalizeFpr(ep.peerFingerprint)) {
+    die(`--expect ${opts.expect} does not match garden edge "${ep.edgeId}" verified peer fingerprint ${ep.peerFingerprint}`);
+  }
+  const effectiveExpect = ep.peerFingerprint;
+  const effectiveSession = opts.session || ep.sessionFile;
+
+  let policy = null;
+  let policySource = null;
+  if (isMcp) {
+    const policyPath = opts.policy || (!opts["no-garden-policy"] ? ep.policyFile : null);
+    if (policyPath) {
+      try { policy = loadLivePolicyFile(policyPath); } catch (e) { die(e?.message || String(e)); }
+      policySource = opts.policy ? "file" : "garden";
+    }
+  }
+
+  note(true, `[${label}] attached to garden "${ep.gardenName}" plot "${ep.plot}" <-> "${ep.peer}" (pinned peer ${effectiveExpect})`);
+  return {
+    flower: ep.flower,
+    passphrase: ep.passphrase,
+    sessionFile: effectiveSession,
+    expect: effectiveExpect,
+    policy,
+    policySource,
+    sharedRoot: ep.tunnelRoot,
+    ownPrekey: ep.ownPrekey,
+    peerBundle: ep.peerBundle,
+    peerIdentity: ep.peerIdentity,
+    gardenEdgeId: ep.edgeId,
+  };
+}
 
 async function runNetListenerCmd({
   isMcp,
@@ -623,28 +817,22 @@ async function runNetListenerCmd({
   const rawPadBucket = parseOptionalInt(opts["pad-bucket"], "--pad-bucket", DEFAULT_PAD_BUCKET, { min: 0 });
   let padBucket;
   try { padBucket = validatePadBucket(rawPadBucket); } catch (e) { die(e?.message || String(e)); }
-  let policy = null;
-  if (opts.policy) {
-    if (!isMcp) die("--policy is supported on kf mcp serve|connect");
-    if (!opts.expect) {
-      die("--policy requires --expect <peer-fingerprint> so authorization is bound to a verified ML-DSA-87 identity");
-    }
-    try { policy = loadPolicyFile(opts.policy); } catch (e) { die(e?.message || String(e)); }
-  }
   const tlsOpts = readTlsOptions(opts, true);
   const reconnectable = !opts["no-reconnect"];
   const abortOnDecryptError = !!opts.strict;
 
-  const pass = await promptHidden("Passphrase: ");
-  const flower = loadFlower(file, pass);
+  const ctx = await resolveNetEndpointContext({ isMcp, opts, file, sessionFile, label });
 
   const { reliable } = openOrInitTunnel({
     role: "responder",
-    flower,
-    sessionFile,
-    passphrase: pass,
+    flower: ctx.flower,
+    sharedRoot: ctx.sharedRoot,
+    prekey: ctx.ownPrekey,
+    gardenEdgeId: ctx.gardenEdgeId,
+    sessionFile: ctx.sessionFile,
+    passphrase: ctx.passphrase,
     invitePath: opts.invite || null,
-    expect: opts.expect ?? null,
+    expect: ctx.expect,
     hybrid: !!opts.hybrid,
     force: !!opts.force,
     maxFrameBytes,
@@ -663,8 +851,8 @@ async function runNetListenerCmd({
     closeTransportOnPlainEnd: isMcp ? true : !reconnectable,
     closePlainOnTransportEnd: !reconnectable,
     closeActorOnExit: true,
-    policy,
-    peerFingerprint: opts.expect ?? null,
+    policy: ctx.policy,
+    peerFingerprint: ctx.expect,
     stderr: process.stderr,
     onError: (err, where) => {
       if (where === "inbound") bound?.rejectActiveConnection(err);
@@ -706,7 +894,7 @@ async function runNetListenerCmd({
 
   try {
     const { endpoint: boundEp } = await bound.listener.listen();
-    note(true, `[${label}] listening on ${formatEndpoint(boundEp)} (framing=${framing}${padBucket ? `, pad-bucket=${padBucket}` : ""}${policy ? ", policy=deny-by-default" : ""}${tlsOpts ? ", outer-tls" : ""})`);
+    note(true, `[${label}] listening on ${formatEndpoint(boundEp)} (framing=${framing}${padBucket ? `, pad-bucket=${padBucket}` : ""}${ctx.policy ? `, policy=deny-by-default(${ctx.policySource})` : ""}${tlsOpts ? ", outer-tls" : ""})`);
     await bridge.done;
   } finally {
     process.off("SIGINT", onSignal);
@@ -730,27 +918,22 @@ async function runNetClientCmd({
   const rawPadBucket = parseOptionalInt(opts["pad-bucket"], "--pad-bucket", DEFAULT_PAD_BUCKET, { min: 0 });
   let padBucket;
   try { padBucket = validatePadBucket(rawPadBucket); } catch (e) { die(e?.message || String(e)); }
-  let policy = null;
-  if (opts.policy) {
-    if (!isMcp) die("--policy is supported on kf mcp serve|connect");
-    if (!opts.expect) {
-      die("--policy requires --expect <peer-fingerprint> so authorization is bound to a verified ML-DSA-87 identity");
-    }
-    try { policy = loadPolicyFile(opts.policy); } catch (e) { die(e?.message || String(e)); }
-  }
   const tlsOpts = readTlsOptions(opts, false);
   const reconnect = !opts["no-reconnect"];
 
-  const pass = await promptHidden("Passphrase: ");
-  const flower = loadFlower(file, pass);
+  const ctx = await resolveNetEndpointContext({ isMcp, opts, file, sessionFile, label });
 
   const { reliable } = openOrInitTunnel({
     role: "initiator",
-    flower,
-    sessionFile,
-    passphrase: pass,
+    flower: ctx.flower,
+    sharedRoot: ctx.sharedRoot,
+    defaultInvite: ctx.peerBundle,
+    peerIdentity: ctx.peerIdentity,
+    gardenEdgeId: ctx.gardenEdgeId,
+    sessionFile: ctx.sessionFile,
+    passphrase: ctx.passphrase,
     invitePath: opts.invite || null,
-    expect: opts.expect ?? null,
+    expect: ctx.expect,
     hybrid: false,
     force: !!opts.force,
     maxFrameBytes,
@@ -801,7 +984,7 @@ async function runNetClientCmd({
   try {
     const initialConn = await bound.client.connect();
     const first = initialConn || await firstConnectPromise;
-    note(true, `[${label}] connected to ${formatEndpoint(bound.client.endpoint())} (framing=${framing}${padBucket ? `, pad-bucket=${padBucket}` : ""}${policy ? ", policy=deny-by-default" : ""}${tlsOpts ? ", outer-tls" : ""})`);
+    note(true, `[${label}] connected to ${formatEndpoint(bound.client.endpoint())} (framing=${framing}${padBucket ? `, pad-bucket=${padBucket}` : ""}${ctx.policy ? `, policy=deny-by-default(${ctx.policySource})` : ""}${tlsOpts ? ", outer-tls" : ""})`);
 
     const commonBridgeOpts = {
       reliable,
@@ -815,8 +998,8 @@ async function runNetClientCmd({
       closeTransportOnPlainEnd: true,
       closePlainOnTransportEnd: !reconnect,
       closeActorOnExit: true,
-      policy,
-      peerFingerprint: opts.expect ?? null,
+      policy: ctx.policy,
+      peerFingerprint: ctx.expect,
       stderr: process.stderr,
       onError: (err, where) => {
         if (where === "inbound") {
@@ -1769,7 +1952,8 @@ async function main() {
             die(`recovery file ${opts.recovery} already exists (use --force to replace)`);
           }
           const growN = parseOptionalInt(opts.grow, "--grow", 0, { min: 0 });
-          const pass = await newPassphrase();
+          const ownPass = !!opts["own-passphrase"] || process.env[plotEnvVar(plotName)] != null;
+          const pass = await newPlotPassphrase(plotName, { ownPassphrase: ownPass });
           let res;
           try {
             res = plantInGarden(gardenDir, plotName, pass, {
@@ -1780,12 +1964,14 @@ async function main() {
               bind: !!opts.bind,
               provider: opts.provider || (opts.bind ? defaultProviderId() : null),
               recovery: opts.recovery || null,
+              ownPassphrase: ownPass,
               force: !!opts.force,
             });
           } catch (e) { die(e?.message || String(e)); }
           const tags = [
             res.meta.tenant ? `tenant=${res.meta.tenant}` : null,
             res.meta.task ? `task=${res.meta.task}` : null,
+            res.meta.ownPassphrase ? "own-pass" : null,
             res.boundInfo ? `bound=${res.boundInfo.provider}` : null,
           ].filter(Boolean).join(", ");
           ok(`planted plot "${plotName}" at epoch ${res.meta.epoch}${tags ? ` (${tags})` : ""} → ${res.file}`);
@@ -1798,14 +1984,34 @@ async function main() {
           return;
         }
 
+        case "passwd": {
+          const plotName = pos[1];
+          if (!plotName) die("garden passwd needs a plot name (e.g. kf garden passwd alpha)");
+          const oldPass = await promptPlotPassphrase(plotName, `Current passphrase for plot "${plotName}": `);
+          const nextPass = process.env.KEYFLOWER_NEW_PASSPHRASE != null
+            ? process.env.KEYFLOWER_NEW_PASSPHRASE
+            : await (async () => {
+                const a = await promptHiddenStrict(`New passphrase for plot "${plotName}": `);
+                if (!a) die("empty passphrase");
+                const b = await promptHiddenStrict("Confirm passphrase: ");
+                if (a !== b) die("passphrases do not match");
+                return a;
+              })();
+          let res;
+          try { res = passwdPlotInGarden(gardenDir, plotName, oldPass, nextPass); }
+          catch (e) { die(e?.message || String(e)); }
+          ok(`re-wrapped plot "${plotName}" under its own passphrase (${res.rekeyedEdges.length} edge endpoint(s) updated)`);
+          return;
+        }
+
         case "link": {
-          const pass = await promptHidden("Garden passphrase: ");
           if (opts.peer) {
             const plotName = opts.plot || pos[1];
             const peerName = opts["peer-name"] || pos[2];
             if (!plotName) die("external garden link needs --plot <name> (or positional plot name)");
             if (!peerName) die("external garden link needs --peer-name <name>");
             if (!opts.inbox || !opts.outbox) die("external garden link needs --inbox DIR and --outbox DIR");
+            const pass = await promptPlotPassphrase(plotName, `Passphrase for plot "${plotName}": `);
             let peerPollen;
             try { peerPollen = JSON.parse(readFileSync(opts.peer, "utf8")); }
             catch { die(`cannot read peer pollen at ${opts.peer}`); }
@@ -1834,18 +2040,22 @@ async function main() {
 
           const plotA = pos[1], plotB = pos[2];
           if (!plotA || !plotB) die("garden link needs two plot names (e.g. kf garden link alpha bravo)");
+          const passSpec = await resolveGardenPassphrases(gardenDir, [plotA, plotB]);
           let edge;
-          try { edge = linkInGarden(gardenDir, plotA, plotB, pass, { force: !!opts.force }); }
+          try { edge = linkInGarden(gardenDir, plotA, plotB, passSpec, { force: !!opts.force }); }
           catch (e) { die(e?.message || String(e)); }
-          ok(`linked plots ${edge.a} <-> ${edge.b} → ${edge.file}`);
+          ok(`linked plots ${edge.a} <-> ${edge.b} → ${edge.file || `${edge.endpointA} + ${edge.endpointB}`}`);
           return;
         }
 
         case "wire": {
-          const pass = await promptHidden("Garden passphrase: ");
+          let manifest;
+          try { manifest = loadGardenManifest(gardenDir); }
+          catch (e) { die(e?.message || String(e)); }
+          const passSpec = await resolveGardenPassphrases(gardenDir, Object.keys(manifest.plots).sort());
           let res;
           try {
-            res = wireTopologyInGarden(gardenDir, pass, {
+            res = wireTopologyInGarden(gardenDir, passSpec, {
               topology: opts.topology || null,
               hub: opts.hub || null,
               force: !!opts.force,
@@ -1853,6 +2063,94 @@ async function main() {
           } catch (e) { die(e?.message || String(e)); }
           ok(`wired ${res.topology} topology${res.hub ? ` (hub: ${res.hub})` : ""}: ${res.created.length} created, ${res.skipped.length} kept`);
           return;
+        }
+
+        case "policy": {
+          const action = pos[1] || "show";
+          const policyPath = opts.policy || null;
+          if (action === "show" || action === "list") {
+            let info;
+            try { info = inspectGardenPolicy(gardenDir, { policyPath }); }
+            catch (e) { die(e?.message || String(e)); }
+            if (opts.json) {
+              console.log(JSON.stringify(info));
+              return;
+            }
+            if (!info.exists) {
+              console.log(`policy:     (none at ${info.file} — grant with: kf garden policy grant <plot> --tools ...)`);
+              return;
+            }
+            console.log(`policy:     ${info.file} (default=deny, ${info.peers.length} peer(s), ${info.staleCount} stale)`);
+            for (const p of info.peers) {
+              const who = p.plot ? `plot:${p.plot}` : p.externalPeer ? `ext:${p.externalPeer}` : "raw";
+              const state = p.active ? "active" : "STALE (run: kf garden policy sync)";
+              console.log(
+                `  • ${p.fingerprint} [${who}, ${state}]${p.label ? ` "${p.label}"` : ""}\n` +
+                `    methods=${p.methods.join(",") || "(none)"}  tools=${p.tools.join(",") || "(none)"}` +
+                (p.denyTools.length ? `  denyTools=${p.denyTools.join(",")}` : "") +
+                (p.resources.length ? `  resources=${p.resources.join(",")}` : "") +
+                (p.prompts.length ? `  prompts=${p.prompts.join(",")}` : "")
+              );
+            }
+            return;
+          }
+
+          if (action === "grant") {
+            const target = pos[2];
+            if (!target) die("garden policy grant needs a plot name, external peer name, or fingerprint");
+            const tools = parseCsvFlag(opts.tools);
+            const denyTools = parseCsvFlag(opts["deny-tools"]);
+            const resources = parseCsvFlag(opts.resources);
+            const denyResources = parseCsvFlag(opts["deny-resources"]);
+            const prompts = parseCsvFlag(opts.prompts);
+            const denyPrompts = parseCsvFlag(opts["deny-prompts"]);
+            let methods = parseCsvFlag(opts.methods);
+            const denyMethods = parseCsvFlag(opts["deny-methods"]);
+            if (!methods) {
+              const auto = new Set(MCP_HANDSHAKE_METHODS);
+              if (tools && tools.length) { auto.add("tools/list"); auto.add("tools/call"); }
+              if (resources && resources.length) { auto.add("resources/list"); auto.add("resources/read"); }
+              if (prompts && prompts.length) { auto.add("prompts/list"); auto.add("prompts/get"); }
+              methods = [...auto];
+            }
+            const rule = {
+              ...(opts.label ? { label: opts.label } : {}),
+              methods,
+              ...(denyMethods ? { denyMethods } : {}),
+              ...(tools ? { tools } : {}),
+              ...(denyTools ? { denyTools } : {}),
+              ...(resources ? { resources } : {}),
+              ...(denyResources ? { denyResources } : {}),
+              ...(prompts ? { prompts } : {}),
+              ...(denyPrompts ? { denyPrompts } : {}),
+              ...(opts["allow-batch"] ? { allowBatch: true } : {}),
+            };
+            let res;
+            try { res = grantGardenPolicy(gardenDir, target, rule, { policyPath }); }
+            catch (e) { die(e?.message || String(e)); }
+            ok(`granted MCP policy for "${target}" (${res.fingerprint}) → ${res.file}`);
+            return;
+          }
+
+          if (action === "revoke") {
+            const target = pos[2];
+            if (!target) die("garden policy revoke needs a plot name, external peer name, or fingerprint");
+            let res;
+            try { res = revokeGardenPolicy(gardenDir, target, { policyPath }); }
+            catch (e) { die(e?.message || String(e)); }
+            ok(`${res.revoked ? "revoked" : "no matching rule for"} "${target}" (${res.fingerprint}) in ${res.file}`);
+            return;
+          }
+
+          if (action === "sync") {
+            let res;
+            try { res = syncGardenPolicy(gardenDir, { policyPath }); }
+            catch (e) { die(e?.message || String(e)); }
+            ok(`synced MCP policy ${res.file} (${res.activeCount} active garden identity(ies), pruned ${res.removed.length} stale rule(s))`);
+            return;
+          }
+
+          die(`unknown garden policy action "${action}" (try: show|grant|revoke|sync)`);
         }
 
         case "status":
@@ -1868,6 +2166,7 @@ async function main() {
             `garden:     ${info.name}\n` +
             `dir:        ${info.dir}\n` +
             `topology:   ${info.topology}${info.hub ? ` (hub: ${info.hub})` : ""}\n` +
+            (info.policy ? `policy:     ${info.policy}\n` : "") +
             `plots:      ${info.plotCount}  links: ${info.linkCount}\n` +
             `viewer:     ${info.viewerUrl}`
           );
@@ -1878,6 +2177,7 @@ async function main() {
               const scope = [
                 p.tenant ? `tenant:${p.tenant}` : null,
                 p.task ? `task:${p.task}` : null,
+                p.ownPassphrase ? "own-pass" : null,
                 p.bound ? `hw:${p.bound}` : null,
               ].filter(Boolean).join(" ");
               console.log(
@@ -1930,7 +2230,7 @@ async function main() {
         case "rotate": {
           const plotName = pos[1];
           if (!plotName) die("garden rotate needs a plot name (e.g. kf garden rotate alpha)");
-          const pass = await promptHidden("Garden passphrase: ");
+          const pass = await promptPlotPassphrase(plotName, `Passphrase for plot "${plotName}": `);
           let rot;
           try { rot = rotatePlotStorageInGarden(gardenDir, plotName, pass); }
           catch (e) { die(e?.message || String(e)); }
@@ -1941,16 +2241,26 @@ async function main() {
         case "retire": {
           const plotName = pos[1];
           if (!plotName) die("garden retire needs a plot name (e.g. kf garden retire task-a --scrub)");
-          const pass = await promptHidden("Garden passphrase: ");
+          const hasPlotEnv = process.env[plotEnvVar(plotName)] != null || process.env.KEYFLOWER_PASSPHRASE != null;
+          const emergencyScrub = !!(opts.scrub && opts.force && !hasPlotEnv && !process.stdin.isTTY);
+          const pass = emergencyScrub ? null : await promptPlotPassphrase(plotName, `Passphrase for plot "${plotName}": `);
           const retireSessions = opts["retire-session"] ? [opts["retire-session"]] : [];
+          const policyPaths = opts.policy ? [opts.policy] : [];
           let res;
           try {
             res = retireInGarden(gardenDir, plotName, pass, {
               scrub: !!opts.scrub,
               retireSessions,
+              policyPaths,
             });
           } catch (e) { die(e?.message || String(e)); }
-          ok(`retired plot "${plotName}" (removed ${res.removedEdges.length} link(s)${res.scrubbedFlower ? ", scrubbed flower file" : ", advanced task epoch"})`);
+          const details = [
+            `removed ${res.removedEdges.length} link(s)`,
+            res.scrubbedFlower ? "scrubbed flower file" : "advanced task epoch",
+            res.scrubbedSessions.length ? `scrubbed ${res.scrubbedSessions.length} session file(s)` : null,
+            res.revokedPolicies.length ? `revoked from ${res.revokedPolicies.length} policy file(s)` : null,
+          ].filter(Boolean).join(", ");
+          ok(`retired plot "${plotName}" (${details})`);
           return;
         }
 
@@ -1968,10 +2278,13 @@ async function main() {
           const jsonMode = !!opts.json;
           const replMode = !!opts.repl;
 
-          const pass = await promptHidden("Garden passphrase: ");
+          let manifest;
+          try { manifest = loadGardenManifest(gardenDir); }
+          catch (e) { die(e?.message || String(e)); }
+          const passSpec = await resolveGardenPassphrases(gardenDir, Object.keys(manifest.plots).sort());
           let garden;
           try {
-            garden = openGardenRuntime(gardenDir, pass, {
+            garden = openGardenRuntime(gardenDir, passSpec, {
               intervalMs,
               migrateMs,
               pollMs,
@@ -2213,7 +2526,7 @@ async function main() {
         }
 
         default:
-          die(`unknown garden subcommand "${sub}" (try: kf garden init|plant|link|wire|status|list|view|rotate|retire|live)`);
+          die(`unknown garden subcommand "${sub}" (try: kf garden init|plant|passwd|link|wire|policy|status|list|view|rotate|retire|live)`);
       }
     }
 

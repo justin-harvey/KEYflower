@@ -42,21 +42,31 @@ function normalizeFingerprint(fp) {
 // --- standardized session bootstrap helpers ---------------------------------
 
 // Create a responder tunnel session + signed prekey invite from an already-
-// pollinated flower (its rootKey is the shared root).
+// pollinated flower (its rootKey is the shared root by default, or pass an
+// explicit `sharedRoot` / `prekey` for garden-backed domain-separated edges).
 export function createResponderBridgeSession({
   flower,
+  sharedRoot = null,
+  prekey: providedPrekey = null,
   hybrid = false,
   ...actorOpts
 } = {}) {
   if (!flower || !Buffer.isBuffer(flower.rootKey)) {
     throw new TypeError("createResponderBridgeSession requires a pollinated flower");
   }
+  const root = sharedRoot ?? flower.rootKey;
+  if (!Buffer.isBuffer(root) && !(root instanceof Uint8Array)) {
+    throw new TypeError("createResponderBridgeSession sharedRoot must be a Buffer or Uint8Array");
+  }
   const s = getSuite(flower.suite);
   if (hybrid && !s.sig) {
     throw new Error(`hybrid mode requires a signed suite (v2+); flower is suite v${s.id}`);
   }
-  const prekey = responderPrekey(s.id, { hybrid });
-  const initialState = initResponder(flower.rootKey, prekey, { suite: s.id });
+  if (hybrid && providedPrekey && !providedPrekey.dh) {
+    throw new Error("hybrid mode requires a prekey carrying a hybrid DH half");
+  }
+  const prekey = providedPrekey || responderPrekey(s.id, { hybrid });
+  const initialState = initResponder(Buffer.from(root), prekey, { suite: s.id });
   const invite = s.sig
     ? prekeyBundle(flower.identity, prekey, s.id, { hybrid })
     : { v: s.id, prekey: pubToWire(prekey.publicKey) };
@@ -72,11 +82,13 @@ export function createResponderBridgeSession({
   };
 }
 
-// Create an initiator tunnel session from an already-pollinated flower and the
-// responder's invite, enforcing signature verification and optional identity
-// fingerprint pinning (`expectPeerFingerprint`) via KEYflower's existing APIs.
+// Create an initiator tunnel session from an already-pollinated flower (or
+// explicit garden `sharedRoot`) and the responder's invite, enforcing
+// signature verification and optional identity fingerprint pinning
+// (`expectPeerFingerprint`) via KEYflower's existing APIs.
 export function createInitiatorBridgeSession({
   flower,
+  sharedRoot = null,
   invite,
   expectPeerFingerprint = null,
   peerIdentity = null,
@@ -84,6 +96,10 @@ export function createInitiatorBridgeSession({
 } = {}) {
   if (!flower || !Buffer.isBuffer(flower.rootKey)) {
     throw new TypeError("createInitiatorBridgeSession requires a pollinated flower");
+  }
+  const root = sharedRoot ?? flower.rootKey;
+  if (!Buffer.isBuffer(root) && !(root instanceof Uint8Array)) {
+    throw new TypeError("createInitiatorBridgeSession sharedRoot must be a Buffer or Uint8Array");
   }
   if (!invite || typeof invite !== "object") {
     throw new TypeError("createInitiatorBridgeSession requires a responder invite object");
@@ -107,7 +123,7 @@ export function createInitiatorBridgeSession({
     peerPrekey = invite;
   }
 
-  const initialState = initInitiator(flower.rootKey, peerPrekey, {
+  const initialState = initInitiator(Buffer.from(root), peerPrekey, {
     suite: s.id,
     ...(peerIdentity != null ? { peerIdentity } : {}),
   });

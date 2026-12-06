@@ -470,26 +470,32 @@ bound device (or clearing the TPM) permanently loses access unless an offline
 
 ---
 
-## 12. Gardens: multi-flower orchestration (living-flower milestone L6)
+## 12. Gardens & multi-operator MCP/tunnel isolation (living-flower milestones L6–L7)
 
 **Goal.** Coordinate multiple isolated `LivingFlower` instances (`garden.mjs`,
-`kf garden`) under one lifecycle: per-tenant / per-task flower plots, multi-peer
-L3 migration topologies (`ring`, `star`, `mesh`, or explicit links), aggregated
-L2/L5 storage cryptoperiod wilting alerts, and clean single-plot or whole-garden
-RAM wipes.
+`kf garden`) under one lifecycle: per-tenant / per-task flower plots, optional
+per-plot operator passphrases (`--own-passphrase`, `kf garden passwd`), multi-peer
+L3 migration topologies (`ring`, `star`, `mesh`, or explicit links), garden-backed
+`kf tunnel` / `kf mcp` endpoints with domain-separated tunnel roots, live
+deny-by-default MCP policy sync on `kf garden retire`, aggregated L2/L5 storage
+cryptoperiod wilting alerts, and clean single-plot or whole-garden RAM wipes.
 
 | Piece | Construction |
 |---|---|
 | Plot isolation | Each plot is a full suite v2 flower (`plots/<name>.flower`, mode `0600`) with its own ML-DSA-87 identity, living root, and L2 storage keyring (optionally L4 TPM-bound). |
+| Per-plot passphrases (L7) | Plots may share one garden passphrase (L6) or use independent operator passphrases (`kf garden plant --own-passphrase`, `kf garden passwd <plot>`, `KEYFLOWER_PLOT_PASSPHRASE_<PLOT>`). Each local edge `(A, B)` writes per-plot isolated endpoint files (`edges/<edgeId>.<a>.link` sealed under `A`'s passphrase, `edges/<edgeId>.<b>.link` sealed under `B`'s passphrase, mode `0600`) containing ONLY that plot's `ownPrekey` + `sharedRoot` + the peer's public signed `peerBundle`. When plots have distinct passphrases and no shared garden secret, no combined `edges/<edgeId>.link` is written. |
 | Pairwise edge independence | Each migration link `(A, B)` mints fresh per-edge ML-KEM-1024 prekeys (`responderPrekey`) and derives its own pairwise `sharedRoot` via `deriveSharedRoot` from the two verified ML-DSA-87 signed pollen grains (with embedded prekey bundles), without mutating either plot's personal root or sharing tenant storage keyrings. A third plot `C` in the same garden cannot decrypt or forge `A <-> B` migrants. |
-| On-disk workspace | Directory mode `0700`. `garden.json` (`0600`) holds strictly PUBLIC metadata (names, tenant/task labels, identity fingerprints, public 16-byte `view()` tags, storage creation timestamps, and edge topology — zero secrets). Secrets live exclusively in `plots/<name>.flower` (`backup()` envelope) and `edges/<edge>.link` (`kf2edge:` PBKDF2-HMAC-SHA384 + AES-256-GCM envelope with authenticated header AAD). |
-| Shared passphrase (v1 workspace) | All plots and edge links in a local garden currently unlock under one shared passphrase (re-use `kf bind` for L4 device locking). |
-| RAM-only runtime | `Garden` (`garden.mjs`) refuses `JSON.stringify` (`toJSON()` throws); `stop()` stops all migration timers, closes transports, and calls `LivingFlower.stop()` on every plot. `retirePlot(name)` / `kf garden retire <name> [--scrub]` stops and removes only the links touching `<name>`, advances its task epoch (`rotateTaskEpoch`), scrubs `.link` files (and optionally `plots/<name>.flower`), and leaves sibling plots and unrelated edges running untouched. |
+| Garden-backed tunnel root (L7) | `openGardenTunnelEndpoint` derives a domain-separated 32-byte `tunnelRoot` via `HKDF-SHA384(ikm=edge.sharedRoot, salt="keyflower/garden-tunnel/v1", info="keyflower/v2/edge:<edgeId>")` so L7 `kf tunnel` / `kf mcp` double ratchets are cryptographically independent from L3 `Migration` ratchets sharing the same edge. `kf tunnel` / `kf mcp --garden DIR --plot A --peer B` unlocks ONLY plot `A`, auto-pins the peer's verified ML-DSA-87 fingerprint, and stores sessions under `sessions/<A>--<B>.session` (`0600`). |
+| Live MCP policy sync (L7) | `kf garden policy grant|revoke|sync|show` manages deny-by-default `<garden>/policy.json` (`0600`, atomic writes via `writeAtomic`). `kf mcp serve|connect` loads policies via `loadLivePolicyFile`, which checks `statSync` (`ino`, `size`, `mtimeMs`) on `authorize()` and fails closed on corrupt/unreadable reloads. `kf garden retire <plot>` scrubs all edge endpoints and garden-managed sessions for `<plot>` and atomically revokes its ML-DSA-87 identity (plus orphaned external peer identities) from `<garden>/policy.json` and any explicit `--policy` files, causing already-running MCP tunnels to deny the retired peer on its very next JSON-RPC call. |
+| On-disk workspace | Directory mode `0700`. `garden.json` (`0600`) holds strictly PUBLIC metadata (names, tenant/task labels, `ownPassphrase` flag, policy pointer, identity fingerprints, public 16-byte `view()` tags, storage creation timestamps, and edge topology — zero secrets). Secrets live exclusively in `plots/<name>.flower`, `edges/*.link`, and `sessions/*.session`. |
+| RAM-only runtime | `Garden` (`garden.mjs`) refuses `JSON.stringify` (`toJSON()` throws); `stop()` stops all migration timers, closes transports, and calls `LivingFlower.stop()` on every plot. `retirePlot(name)` / `kf garden retire <name> [--scrub]` stops and removes only the links touching `<name>`, advances its task epoch (`rotateTaskEpoch`), scrubs `.link` / `.session` files (and optionally `plots/<name>.flower`), and leaves sibling plots and unrelated edges running untouched. |
 | Public multi-flower viewer | `site/flowers/lib/garden-view.mjs` + `site/garden.html` render only public `view()` tags, storage health ratios, and topology edges (`garden.html#g=...`); no keys or passphrases ever enter the browser. |
 
-**Honest limits.** Sharing one workspace passphrase means anyone with the garden
-directory and that passphrase can unlock every plot unless plots are L4 hardware-
-bound; per-plot isolation inside a single Node process is cryptographic key
-separation (and clean per-plot retirement), not OS-process or memory-address-
-space isolation. Pairwise migration inherits the same unaudited-ratchet and
-same-host active-malware boundaries documented in §10 and §11.
+**Honest limits.** Even with per-plot passphrases, running multiple plots inside
+one `kf garden live` process provides cryptographic key separation and clean
+per-plot retirement, not OS-process or memory-address-space isolation; for strict
+OS isolation, run each operator's `kf tunnel` / `kf mcp` endpoint in its own
+process/container (which only requires that plot's passphrase and isolated
+endpoint link). Pairwise migration and garden-backed tunnels inherit the same
+unaudited-ratchet and same-host active-malware boundaries documented in §10 and
+§11.

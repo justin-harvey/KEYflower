@@ -167,7 +167,11 @@ export function sealEdge(edge, passphrase) {
   if (!Buffer.isBuffer(edge.sharedRoot) && !(edge.sharedRoot instanceof Uint8Array)) {
     throw new TypeError("garden link requires a binary sharedRoot");
   }
-  const mode = edge.mode === "external" ? "external" : "local";
+  const mode = edge.mode === "external"
+    ? "external"
+    : edge.mode === "endpoint"
+      ? "endpoint"
+      : "local";
   const payload = mode === "local"
     ? {
         suite: s.id,
@@ -182,16 +186,29 @@ export function sealEdge(edge, passphrase) {
         identityA: edge.identityA,
         identityB: edge.identityB,
       }
-    : {
-        suite: s.id,
-        mode,
-        plot: edge.plot,
-        peerName: edge.peerName,
-        sharedRoot: Buffer.from(edge.sharedRoot).toString("hex"),
-        ownPrekey: encodePrekey(edge.ownPrekey),
-        peerBundle: edge.peerBundle,
-        peerIdentity: edge.peerIdentity,
-      };
+    : mode === "endpoint"
+      ? {
+          suite: s.id,
+          mode,
+          edgeId: edge.edgeId,
+          plot: edge.plot,
+          peer: edge.peer,
+          sharedRoot: Buffer.from(edge.sharedRoot).toString("hex"),
+          ownPrekey: encodePrekey(edge.ownPrekey),
+          peerBundle: edge.peerBundle,
+          peerIdentity: edge.peerIdentity,
+          ...(edge.peerFingerprint ? { peerFingerprint: edge.peerFingerprint } : {}),
+        }
+      : {
+          suite: s.id,
+          mode,
+          plot: edge.plot,
+          peerName: edge.peerName,
+          sharedRoot: Buffer.from(edge.sharedRoot).toString("hex"),
+          ownPrekey: encodePrekey(edge.ownPrekey),
+          peerBundle: edge.peerBundle,
+          peerIdentity: edge.peerIdentity,
+        };
   return sealEnvelope(EDGE_PREFIX, s.id, payload, passphrase);
 }
 
@@ -210,6 +227,21 @@ export function openEdge(blob, passphrase) {
       ownPrekey: decodePrekey(p.ownPrekey),
       peerBundle: p.peerBundle,
       peerIdentity: p.peerIdentity,
+    };
+  }
+  if (p.mode === "endpoint") {
+    if (!p.ownPrekey?.pub || !p.ownPrekey?.priv) throw new Error("endpoint garden link prekey is incomplete");
+    return {
+      suite: p.suite,
+      mode: "endpoint",
+      edgeId: p.edgeId,
+      plot: p.plot,
+      peer: p.peer,
+      sharedRoot,
+      ownPrekey: decodePrekey(p.ownPrekey),
+      peerBundle: p.peerBundle,
+      peerIdentity: p.peerIdentity,
+      peerFingerprint: p.peerFingerprint ?? null,
     };
   }
   if (!p.prekeyA?.pub || !p.prekeyA?.priv || !p.prekeyB?.pub || !p.prekeyB?.priv) {

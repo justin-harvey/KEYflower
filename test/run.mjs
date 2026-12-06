@@ -651,4 +651,14 @@ section("18. L6 Gardens (multi-flower orchestration, topologies & `kf garden` CL
   if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
 }
 
+// ---------------------------------------------------------------------------
+// 19. L7 Garden-backed MCP/tunnel, per-plot passphrases & live policy sync
+// ---------------------------------------------------------------------------
+section("19. L7 Garden-backed MCP/tunnel, per-plot passphrases & live policy sync");
+{
+  const r = spawnSync(process.execPath, [join(ROOT, "test", "l7-garden-tunnel.mjs")], { encoding: "utf8" });
+  check(r.status === 0, "test/l7-garden-tunnel.mjs exits clean");
+  if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
+}
+
 console.log(`\n${fail ? "✗" : "✓"} ${pass} passed, ${fail} failed.`);

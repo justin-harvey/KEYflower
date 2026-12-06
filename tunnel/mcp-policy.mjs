@@ -16,7 +16,8 @@
 //
 // Zero runtime dependencies; imports no `node:crypto` and names no algorithms.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
+import { writeAtomic } from "../src/fs.mjs";
 
 export const POLICY_VERSION = 1;
 export const POLICY_DENIED_CODE = -32003; // JSON-RPC 2.0 server error range (-32000..-32099)
@@ -352,9 +353,9 @@ export function createMcpPolicy(doc) {
   };
 }
 
-export function loadPolicyFile(filePath) {
+export function readPolicyDocument(filePath) {
   if (typeof filePath !== "string" || !filePath.trim()) {
-    throw new TypeError("loadPolicyFile requires a policy file path");
+    throw new TypeError("readPolicyDocument requires a policy file path");
   }
   let raw;
   try {
@@ -368,7 +369,158 @@ export function loadPolicyFile(filePath) {
   } catch (err) {
     throw new Error(`invalid JSON in MCP policy file ${filePath}: ${err?.message || String(err)}`);
   }
-  return createMcpPolicy(doc);
+  createMcpPolicy(doc); // validate fail-closed schema before returning
+  return {
+    v: POLICY_VERSION,
+    default: "deny",
+    peers: { ...(doc.peers || {}) },
+  };
+}
+
+export function writePolicyDocument(filePath, doc, { mode = 0o600 } = {}) {
+  if (typeof filePath !== "string" || !filePath.trim()) {
+    throw new TypeError("writePolicyDocument requires a policy file path");
+  }
+  createMcpPolicy(doc); // never persist an invalid or non-deny policy
+  const normalized = {
+    v: POLICY_VERSION,
+    default: "deny",
+    peers: { ...(doc.peers || {}) },
+  };
+  writeAtomic(filePath, JSON.stringify(normalized, null, 2) + "\n", mode);
+  return normalized;
+}
+
+export function upsertPolicyPeer(doc, fingerprint, rule) {
+  const norm = normalizeFingerprint(fingerprint);
+  if (!norm) {
+    throw new Error(`invalid peer identity fingerprint: "${fingerprint}" (expected 32 hex chars)`);
+  }
+  const formatted = formatFingerprint(norm);
+  const base = doc
+    ? { v: doc.v ?? POLICY_VERSION, default: doc.default ?? "deny", peers: { ...(doc.peers || {}) } }
+    : { v: POLICY_VERSION, default: "deny", peers: {} };
+  const nextPeers = {};
+  for (const [k, v] of Object.entries(base.peers)) {
+    if (normalizeFingerprint(k) === norm) continue;
+    nextPeers[k] = v;
+  }
+  nextPeers[formatted] = rule;
+  const nextDoc = { v: POLICY_VERSION, default: "deny", peers: nextPeers };
+  createMcpPolicy(nextDoc);
+  return { doc: nextDoc, fingerprint: formatted };
+}
+
+export function revokePolicyPeer(doc, fingerprint) {
+  const norm = normalizeFingerprint(fingerprint);
+  if (!norm) {
+    throw new Error(`invalid peer identity fingerprint: "${fingerprint}" (expected 32 hex chars)`);
+  }
+  const formatted = formatFingerprint(norm);
+  const base = doc
+    ? { v: doc.v ?? POLICY_VERSION, default: doc.default ?? "deny", peers: { ...(doc.peers || {}) } }
+    : { v: POLICY_VERSION, default: "deny", peers: {} };
+  const nextPeers = {};
+  let revoked = false;
+  for (const [k, v] of Object.entries(base.peers)) {
+    if (normalizeFingerprint(k) === norm) {
+      revoked = true;
+      continue;
+    }
+    nextPeers[k] = v;
+  }
+  const nextDoc = { v: POLICY_VERSION, default: "deny", peers: nextPeers };
+  createMcpPolicy(nextDoc);
+  return { doc: nextDoc, revoked, fingerprint: formatted };
+}
+
+export function prunePolicyPeers(doc, allowedFingerprints) {
+  const allowed = new Set();
+  for (const fp of allowedFingerprints || []) {
+    const norm = normalizeFingerprint(fp);
+    if (norm) allowed.add(norm);
+  }
+  const base = doc
+    ? { v: doc.v ?? POLICY_VERSION, default: doc.default ?? "deny", peers: { ...(doc.peers || {}) } }
+    : { v: POLICY_VERSION, default: "deny", peers: {} };
+  const nextPeers = {};
+  const removed = [];
+  for (const [k, v] of Object.entries(base.peers)) {
+    const norm = normalizeFingerprint(k);
+    if (!norm || !allowed.has(norm)) {
+      removed.push(norm ? formatFingerprint(norm) : k);
+      continue;
+    }
+    nextPeers[k] = v;
+  }
+  const nextDoc = { v: POLICY_VERSION, default: "deny", peers: nextPeers };
+  createMcpPolicy(nextDoc);
+  return { doc: nextDoc, removed };
+}
+
+export function loadPolicyFile(filePath) {
+  return createMcpPolicy(readPolicyDocument(filePath));
+}
+
+// Fail-closed live policy wrapper: reloads from disk whenever the policy file
+// changes atomically (checked by ino/mtimeMs/size). Used by `kf mcp serve` /
+// `kf mcp connect` so `kf garden retire` revokes an already-running tunnel on
+// its very next JSON-RPC message without requiring a process restart.
+export function loadLivePolicyFile(filePath) {
+  let compiled = loadPolicyFile(filePath);
+  const readSig = () => {
+    const st = statSync(filePath);
+    return `${st.ino}:${st.size}:${st.mtimeMs}`;
+  };
+  let lastSig = readSig();
+  let loadError = null;
+
+  const refresh = () => {
+    try {
+      const sig = readSig();
+      if (sig === lastSig && !loadError) return;
+      compiled = loadPolicyFile(filePath);
+      lastSig = sig;
+      loadError = null;
+    } catch (err) {
+      compiled = null;
+      loadError = err?.message || String(err);
+    }
+  };
+
+  return {
+    version: POLICY_VERSION,
+    defaultAction: "deny",
+    filePath,
+    reload() {
+      lastSig = null;
+      refresh();
+      if (loadError) throw new Error(loadError);
+      return this;
+    },
+    hasPeer(fp) {
+      refresh();
+      return compiled ? compiled.hasPeer(fp) : false;
+    },
+    peers() {
+      refresh();
+      return compiled ? compiled.peers() : [];
+    },
+    authorize(peerFingerprint, lineOrObj) {
+      refresh();
+      if (!compiled) {
+        return {
+          allowed: false,
+          peer: formatFingerprint(peerFingerprint) ?? peerFingerprint ?? null,
+          label: null,
+          method: null,
+          target: null,
+          reason: `MCP policy reload failed (fail-closed): ${loadError || "policy unavailable"}`,
+        };
+      }
+      return compiled.authorize(peerFingerprint, lineOrObj);
+    },
+  };
 }
 
 // Build a standard JSON-RPC 2.0 error response for a denied request (returns
