@@ -1,6 +1,6 @@
 # 🌼 KEYflower — Quantum-Resistant Peer Identity & Pinning Design Spec (ID0)
 
-_Status: **ID0 Specification Locked (2026-12-05)** — design and domain-separation contract for milestones ID1–ID5. No runtime implementation in this document yet._
+_Status: **ID0–ID5 Complete on `main` (2026-12-06)** — design and domain-separation contract locked by ID0 and implemented across `identity.mjs`, `cli.mjs`, `garden.mjs`, and `test/id-pinning.mjs` (`ID1` `66838a7`, `ID2` `b69d6df`, `ID3` `9aaa8ff`, `ID4` `ad54f4e`, `ID5` `a91ca8a`)._
 
 ---
 
