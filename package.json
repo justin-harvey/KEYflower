@@ -26,6 +26,7 @@
     "keys/release.pub",
     "site/",
     "test/",
+    "bench/",
     "README.md",
     "CRYPTO.md",
     "CRYPTO-INVENTORY.md",
@@ -63,6 +64,8 @@
     "test:qr-fountain": "node test/qr-fountain.mjs",
     "test:audio": "node test/audio-transport.mjs",
     "phone-serve": "node scripts/phone-serve.mjs",
-    "fips:check": "node scripts/fips-check.mjs"
+    "fips:check": "node scripts/fips-check.mjs",
+    "bench": "node bench/run.mjs",
+    "bench:quick": "node bench/run.mjs --quick --check"
   }
 }

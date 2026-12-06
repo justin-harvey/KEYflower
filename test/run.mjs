@@ -48,7 +48,7 @@ section("0. Crypto agility (algorithm names only in src/suite.mjs)");
   const ALGO = /(["'`])(sha-?(256|384|512)|sha3-\d+|aes-\d+-gcm|ml-kem-\d+|ml-dsa-\d+|scrypt|pbkdf2|x25519|x448|ed25519|ecdh)\1/i;
   const CRYPTO_IMPORT = /from\s+["'](node:)?crypto["']|require\(\s*["'](node:)?crypto["']\s*\)/;
   const files = ["keyflower.mjs", "ratchet.mjs", "living.mjs", "storage.mjs", "migration.mjs", "garden.mjs", "identity.mjs", "cli.mjs", "session.mjs"];
-  for (const d of ["src", "scripts", "tunnel"]) {
+  for (const d of ["src", "scripts", "tunnel", "bench"]) {
     if (existsSync(join(ROOT, d))) for (const f of readdirSync(join(ROOT, d))) if (f.endsWith(".mjs")) files.push(`${d}/${f}`);
   }
   for (const f of files) {

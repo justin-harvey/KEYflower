@@ -31,6 +31,7 @@ npm run test:l5         # L5 deterministic view-tag rendering, cryptoperiod wilt
 npm run test:garden     # L6 multi-flower gardens: ring/star/mesh topologies, tenant isolation, kf garden CLI & site viewer
 npm run test:l7         # L7 garden-backed MCP/tunnel endpoints, per-plot passphrases & live policy revocation (55 checks)
 npm run test:id         # ID1-ID5 public ML-DSA-87 identity cards, trust store, @alias pinning, detached signing, proof of possession, rotation & local CRL (552 checks)
+npm run bench:quick     # efficacy & benchmark harness: crypto/MCP overhead, chaos MTTR, adversarial policy scoreboard & multi-agent garden workload (npm run bench for full)
 node keyflower.mjs      # proves seed-replay resistance + HKDF-vs-raw-slice entropy
 node ratchet.mjs        # proves forward secrecy + post-compromise self-healing
 node living.mjs         # L1: flower evolving on a timer in memory
