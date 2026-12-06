@@ -502,7 +502,7 @@ unaudited-ratchet and same-host active-malware boundaries documented in §10 and
 
 ---
 
-## 13. Quantum-resistant peer identity & pinning (ID1–ID4 shipped; ID5 planned)
+## 13. Quantum-resistant peer identity & pinning (ID1–ID5 shipped)
 
 **Goal.** Separate public post-quantum peer identity from secret `pollen`
 exchange (`0600`) by building a zero-dependency ML-DSA-87 identity card, local
@@ -523,9 +523,9 @@ existing ML-DSA-87 identity keypair (`ID-DESIGN.md`).
 | `keyflower/v2/id-card\n` | `canonical(body)` | Shipped (ID1) | `identity.mjs` |
 | `keyflower/v2/id-sign\n` | `canonical(body)` | Shipped (ID3) | `identity.mjs` |
 | `keyflower/v2/id-proof\n` | `canonical(body)` | Shipped (ID4) | `identity.mjs` |
-| `keyflower/v2/id-revoke\n` | `canonical(body)` | Reserved (ID5) | `identity.mjs` (planned) |
-| `keyflower/v2/id-rotate-old\n` | `canonical(body)` | Reserved (ID5) | `identity.mjs` (planned) |
-| `keyflower/v2/id-rotate-new\n` | `canonical(body)` | Reserved (ID5) | `identity.mjs` (planned) |
+| `keyflower/v2/id-revoke\n` | `canonical(body)` | Shipped (ID5) | `identity.mjs` |
+| `keyflower/v2/id-rotate-old\n` | `canonical(body)` | Shipped (ID5) | `identity.mjs` |
+| `keyflower/v2/id-rotate-new\n` | `canonical(body)` | Shipped (ID5) | `identity.mjs` |
 
 **Invariants locked by ID0 (`ID-DESIGN.md`):**
 - **Suite v2+ only:** Requires `s.sig` (`ML-DSA-87` + `SHA-384`); legacy suite
@@ -568,14 +568,37 @@ existing ML-DSA-87 identity keypair (`ID-DESIGN.md`).
   without burning pending nonces, and sweeping expired entries), while
   `kf id verify-proof --expect @alias` enforces the `auth` trust-store scope
   and L4 TPM-bound flowers prove seamlessly.
+- **Revocation certificates, dual-signed rotation & local fail-closed CRL (ID5):**
+  - *Revocation tombstones (`*.revoke.json`, max 32 KiB):* `createRevocationCert` /
+    `verifyRevocationCert` (`kf id revoke [--prepare]`, `kf id crl verify`) sign
+    under `keyflower/v2/id-revoke\n` with allowed reasons `compromised`,
+    `retired`, `superseded`, or `unspecified`. `--prepare -o <file>` writes mode
+    `0600` for offline safekeeping so an owner can publish a valid revocation
+    even if the host or TPM is lost.
+  - *Dual-signed key rotation (`*.rotate.json`, max 64 KiB, `0644`):*
+    `createRotationCert` / `verifyRotationCert` (`kf id rotate`, `kf id verify-rotation`)
+    require distinct `oldIdentity !== newIdentity` and bind `oldSig` under
+    `keyflower/v2/id-rotate-old\n` and `newSig` under `keyflower/v2/id-rotate-new\n`
+    so role signatures can never be swapped. Valid rotation certificates update
+    pinned aliases in `trusted.json` without `--force` (`kf id trust <alias> [card] --rotation <cert>`
+    / `rotateTrustedPeer`).
+  - *Fail-closed local CRL (`<KEYFLOWER_HOME>/revoked.json`, mode `0600`, atomic,
+    max 2 MiB):* `loadCrl` / `saveCrl` / `importRevocation` (`kf id crl import|list|check`)
+    store and cryptographically re-verify every signed revocation certificate on
+    load (refusing forged entries or reason downgrades). `"compromised"`
+    tombstones can never be downgraded and invalidate any rotation certificate
+    signed by that compromised key; revoked fingerprints override `trusted.json`,
+    `garden.json`, and `--expect` across `kf id verify`, `kf id verify-proof`,
+    `kf id trust`, `kf pollinate`, `kf chat start`, `kf live`, `kf tunnel`,
+    `kf mcp`, and `kf garden link`.
+  - *L7 garden bridge:* `kf garden retire <plot> --emit-revocation <file>`
+    (`retireInGarden`) signs and writes a revocation tombstone before rotating or
+    scrubbing `plots/<plot>.flower`, so offline peers outside the garden can
+    import it into their local CRL.
 - **Canonical fingerprint & injective JSON:** Fingerprints are always recomputed
   from `identity` via `src/suite.mjs` `fingerprint()`; all signed payloads use
   injective `canonical(body)` with pre-`JSON.parse` byte ceilings and
   prototype-pollution guards.
-- **Role separation & fail-closed CRL:** Key rotation uses distinct
-  `id-rotate-old` and `id-rotate-new` prefixes (`oldIdentity !== newIdentity`);
-  a verified revocation in the local CRL (`revoked.json`) overrides local trust
-  pins and `--expect`.
 - **Honest non-goals:** This is local-first post-quantum peer identity, not
   web login/SSO (OIDC/SAML/OAuth2), not WebAuthn/FIDO2, and not a global CA/PKI.
   It inherits KEYflower's keyfile / host-RAM boundary (§3.4, §11).

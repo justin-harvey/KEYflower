@@ -39,6 +39,19 @@
 //     exact `audience` match (relay defense), optional channel `binding`,
 //     zero-secret & redundant-fingerprint refusal, optional CRL hook, and
 //     stateful `createChallengeVerifier` with single-use consumption & expiry sweep.
+//
+// Milestone ID5: Revocation Certificates (`*.revoke.json`, max 32 KiB),
+// Dual-Signed Key Rotation (`*.rotate.json`, max 64 KiB), & Local Fail-Closed
+// CRL (`revoked.json`, mode 0600, max 2 MiB).
+//   - Domain-separated signatures:
+//       - `${s.domain}/id-revoke\n`     (revocation tombstone)
+//       - `${s.domain}/id-rotate-old\n` (outgoing identity role)
+//       - `${s.domain}/id-rotate-new\n` (incoming identity role)
+//   - Role separation prevents swapping `oldSig` and `newSig`, and verifiers
+//     reject `oldIdentity === newIdentity`.
+//   - Every CRL tombstone stores and re-verifies its signed revocation cert on
+//     load; `"compromised"` revocations cannot be downgraded and invalidate any
+//     rotation certificate signed by that compromised key.
 
 import { readFileSync, statSync } from "node:fs";
 import { writeAtomic } from "./src/fs.mjs";
@@ -87,6 +100,28 @@ export const TRUST_STORE_MAX_BYTES = 2 * 1024 * 1024;
 export const TRUST_SCOPES = Object.freeze(["pollen", "tunnel", "sign", "auth"]);
 export const MAX_NOTE_LEN = 512;
 
+export const ID_REVOKE_KIND = "keyflower/id-revoke/v1";
+export const ID_REVOKE_PURPOSE = "id-revoke";
+export const ID_REVOKE_MAX_BYTES = 32 * 1024;
+export const REVOCATION_REASONS = Object.freeze([
+  "compromised",
+  "retired",
+  "superseded",
+  "unspecified",
+]);
+export const DEFAULT_REVOCATION_REASON = "unspecified";
+
+export const ID_ROTATE_KIND = "keyflower/id-rotate/v1";
+export const ID_ROTATE_OLD_PURPOSE = "id-rotate-old";
+export const ID_ROTATE_NEW_PURPOSE = "id-rotate-new";
+export const ID_ROTATE_MAX_BYTES = 64 * 1024;
+export const DEFAULT_ROTATE_REASON = "scheduled-rotation";
+export const MAX_ROTATE_REASON_LEN = 128;
+
+export const CRL_VERSION = 1;
+export const CRL_KIND = "keyflower/revoked-peers/v1";
+export const CRL_MAX_BYTES = 2 * 1024 * 1024;
+
 export const FORBIDDEN_SECRET_KEYS = Object.freeze([
   "priv",
   "rootKey",
@@ -116,6 +151,11 @@ const TRUST_STORE_TOP_KEYS = new Set(["v", "kind", "peers"]);
 const TRUST_PEER_KEYS = new Set(["suite", "identity", "fingerprint", "scopes", "addedAt", "expiresAt", "note"]);
 const CHALLENGE_KEYS = new Set(["v", "kind", "nonce", "audience", "issuedAt", "expiresAt", "binding"]);
 const PROOF_BODY_KEYS = new Set(["v", "kind", "nonce", "audience", "issuedAt", "expiresAt", "binding", "identity"]);
+const REVOCATION_REASON_SET = new Set(REVOCATION_REASONS);
+const REVOKE_BODY_KEYS = new Set(["v", "kind", "identity", "reason", "revokedAt"]);
+const ROTATE_BODY_KEYS = new Set(["v", "kind", "oldIdentity", "newIdentity", "rotatedAt", "reason"]);
+const CRL_TOP_KEYS = new Set(["v", "kind", "revoked"]);
+const CRL_ENTRY_KEYS = new Set(["suite", "identity", "fingerprint", "reason", "revokedAt", "importedAt", "cert"]);
 const DAY_MS = 86_400_000;
 const MAX_JSON_DEPTH = 16;
 
@@ -126,6 +166,7 @@ const FINGERPRINT_HEX_RE = /^[0-9a-f]{32}$/;
 const CHALLENGE_NONCE_HEX_RE = /^[0-9a-f]{64}$/;
 const LOWER_HEX_RE = /^[0-9a-f]+$/;
 const ASCII_CONTEXT_RE = /^[\x20-\x7e]{1,128}$/;
+const ASCII_ROTATE_REASON_RE = /^[\x20-\x7e]{1,128}$/;
 const ASCII_AUDIENCE_RE = /^[\x20-\x7e]{1,256}$/;
 const ASCII_BINDING_RE = /^[\x20-\x7e]{1,512}$/;
 const ALIAS_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -465,7 +506,7 @@ function validateCardStructure(card) {
 // or --expect fingerprint mismatch.
 export function verifyIdentityCard(
   cardInput,
-  { expectFingerprint = null, expectIdentity = null, now = Date.now(), allowExpired = false } = {},
+  { expectFingerprint = null, expectIdentity = null, isRevoked = null, now = Date.now(), allowExpired = false } = {},
 ) {
   const card = coerceCardObject(cardInput);
   const { s, expiresMs, claims } = validateCardStructure(card);
@@ -477,6 +518,10 @@ export function verifyIdentityCard(
   }
 
   const fp = fingerprint(s, body.identity);
+  if (typeof isRevoked === "function" && isRevoked(fp)) {
+    throw new Error(`identity card signer ${fp} is revoked`);
+  }
+
   const nowMs = resolveNowMs(now);
   const expired = expiresMs !== null && nowMs > expiresMs;
   if (expired && !allowExpired) {
@@ -513,8 +558,8 @@ export function verifyIdentityCard(
 
 // Diagnostic inspection of a public identity card. Still enforces size limits,
 // JSON validity, prototype-pollution guards, and zero-secret refusal (never
-// inspects secret pollen/flower blobs), then reports signature & expiry state.
-export function inspectIdentityCard(cardInput, { now = Date.now() } = {}) {
+// inspects secret pollen/flower blobs), then reports signature, expiry & CRL state.
+export function inspectIdentityCard(cardInput, { now = Date.now(), isRevoked = null } = {}) {
   const card = coerceCardObject(cardInput);
   if (!isPlainObject(card)) {
     throw new Error("identity card must be a JSON object");
@@ -529,6 +574,7 @@ export function inspectIdentityCard(cardInput, { now = Date.now() } = {}) {
       valid: false,
       signatureValid: false,
       expired: false,
+      revoked: false,
       suite: Number.isInteger(card.v) ? card.v : null,
       kind: typeof card.kind === "string" ? card.kind : null,
       label: typeof card.label === "string" ? card.label : null,
@@ -546,18 +592,22 @@ export function inspectIdentityCard(cardInput, { now = Date.now() } = {}) {
   const fp = fingerprint(s, body.identity);
   const nowMs = resolveNowMs(now);
   const expired = expiresMs !== null && nowMs > expiresMs;
+  const revoked = typeof isRevoked === "function" && Boolean(isRevoked(fp));
 
   let error = null;
   if (!signatureValid) {
     error = "identity card signature is invalid (tampered, corrupt, or wrong key type)";
+  } else if (revoked) {
+    error = `identity card signer ${fp} is revoked`;
   } else if (expired) {
     error = `identity card expired at ${body.expiresAt}`;
   }
 
   return {
-    valid: signatureValid && !expired,
+    valid: signatureValid && !expired && !revoked,
     signatureValid,
     expired,
+    revoked,
     suite: s.id,
     kind: body.kind,
     label: body.label,
@@ -783,8 +833,9 @@ export function saveTrustStore(storePath, store) {
 
 // Pin a verified public identity card under `alias` in the trust store.
 // Refuses silent TOFU: overwriting an existing alias with a different
-// fingerprint throws unless `force: true` is passed (ID5 will also accept a
-// verified rotation certificate chaining from the existing pinned identity).
+// fingerprint throws unless `force: true` or a valid ID5 `rotationCert`
+// chaining from the existing pinned identity is provided. Refuses pinning a
+// revoked identity when `crl` or `isRevoked` reports it revoked.
 export function trustPeer(
   store,
   alias,
@@ -796,14 +847,27 @@ export function trustPeer(
     note,
     expectFingerprint = null,
     force = false,
+    rotationCert = null,
+    crl = null,
+    isRevoked = null,
     now = Date.now(),
   } = {},
 ) {
   const cleanStore = parseTrustStore(store);
   validateAlias(alias);
 
+  const cleanCrl = crl != null ? parseCrl(crl) : null;
+  const effectiveIsRevoked = (cleanCrl || typeof isRevoked === "function")
+    ? (fp) => (cleanCrl != null && isFingerprintRevoked(cleanCrl, fp))
+      || (typeof isRevoked === "function" && Boolean(isRevoked(fp)))
+    : null;
+
   const nowMs = resolveNowMs(now);
-  const verified = verifyIdentityCard(cardInput, { expectFingerprint, now: nowMs });
+  const verified = verifyIdentityCard(cardInput, {
+    expectFingerprint,
+    isRevoked: effectiveIsRevoked,
+    now: nowMs,
+  });
   const cleanScopes = validateScopes(scopes);
 
   if (expiresAt !== undefined && expiresInDays !== undefined) {
@@ -849,16 +913,29 @@ export function trustPeer(
     const sameKey = normalizeFingerprint(existing.fingerprint) === normalizeFingerprint(verified.fingerprint)
       && existing.identity === verified.identity;
     if (!sameKey) {
-      if (!force) {
+      if (rotationCert != null) {
+        verifyRotationCert(rotationCert, {
+          expectOldFingerprint: existing.fingerprint,
+          expectOldIdentity: existing.identity,
+          expectNewFingerprint: verified.fingerprint,
+          expectNewIdentity: verified.identity,
+          crl: cleanCrl,
+          isRevoked,
+        });
+        action = "rotated";
+      } else if (!force) {
         throw new Error(
           `alias "${alias}" is already pinned to fingerprint ${existing.fingerprint} ` +
           `(refusing silent overwrite with ${verified.fingerprint}; pass --force or a valid rotation certificate to replace)`,
         );
+      } else {
+        action = "replaced";
       }
-      action = "replaced";
     } else {
       action = "updated";
     }
+  } else if (rotationCert != null) {
+    throw new Error(`cannot apply rotation certificate: alias "${alias}" is not yet pinned in trust store`);
   }
 
   const entry = {
@@ -887,6 +964,104 @@ export function trustPeer(
   };
 }
 
+// Rotate an existing pinned alias directly from a verified dual-signed ID5
+// rotation certificate (`*.rotate.json`) without requiring `--force`. Preserves
+// existing scopes, unexpired expiry, and note unless explicitly overridden.
+export function rotateTrustedPeer(
+  store,
+  alias,
+  rotationCertInput,
+  {
+    scopes,
+    expiresAt,
+    expiresInDays,
+    note,
+    expectNewFingerprint = null,
+    crl = null,
+    isRevoked = null,
+    now = Date.now(),
+  } = {},
+) {
+  const cleanStore = parseTrustStore(store);
+  validateAlias(alias);
+  if (!Object.hasOwn(cleanStore.peers, alias)) {
+    throw new Error(`unknown trusted alias "${alias}" (cannot rotate an unpinned alias)`);
+  }
+  const existing = cleanStore.peers[alias];
+  const cleanCrl = crl != null ? parseCrl(crl) : null;
+  const nowMs = resolveNowMs(now);
+
+  const verified = verifyRotationCert(rotationCertInput, {
+    expectOldFingerprint: existing.fingerprint,
+    expectOldIdentity: existing.identity,
+    expectNewFingerprint,
+    crl: cleanCrl,
+    isRevoked,
+  });
+
+  const cleanScopes = scopes !== undefined ? validateScopes(scopes) : [...existing.scopes];
+
+  if (expiresAt !== undefined && expiresInDays !== undefined) {
+    throw new Error("specify either expiresAt or expiresInDays, not both");
+  }
+  let pinExpiresAt;
+  if (expiresInDays !== undefined) {
+    if (typeof expiresInDays !== "number" || !Number.isFinite(expiresInDays) || expiresInDays <= 0 || expiresInDays > MAX_EXPIRES_DAYS) {
+      throw new Error(`expiresInDays must be a finite number in (0, ${MAX_EXPIRES_DAYS}]`);
+    }
+    pinExpiresAt = new Date(nowMs + Math.round(expiresInDays * DAY_MS)).toISOString();
+  } else if (expiresAt !== undefined) {
+    if (expiresAt === null) {
+      throw new TypeError("expiresAt must be omitted when unset (never null)");
+    }
+    const rawExp = expiresAt instanceof Date ? expiresAt.toISOString() : expiresAt;
+    const expMs = parseUtcIso(rawExp, "expiresAt");
+    if (expMs <= nowMs) {
+      throw new Error("expiresAt must be strictly after addedAt");
+    }
+    pinExpiresAt = rawExp;
+  } else if (existing.expiresAt !== undefined) {
+    const existingExpMs = parseUtcIso(existing.expiresAt, "expiresAt");
+    if (existingExpMs > nowMs) {
+      pinExpiresAt = existing.expiresAt;
+    }
+  }
+
+  let cleanNote = existing.note;
+  if (note !== undefined) {
+    if (note === null) {
+      throw new TypeError("note must be omitted when unset (never null)");
+    }
+    cleanNote = validateNote(note);
+  }
+
+  const entry = {
+    suite: verified.suite,
+    identity: verified.newIdentity,
+    fingerprint: verified.newFingerprint,
+    scopes: cleanScopes,
+    addedAt: new Date(nowMs).toISOString(),
+    ...(pinExpiresAt !== undefined ? { expiresAt: pinExpiresAt } : {}),
+    ...(cleanNote !== undefined ? { note: cleanNote } : {}),
+  };
+
+  const nextPeers = { ...cleanStore.peers, [alias]: entry };
+  const nextStore = parseTrustStore({
+    v: TRUST_STORE_VERSION,
+    kind: TRUST_STORE_KIND,
+    peers: nextPeers,
+  });
+
+  return {
+    store: nextStore,
+    alias,
+    action: "rotated",
+    previousFingerprint: existing.fingerprint,
+    entry: nextStore.peers[alias],
+    rotation: verified,
+  };
+}
+
 export function untrustPeer(store, alias) {
   const cleanStore = parseTrustStore(store);
   validateAlias(alias);
@@ -911,7 +1086,7 @@ export function untrustPeer(store, alias) {
 
 export function listTrustedPeers(
   store,
-  { scope = null, includeExpired = true, now = Date.now() } = {},
+  { scope = null, includeExpired = true, isRevoked = null, now = Date.now() } = {},
 ) {
   const cleanStore = parseTrustStore(store);
   if (scope != null && (typeof scope !== "string" || !TRUST_SCOPE_SET.has(scope))) {
@@ -924,6 +1099,7 @@ export function listTrustedPeers(
     const expired = p.expiresAt !== undefined && nowMs > parseUtcIso(p.expiresAt, "expiresAt");
     if (!includeExpired && expired) continue;
     if (scope != null && !p.scopes.includes(scope)) continue;
+    const revoked = typeof isRevoked === "function" && Boolean(isRevoked(p.fingerprint));
     out.push({
       alias,
       suite: p.suite,
@@ -934,6 +1110,7 @@ export function listTrustedPeers(
       expiresAt: p.expiresAt ?? null,
       note: p.note ?? null,
       expired,
+      revoked,
     });
   }
   return out;
@@ -1906,4 +2083,590 @@ export function createChallengeVerifier({
     sweep,
     pendingCount: () => pending.size,
   });
+}
+
+// ---------------------------------------------------------------------------
+// ID5: Revocation Certificates (`*.revoke.json`), Dual-Signed Rotation
+// Certificates (`*.rotate.json`), & Local Fail-Closed CRL (`revoked.json`)
+// ---------------------------------------------------------------------------
+
+const idRevokeMessage = (s, body) => Buffer.from(`${s.domain}/${ID_REVOKE_PURPOSE}\n${canonical(body)}`, "utf8");
+const idRotateOldMessage = (s, body) => Buffer.from(`${s.domain}/${ID_ROTATE_OLD_PURPOSE}\n${canonical(body)}`, "utf8");
+const idRotateNewMessage = (s, body) => Buffer.from(`${s.domain}/${ID_ROTATE_NEW_PURPOSE}\n${canonical(body)}`, "utf8");
+
+export function validateRevocationReason(reason) {
+  if (typeof reason !== "string" || !REVOCATION_REASON_SET.has(reason)) {
+    throw new Error(
+      `invalid revocation reason "${reason}" (allowed: ${REVOCATION_REASONS.join(", ")})`,
+    );
+  }
+  return reason;
+}
+
+export function validateRotateReason(reason) {
+  if (typeof reason !== "string" || !ASCII_ROTATE_REASON_RE.test(reason) || reason.trim().length === 0) {
+    throw new Error(
+      `rotation reason must be a non-empty printable ASCII string (1..${MAX_ROTATE_REASON_LEN} chars, no control characters)`,
+    );
+  }
+  return reason;
+}
+
+// Create a self-signed ID5 revocation certificate (`*.revoke.json`) under
+// `keyflower/v2/id-revoke\n`. Can be published immediately or pre-generated
+// offline (`kf id revoke --prepare -o <file>`, mode 0600).
+export function createRevocationCert(
+  flower,
+  { reason = DEFAULT_REVOCATION_REASON, now = Date.now() } = {},
+) {
+  if (!flower || typeof flower !== "object") {
+    throw new TypeError("createRevocationCert requires a flower object");
+  }
+  const s = requireSigSuite(flower.suite);
+  if (!flower.identity || typeof flower.identity.pub !== "string" || typeof flower.identity.priv !== "string") {
+    throw new Error("this flower has no identity keypair (run kf migrate)");
+  }
+  assertCanonicalBase64(flower.identity.pub, "flower.identity.pub");
+  const cleanReason = validateRevocationReason(reason);
+  const revokedAt = new Date(resolveNowMs(now)).toISOString();
+
+  // Construct strictly from explicit public allowlist — never spread `flower`.
+  const body = {
+    v: s.id,
+    kind: ID_REVOKE_KIND,
+    identity: flower.identity.pub,
+    reason: cleanReason,
+    revokedAt,
+  };
+
+  assertNoForbiddenSecrets(body, { label: "revocation certificate" });
+
+  const sig = signWire(s, flower.identity.priv, idRevokeMessage(s, body));
+  const cert = { ...body, sig };
+
+  const bytes = Buffer.byteLength(JSON.stringify(cert), "utf8");
+  if (bytes > ID_REVOKE_MAX_BYTES) {
+    throw new RangeError(
+      `revocation certificate exceeds maximum size of ${ID_REVOKE_MAX_BYTES} bytes (got ${bytes})`,
+    );
+  }
+  return cert;
+}
+
+function validateRevocationCertStructure(doc) {
+  if (!isPlainObject(doc)) {
+    throw new Error("revocation certificate must be a JSON object");
+  }
+  assertNoForbiddenSecrets(doc, { label: "revocation certificate" });
+  if (Object.hasOwn(doc, "fingerprint")) {
+    throw new Error("revocation certificate must not carry a redundant fingerprint field (fingerprints are derived from identity)");
+  }
+  if (doc.kind !== ID_REVOKE_KIND) {
+    throw new Error(`unexpected revocation certificate kind "${doc.kind}" (expected "${ID_REVOKE_KIND}")`);
+  }
+  const s = requireSigSuite(doc.v);
+  assertCanonicalBase64(doc.identity, "identity");
+  validateRevocationReason(doc.reason);
+  parseUtcIso(doc.revokedAt, "revokedAt");
+  assertCanonicalBase64(doc.sig, "sig");
+  return { s };
+}
+
+// Strictly verify an ID5 revocation certificate (`*.revoke.json`).
+export function verifyRevocationCert(
+  certInput,
+  { expectFingerprint = null, expectIdentity = null } = {},
+) {
+  const doc = coerceBoundedObject(certInput, {
+    maxBytes: ID_REVOKE_MAX_BYTES,
+    label: "revocation certificate",
+  });
+  const { s } = validateRevocationCertStructure(doc);
+
+  // Strip ONLY `sig` before canonicalizing so no unauthenticated field can ride inside.
+  const { sig, ...body } = doc;
+  if (!verifyWire(s, body.identity, idRevokeMessage(s, body), sig)) {
+    throw new Error("revocation certificate signature is invalid (tampered, corrupt, or wrong key type)");
+  }
+
+  for (const k of Object.keys(body)) {
+    if (!REVOKE_BODY_KEYS.has(k)) {
+      throw new Error(`revocation certificate contains unexpected property "${k}"`);
+    }
+  }
+
+  const fp = fingerprint(s, body.identity);
+  if (expectFingerprint != null) {
+    const expectedNorm = normalizeFingerprint(expectFingerprint);
+    const actualNorm = normalizeFingerprint(fp);
+    if (actualNorm !== expectedNorm) {
+      throw new Error(`revocation certificate fingerprint is ${fp}, expected ${expectFingerprint}`);
+    }
+  }
+
+  if (expectIdentity != null) {
+    if (typeof expectIdentity !== "string" || body.identity !== expectIdentity) {
+      throw new Error(`revocation certificate public key does not match pinned identity (fingerprint ${fp})`);
+    }
+  }
+
+  return {
+    valid: true,
+    suite: s.id,
+    kind: body.kind,
+    identity: body.identity,
+    fingerprint: fp,
+    reason: body.reason,
+    revokedAt: body.revokedAt,
+    cert: {
+      v: body.v,
+      kind: body.kind,
+      identity: body.identity,
+      reason: body.reason,
+      revokedAt: body.revokedAt,
+      sig,
+    },
+  };
+}
+
+// Create a dual-signed ID5 rotation certificate (`*.rotate.json`) signed by
+// `oldFlower` under `keyflower/v2/id-rotate-old\n` and by `newFlower` under
+// `keyflower/v2/id-rotate-new\n`. Rejects identical keys or mismatched suites.
+export function createRotationCert(
+  oldFlower,
+  newFlower,
+  { reason = DEFAULT_ROTATE_REASON, now = Date.now() } = {},
+) {
+  if (!oldFlower || typeof oldFlower !== "object") {
+    throw new TypeError("createRotationCert requires an outgoing (old) flower object");
+  }
+  if (!newFlower || typeof newFlower !== "object") {
+    throw new TypeError("createRotationCert requires an incoming (new) flower object");
+  }
+  const sOld = requireSigSuite(oldFlower.suite);
+  const sNew = requireSigSuite(newFlower.suite);
+  if (sOld.id !== sNew.id) {
+    throw new Error(`rotation requires matching suites (old is v${sOld.id}, new is v${sNew.id})`);
+  }
+  if (!oldFlower.identity || typeof oldFlower.identity.pub !== "string" || typeof oldFlower.identity.priv !== "string") {
+    throw new Error("outgoing flower has no identity keypair (run kf migrate)");
+  }
+  if (!newFlower.identity || typeof newFlower.identity.pub !== "string" || typeof newFlower.identity.priv !== "string") {
+    throw new Error("incoming flower has no identity keypair (run kf migrate)");
+  }
+  assertCanonicalBase64(oldFlower.identity.pub, "oldFlower.identity.pub");
+  assertCanonicalBase64(newFlower.identity.pub, "newFlower.identity.pub");
+  if (oldFlower.identity.pub === newFlower.identity.pub) {
+    throw new Error("rotation certificate requires distinct oldIdentity and newIdentity");
+  }
+  const oldFp = fingerprint(sOld, oldFlower.identity.pub);
+  const newFp = fingerprint(sNew, newFlower.identity.pub);
+  if (normalizeFingerprint(oldFp) === normalizeFingerprint(newFp)) {
+    throw new Error("rotation certificate requires distinct old and new identity fingerprints");
+  }
+
+  let cleanReason;
+  if (reason !== undefined) {
+    if (reason === null) {
+      throw new TypeError("reason must be omitted when unset (never null)");
+    }
+    cleanReason = validateRotateReason(reason);
+  }
+  const rotatedAt = new Date(resolveNowMs(now)).toISOString();
+
+  // Construct strictly from explicit public allowlist — never spread flowers.
+  const body = {
+    v: sOld.id,
+    kind: ID_ROTATE_KIND,
+    oldIdentity: oldFlower.identity.pub,
+    newIdentity: newFlower.identity.pub,
+    rotatedAt,
+    ...(cleanReason !== undefined ? { reason: cleanReason } : {}),
+  };
+
+  assertNoForbiddenSecrets(body, { label: "rotation certificate" });
+
+  const oldSig = signWire(sOld, oldFlower.identity.priv, idRotateOldMessage(sOld, body));
+  const newSig = signWire(sNew, newFlower.identity.priv, idRotateNewMessage(sNew, body));
+  const cert = { ...body, oldSig, newSig };
+
+  const bytes = Buffer.byteLength(JSON.stringify(cert), "utf8");
+  if (bytes > ID_ROTATE_MAX_BYTES) {
+    throw new RangeError(
+      `rotation certificate exceeds maximum size of ${ID_ROTATE_MAX_BYTES} bytes (got ${bytes})`,
+    );
+  }
+  return cert;
+}
+
+function validateRotationCertStructure(doc) {
+  if (!isPlainObject(doc)) {
+    throw new Error("rotation certificate must be a JSON object");
+  }
+  assertNoForbiddenSecrets(doc, { label: "rotation certificate" });
+  for (const redundant of ["fingerprint", "oldFingerprint", "newFingerprint"]) {
+    if (Object.hasOwn(doc, redundant)) {
+      throw new Error(`rotation certificate must not carry a redundant ${redundant} field (fingerprints are derived from identities)`);
+    }
+  }
+  if (doc.kind !== ID_ROTATE_KIND) {
+    throw new Error(`unexpected rotation certificate kind "${doc.kind}" (expected "${ID_ROTATE_KIND}")`);
+  }
+  const s = requireSigSuite(doc.v);
+  assertCanonicalBase64(doc.oldIdentity, "oldIdentity");
+  assertCanonicalBase64(doc.newIdentity, "newIdentity");
+  if (doc.oldIdentity === doc.newIdentity) {
+    throw new Error("rotation certificate must not have identical oldIdentity and newIdentity");
+  }
+  parseUtcIso(doc.rotatedAt, "rotatedAt");
+  if (Object.hasOwn(doc, "reason")) {
+    validateRotateReason(doc.reason);
+  }
+  assertCanonicalBase64(doc.oldSig, "oldSig");
+  assertCanonicalBase64(doc.newSig, "newSig");
+  return { s };
+}
+
+// Strictly verify a dual-signed ID5 rotation certificate (`*.rotate.json`).
+// Enforces distinct role prefixes (`id-rotate-old` / `id-rotate-new`), distinct
+// keys, and CRL checks (a `"compromised"` outgoing key invalidates rotation;
+// any revoked incoming key is rejected).
+export function verifyRotationCert(
+  certInput,
+  {
+    expectOldFingerprint = null,
+    expectOldIdentity = null,
+    expectNewFingerprint = null,
+    expectNewIdentity = null,
+    crl = null,
+    isRevoked = null,
+    isCompromised = null,
+  } = {},
+) {
+  const doc = coerceBoundedObject(certInput, {
+    maxBytes: ID_ROTATE_MAX_BYTES,
+    label: "rotation certificate",
+  });
+  const { s } = validateRotationCertStructure(doc);
+
+  // Strip ONLY `oldSig` and `newSig` so no unauthenticated field can ride inside.
+  const { oldSig, newSig, ...body } = doc;
+  if (!verifyWire(s, body.oldIdentity, idRotateOldMessage(s, body), oldSig)) {
+    throw new Error("rotation certificate oldSig is invalid (tampered, wrong role prefix, or wrong key type)");
+  }
+  if (!verifyWire(s, body.newIdentity, idRotateNewMessage(s, body), newSig)) {
+    throw new Error("rotation certificate newSig is invalid (tampered, wrong role prefix, or wrong key type)");
+  }
+
+  for (const k of Object.keys(body)) {
+    if (!ROTATE_BODY_KEYS.has(k)) {
+      throw new Error(`rotation certificate contains unexpected property "${k}"`);
+    }
+  }
+
+  const oldFp = fingerprint(s, body.oldIdentity);
+  const newFp = fingerprint(s, body.newIdentity);
+  if (normalizeFingerprint(oldFp) === normalizeFingerprint(newFp)) {
+    throw new Error("rotation certificate old and new identities produce the same fingerprint");
+  }
+
+  if (crl != null) {
+    const cleanCrl = parseCrl(crl);
+    const oldRev = getRevocationEntry(cleanCrl, oldFp);
+    if (oldRev && oldRev.reason === "compromised") {
+      throw new Error(
+        `rotation certificate invalidated: outgoing identity ${oldFp} is revoked as compromised`,
+      );
+    }
+    const newRev = getRevocationEntry(cleanCrl, newFp);
+    if (newRev) {
+      throw new Error(
+        `rotation certificate rejected: incoming identity ${newFp} is revoked (${newRev.reason})`,
+      );
+    }
+  }
+
+  if (typeof isCompromised === "function") {
+    if (isCompromised(oldFp)) {
+      throw new Error(`rotation certificate invalidated: outgoing identity ${oldFp} is compromised`);
+    }
+    if (isCompromised(newFp)) {
+      throw new Error(`rotation certificate rejected: incoming identity ${newFp} is compromised`);
+    }
+  }
+
+  if (typeof isRevoked === "function" && isRevoked(newFp)) {
+    throw new Error(`rotation certificate rejected: incoming identity ${newFp} is revoked`);
+  }
+
+  if (expectOldFingerprint != null) {
+    if (normalizeFingerprint(oldFp) !== normalizeFingerprint(expectOldFingerprint)) {
+      throw new Error(`rotation outgoing fingerprint is ${oldFp}, expected ${expectOldFingerprint}`);
+    }
+  }
+  if (expectOldIdentity != null) {
+    if (typeof expectOldIdentity !== "string" || body.oldIdentity !== expectOldIdentity) {
+      throw new Error(`rotation outgoing public key does not match pinned identity (fingerprint ${oldFp})`);
+    }
+  }
+  if (expectNewFingerprint != null) {
+    if (normalizeFingerprint(newFp) !== normalizeFingerprint(expectNewFingerprint)) {
+      throw new Error(`rotation incoming fingerprint is ${newFp}, expected ${expectNewFingerprint}`);
+    }
+  }
+  if (expectNewIdentity != null) {
+    if (typeof expectNewIdentity !== "string" || body.newIdentity !== expectNewIdentity) {
+      throw new Error(`rotation incoming public key does not match pinned identity (fingerprint ${newFp})`);
+    }
+  }
+
+  return {
+    valid: true,
+    suite: s.id,
+    kind: body.kind,
+    oldIdentity: body.oldIdentity,
+    oldFingerprint: oldFp,
+    newIdentity: body.newIdentity,
+    newFingerprint: newFp,
+    rotatedAt: body.rotatedAt,
+    reason: body.reason ?? null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Local Fail-Closed CRL (`<KEYFLOWER_HOME>/revoked.json`, mode 0600, atomic)
+// ---------------------------------------------------------------------------
+
+export function createCrl() {
+  return {
+    v: CRL_VERSION,
+    kind: CRL_KIND,
+    revoked: {},
+  };
+}
+
+function normalizeCrlEntry(normKey, entry) {
+  if (typeof normKey !== "string" || !FINGERPRINT_HEX_RE.test(normKey)) {
+    throw new Error(`CRL key "${normKey}" must be a normalized 32-char lowercase hex fingerprint`);
+  }
+  if (!isPlainObject(entry)) {
+    throw new Error(`CRL entry "${normKey}" must be a plain object`);
+  }
+  assertNoForbiddenSecrets(entry, { label: `CRL entry "${normKey}"` });
+  for (const k of Object.keys(entry)) {
+    if (!CRL_ENTRY_KEYS.has(k)) {
+      throw new Error(`CRL entry "${normKey}" contains unexpected property "${k}"`);
+    }
+  }
+
+  const verified = verifyRevocationCert(entry.cert);
+  const derivedNorm = normalizeFingerprint(verified.fingerprint);
+  if (derivedNorm !== normKey) {
+    throw new Error(`CRL entry "${normKey}" certificate fingerprint ${verified.fingerprint} does not match its key`);
+  }
+  if (entry.suite !== verified.suite) {
+    throw new Error(`CRL entry "${normKey}" suite v${entry.suite} does not match its signed certificate (v${verified.suite})`);
+  }
+  if (entry.identity !== verified.identity) {
+    throw new Error(`CRL entry "${normKey}" identity does not match its signed certificate`);
+  }
+  if (typeof entry.fingerprint !== "string" || normalizeFingerprint(entry.fingerprint) !== normKey) {
+    throw new Error(`CRL entry "${normKey}" fingerprint does not match its signed certificate`);
+  }
+  if (entry.reason !== verified.reason) {
+    throw new Error(`CRL entry "${normKey}" reason "${entry.reason}" does not match its signed certificate ("${verified.reason}")`);
+  }
+  if (entry.revokedAt !== verified.revokedAt) {
+    throw new Error(`CRL entry "${normKey}" revokedAt does not match its signed certificate`);
+  }
+  parseUtcIso(entry.importedAt, `revoked.${normKey}.importedAt`);
+
+  return {
+    suite: verified.suite,
+    identity: verified.identity,
+    fingerprint: verified.fingerprint,
+    reason: verified.reason,
+    revokedAt: verified.revokedAt,
+    importedAt: entry.importedAt,
+    cert: verified.cert,
+  };
+}
+
+// Parse and strictly validate a local CRL (JSON string, Buffer, or object).
+// Enforces 2 MiB ceiling before JSON.parse, prototype-pollution & zero-secret
+// guards, and cryptographically re-verifies every stored revocation tombstone.
+export function parseCrl(crlInput) {
+  const obj = coerceBoundedObject(crlInput, {
+    maxBytes: CRL_MAX_BYTES,
+    label: "revocation list",
+  });
+  if (!isPlainObject(obj)) {
+    throw new Error("revocation list must be a JSON object");
+  }
+  assertNoForbiddenSecrets(obj, { label: "revocation list" });
+  for (const k of Object.keys(obj)) {
+    if (!CRL_TOP_KEYS.has(k)) {
+      throw new Error(`revocation list contains unexpected property "${k}"`);
+    }
+  }
+  if (obj.v !== CRL_VERSION) {
+    throw new Error(`unsupported revocation list version "${obj.v}" (expected ${CRL_VERSION})`);
+  }
+  if (obj.kind !== CRL_KIND) {
+    throw new Error(`unexpected revocation list kind "${obj.kind}" (expected "${CRL_KIND}")`);
+  }
+  if (!isPlainObject(obj.revoked)) {
+    throw new Error("revocation list revoked map must be a plain object");
+  }
+
+  const revoked = {};
+  for (const key of Object.keys(obj.revoked).sort()) {
+    revoked[key] = normalizeCrlEntry(key, obj.revoked[key]);
+  }
+  return {
+    v: CRL_VERSION,
+    kind: CRL_KIND,
+    revoked,
+  };
+}
+
+export function serializeCrl(crl) {
+  const clean = parseCrl(crl);
+  const text = JSON.stringify(clean, null, 2) + "\n";
+  const bytes = Buffer.byteLength(text, "utf8");
+  if (bytes > CRL_MAX_BYTES) {
+    throw new RangeError(`serialized revocation list exceeds maximum size of ${CRL_MAX_BYTES} bytes (got ${bytes})`);
+  }
+  return text;
+}
+
+// Load a local CRL from disk. Returns an empty CRL if the file does not exist
+// yet; fails closed on oversized, unreadable, corrupt, or forged tombstones.
+export function loadCrl(crlPath) {
+  let st;
+  try {
+    st = statSync(crlPath);
+  } catch (err) {
+    if (err && err.code === "ENOENT") return createCrl();
+    throw new Error(`cannot read revocation list at ${crlPath}: ${err?.message || String(err)}`);
+  }
+  if (st.size > CRL_MAX_BYTES) {
+    throw new RangeError(`revocation list at ${crlPath} exceeds maximum size of ${CRL_MAX_BYTES} bytes (got ${st.size})`);
+  }
+  const raw = readFileSync(crlPath);
+  return parseCrl(raw);
+}
+
+// Persist a local CRL atomically with mode 0600 via src/fs.mjs.
+export function saveCrl(crlPath, crl) {
+  const text = serializeCrl(crl);
+  writeAtomic(crlPath, text, 0o600);
+}
+
+// Verify and import a signed revocation certificate into a local CRL.
+// Preserves `"compromised"` precedence: a `"compromised"` tombstone can never
+// be downgraded to a non-compromised reason by a later certificate.
+export function importRevocation(
+  crl,
+  certInput,
+  { expectFingerprint = null, now = Date.now() } = {},
+) {
+  const cleanCrl = parseCrl(crl);
+  const verified = verifyRevocationCert(certInput, { expectFingerprint });
+  const normFp = normalizeFingerprint(verified.fingerprint);
+  const importedAt = new Date(resolveNowMs(now)).toISOString();
+
+  const existing = Object.hasOwn(cleanCrl.revoked, normFp) ? cleanCrl.revoked[normFp] : null;
+  let action = "added";
+  let entry;
+
+  if (existing) {
+    if (existing.reason === "compromised" && verified.reason !== "compromised") {
+      // Never downgrade a compromise tombstone.
+      return {
+        crl: cleanCrl,
+        action: "kept-compromised",
+        fingerprint: existing.fingerprint,
+        normFingerprint: normFp,
+        entry: existing,
+      };
+    }
+    if (existing.reason === verified.reason && existing.revokedAt === verified.revokedAt) {
+      return {
+        crl: cleanCrl,
+        action: "already-revoked",
+        fingerprint: existing.fingerprint,
+        normFingerprint: normFp,
+        entry: existing,
+      };
+    }
+    action = verified.reason === "compromised" && existing.reason !== "compromised"
+      ? "upgraded"
+      : "updated";
+  }
+
+  entry = {
+    suite: verified.suite,
+    identity: verified.identity,
+    fingerprint: verified.fingerprint,
+    reason: verified.reason,
+    revokedAt: verified.revokedAt,
+    importedAt,
+    cert: verified.cert,
+  };
+
+  const nextRevoked = { ...cleanCrl.revoked, [normFp]: entry };
+  const nextCrl = parseCrl({
+    v: CRL_VERSION,
+    kind: CRL_KIND,
+    revoked: nextRevoked,
+  });
+
+  return {
+    crl: nextCrl,
+    action,
+    fingerprint: verified.fingerprint,
+    normFingerprint: normFp,
+    entry: nextCrl.revoked[normFp],
+  };
+}
+
+export function getRevocationEntry(crl, fp) {
+  if (!crl || !isPlainObject(crl.revoked)) {
+    throw new TypeError("getRevocationEntry requires a valid CRL object");
+  }
+  const norm = normalizeFingerprint(fp);
+  return Object.hasOwn(crl.revoked, norm) ? crl.revoked[norm] : null;
+}
+
+export function isFingerprintRevoked(crl, fp) {
+  return getRevocationEntry(crl, fp) !== null;
+}
+
+export function isFingerprintCompromised(crl, fp) {
+  const entry = getRevocationEntry(crl, fp);
+  return entry !== null && entry.reason === "compromised";
+}
+
+export function createRevocationChecker(crl) {
+  const cleanCrl = parseCrl(crl);
+  return (fp) => isFingerprintRevoked(cleanCrl, fp);
+}
+
+export function listRevocations(crl) {
+  const cleanCrl = parseCrl(crl);
+  const out = [];
+  for (const normFp of Object.keys(cleanCrl.revoked).sort()) {
+    const r = cleanCrl.revoked[normFp];
+    out.push({
+      fingerprint: r.fingerprint,
+      normFingerprint: normFp,
+      suite: r.suite,
+      identity: r.identity,
+      reason: r.reason,
+      revokedAt: r.revokedAt,
+      importedAt: r.importedAt,
+    });
+  }
+  return out;
 }

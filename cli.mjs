@@ -75,6 +75,11 @@ import {
   DEFAULT_SIGN_CONTEXT,
   ID_CHALLENGE_MAX_BYTES,
   ID_PROOF_MAX_BYTES,
+  ID_REVOKE_MAX_BYTES,
+  ID_ROTATE_MAX_BYTES,
+  REVOCATION_REASONS,
+  DEFAULT_REVOCATION_REASON,
+  DEFAULT_ROTATE_REASON,
   TRUST_SCOPES,
   exportIdentityCard,
   verifyIdentityCard,
@@ -82,6 +87,7 @@ import {
   loadTrustStore,
   saveTrustStore,
   trustPeer,
+  rotateTrustedPeer,
   untrustPeer,
   listTrustedPeers,
   resolveExpectTarget,
@@ -90,6 +96,16 @@ import {
   createChallenge,
   proveChallenge,
   verifyChallengeProof,
+  createRevocationCert,
+  verifyRevocationCert,
+  createRotationCert,
+  verifyRotationCert,
+  loadCrl,
+  saveCrl,
+  importRevocation,
+  getRevocationEntry,
+  isFingerprintRevoked,
+  listRevocations,
 } from "./identity.mjs";
 import { openTunnelSession, DEFAULT_MAX_FRAME_BYTES } from "./src/tunnel-session.mjs";
 import { createReliableSession } from "./tunnel/reliable-frame.mjs";
@@ -120,6 +136,7 @@ const DEFAULT_FILE = join(HOME, "default.flower");
 const DEFAULT_SESSION = join(HOME, "default.session");
 const DEFAULT_GARDEN = join(HOME, "garden");
 const DEFAULT_TRUST_STORE = join(HOME, "trusted.json");
+const DEFAULT_CRL = join(HOME, "revoked.json");
 
 const die = (msg) => { console.error(`kf: ${msg}`); process.exit(1); };
 const ok = (msg) => console.log(`🌼 ${msg}`);
@@ -128,13 +145,42 @@ function trustStorePathFor(opts) {
   return resolve(opts["trust-store"] || DEFAULT_TRUST_STORE);
 }
 
-// Resolve `--expect <FPR | @alias>` with fail-closed canonical scope checks.
+function crlPathFor(opts) {
+  return resolve(opts.crl || DEFAULT_CRL);
+}
+
+function loadCliCrl(opts) {
+  const p = crlPathFor(opts);
+  try { return loadCrl(p); }
+  catch (e) { die(e?.message || String(e)); }
+}
+
+function cliRevocationChecker(opts) {
+  const crl = loadCliCrl(opts);
+  return {
+    crl,
+    isRevoked: (fp) => isFingerprintRevoked(crl, fp),
+  };
+}
+
+function assertNotRevokedCli(opts, fp, label = "peer identity") {
+  if (!fp) return;
+  const crl = loadCliCrl(opts);
+  const entry = getRevocationEntry(crl, fp);
+  if (entry) {
+    die(`${label} ${entry.fingerprint} is revoked (${entry.reason}, revokedAt ${entry.revokedAt})`);
+  }
+}
+
+// Resolve `--expect <FPR | @alias>` with fail-closed canonical scope and CRL checks.
 function resolveCliExpect(opts, scope) {
   if (opts.expect == null) return null;
+  const { isRevoked } = cliRevocationChecker(opts);
   try {
     return resolveExpectTarget(opts.expect, {
       scope,
       trustStorePath: trustStorePathFor(opts),
+      isRevoked,
     });
   } catch (e) {
     die(e?.message || String(e));
@@ -452,7 +498,7 @@ function parse(argv) {
   const boolFlags = new Set([
     "force", "hybrid", "help", "no-reconnect", "json", "strict", "epoch", "bind", "repl", "scrub",
     "tls", "tls-request-cert", "tls-insecure",
-    "own-passphrase", "no-garden-policy", "allow-batch", "allow-expired",
+    "own-passphrase", "no-garden-policy", "allow-batch", "allow-expired", "prepare",
   ]);
   const multiFlags = new Set(["claim"]);
   for (let i = 0; i < argv.length; i++) {
@@ -544,6 +590,7 @@ function openOrInitTunnel({
   passphrase,
   invitePath,
   expect,
+  isRevoked = null,
   hybrid,
   force,
   maxFrameBytes,
@@ -601,6 +648,12 @@ function openOrInitTunnel({
       invite = defaultInvite;
     } else {
       die(`${label} requires --invite <responder-invite.json> when starting a new session`);
+    }
+    if (getSuite(flower.suite).sig && typeof isRevoked === "function") {
+      const invFp = identityFingerprint(invite);
+      if (invFp && isRevoked(invFp)) {
+        die(`${label} invite signer ${invFp} is revoked`);
+      }
     }
     let created;
     try {
@@ -690,14 +743,32 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
                                                             exact audience, TTL, optional challenge/binding, and signer
                                                             pin (@alias requires scope: auth; use createChallengeVerifier
                                                             in long-lived services for single-use nonce replay defense)
-  kf id trust <alias> <card.id.json | -> [--scopes pollen,tunnel,sign,auth] [--expires ISO | --expires-days N]
-        [--note TEXT] [--expect FPR] [--trust-store FILE] [--force] [--json]
+  kf id trust <alias> [<card.id.json | ->] [--rotation CERT.rotate.json] [--scopes pollen,tunnel,sign,auth]
+        [--expires ISO | --expires-days N] [--note TEXT] [--expect FPR]
+        [--trust-store FILE] [--crl FILE] [--force] [--json]
                                                             verify and pin a public identity card under @alias in
-                                                            trusted.json (0600, atomic; refuses silent overwrite
-                                                            with a different key unless --force)
-  kf id list [--scope pollen|tunnel|sign|auth] [--trust-store FILE] [--json]
-                                                            list pinned peers in the local trust store
+                                                            trusted.json (0600, atomic; refuses revoked keys and
+                                                            silent overwrite unless --force or valid --rotation)
+  kf id list [--scope pollen|tunnel|sign|auth] [--trust-store FILE] [--crl FILE] [--json]
+                                                            list pinned peers in the local trust store (flags revoked)
   kf id untrust <alias> [--trust-store FILE] [--json]       remove a pinned peer alias from trusted.json
+  kf id revoke [--reason compromised|retired|superseded|unspecified] [--prepare] [-o OUT.revoke.json | -o -]
+        [-f FILE] [--json]                                  sign a revocation certificate (keyflower/v2/id-revoke;
+                                                            --prepare writes mode 0600 for offline safekeeping)
+  kf id rotate [--old OLD.flower] --new NEW.flower [--reason TEXT] [-o OUT.rotate.json | -o -] [--json]
+                                                            create a dual-signed key rotation certificate (0644;
+                                                            old flower defaults to -f; new passphrase uses
+                                                            KEYFLOWER_NEW_PASSPHRASE or falls back to KEYFLOWER_PASSPHRASE)
+  kf id verify-rotation <cert.rotate.json | -> [--expect-old FPR|@alias] [--expect-new FPR|@alias]
+        [--trust-store FILE] [--crl FILE] [--json]          strictly verify a dual-signed rotation certificate
+                                                            (rejects compromised outgoing keys or revoked incoming keys)
+  kf id crl import <cert.revoke.json | -> [--expect FPR] [--crl FILE] [--json]
+  kf id crl list [--crl FILE] [--json]
+  kf id crl check <FPR|@alias> [--trust-store FILE] [--crl FILE] [--json]
+  kf id crl verify <cert.revoke.json | -> [--expect FPR] [--json]
+                                                            manage the fail-closed local CRL (revoked.json, 0600;
+                                                            revoked fingerprints override trusted.json, garden.json,
+                                                            and --expect across all kf commands)
   kf passwd [-f FILE]                                       re-wrap under a new passphrase
   kf migrate [-f FILE]                                      upgrade a v1 flower to suite v2 (CNSA 2.0)
   kf reseal <file.kf>... [-o OUT] [-f FILE]                 re-encrypt sealed files under the current storage key
@@ -744,8 +815,9 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
   kf garden status|list [--json] [-d DIR]                   show plots, health/wilting alerts & topology (public)
   kf garden view [--json] [-d DIR]                          public garden descriptor & garden.html#g= viewer URL
   kf garden rotate <name> [-d DIR]                          rotate a plot's L2 storage key (relieves wilting)
-  kf garden retire <name> [--scrub] [--retire-session FILE] [--policy FILE] [-d DIR]
-                                                            retire a plot, advance epoch, scrub links & sessions,
+  kf garden retire <name> [--scrub] [--emit-revocation OUT.revoke.json [--reason R]]
+        [--retire-session FILE] [--policy FILE] [-d DIR]    retire a plot, optionally emit a signed revocation cert
+                                                            before scrubbing, advance epoch, scrub links & sessions,
                                                             and revoke its fingerprint from garden/external policies
   kf garden live [--interval MS] [--migrate-ms MS] [--poll-ms MS] [--resend-after N]
         [--ticks N] [--migrations N] [--transport filedrop|memory] [--repl] [--json] [-d DIR]
@@ -794,6 +866,7 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
 Default flower file:   ${DEFAULT_FILE}  (override with -f)
 Default chat session:  ${DEFAULT_SESSION}  (override with -s)
 Default trust store:   ${DEFAULT_TRUST_STORE}  (override with --trust-store)
+Default local CRL:     ${DEFAULT_CRL}  (override with --crl)
 Passphrase: prompted with no echo, or via KEYFLOWER_PASSPHRASE.
 Chat and tunnel sessions need two flowers that have already pollinated (shared root);
 a v2 responder signs its prekey invite with its ML-DSA-87 identity and the initiator
@@ -813,6 +886,7 @@ async function resolveNetEndpointContext({ isMcp, opts, file, sessionFile, label
   if (opts["no-garden-policy"] && !isMcp) die("--no-garden-policy is supported on kf mcp serve|connect");
 
   const resolvedExpect = resolveCliExpect(opts, "tunnel");
+  const { isRevoked } = cliRevocationChecker(opts);
 
   if (!gardenMode) {
     let policy = null;
@@ -829,6 +903,7 @@ async function resolveNetEndpointContext({ isMcp, opts, file, sessionFile, label
       passphrase: pass,
       sessionFile,
       expect: resolvedExpect?.fingerprint ?? null,
+      isRevoked,
       policy,
       policySource: policy ? "file" : null,
       sharedRoot: null,
@@ -845,7 +920,7 @@ async function resolveNetEndpointContext({ isMcp, opts, file, sessionFile, label
   const pass = await promptPlotPassphrase(opts.plot);
   let ep;
   try {
-    ep = openGardenTunnelEndpoint(gardenDir, opts.plot, opts.peer, pass);
+    ep = openGardenTunnelEndpoint(gardenDir, opts.plot, opts.peer, pass, { isRevoked });
   } catch (e) {
     die(e?.message || String(e));
   }
@@ -875,6 +950,7 @@ async function resolveNetEndpointContext({ isMcp, opts, file, sessionFile, label
     passphrase: ep.passphrase,
     sessionFile: effectiveSession,
     expect: effectiveExpect,
+    isRevoked,
     policy,
     policySource,
     sharedRoot: ep.tunnelRoot,
@@ -925,6 +1001,7 @@ async function runNetListenerCmd({
     passphrase: ctx.passphrase,
     invitePath: opts.invite || null,
     expect: ctx.expect,
+    isRevoked: ctx.isRevoked,
     hybrid: !!opts.hybrid,
     force: !!opts.force,
     maxFrameBytes,
@@ -1026,6 +1103,7 @@ async function runNetClientCmd({
     passphrase: ctx.passphrase,
     invitePath: opts.invite || null,
     expect: ctx.expect,
+    isRevoked: ctx.isRevoked,
     hybrid: false,
     force: !!opts.force,
     maxFrameBytes,
@@ -1360,6 +1438,7 @@ async function main() {
         catch { die(`cannot read own pollen at ${opts.own}`); }
       }
       const peerFp = identityFingerprint(peer);
+      assertNotRevokedCli(opts, peerFp, "peer pollen signer");
       if (resolvedExpect?.identity && peer?.identity && peer.identity !== resolvedExpect.identity) {
         die(`peer identity public key does not match pinned alias "@${resolvedExpect.alias}"`);
       }
@@ -1529,6 +1608,7 @@ async function main() {
           die(`peer pollen at ${opts.peer} has a missing or invalid signature`);
         }
         peerFp = identityFingerprint(peer);
+        assertNotRevokedCli(opts, peerFp, "live migration peer");
         if (resolvedExpect) {
           if (!peerFp || normalizeFpr(peerFp) !== normalizeFpr(resolvedExpect.fingerprint)) {
             die(`peer identity fingerprint is ${peerFp ?? "missing"}, expected ${resolvedExpect.fingerprint}`);
@@ -1881,13 +1961,16 @@ async function main() {
             if (resolvedExpect && !s.sig) {
               die(`--expect requires a signed suite (v2+); ${s.label} invites are unsigned`);
             }
-            if (s.sig && resolvedExpect) {
+            if (s.sig) {
               const invFp = identityFingerprint(inv);
-              if (!invFp || normalizeFpr(invFp) !== normalizeFpr(resolvedExpect.fingerprint)) {
-                die(`invite is signed by ${invFp ?? "an unknown identity"}, expected ${resolvedExpect.fingerprint}`);
-              }
-              if (resolvedExpect.identity && inv.identity !== resolvedExpect.identity) {
-                die(`invite public key does not match pinned alias "@${resolvedExpect.alias}"`);
+              assertNotRevokedCli(opts, invFp, "chat invite signer");
+              if (resolvedExpect) {
+                if (!invFp || normalizeFpr(invFp) !== normalizeFpr(resolvedExpect.fingerprint)) {
+                  die(`invite is signed by ${invFp ?? "an unknown identity"}, expected ${resolvedExpect.fingerprint}`);
+                }
+                if (resolvedExpect.identity && inv.identity !== resolvedExpect.identity) {
+                  die(`invite public key does not match pinned alias "@${resolvedExpect.alias}"`);
+                }
               }
             }
             // v2: initInitiator verifies the bundle signature; v1: pass the raw key.
@@ -2126,6 +2209,7 @@ async function main() {
             let peerPollen;
             try { peerPollen = JSON.parse(readFileSync(opts.peer, "utf8")); }
             catch { die(`cannot read peer pollen at ${opts.peer}`); }
+            assertNotRevokedCli(opts, identityFingerprint(peerPollen), "external peer pollen signer");
             if (resolvedExpect?.identity && peerPollen?.identity && peerPollen.identity !== resolvedExpect.identity) {
               die(`peer identity public key does not match pinned alias "@${resolvedExpect.alias}"`);
             }
@@ -2356,7 +2440,11 @@ async function main() {
           const plotName = pos[1];
           if (!plotName) die("garden retire needs a plot name (e.g. kf garden retire task-a --scrub)");
           const hasPlotEnv = process.env[plotEnvVar(plotName)] != null || process.env.KEYFLOWER_PASSPHRASE != null;
-          const emergencyScrub = !!(opts.scrub && opts.force && !hasPlotEnv && !process.stdin.isTTY);
+          const emitRevocation = opts["emit-revocation"] ?? null;
+          const emergencyScrub = !!(opts.scrub && opts.force && !emitRevocation && !hasPlotEnv && !process.stdin.isTTY);
+          if (emitRevocation && !hasPlotEnv && !process.stdin.isTTY) {
+            die(`garden retire --emit-revocation requires the plot passphrase to sign the revocation certificate`);
+          }
           const pass = emergencyScrub ? null : await promptPlotPassphrase(plotName, `Passphrase for plot "${plotName}": `);
           const retireSessions = opts["retire-session"] ? [opts["retire-session"]] : [];
           const policyPaths = opts.policy ? [opts.policy] : [];
@@ -2366,11 +2454,14 @@ async function main() {
               scrub: !!opts.scrub,
               retireSessions,
               policyPaths,
+              ...(emitRevocation !== null ? { emitRevocation } : {}),
+              ...(opts.reason !== undefined ? { revocationReason: opts.reason } : {}),
             });
           } catch (e) { die(e?.message || String(e)); }
           const details = [
             `removed ${res.removedEdges.length} link(s)`,
             res.scrubbedFlower ? "scrubbed flower file" : "advanced task epoch",
+            res.revocationFile ? `emitted revocation cert → ${res.revocationFile}` : null,
             res.scrubbedSessions.length ? `scrubbed ${res.scrubbedSessions.length} session file(s)` : null,
             res.revokedPolicies.length ? `revoked from ${res.revokedPolicies.length} policy file(s)` : null,
           ].filter(Boolean).join(", ");
@@ -2719,11 +2810,12 @@ async function main() {
           const src = pos[1];
           if (!src) die("id inspect needs a card file (or - for stdin)");
           const raw = readBoundedArtifact(src, ID_CARD_MAX_BYTES, "identity card");
+          const { isRevoked } = cliRevocationChecker(opts);
           let info;
-          try { info = inspectIdentityCard(raw); }
+          try { info = inspectIdentityCard(raw, { isRevoked }); }
           catch (e) { die(e?.message || String(e)); }
 
-          const allowed = info.valid || (!!opts["allow-expired"] && info.signatureValid && info.expired);
+          const allowed = info.valid || (!!opts["allow-expired"] && info.signatureValid && info.expired && !info.revoked);
           if (opts.json) {
             console.log(JSON.stringify(info, null, 2));
           } else {
@@ -2736,9 +2828,11 @@ async function main() {
               : "none";
             const statusText = info.valid
               ? "valid"
-              : (info.signatureValid && info.expired
-                ? `EXPIRED (${info.expiresAt})`
-                : `INVALID (${info.error || "failed verification"})`);
+              : (info.revoked
+                ? "REVOKED (local CRL)"
+                : (info.signatureValid && info.expired
+                  ? `EXPIRED (${info.expiresAt})`
+                  : `INVALID (${info.error || "failed verification"})`));
             console.log(
               `kind:        ${info.kind ?? "unknown"}\n` +
               `suite:       ${suiteText}\n` +
@@ -2748,6 +2842,7 @@ async function main() {
               `expiresAt:   ${info.expiresAt ?? "none"}\n` +
               `claims:      ${claimsText}\n` +
               `signature:   ${info.signatureValid ? "valid" : "INVALID"}\n` +
+              `revoked:     ${info.revoked ? "YES" : "no"}\n` +
               `status:      ${statusText}`
             );
           }
@@ -2832,6 +2927,7 @@ async function main() {
             }
 
             const resolvedExpect = resolveCliExpect(opts, "sign");
+            const { isRevoked } = cliRevocationChecker(opts);
             const rawSig = readBoundedArtifact(sigSrc, DETACHED_SIG_MAX_BYTES, "detached signature");
             const expectedContext = opts.context !== undefined ? opts.context : DEFAULT_SIGN_CONTEXT;
             const stream = payloadSrc === "-" ? process.stdin : createReadStream(payloadSrc);
@@ -2841,6 +2937,7 @@ async function main() {
                 expectedContext,
                 expectFingerprint: resolvedExpect?.fingerprint ?? null,
                 expectIdentity: resolvedExpect?.identity ?? null,
+                isRevoked,
               });
             } catch (e) {
               if (payloadSrc !== "-" && typeof stream.destroy === "function") stream.destroy();
@@ -2865,12 +2962,14 @@ async function main() {
           const src = pos[1];
           if (!src) die("id verify needs a card file (or - for stdin), or <file> --sig <file.kfsig>");
           const resolvedExpect = resolveCliExpect(opts, "sign");
+          const { isRevoked } = cliRevocationChecker(opts);
           const raw = readBoundedArtifact(src, ID_CARD_MAX_BYTES, "identity card");
           let res;
           try {
             res = verifyIdentityCard(raw, {
               expectFingerprint: resolvedExpect?.fingerprint ?? null,
               expectIdentity: resolvedExpect?.identity ?? null,
+              isRevoked,
             });
           } catch (e) {
             const msg = e?.message || String(e);
@@ -2998,6 +3097,7 @@ async function main() {
           }
 
           const resolvedExpect = resolveCliExpect(opts, "auth");
+          const { isRevoked } = cliRevocationChecker(opts);
           const rawProof = readBoundedArtifact(proofSrc, ID_PROOF_MAX_BYTES, "identity proof");
           const rawChallenge = opts.challenge !== undefined
             ? readBoundedArtifact(opts.challenge, ID_CHALLENGE_MAX_BYTES, "identity challenge")
@@ -3012,6 +3112,7 @@ async function main() {
               ...(opts.binding !== undefined ? { binding: opts.binding } : {}),
               expectFingerprint: resolvedExpect?.fingerprint ?? null,
               expectIdentity: resolvedExpect?.identity ?? null,
+              isRevoked,
               ...(clockSkewSec !== undefined ? { clockSkewSec } : {}),
             });
           } catch (e) { die(e?.message || String(e)); }
@@ -3035,7 +3136,12 @@ async function main() {
         case "trust": {
           const alias = pos[1];
           const src = pos[2];
-          if (!alias || !src) die("id trust needs <alias> <card.id.json | ->");
+          if (!alias || (!src && !opts.rotation)) {
+            die("id trust needs <alias> <card.id.json | -> (or <alias> --rotation <cert.rotate.json>)");
+          }
+          if (src === "-" && opts.rotation === "-") {
+            die("cannot read both identity card and rotation certificate from stdin");
+          }
           if (opts.scopes !== undefined && opts.scope !== undefined) {
             die("specify either --scopes or --scope, not both");
           }
@@ -3058,22 +3164,42 @@ async function main() {
             die("id trust --expect takes a raw 32-hex fingerprint for out-of-band confirmation, not @alias");
           }
 
-          const raw = readBoundedArtifact(src, ID_CARD_MAX_BYTES, "identity card");
           const storePath = trustStorePathFor(opts);
+          const { crl, isRevoked } = cliRevocationChecker(opts);
           let store;
           try { store = loadTrustStore(storePath); }
           catch (e) { die(e?.message || String(e)); }
 
+          const rawRotation = opts.rotation !== undefined
+            ? readBoundedArtifact(opts.rotation, ID_ROTATE_MAX_BYTES, "rotation certificate")
+            : null;
+
           let res;
           try {
-            res = trustPeer(store, alias, raw, {
-              ...(scopes !== undefined ? { scopes } : {}),
-              ...(opts.expires !== undefined ? { expiresAt: opts.expires } : {}),
-              ...(expiresInDays !== undefined ? { expiresInDays } : {}),
-              ...(opts.note !== undefined ? { note: opts.note } : {}),
-              expectFingerprint: opts.expect ?? null,
-              force: !!opts.force,
-            });
+            if (src) {
+              const raw = readBoundedArtifact(src, ID_CARD_MAX_BYTES, "identity card");
+              res = trustPeer(store, alias, raw, {
+                ...(scopes !== undefined ? { scopes } : {}),
+                ...(opts.expires !== undefined ? { expiresAt: opts.expires } : {}),
+                ...(expiresInDays !== undefined ? { expiresInDays } : {}),
+                ...(opts.note !== undefined ? { note: opts.note } : {}),
+                expectFingerprint: opts.expect ?? null,
+                force: !!opts.force,
+                rotationCert: rawRotation,
+                crl,
+                isRevoked,
+              });
+            } else {
+              res = rotateTrustedPeer(store, alias, rawRotation, {
+                ...(scopes !== undefined ? { scopes } : {}),
+                ...(opts.expires !== undefined ? { expiresAt: opts.expires } : {}),
+                ...(expiresInDays !== undefined ? { expiresInDays } : {}),
+                ...(opts.note !== undefined ? { note: opts.note } : {}),
+                expectNewFingerprint: opts.expect ?? null,
+                crl,
+                isRevoked,
+              });
+            }
             saveTrustStore(storePath, res.store);
           } catch (e) { die(e?.message || String(e)); }
 
@@ -3096,10 +3222,11 @@ async function main() {
 
         case "list": {
           const storePath = trustStorePathFor(opts);
+          const { isRevoked } = cliRevocationChecker(opts);
           let store, peers;
           try {
             store = loadTrustStore(storePath);
-            peers = listTrustedPeers(store, { scope: opts.scope ?? null });
+            peers = listTrustedPeers(store, { scope: opts.scope ?? null, isRevoked });
           } catch (e) { die(e?.message || String(e)); }
 
           if (opts.json) {
@@ -3112,8 +3239,9 @@ async function main() {
           }
           for (const p of peers) {
             const exp = p.expiresAt ? `${p.expiresAt}${p.expired ? " [EXPIRED]" : ""}` : "none";
+            const revTag = p.revoked ? " [REVOKED]" : "";
             console.log(
-              `@${p.alias}\n` +
+              `@${p.alias}${revTag}\n` +
               `  fingerprint: ${p.fingerprint}\n` +
               `  suite:       v${p.suite}\n` +
               `  scopes:      ${p.scopes.join(", ")}\n` +
@@ -3149,8 +3277,284 @@ async function main() {
           return;
         }
 
+        case "revoke": {
+          const reason = opts.reason !== undefined ? opts.reason : DEFAULT_REVOCATION_REASON;
+          const prepare = !!opts.prepare;
+          const pass = await promptHidden("Passphrase: ");
+          const f = loadFlower(file, pass);
+
+          let cert;
+          try { cert = createRevocationCert(f, { reason }); }
+          catch (e) { die(e?.message || String(e)); }
+
+          const fp = identityFingerprint(f);
+          const toStdout = opts.out == null || opts.out === "-";
+          const json = JSON.stringify(cert, null, opts.out === "-" ? 0 : 2);
+          if (opts.out === "-") {
+            process.stdout.write(json + "\n");
+            note(true, `signed revocation certificate for ${fp} (reason: ${cert.reason}${prepare ? ", prepared for offline safekeeping" : ""})`);
+          } else if (opts.out) {
+            const mode = prepare ? 0o600 : 0o644;
+            writeAtomic(opts.out, json + "\n", mode);
+            if (opts.json) {
+              console.log(JSON.stringify({
+                revoked: true,
+                prepared: prepare,
+                mode: `0${mode.toString(8)}`,
+                out: opts.out,
+                suite: cert.v,
+                kind: cert.kind,
+                fingerprint: fp,
+                reason: cert.reason,
+                revokedAt: cert.revokedAt,
+              }, null, 2));
+            } else {
+              ok(
+                `${prepare ? "prepared offline " : ""}revocation certificate for ${fp} ` +
+                `(reason: ${cert.reason}, mode 0${mode.toString(8)}) → ${opts.out}`,
+              );
+            }
+          } else {
+            console.log(json);
+            note(toStdout, `signed revocation certificate for ${fp} (reason: ${cert.reason}${prepare ? ", prepared for offline safekeeping" : ""})`);
+          }
+          return;
+        }
+
+        case "rotate": {
+          const oldFile = opts.old ? resolve(opts.old) : file;
+          const newFile = opts.new ? resolve(opts.new) : null;
+          if (!newFile) die("id rotate requires --new <new.flower> (and optional --old <old.flower>, defaults to -f)");
+          const reason = opts.reason !== undefined ? opts.reason : DEFAULT_ROTATE_REASON;
+
+          const oldPass = await promptHidden("Old flower passphrase: ");
+          const newPass = process.env.KEYFLOWER_NEW_PASSPHRASE != null
+            ? process.env.KEYFLOWER_NEW_PASSPHRASE
+            : (process.env.KEYFLOWER_PASSPHRASE != null
+              ? process.env.KEYFLOWER_PASSPHRASE
+              : await promptHiddenStrict("New flower passphrase: "));
+
+          const oldFlower = loadFlower(oldFile, oldPass);
+          const newFlower = loadFlower(newFile, newPass);
+
+          let cert;
+          try { cert = createRotationCert(oldFlower, newFlower, { reason }); }
+          catch (e) { die(e?.message || String(e)); }
+
+          const oldFp = identityFingerprint(oldFlower);
+          const newFp = identityFingerprint(newFlower);
+          const toStdout = opts.out == null || opts.out === "-";
+          const json = JSON.stringify(cert, null, opts.out === "-" ? 0 : 2);
+          if (opts.out === "-") {
+            process.stdout.write(json + "\n");
+            note(true, `signed dual rotation certificate ${oldFp} → ${newFp} (reason: ${cert.reason})`);
+          } else if (opts.out) {
+            writeAtomic(opts.out, json + "\n", 0o644);
+            if (opts.json) {
+              console.log(JSON.stringify({
+                rotated: true,
+                out: opts.out,
+                suite: cert.v,
+                kind: cert.kind,
+                oldFingerprint: oldFp,
+                newFingerprint: newFp,
+                rotatedAt: cert.rotatedAt,
+                reason: cert.reason ?? null,
+              }, null, 2));
+            } else {
+              ok(`signed dual rotation certificate ${oldFp} → ${newFp} → ${opts.out}`);
+            }
+          } else {
+            console.log(json);
+            note(toStdout, `signed dual rotation certificate ${oldFp} → ${newFp} (reason: ${cert.reason})`);
+          }
+          return;
+        }
+
+        case "verify-rotation": {
+          const src = pos[1];
+          if (!src) die("id verify-rotation needs <cert.rotate.json | ->");
+          const raw = readBoundedArtifact(src, ID_ROTATE_MAX_BYTES, "rotation certificate");
+          const { crl } = cliRevocationChecker(opts);
+
+          let expectOld = null;
+          if (opts["expect-old"] != null) {
+            try {
+              expectOld = resolveExpectTarget(opts["expect-old"], {
+                trustStorePath: trustStorePathFor(opts),
+              });
+            } catch (e) { die(e?.message || String(e)); }
+          }
+          let expectNew = null;
+          if (opts["expect-new"] != null) {
+            try {
+              expectNew = resolveExpectTarget(opts["expect-new"], {
+                trustStorePath: trustStorePathFor(opts),
+              });
+            } catch (e) { die(e?.message || String(e)); }
+          }
+
+          let res;
+          try {
+            res = verifyRotationCert(raw, {
+              expectOldFingerprint: expectOld?.fingerprint ?? null,
+              expectOldIdentity: expectOld?.identity ?? null,
+              expectNewFingerprint: expectNew?.fingerprint ?? null,
+              expectNewIdentity: expectNew?.identity ?? null,
+              crl,
+            });
+          } catch (e) { die(e?.message || String(e)); }
+
+          if (opts.json) {
+            console.log(JSON.stringify(res, null, 2));
+          } else {
+            ok(
+              `verified dual-signed rotation certificate (suite v${res.suite}): ` +
+              `${res.oldFingerprint} → ${res.newFingerprint}` +
+              (res.reason ? ` (reason: ${res.reason})` : ""),
+            );
+          }
+          return;
+        }
+
+        case "crl": {
+          const action = pos[1] || "list";
+          const crlPath = crlPathFor(opts);
+
+          if (action === "import") {
+            const src = pos[2];
+            if (!src) die("id crl import needs <cert.revoke.json | ->");
+            if (opts.expect != null && String(opts.expect).trim().startsWith("@")) {
+              die("id crl import --expect takes a raw 32-hex fingerprint, not @alias");
+            }
+            const raw = readBoundedArtifact(src, ID_REVOKE_MAX_BYTES, "revocation certificate");
+            let crl, res;
+            try {
+              crl = loadCrl(crlPath);
+              res = importRevocation(crl, raw, { expectFingerprint: opts.expect ?? null });
+              saveCrl(crlPath, res.crl);
+            } catch (e) { die(e?.message || String(e)); }
+
+            if (opts.json) {
+              console.log(JSON.stringify({
+                action: res.action,
+                fingerprint: res.fingerprint,
+                reason: res.entry.reason,
+                revokedAt: res.entry.revokedAt,
+                importedAt: res.entry.importedAt,
+                crlPath,
+              }, null, 2));
+            } else {
+              ok(
+                `${res.action} revocation for ${res.fingerprint} ` +
+                `(reason: ${res.entry.reason}, revokedAt: ${res.entry.revokedAt}) → ${crlPath}`,
+              );
+            }
+            return;
+          }
+
+          if (action === "verify") {
+            const src = pos[2];
+            if (!src) die("id crl verify needs <cert.revoke.json | ->");
+            if (opts.expect != null && String(opts.expect).trim().startsWith("@")) {
+              die("id crl verify --expect takes a raw 32-hex fingerprint, not @alias");
+            }
+            const raw = readBoundedArtifact(src, ID_REVOKE_MAX_BYTES, "revocation certificate");
+            let res;
+            try {
+              res = verifyRevocationCert(raw, { expectFingerprint: opts.expect ?? null });
+            } catch (e) { die(e?.message || String(e)); }
+
+            if (opts.json) {
+              console.log(JSON.stringify({
+                valid: res.valid,
+                suite: res.suite,
+                kind: res.kind,
+                fingerprint: res.fingerprint,
+                identity: res.identity,
+                reason: res.reason,
+                revokedAt: res.revokedAt,
+              }, null, 2));
+            } else {
+              ok(
+                `verified revocation certificate for ${res.fingerprint} ` +
+                `(suite v${res.suite}, reason: ${res.reason}, revokedAt: ${res.revokedAt})`,
+              );
+            }
+            return;
+          }
+
+          if (action === "list") {
+            let crl, entries;
+            try {
+              crl = loadCrl(crlPath);
+              entries = listRevocations(crl);
+            } catch (e) { die(e?.message || String(e)); }
+
+            if (opts.json) {
+              console.log(JSON.stringify(entries, null, 2));
+              return;
+            }
+            if (entries.length === 0) {
+              ok(`no revoked identities in ${crlPath}`);
+              return;
+            }
+            for (const e of entries) {
+              console.log(
+                `${e.fingerprint}  [${e.reason}]\n` +
+                `  suite:      v${e.suite}\n` +
+                `  revokedAt:  ${e.revokedAt}\n` +
+                `  importedAt: ${e.importedAt}`,
+              );
+            }
+            return;
+          }
+
+          if (action === "check") {
+            const target = pos[2];
+            if (!target) die("id crl check needs <FPR | @alias>");
+            let resolved;
+            try {
+              resolved = resolveExpectTarget(target, {
+                trustStorePath: trustStorePathFor(opts),
+              });
+            } catch (e) { die(e?.message || String(e)); }
+
+            let crl, entry;
+            try {
+              crl = loadCrl(crlPath);
+              entry = getRevocationEntry(crl, resolved.fingerprint);
+            } catch (e) { die(e?.message || String(e)); }
+
+            const revoked = entry !== null;
+            if (opts.json) {
+              console.log(JSON.stringify({
+                target,
+                alias: resolved.alias,
+                fingerprint: resolved.fingerprint,
+                revoked,
+                reason: entry?.reason ?? null,
+                revokedAt: entry?.revokedAt ?? null,
+                importedAt: entry?.importedAt ?? null,
+                crlPath,
+              }, null, 2));
+            } else if (revoked) {
+              console.log(
+                `REVOKED: ${resolved.fingerprint}${resolved.alias ? ` (@${resolved.alias})` : ""} ` +
+                `[${entry.reason}, revokedAt ${entry.revokedAt}]`,
+              );
+            } else {
+              ok(`not revoked: ${resolved.fingerprint}${resolved.alias ? ` (@${resolved.alias})` : ""}`);
+            }
+            if (revoked) process.exitCode = 1;
+            return;
+          }
+
+          die(`unknown id crl action "${action}" (try: import|list|check|verify)`);
+        }
+
         default:
-          die(`unknown id subcommand "${sub}" (try: kf id export|inspect|sign|verify|challenge|prove|verify-proof|trust|list|untrust)`);
+          die(`unknown id subcommand "${sub}" (try: kf id export|inspect|sign|verify|challenge|prove|verify-proof|trust|list|untrust|revoke|rotate|verify-rotation|crl)`);
       }
     }
 

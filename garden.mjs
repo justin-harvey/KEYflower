@@ -45,6 +45,7 @@ import { responderPrekey, prekeyBundle, verifyPrekeyBundle } from "./ratchet.mjs
 import { sealEdge, openEdge } from "./session.mjs";
 import { suite as getSuite, CURRENT, hkdf } from "./src/suite.mjs";
 import { writeAtomic } from "./src/fs.mjs";
+import { createRevocationCert } from "./identity.mjs";
 import { rotateTaskEpoch, scrubAndUnlink } from "./tunnel/lifecycle.mjs";
 import {
   readPolicyDocument,
@@ -1283,7 +1284,13 @@ export function inspectGardenPolicy(dir, { policyPath = null } = {}) {
 // `kf mcp` attachment (L7). Uses ONLY `plotName`'s own passphrase and isolated
 // endpoint edge file so sibling plots' passphrases and private keys are never
 // touched. Fails closed if the plot is retired or unlinked.
-export function openGardenTunnelEndpoint(dir, plotName, peerName, passphrase) {
+export function openGardenTunnelEndpoint(
+  dir,
+  plotName,
+  peerName,
+  passphrase,
+  { isRevoked = null } = {},
+) {
   validatePlotName(plotName);
   validatePlotName(peerName);
   const manifest = loadGardenManifest(dir);
@@ -1351,6 +1358,9 @@ export function openGardenTunnelEndpoint(dir, plotName, peerName, passphrase) {
   if (manifestPeerFp && normalizeFingerprint(manifestPeerFp) !== normalizeFingerprint(verifiedPeerFp)) {
     throw new Error(`garden edge "${edgeRec.id}" peer fingerprint mismatch (${verifiedPeerFp} != ${manifestPeerFp})`);
   }
+  if (typeof isRevoked === "function" && isRevoked(verifiedPeerFp)) {
+    throw new Error(`garden edge "${edgeRec.id}" peer identity ${verifiedPeerFp} is revoked`);
+  }
 
   const tunnelRoot = deriveGardenTunnelRoot(suiteId, sharedRoot, edgeRec.id);
   mkdirSync(sessionsDirPath(dir), { recursive: true, mode: 0o700 });
@@ -1401,23 +1411,48 @@ export function retireInGarden(dir, name, passphrase, {
   scrub = false,
   retireSessions = [],
   policyPaths = [],
+  emitRevocation = null,
+  revocationReason = "retired",
+  now = Date.now(),
 } = {}) {
   validatePlotName(name);
   const manifest = loadGardenManifest(dir);
   const plotRec = manifest.plots[name];
   if (!plotRec) throw new Error(`unknown plot "${name}"`);
 
+  const emitRevPath = emitRevocation != null ? String(emitRevocation).trim() : "";
+  if (emitRevocation != null && emitRevPath.length === 0) {
+    throw new Error("emitRevocation must be a non-empty file path");
+  }
+
   const discovered = discoverGardenPlotSessions(dir, name);
   const allRetireSessions = [...new Set([...retireSessions, ...discovered.sessionFiles])];
 
   const pf = plotFilePath(dir, name);
+  if (emitRevPath) {
+    if (!existsSync(pf)) {
+      throw new Error(`cannot emit revocation certificate for plot "${name}": plot flower file is missing`);
+    }
+    if (passphrase == null) {
+      throw new Error(`emitting a revocation certificate for plot "${name}" requires the plot passphrase`);
+    }
+  }
+
   let rotation = null;
+  let revocationCert = null;
+  let revocationFile = null;
   const scrubbedSessions = [];
 
   if (existsSync(pf)) {
     if (passphrase != null) {
       const plotPass = resolvePassphrase(passphrase, "plot", name);
       const flower = restore(readFileSync(pf, "utf8").trim(), plotPass);
+      if (emitRevPath) {
+        // Sign and persist the revocation tombstone BEFORE rotating or scrubbing the plot.
+        revocationCert = createRevocationCert(flower, { reason: revocationReason, now });
+        revocationFile = resolve(emitRevPath);
+        writeAtomic(revocationFile, JSON.stringify(revocationCert, null, 2) + "\n", 0o644);
+      }
       rotation = rotateTaskEpoch(flower, {
         generations: 1,
         tenant: plotRec.tenant,
@@ -1525,6 +1560,8 @@ export function retireInGarden(dir, name, passphrase, {
     scrubbedSessions,
     revokedPolicies,
     rotation,
+    revocationFile,
+    revocationCert,
   };
 }
 

@@ -5,7 +5,7 @@
 import "../src/guard.mjs";
 import { spawnSync } from "node:child_process";
 import {
-  mkdtempSync, readFileSync, writeFileSync, statSync, existsSync, rmSync,
+  mkdtempSync, mkdirSync, readFileSync, writeFileSync, statSync, existsSync, rmSync,
 } from "node:fs";
 import { getFips, randomBytes } from "node:crypto";
 import { Readable } from "node:stream";
@@ -28,6 +28,14 @@ import {
   ID_PROOF_KIND,
   ID_CHALLENGE_MAX_BYTES,
   ID_PROOF_MAX_BYTES,
+  ID_REVOKE_KIND,
+  ID_REVOKE_MAX_BYTES,
+  REVOCATION_REASONS,
+  ID_ROTATE_KIND,
+  ID_ROTATE_MAX_BYTES,
+  CRL_VERSION,
+  CRL_KIND,
+  CRL_MAX_BYTES,
   TRUST_STORE_VERSION,
   TRUST_STORE_KIND,
   TRUST_STORE_MAX_BYTES,
@@ -41,6 +49,8 @@ import {
   validateSignContext,
   validateAudience,
   validateChannelBinding,
+  validateRevocationReason,
+  validateRotateReason,
   digestPayload,
   digestPayloadStream,
   signArtifactDigest,
@@ -60,11 +70,28 @@ import {
   loadTrustStore,
   saveTrustStore,
   trustPeer,
+  rotateTrustedPeer,
   untrustPeer,
   listTrustedPeers,
   resolveTrustedPeer,
   resolveExpectTarget,
+  createRevocationCert,
+  verifyRevocationCert,
+  createRotationCert,
+  verifyRotationCert,
+  createCrl,
+  parseCrl,
+  serializeCrl,
+  loadCrl,
+  saveCrl,
+  importRevocation,
+  getRevocationEntry,
+  isFingerprintRevoked,
+  isFingerprintCompromised,
+  createRevocationChecker,
+  listRevocations,
 } from "../identity.mjs";
+import { retireInGarden } from "../garden.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const CLI = join(ROOT, "cli.mjs");
@@ -1835,6 +1862,682 @@ try {
       check(r.status === 1 && /kf migrate/.test(r.stderr),
         "kf id prove refuses legacy suite v1 flower with kf migrate guidance");
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // 10. ID5 Pure API — Revocation Certificates (`*.revoke.json`) & Local CRL
+  // -------------------------------------------------------------------------
+  section("10. ID5 Pure API — revocation certificates & local fail-closed CRL");
+  {
+    const s2 = getSuite(CURRENT);
+    const alice = plant({ label: "id5-alice" });
+    const bob = plant({ label: "id5-bob" });
+    const aliceFp = identityFingerprint(alice);
+    const bobFp = identityFingerprint(bob);
+    const t0 = Date.parse("2026-12-06T01:00:00.000Z");
+
+    check(REVOCATION_REASONS.length === 4
+      && REVOCATION_REASONS.includes("compromised")
+      && REVOCATION_REASONS.includes("retired")
+      && REVOCATION_REASONS.includes("superseded")
+      && REVOCATION_REASONS.includes("unspecified"),
+      "REVOCATION_REASONS contains all 4 canonical ID5 reasons");
+
+    for (const reason of REVOCATION_REASONS) {
+      check(validateRevocationReason(reason) === reason, `validateRevocationReason accepts "${reason}"`);
+    }
+    check(throws(() => validateRevocationReason("stolen"), /invalid revocation reason/),
+      "validateRevocationReason rejects unknown reasons");
+    check(throws(() => validateRevocationReason(""), /invalid revocation reason/),
+      "validateRevocationReason rejects empty reason");
+
+    // Create & verify revocation cert
+    const defaultCert = createRevocationCert(alice, { now: t0 });
+    check(defaultCert.v === CURRENT && defaultCert.kind === ID_REVOKE_KIND
+      && defaultCert.reason === "unspecified"
+      && defaultCert.revokedAt === "2026-12-06T01:00:00.000Z"
+      && !Object.hasOwn(defaultCert, "fingerprint"),
+      "createRevocationCert defaults to unspecified reason with canonical schema and no redundant fingerprint");
+    for (const secretKey of FORBIDDEN_SECRET_KEYS) {
+      check(!Object.hasOwn(defaultCert, secretKey), `revocation cert omits secret key "${secretKey}"`);
+    }
+
+    const compCert = createRevocationCert(alice, { reason: "compromised", now: t0 + 5_000 });
+    const verObj = verifyRevocationCert(compCert);
+    check(verObj.valid === true && verObj.suite === CURRENT && verObj.fingerprint === aliceFp
+      && verObj.reason === "compromised" && verObj.identity === alice.identity.pub,
+      "verifyRevocationCert validates plain object and derives canonical fingerprint");
+    check(verifyRevocationCert(JSON.stringify(compCert)).fingerprint === aliceFp,
+      "verifyRevocationCert validates JSON string");
+    check(verifyRevocationCert(Buffer.from(JSON.stringify(compCert))).fingerprint === aliceFp,
+      "verifyRevocationCert validates Buffer");
+    check(verifyRevocationCert(compCert, {
+      expectFingerprint: aliceFp,
+      expectIdentity: alice.identity.pub,
+    }).valid === true,
+      "verifyRevocationCert enforces matching expectFingerprint and expectIdentity");
+    check(throws(() => verifyRevocationCert(compCert, { expectFingerprint: bobFp }), /expected/),
+      "verifyRevocationCert rejects mismatched expectFingerprint");
+    check(throws(() => verifyRevocationCert(compCert, { expectIdentity: bob.identity.pub }), /does not match pinned identity/),
+      "verifyRevocationCert rejects mismatched expectIdentity");
+
+    // Tamper, extra field, redundant fingerprint, secrets, proto pollution, size cap
+    check(throws(() => verifyRevocationCert({ ...compCert, reason: "retired" }), /signature is invalid/),
+      "verifyRevocationCert rejects tampered reason");
+    check(throws(() => verifyRevocationCert({ ...compCert, revokedAt: "2026-12-06T02:00:00.000Z" }), /signature is invalid/),
+      "verifyRevocationCert rejects tampered revokedAt");
+    check(throws(() => verifyRevocationCert({ ...compCert, identity: bob.identity.pub }), /signature is invalid/),
+      "verifyRevocationCert rejects swapped identity");
+    check(throws(() => verifyRevocationCert({ ...compCert, extra: "sneaky" }), /signature is invalid/),
+      "verifyRevocationCert rejects injected extra property");
+    check(throws(() => verifyRevocationCert({ ...compCert, fingerprint: aliceFp }), /redundant fingerprint/),
+      "verifyRevocationCert rejects redundant fingerprint field");
+    check(throws(() => verifyRevocationCert({ ...compCert, priv: "leak" }), /forbidden secret field/),
+      "verifyRevocationCert rejects forbidden secret field");
+    const protoRev = `{"v":2,"kind":"${ID_REVOKE_KIND}","__proto__":{"polluted":true}}`;
+    check(throws(() => verifyRevocationCert(protoRev), /forbidden property "__proto__"/),
+      "verifyRevocationCert blocks prototype pollution");
+    const hugeRev = " ".repeat(ID_REVOKE_MAX_BYTES + 1);
+    check(throws(() => verifyRevocationCert(hugeRev), /exceeds maximum size of 32768/),
+      "verifyRevocationCert enforces 32 KiB pre-JSON.parse ceiling");
+
+    // Cross-domain separation: a signature over id-card or id-sign cannot verify as id-revoke
+    const { sig: _dropSig, ...revBody } = compCert;
+    const wrongDomainSig = signWire(
+      s2,
+      alice.identity.priv,
+      Buffer.from(`${s2.domain}/id-card\n${canonical(revBody)}`, "utf8"),
+    );
+    check(throws(() => verifyRevocationCert({ ...revBody, sig: wrongDomainSig }), /signature is invalid/),
+      "signature issued under keyflower/v2/id-card cannot verify as id-revoke");
+    const wrongDomainRot = signWire(
+      s2,
+      alice.identity.priv,
+      Buffer.from(`${s2.domain}/id-rotate-old\n${canonical(revBody)}`, "utf8"),
+    );
+    check(throws(() => verifyRevocationCert({ ...revBody, sig: wrongDomainRot }), /signature is invalid/),
+      "signature issued under keyflower/v2/id-rotate-old cannot verify as id-revoke");
+
+    // Key-type substitution (ML-KEM / X25519) rejected
+    const kemPub = pubToWire(kemKeypair(s2).publicKey);
+    const dhPub = pubToWire(dhKeypair().publicKey);
+    check(throws(() => verifyRevocationCert({ ...compCert, identity: kemPub }), /signature is invalid/),
+      "verifyRevocationCert rejects substituted ML-KEM key");
+    check(throws(() => verifyRevocationCert({ ...compCert, identity: dhPub }), /signature is invalid/),
+      "verifyRevocationCert rejects substituted X25519 key");
+
+    // Suite v1 refused (when not CNSA-only)
+    if (!CNSA_ONLY) {
+      const v1Flower = plant({ label: "v1-rev", suite: 1 });
+      check(throws(() => createRevocationCert(v1Flower), /kf migrate/),
+        "createRevocationCert refuses suite v1 flower");
+    }
+
+    // L4 mock hardware-bound flower can sign revocation cert with zero hw leakage
+    const hwFlower = plant({ label: "hw-id5" });
+    bindFlower(hwFlower, { provider: "mock" });
+    const hwRev = createRevocationCert(hwFlower, { reason: "retired", now: t0 });
+    check(verifyRevocationCert(hwRev).fingerprint === identityFingerprint(hwFlower) && !Object.hasOwn(hwRev, "hw"),
+      "L4 hardware-bound flower signs valid revocation cert without hw metadata");
+
+    // Local CRL operations & fail-closed persistence
+    const crlPath = join(dir, "unit-revoked.json");
+    const emptyCrl = loadCrl(crlPath);
+    check(emptyCrl.v === CRL_VERSION && emptyCrl.kind === CRL_KIND && Object.keys(emptyCrl.revoked).length === 0,
+      "loadCrl returns empty CRL on ENOENT");
+
+    const retiredCert = createRevocationCert(alice, { reason: "retired", now: t0 });
+    let imp = importRevocation(emptyCrl, retiredCert, { now: t0 + 1_000 });
+    check(imp.action === "added" && isFingerprintRevoked(imp.crl, aliceFp)
+      && !isFingerprintCompromised(imp.crl, aliceFp) && !isFingerprintRevoked(imp.crl, bobFp),
+      "importRevocation adds retired tombstone and checks revocation accurately");
+
+    // Idempotent re-import
+    const impSame = importRevocation(imp.crl, retiredCert, { now: t0 + 2_000 });
+    check(impSame.action === "already-revoked", "re-importing identical cert returns already-revoked");
+
+    // Upgrade retired -> compromised
+    const impUp = importRevocation(imp.crl, compCert, { now: t0 + 6_000 });
+    check(impUp.action === "upgraded" && isFingerprintCompromised(impUp.crl, aliceFp),
+      "importRevocation upgrades retired tombstone to compromised");
+
+    // Never downgrade compromised -> retired!
+    const laterRetired = createRevocationCert(alice, { reason: "retired", now: t0 + 10_000 });
+    const impNoDown = importRevocation(impUp.crl, laterRetired, { now: t0 + 11_000 });
+    check(impNoDown.action === "kept-compromised"
+      && getRevocationEntry(impNoDown.crl, aliceFp)?.reason === "compromised",
+      "importRevocation refuses to downgrade a compromised tombstone to retired");
+
+    saveCrl(crlPath, impNoDown.crl);
+    check((statSync(crlPath).mode & 0o777) === 0o600, "saveCrl writes mode 0600 atomically");
+    const reloadedCrl = loadCrl(crlPath);
+    check(isFingerprintRevoked(reloadedCrl, aliceFp) && isFingerprintCompromised(reloadedCrl, aliceFp)
+      && listRevocations(reloadedCrl).length === 1,
+      "loadCrl re-verifies persisted tombstones cleanly");
+
+    // Tampered CRL fails closed on load (reason downgrade attack in revoked.json)
+    const tamperedCrlObj = JSON.parse(readFileSync(crlPath, "utf8"));
+    const normAlice = Object.keys(tamperedCrlObj.revoked)[0];
+    tamperedCrlObj.revoked[normAlice].reason = "retired";
+    const badCrlPath = join(dir, "tampered-revoked.json");
+    writeFileSync(badCrlPath, JSON.stringify(tamperedCrlObj), { mode: 0o600 });
+    check(throws(() => loadCrl(badCrlPath), /does not match its signed certificate/),
+      "loadCrl fails closed if CRL reason is tampered against signed tombstone");
+
+    // Tampered cert sig inside CRL fails closed
+    const badSigCrlObj = JSON.parse(readFileSync(crlPath, "utf8"));
+    badSigCrlObj.revoked[normAlice].cert.reason = "retired";
+    badSigCrlObj.revoked[normAlice].reason = "retired";
+    check(throws(() => parseCrl(badSigCrlObj), /signature is invalid/),
+      "parseCrl fails closed if embedded revocation cert signature is invalid");
+
+    // Oversized CRL fails closed before JSON.parse
+    const bigCrlPath = join(dir, "oversized-revoked.json");
+    writeFileSync(bigCrlPath, " ".repeat(CRL_MAX_BYTES + 16));
+    check(throws(() => loadCrl(bigCrlPath), /exceeds maximum size of 2097152/),
+      "loadCrl enforces 2 MiB ceiling before JSON.parse");
+
+    // Fail-closed CRL hooks across ID1–ID4 APIs
+    const isRevoked = createRevocationChecker(reloadedCrl);
+    const aliceCard = exportIdentityCard(alice, { now: t0 });
+    const aliceSig = signArtifact(alice, "payload", { now: t0 });
+    const ch = createChallenge({ audience: "svc:test", now: t0 });
+    const aliceProof = proveChallenge(alice, ch, { now: t0 + 500 });
+
+    check(throws(() => verifyIdentityCard(aliceCard, { now: t0, isRevoked }), /is revoked/),
+      "verifyIdentityCard fails closed when signer is in CRL");
+    const revInsp = inspectIdentityCard(aliceCard, { now: t0, isRevoked });
+    check(revInsp.valid === false && revInsp.signatureValid === true && revInsp.revoked === true,
+      "inspectIdentityCard flags revoked card as valid=false, revoked=true");
+    check(throws(() => verifyArtifact(aliceSig, "payload", { isRevoked }), /is revoked/),
+      "verifyArtifact fails closed when signer is in CRL");
+    check(throws(() => verifyChallengeProof(aliceProof, { audience: "svc:test", challenge: ch, now: t0 + 1_000, isRevoked }), /is revoked/),
+      "verifyChallengeProof fails closed when prover is in CRL");
+    const chVerifier = createChallengeVerifier({ audience: "svc:test", isRevoked });
+    const ch2 = chVerifier.issue({ now: t0 });
+    const aliceProof2 = proveChallenge(alice, ch2, { now: t0 + 500 });
+    check(throws(() => chVerifier.verify(aliceProof2, { now: t0 + 1_000 }), /is revoked/),
+      "createChallengeVerifier fails closed when prover is in CRL");
+
+    let store = createTrustStore();
+    store = trustPeer(store, "alice", aliceCard, { now: t0 }).store;
+    check(throws(() => resolveTrustedPeer(store, "@alice", { now: t0, isRevoked }), /is revoked/),
+      "resolveTrustedPeer fails closed when pinned alias is in CRL");
+    check(throws(() => resolveExpectTarget("@alice", { trustStore: store, now: t0, isRevoked }), /is revoked/),
+      "resolveExpectTarget(@alias) fails closed when pinned alias is in CRL");
+    check(throws(() => resolveExpectTarget(aliceFp, { isRevoked }), /is revoked/),
+      "resolveExpectTarget(raw-fp) fails closed when fingerprint is in CRL");
+    check(listTrustedPeers(store, { now: t0, isRevoked })[0].revoked === true,
+      "listTrustedPeers annotates revoked=true when CRL reports peer revoked");
+    check(throws(() => trustPeer(createTrustStore(), "alice", aliceCard, { crl: reloadedCrl, now: t0 }), /is revoked/),
+      "trustPeer refuses pinning an identity that is already revoked in CRL");
+  }
+
+  // -------------------------------------------------------------------------
+  // 11. ID5 Pure API — Dual-Signed Rotation (`*.rotate.json`) & Pin Rotation
+  // -------------------------------------------------------------------------
+  section("11. ID5 Pure API — dual-signed rotation certificates & role separation");
+  {
+    const s2 = getSuite(CURRENT);
+    const aliceOld = plant({ label: "alice-v1-key" });
+    const aliceNew = plant({ label: "alice-v2-key" });
+    const bob = plant({ label: "bob-other" });
+    const oldFp = identityFingerprint(aliceOld);
+    const newFp = identityFingerprint(aliceNew);
+    const bobFp = identityFingerprint(bob);
+    const t0 = Date.parse("2026-12-06T02:00:00.000Z");
+
+    check(validateRotateReason("scheduled-rotation") === "scheduled-rotation",
+      "validateRotateReason accepts printable ASCII reason");
+    check(throws(() => validateRotateReason("   "), /rotation reason/),
+      "validateRotateReason rejects blank reason");
+    check(throws(() => validateRotateReason("bad\nline"), /rotation reason/),
+      "validateRotateReason rejects control characters");
+
+    const rotCert = createRotationCert(aliceOld, aliceNew, { reason: "annual-key-roll", now: t0 });
+    check(rotCert.v === CURRENT && rotCert.kind === ID_ROTATE_KIND
+      && rotCert.oldIdentity === aliceOld.identity.pub
+      && rotCert.newIdentity === aliceNew.identity.pub
+      && rotCert.reason === "annual-key-roll"
+      && !Object.hasOwn(rotCert, "fingerprint")
+      && !Object.hasOwn(rotCert, "oldFingerprint")
+      && !Object.hasOwn(rotCert, "newFingerprint"),
+      "createRotationCert builds canonical dual-signed rotation cert without redundant fingerprints");
+    for (const secretKey of FORBIDDEN_SECRET_KEYS) {
+      check(!Object.hasOwn(rotCert, secretKey), `rotation cert omits secret key "${secretKey}"`);
+    }
+
+    const verRot = verifyRotationCert(rotCert);
+    check(verRot.valid === true && verRot.oldFingerprint === oldFp && verRot.newFingerprint === newFp
+      && verRot.reason === "annual-key-roll",
+      "verifyRotationCert verifies both ML-DSA-87 signatures and derives both fingerprints");
+    check(verifyRotationCert(JSON.stringify(rotCert), {
+      expectOldFingerprint: oldFp,
+      expectOldIdentity: aliceOld.identity.pub,
+      expectNewFingerprint: newFp,
+      expectNewIdentity: aliceNew.identity.pub,
+    }).valid === true,
+      "verifyRotationCert enforces matching expectOld/expectNew fingerprints and SPKIs");
+
+    // Self-rotation refused (oldIdentity === newIdentity)
+    check(throws(() => createRotationCert(aliceOld, aliceOld, { now: t0 }), /distinct oldIdentity and newIdentity/),
+      "createRotationCert rejects oldIdentity === newIdentity");
+    const selfBody = {
+      v: CURRENT,
+      kind: ID_ROTATE_KIND,
+      oldIdentity: aliceOld.identity.pub,
+      newIdentity: aliceOld.identity.pub,
+      rotatedAt: new Date(t0).toISOString(),
+      reason: "self",
+    };
+    const selfRot = {
+      ...selfBody,
+      oldSig: signWire(s2, aliceOld.identity.priv, Buffer.from(`${s2.domain}/id-rotate-old\n${canonical(selfBody)}`, "utf8")),
+      newSig: signWire(s2, aliceOld.identity.priv, Buffer.from(`${s2.domain}/id-rotate-new\n${canonical(selfBody)}`, "utf8")),
+    };
+    check(throws(() => verifyRotationCert(selfRot), /identical oldIdentity and newIdentity/),
+      "verifyRotationCert rejects oldIdentity === newIdentity even when both signatures verify");
+
+    // Role separation: swapping oldSig and newSig fails; signing under opposite prefix fails
+    check(throws(() => verifyRotationCert({ ...rotCert, oldSig: rotCert.newSig, newSig: rotCert.oldSig }), /oldSig is invalid/),
+      "verifyRotationCert rejects swapped oldSig / newSig");
+    const { oldSig: _o, newSig: _n, ...rotBody } = rotCert;
+    const swappedPrefixOld = signWire(s2, aliceOld.identity.priv, Buffer.from(`${s2.domain}/id-rotate-new\n${canonical(rotBody)}`, "utf8"));
+    const swappedPrefixNew = signWire(s2, aliceNew.identity.priv, Buffer.from(`${s2.domain}/id-rotate-old\n${canonical(rotBody)}`, "utf8"));
+    check(throws(() => verifyRotationCert({ ...rotBody, oldSig: swappedPrefixOld, newSig: rotCert.newSig }), /oldSig is invalid/),
+      "signature under id-rotate-new prefix cannot verify as oldSig");
+    check(throws(() => verifyRotationCert({ ...rotBody, oldSig: rotCert.oldSig, newSig: swappedPrefixNew }), /newSig is invalid/),
+      "signature under id-rotate-old prefix cannot verify as newSig");
+
+    // Tamper, extra field, redundant fp, secrets, proto pollution, size cap
+    check(throws(() => verifyRotationCert({ ...rotCert, reason: "tampered" }), /oldSig is invalid/),
+      "verifyRotationCert rejects tampered reason");
+    check(throws(() => verifyRotationCert({ ...rotCert, newIdentity: bob.identity.pub }), /oldSig is invalid/),
+      "verifyRotationCert rejects substituted newIdentity");
+    check(throws(() => verifyRotationCert({ ...rotCert, oldFingerprint: oldFp }), /redundant oldFingerprint/),
+      "verifyRotationCert rejects redundant oldFingerprint");
+    check(throws(() => verifyRotationCert({ ...rotCert, rootKey: "deadbeef" }), /forbidden secret field/),
+      "verifyRotationCert rejects forbidden secret field");
+    check(throws(() => verifyRotationCert(" ".repeat(ID_ROTATE_MAX_BYTES + 1)), /exceeds maximum size of 65536/),
+      "verifyRotationCert enforces 64 KiB pre-JSON.parse ceiling");
+
+    // CRL interaction: superseded/retired old key still allows rotation; compromised old key invalidates it; revoked new key rejected
+    const supersededCrl = importRevocation(
+      createCrl(),
+      createRevocationCert(aliceOld, { reason: "superseded", now: t0 }),
+      { now: t0 },
+    ).crl;
+    check(verifyRotationCert(rotCert, { crl: supersededCrl }).valid === true,
+      "verifyRotationCert allows rotation when outgoing key is revoked as superseded (non-compromised)");
+
+    const compromisedOldCrl = importRevocation(
+      createCrl(),
+      createRevocationCert(aliceOld, { reason: "compromised", now: t0 }),
+      { now: t0 },
+    ).crl;
+    check(throws(() => verifyRotationCert(rotCert, { crl: compromisedOldCrl }), /outgoing identity .* is revoked as compromised/),
+      "verifyRotationCert invalidates rotation when outgoing key is revoked as compromised");
+
+    const revokedNewCrl = importRevocation(
+      createCrl(),
+      createRevocationCert(aliceNew, { reason: "retired", now: t0 }),
+      { now: t0 },
+    ).crl;
+    check(throws(() => verifyRotationCert(rotCert, { crl: revokedNewCrl }), /incoming identity .* is revoked/),
+      "verifyRotationCert rejects rotation into an already-revoked incoming key");
+
+    // Trust store rotation via trustPeer(..., { rotationCert }) AND rotateTrustedPeer(...)
+    const oldCard = exportIdentityCard(aliceOld, { now: t0 });
+    const newCard = exportIdentityCard(aliceNew, { now: t0 });
+    let store = trustPeer(createTrustStore(), "alice", oldCard, {
+      scopes: ["sign", "auth"],
+      note: "pinned in person",
+      now: t0,
+    }).store;
+
+    check(throws(() => trustPeer(store, "alice", newCard, { now: t0 + 1_000 }), /refusing silent overwrite/),
+      "trustPeer refuses overwriting @alice with aliceNew without force or rotationCert");
+
+    const rotatedViaTrust = trustPeer(store, "alice", newCard, {
+      scopes: ["sign", "auth", "tunnel"],
+      rotationCert: rotCert,
+      crl: supersededCrl,
+      now: t0 + 1_000,
+    });
+    check(rotatedViaTrust.action === "rotated"
+      && rotatedViaTrust.previousFingerprint === oldFp
+      && rotatedViaTrust.entry.fingerprint === newFp
+      && rotatedViaTrust.entry.identity === aliceNew.identity.pub,
+      "trustPeer rotates @alice without force when given a valid rotationCert");
+
+    // Wrong rotation cert (bob -> aliceNew) cannot rotate @alice (pinned to aliceOld)
+    const bobToNew = createRotationCert(bob, aliceNew, { now: t0 });
+    check(throws(() => trustPeer(store, "alice", newCard, { rotationCert: bobToNew, now: t0 + 1_000 }), /outgoing fingerprint/),
+      "trustPeer rejects rotationCert whose oldIdentity does not match the currently pinned key");
+
+    // Compromised old key in CRL blocks trustPeer rotation
+    check(throws(() => trustPeer(store, "alice", newCard, {
+      rotationCert: rotCert,
+      crl: compromisedOldCrl,
+      now: t0 + 1_000,
+    }), /revoked as compromised/),
+      "trustPeer refuses rotation when outgoing key is compromised in CRL");
+
+    // Direct cardless rotation via rotateTrustedPeer preserves scopes & note
+    const directRot = rotateTrustedPeer(store, "alice", rotCert, { crl: supersededCrl, now: t0 + 2_000 });
+    check(directRot.action === "rotated"
+      && directRot.entry.fingerprint === newFp
+      && directRot.entry.scopes.join(",") === "sign,auth"
+      && directRot.entry.note === "pinned in person",
+      "rotateTrustedPeer rotates @alice directly from rotation cert and preserves scopes & note");
+
+    // Suite v1 refused (when not CNSA-only)
+    if (!CNSA_ONLY) {
+      const v1Flower = plant({ label: "v1-rot", suite: 1 });
+      check(throws(() => createRotationCert(v1Flower, aliceNew), /kf migrate/),
+        "createRotationCert refuses suite v1 outgoing flower");
+      check(throws(() => createRotationCert(aliceOld, v1Flower), /kf migrate/),
+        "createRotationCert refuses suite v1 incoming flower");
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 12. ID5 CLI End-to-End — revoke, rotate, crl & fail-closed precedence
+  // -------------------------------------------------------------------------
+  section("12. ID5 CLI E2E — revoke/rotate/crl & fail-closed revocation precedence");
+  {
+    const pass = "id5-cli-passphrase";
+    const newPass = "id5-new-flower-passphrase";
+    const kfHome = join(dir, "kf-home-id5");
+    const envHome = { KEYFLOWER_PASSPHRASE: pass, KEYFLOWER_HOME: kfHome };
+
+    const aliceOldF = join(dir, "id5-alice-old.flower");
+    const aliceNewF = join(dir, "id5-alice-new.flower");
+    const bobF = join(dir, "id5-bob.flower");
+    const carolF = join(dir, "id5-carol.flower");
+    check(kf(["plant", "--label", "alice-old", "-f", aliceOldF], { env: envHome }).status === 0,
+      "plant alice-old flower for ID5 CLI");
+    check(kf(["plant", "--label", "alice-new", "-f", aliceNewF], { env: { ...envHome, KEYFLOWER_PASSPHRASE: newPass } }).status === 0,
+      "plant alice-new flower (separate passphrase) for ID5 CLI");
+    check(kf(["plant", "--label", "bob", "-f", bobF], { env: envHome }).status === 0,
+      "plant bob flower for ID5 CLI");
+    check(kf(["plant", "--label", "carol", "-f", carolF], { env: envHome }).status === 0,
+      "plant carol flower for ID5 CLI");
+
+    const oldCardFile = join(dir, "id5-alice-old.id.json");
+    const newCardFile = join(dir, "id5-alice-new.id.json");
+    const bobCardFile = join(dir, "id5-bob.id.json");
+    kf(["id", "export", "-f", aliceOldF, "-o", oldCardFile], { env: envHome });
+    kf(["id", "export", "-f", aliceNewF, "-o", newCardFile], { env: { ...envHome, KEYFLOWER_PASSPHRASE: newPass } });
+    kf(["id", "export", "-f", bobF, "-o", bobCardFile], { env: envHome });
+
+    const oldFp = verifyIdentityCard(readFileSync(oldCardFile, "utf8")).fingerprint;
+    const newFp = verifyIdentityCard(readFileSync(newCardFile, "utf8")).fingerprint;
+    const bobFp = verifyIdentityCard(readFileSync(bobCardFile, "utf8")).fingerprint;
+
+    // 12a. Dual-signed rotation via CLI (separate passphrases via KEYFLOWER_PASSPHRASE + KEYFLOWER_NEW_PASSPHRASE)
+    const rotFile = join(dir, "alice.rotate.json");
+    let r = kf(
+      ["id", "rotate", "--old", aliceOldF, "--new", aliceNewF, "--reason", "planned-roll", "-o", rotFile, "--json"],
+      { env: { ...envHome, KEYFLOWER_NEW_PASSPHRASE: newPass } },
+    );
+    check(r.status === 0 && existsSync(rotFile) && (statSync(rotFile).mode & 0o777) === 0o644,
+      "kf id rotate writes mode 0644 dual-signed rotation cert");
+    const rotOut = JSON.parse(r.stdout);
+    check(rotOut.rotated === true && rotOut.oldFingerprint === oldFp && rotOut.newFingerprint === newFp,
+      "kf id rotate --json reports old and new fingerprints");
+
+    // Pin @alice to aliceOld, then rotate via `kf id trust alice <newCard> --rotation` WITHOUT --force
+    r = kf(["id", "trust", "alice", oldCardFile, "--scopes", "pollen,tunnel,sign,auth"], { env: envHome });
+    check(r.status === 0, "kf id trust pins @alice to alice-old");
+    r = kf(["id", "trust", "alice", newCardFile], { env: envHome });
+    check(r.status === 1 && /refusing silent overwrite/.test(r.stderr),
+      "kf id trust refuses silent overwrite of @alice without --force or --rotation");
+
+    r = kf(["id", "verify-rotation", rotFile, "--expect-old", "@alice", "--expect-new", newFp, "--json"], { env: envHome });
+    check(r.status === 0 && JSON.parse(r.stdout).valid === true,
+      "kf id verify-rotation verifies dual-signed cert against @alice and newFp");
+
+    r = kf(["id", "trust", "alice", newCardFile, "--rotation", rotFile, "--json"], { env: envHome });
+    check(r.status === 0 && JSON.parse(r.stdout).action === "rotated"
+      && JSON.parse(r.stdout).peer.fingerprint === newFp,
+      "kf id trust @alice <new.id.json> --rotation rotates pin without --force");
+
+    // Also test cardless rotation on a second alias `@alice-direct`
+    kf(["id", "trust", "alice-direct", oldCardFile, "--scopes", "sign,auth", "--note", "keep-me"], { env: envHome });
+    r = kf(["id", "trust", "alice-direct", "--rotation", rotFile, "--json"], { env: envHome });
+    const directOut = r.status === 0 ? JSON.parse(r.stdout) : null;
+    check(directOut?.action === "rotated" && directOut?.peer?.fingerprint === newFp
+      && directOut?.peer?.scopes?.join(",") === "sign,auth" && directOut?.peer?.note === "keep-me",
+      "kf id trust <alias> --rotation performs cardless rotation and preserves scopes & note");
+
+    // 12b. Offline pre-generated revocation (`--prepare` -> mode 0600) & published revocation (`0644`)
+    const preparedRevFile = join(dir, "bob-prepared.revoke.json");
+    r = kf(["id", "revoke", "--prepare", "--reason", "compromised", "-o", preparedRevFile, "-f", bobF, "--json"], { env: envHome });
+    check(r.status === 0 && existsSync(preparedRevFile) && (statSync(preparedRevFile).mode & 0o777) === 0o600,
+      "kf id revoke --prepare writes mode 0600 offline revocation cert");
+    check(JSON.parse(r.stdout).prepared === true && JSON.parse(r.stdout).mode === "0600",
+      "kf id revoke --prepare --json reports prepared=true, mode=0600");
+
+    const pubRevFile = join(dir, "alice-old.revoke.json");
+    r = kf(["id", "revoke", "--reason", "compromised", "-o", pubRevFile, "-f", aliceOldF], { env: envHome });
+    check(r.status === 0 && (statSync(pubRevFile).mode & 0o777) === 0o644,
+      "kf id revoke (published) writes mode 0644 revocation cert");
+
+    r = kf(["id", "crl", "verify", preparedRevFile, "--expect", bobFp, "--json"], { env: envHome });
+    check(r.status === 0 && JSON.parse(r.stdout).valid === true && JSON.parse(r.stdout).reason === "compromised",
+      "kf id crl verify validates revocation certificate");
+
+    // Prepare bob's artifacts BEFORE revoking bob in CRL
+    kf(["id", "trust", "bob", bobCardFile, "--scopes", "pollen,tunnel,sign,auth"], { env: envHome });
+    const bobPayload = join(dir, "bob-msg.txt");
+    writeFileSync(bobPayload, "hello from bob");
+    const bobSigFile = join(dir, "bob-msg.txt.kfsig");
+    kf(["id", "sign", bobPayload, "--context", "deploy", "-o", bobSigFile, "-f", bobF], { env: envHome });
+    const bobChFile = join(dir, "bob.challenge.json");
+    const bobProofFile = join(dir, "bob.proof.json");
+    kf(["id", "challenge", "--audience", "svc:id5", "-o", bobChFile], { env: envHome });
+    kf(["id", "prove", bobChFile, "-o", bobProofFile, "-f", bobF], { env: envHome });
+    const bobPollenFile = join(dir, "bob.pollen.json");
+    const bobPrekeyFile = join(dir, "bob.prekey");
+    kf(["live", "prekey", "-f", bobF, "-o", bobPrekeyFile, "--pollen", bobPollenFile], { env: envHome });
+    const bobChatSession = join(dir, "bob-chat.session");
+    const bobInviteFile = join(dir, "bob-chat.invite.json");
+    kf(["chat", "start", "--role", "responder", "-f", bobF, "-s", bobChatSession, "--invite", bobInviteFile], { env: envHome });
+
+    // Confirm bob is NOT revoked yet
+    r = kf(["id", "crl", "check", "@bob", "--json"], { env: envHome });
+    check(r.status === 0 && JSON.parse(r.stdout).revoked === false,
+      "kf id crl check @bob exits 0 before revocation is imported");
+
+    // Import bob's prepared revocation cert via stdin (`-`) into `<KEYFLOWER_HOME>/revoked.json`
+    r = kf(["id", "crl", "import", "-", "--expect", bobFp, "--json"], {
+      env: envHome,
+      input: readFileSync(preparedRevFile, "utf8"),
+    });
+    const crlFile = join(kfHome, "revoked.json");
+    check(r.status === 0 && existsSync(crlFile) && (statSync(crlFile).mode & 0o777) === 0o600
+      && JSON.parse(r.stdout).action === "added",
+      "kf id crl import - writes mode 0600 revoked.json");
+
+    r = kf(["id", "crl", "list", "--json"], { env: envHome });
+    check(r.status === 0 && JSON.parse(r.stdout).length === 1 && JSON.parse(r.stdout)[0].fingerprint === bobFp,
+      "kf id crl list --json lists imported revocation");
+
+    r = kf(["id", "crl", "check", "@bob", "--json"], { env: envHome });
+    check(r.status === 1 && JSON.parse(r.stdout).revoked === true && JSON.parse(r.stdout).reason === "compromised",
+      "kf id crl check @bob exits 1 and reports revoked=true after import");
+
+    // Also import alice-old compromised cert and verify it invalidates rotFile in CLI
+    kf(["id", "crl", "import", pubRevFile], { env: envHome });
+    r = kf(["id", "verify-rotation", rotFile], { env: envHome });
+    check(r.status === 1 && /revoked as compromised/.test(r.stderr),
+      "kf id verify-rotation fails closed once outgoing key is compromised in CRL");
+
+    // 12c. Fail-closed revocation precedence across ALL CLI commands (overrides trusted.json & --expect)
+    r = kf(["id", "verify", bobCardFile], { env: envHome });
+    check(r.status === 1 && /is revoked/.test(r.stderr),
+      "kf id verify <card> fails closed for revoked signer (without --expect)");
+    r = kf(["id", "verify", bobCardFile, "--expect", "@bob"], { env: envHome });
+    check(r.status === 1 && /is revoked/.test(r.stderr),
+      "kf id verify <card> --expect @bob fails closed (CRL overrides trusted.json)");
+    r = kf(["id", "inspect", bobCardFile, "--allow-expired", "--json"], { env: envHome });
+    check(r.status === 1 && JSON.parse(r.stdout).revoked === true && JSON.parse(r.stdout).valid === false,
+      "kf id inspect flags revoked card and exits 1 even with --allow-expired");
+    r = kf(["id", "list"], { env: envHome });
+    check(r.status === 0 && /@bob \[REVOKED\]/.test(r.stdout),
+      "kf id list annotates revoked peer with [REVOKED]");
+    r = kf(["id", "trust", "bob-again", bobCardFile], { env: envHome });
+    check(r.status === 1 && /is revoked/.test(r.stderr),
+      "kf id trust refuses to pin a revoked identity card");
+
+    r = kf(["id", "verify", bobPayload, "--sig", bobSigFile, "--context", "deploy"], { env: envHome });
+    check(r.status === 1 && /is revoked/.test(r.stderr),
+      "kf id verify --sig fails closed for revoked signer (without --expect)");
+    r = kf(["id", "verify", bobPayload, "--sig", bobSigFile, "--context", "deploy", "--expect", "@bob"], { env: envHome });
+    check(r.status === 1 && /is revoked/.test(r.stderr),
+      "kf id verify --sig --expect @bob fails closed (CRL overrides trusted.json)");
+
+    r = kf(["id", "verify-proof", bobProofFile, "--audience", "svc:id5", "--challenge", bobChFile], { env: envHome });
+    check(r.status === 1 && /is revoked/.test(r.stderr),
+      "kf id verify-proof fails closed for revoked prover (without --expect)");
+    r = kf(["id", "verify-proof", bobProofFile, "--audience", "svc:id5", "--expect", "@bob"], { env: envHome });
+    check(r.status === 1 && /is revoked/.test(r.stderr),
+      "kf id verify-proof --expect @bob fails closed (CRL overrides trusted.json)");
+
+    r = kf(["pollinate", "--peer", bobPollenFile, "-f", carolF], { env: envHome });
+    check(r.status === 1 && /is revoked/.test(r.stderr),
+      "kf pollinate fails closed on revoked peer pollen (without --expect)");
+    r = kf(["pollinate", "--peer", bobPollenFile, "--expect", "@bob", "-f", carolF], { env: envHome });
+    check(r.status === 1 && /is revoked/.test(r.stderr),
+      "kf pollinate --expect @bob fails closed (CRL overrides trusted.json)");
+    r = kf(["pollinate", "--peer", bobPollenFile, "--expect", bobFp, "-f", carolF], { env: envHome });
+    check(r.status === 1 && /is revoked/.test(r.stderr),
+      "kf pollinate --expect <raw-fp> fails closed (CRL overrides raw --expect)");
+
+    const carolChatSession = join(dir, "carol-chat.session");
+    r = kf(["chat", "start", "--role", "initiator", "--invite", bobInviteFile, "-f", carolF, "-s", carolChatSession], { env: envHome });
+    check(r.status === 1 && /is revoked/.test(r.stderr) && !existsSync(carolChatSession),
+      "kf chat start fails closed on revoked invite signer (without --expect; no session written)");
+    r = kf(["chat", "start", "--role", "initiator", "--invite", bobInviteFile, "--expect", "@bob", "-f", carolF, "-s", carolChatSession], { env: envHome });
+    check(r.status === 1 && /is revoked/.test(r.stderr),
+      "kf chat start --expect @bob fails closed (CRL overrides trusted.json)");
+
+    const liveInbox = join(dir, "id5-live-in");
+    const liveOutbox = join(dir, "id5-live-out");
+    mkdirSync(liveInbox, { recursive: true });
+    mkdirSync(liveOutbox, { recursive: true });
+    r = kf([
+      "live", "-f", carolF, "--peer", bobPollenFile,
+      "--inbox", liveInbox, "--outbox", liveOutbox, "--ticks", "1",
+    ], { env: envHome });
+    check(r.status === 1 && /is revoked/.test(r.stderr),
+      "kf live --peer fails closed on revoked peer pollen");
+
+    const tunnelSession = join(dir, "carol-tunnel.session");
+    r = kf([
+      "tunnel", "connect", "--connect", "tcp://127.0.0.1:1",
+      "--invite", bobInviteFile, "-f", carolF, "-s", tunnelSession,
+    ], { env: envHome });
+    check(r.status === 1 && /is revoked/.test(r.stderr) && !existsSync(tunnelSession),
+      "kf tunnel connect fails closed on revoked invite signer (without --expect)");
+
+    r = kf([
+      "mcp", "connect", "--connect", "tcp://127.0.0.1:1",
+      "--invite", bobInviteFile, "--expect", "@bob", "-f", carolF, "-s", tunnelSession,
+    ], { env: envHome });
+    check(r.status === 1 && /is revoked/.test(r.stderr),
+      "kf mcp connect --expect @bob fails closed on revoked peer");
+  }
+
+  // -------------------------------------------------------------------------
+  // 13. ID5 L7 Garden Bridge — `kf garden retire --emit-revocation` & CRL override
+  // -------------------------------------------------------------------------
+  section("13. ID5 L7 Garden Bridge — garden retire --emit-revocation & CRL override");
+  {
+    const pass = "id5-garden-pass";
+    const kfHome = join(dir, "kf-home-garden-id5");
+    const envHome = { KEYFLOWER_PASSPHRASE: pass, KEYFLOWER_HOME: kfHome };
+    const gdir = join(dir, "id5-garden");
+
+    check(kf(["garden", "init", "--name", "id5-g", "--topology", "mesh", "-d", gdir], { env: envHome }).status === 0,
+      "kf garden init succeeds for ID5");
+    check(kf(["garden", "plant", "alpha", "-d", gdir], { env: envHome }).status === 0,
+      "kf garden plant alpha succeeds");
+    check(kf(["garden", "plant", "beta", "-d", gdir], { env: envHome }).status === 0,
+      "kf garden plant beta succeeds");
+    check(kf(["garden", "link", "alpha", "beta", "-d", gdir], { env: envHome }).status === 0,
+      "kf garden link alpha beta succeeds");
+    check(kf(["garden", "policy", "grant", "beta", "--tools", "search", "-d", gdir], { env: envHome }).status === 0,
+      "kf garden policy grant beta succeeds");
+
+    // Export beta's public card and detached signature BEFORE retiring beta
+    const betaFlowerPath = join(gdir, "plots", "beta.flower");
+    const betaCardFile = join(dir, "beta-garden.id.json");
+    const betaPayload = join(dir, "beta-art.txt");
+    const betaSigFile = join(dir, "beta-art.txt.kfsig");
+    writeFileSync(betaPayload, "signed by garden plot beta");
+    kf(["id", "export", "-f", betaFlowerPath, "-o", betaCardFile], { env: envHome });
+    kf(["id", "sign", betaPayload, "-o", betaSigFile, "-f", betaFlowerPath], { env: envHome });
+    const betaFp = verifyIdentityCard(readFileSync(betaCardFile, "utf8")).fingerprint;
+    kf(["id", "trust", "beta", betaCardFile, "--scopes", "pollen,tunnel,sign,auth"], { env: envHome });
+
+    // Confirm beta's card & sig currently verify
+    check(kf(["id", "verify", betaCardFile, "--expect", "@beta"], { env: envHome }).status === 0,
+      "beta card verifies against @beta before garden retirement");
+
+    // First verify CRL overrides garden.json for `kf mcp connect --garden` BEFORE retiring!
+    const preRevCert = createRevocationCert(restore(readFileSync(betaFlowerPath, "utf8").trim(), pass), { reason: "retired" });
+    const customCrlPath = join(dir, "garden-override-crl.json");
+    saveCrl(customCrlPath, importRevocation(createCrl(), preRevCert).crl);
+    let r = kf([
+      "mcp", "connect", "--connect", "tcp://127.0.0.1:1",
+      "--garden", gdir, "--plot", "alpha", "--peer", "beta",
+      "--crl", customCrlPath,
+    ], { env: envHome });
+    check(r.status === 1 && /is revoked/.test(r.stderr),
+      "kf mcp connect --garden fails closed when peer is in local CRL (overrides garden.json)");
+
+    // Fail closed if retireInGarden --emit-revocation is called without passphrase
+    check(throws(() => retireInGarden(gdir, "beta", null, {
+      scrub: true,
+      emitRevocation: join(dir, "should-not-exist.revoke.json"),
+    }), /requires the plot passphrase/),
+      "retireInGarden refuses --emit-revocation without passphrase before scrubbing");
+    check(existsSync(betaFlowerPath),
+      "failed retireInGarden with --emit-revocation leaves plot flower intact");
+
+    // Now retire beta with --scrub --emit-revocation --reason compromised
+    const emittedRevFile = join(dir, "beta-retired.revoke.json");
+    r = kf([
+      "garden", "retire", "beta", "--scrub",
+      "--emit-revocation", emittedRevFile,
+      "--reason", "compromised",
+      "-d", gdir,
+    ], { env: envHome });
+    check(r.status === 0 && existsSync(emittedRevFile) && !existsSync(betaFlowerPath),
+      "kf garden retire --scrub --emit-revocation writes cert before scrubbing plot flower");
+    check((statSync(emittedRevFile).mode & 0o777) === 0o644,
+      "emitted garden revocation cert is mode 0644");
+
+    const verEmitted = verifyRevocationCert(readFileSync(emittedRevFile, "utf8"));
+    check(verEmitted.valid === true && verEmitted.fingerprint === betaFp && verEmitted.reason === "compromised",
+      "emitted garden revocation cert verifies under beta's fingerprint and reason");
+
+    // External peer imports the emitted revocation cert -> beta's card & detached sig fail closed
+    r = kf(["id", "crl", "import", emittedRevFile], { env: envHome });
+    check(r.status === 0, "external peer imports garden-emitted revocation cert into local CRL");
+    r = kf(["id", "verify", betaCardFile, "--expect", "@beta"], { env: envHome });
+    check(r.status === 1 && /is revoked/.test(r.stderr),
+      "beta card is rejected fail-closed after importing garden-emitted revocation");
+    r = kf(["id", "verify", betaPayload, "--sig", betaSigFile, "--expect", "@beta"], { env: envHome });
+    check(r.status === 1 && /is revoked/.test(r.stderr),
+      "beta detached signature is rejected fail-closed after importing garden-emitted revocation");
+
+    // Confirm garden MCP policy also revoked beta
+    const polInfo = JSON.parse(kf(["garden", "policy", "show", "--json", "-d", gdir], { env: envHome }).stdout);
+    check(polInfo.peers.every((p) => p.fingerprint !== betaFp),
+      "garden retire simultaneously revoked beta from garden MCP policy");
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });
