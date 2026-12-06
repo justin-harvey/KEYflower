@@ -85,6 +85,16 @@
     background: var(--panel); }
   .card h3 { margin: 0 0 8px; font-size: 16px; }
   .card .n { color: var(--gold); }
+  .replace-list { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 14px; }
+  .replace-list li { border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px;
+    background: var(--panel); }
+  .replace-head { display: flex; flex-wrap: wrap; justify-content: space-between;
+    align-items: baseline; gap: 8px; margin-bottom: 8px; }
+  .replace-head h3 { margin: 0; font-size: 16px; color: #fff; }
+  .replace-cmd { font-size: 12px; color: var(--gold); }
+  .replace-row { margin: 6px 0 0; font-size: 14px; color: #d7d7d7; }
+  .replace-row .lbl { color: var(--leaf); font-weight: 700; }
+  .replace-row .lbl.alt { color: var(--gold); }
   .caveats { margin-top: 18px; border: 1px solid #f6c62a33; border-radius: 12px;
     padding: 16px 18px; background: #121008; }
   .caveats h3 { margin: 0 0 8px; font-size: 14px; color: var(--gold);
@@ -132,12 +142,14 @@
     <div class="scroll-note">click it to replay · scroll to read</div>
     <div class="hero-copy">
       <h1 class="mark">KEY<span class="bud">flower</span></h1>
-      <p class="tag">A local-first, <span class="term" tabindex="0" data-tip="Still safe against a future large quantum computer, which would break today's RSA, ECC, and Diffie-Hellman handshakes.">post-quantum</span>
-        keystore and air-gapped agentic
-        <span class="term" tabindex="0" data-tip="A two-party chat protocol that rotates keys on every message and heals after a leak using ML-KEM-1024.">double-ratchet</span>
-        tunnel on Node 24+: grow keys in RAM, pair across air gaps, and run offline AI agent or MCP channels with zero cloud, PKI, or third-party crypto deps.</p>
+      <p class="tag">One zero-dependency, <span class="term" tabindex="0" data-tip="Still safe against a future large quantum computer, which would break today's RSA, ECC, and Diffie-Hellman handshakes.">post-quantum</span>
+        CLI on Node 24+ that replaces GPG file encryption, PGP/SSH public keys,
+        complex mTLS agent tunnels, and static secrets: encrypt files, lock keys
+        to TPM 2.0, pair across air gaps, and run encrypted AI agent or MCP
+        channels with zero cloud or certificate authorities.</p>
       <div class="cta">
-        <a class="btn" href="#agent-comms">Encrypted agent tunnels &rarr;</a>
+        <a class="btn" href="#what-it-replaces">What it replaces &rarr;</a>
+        <a class="btn ghost" href="#agent-comms">Encrypted agent tunnels &rarr;</a>
         <a class="btn ghost" href="bouquet.html">How the mechanics work &rarr;</a>
         <a class="btn ghost" href="garden.html">Multi-flower garden &rarr;</a>
         <a class="btn ghost" href="pollinate.html">Pollination demo &rarr;</a>
@@ -146,8 +158,102 @@
   </header>
 
   <main>
+    <section id="what-it-replaces">
+      <p class="kicker">In plain English</p>
+      <h2>What each feature <span class="lead">replaces (and how)</span></h2>
+      <p>KEYflower uses a botanical metaphor for key lifecycles (a "flower" is an
+        encrypted keyfile, "pollen" is a pairing bundle, a "garden" is a
+        multi-agent workspace). Underneath the theme, every feature is a
+        concrete, zero-dependency replacement for everyday security plumbing
+        built on Node 24's native <b>AES-256-GCM</b>, <b>HKDF-SHA384</b>,
+        <b>ML-KEM-1024</b>, and <b>ML-DSA-87</b>.</p>
+
+      <ul class="replace-list">
+        <li>
+          <div class="replace-head">
+            <h3>1. Local file &amp; secret encryption</h3>
+            <span class="replace-cmd"><code>kf plant</code> · <code>kf encrypt</code> / <code>kf decrypt</code> · <code>kf storage</code></span>
+          </div>
+          <p class="replace-row"><span class="lbl alt">Replaces:</span> <code>gpg</code> symmetric/keyfile encryption, <code>age</code>, OpenSSL <code>enc</code> scripts, or unencrypted <code>.env</code> and key files on disk.</p>
+          <p class="replace-row"><span class="lbl">How:</span> Locks your keys inside one passphrase-protected <code>0600</code> file (PBKDF2-HMAC-SHA384 + AES-256-GCM, written atomically). Each file gets its own AES-256-GCM key derived from a stable storage keyring (365-day rotation schedule), so rotating session keys never locks you out of saved files. Add <code>--epoch</code> when you want a disposable file to become permanently unreadable after the next key rotation.</p>
+        </li>
+
+        <li>
+          <div class="replace-head">
+            <h3>2. Hardware device locking (TPM 2.0)</h3>
+            <span class="replace-cmd"><code>kf plant --bind</code> · <code>kf bind</code> / <code>kf unbind</code></span>
+          </div>
+          <p class="replace-row"><span class="lbl alt">Replaces:</span> Copyable private keyfiles that work on any machine if stolen, or external HSMs and smartcards just to tie a key to one Linux host.</p>
+          <p class="replace-row"><span class="lbl">How:</span> Wraps your secret keys under a 256-bit key sealed directly to your Linux machine's TPM 2.0 chip on top of your passphrase. Even if someone steals both the file and passphrase, it refuses to unlock on another computer. Pass <code>--recovery</code> to save an offline passphrase-only backup.</p>
+        </li>
+
+        <li>
+          <div class="replace-head">
+            <h3>3. Public post-quantum identity cards</h3>
+            <span class="replace-cmd"><code>kf id export</code> · <code>kf id inspect</code> · <code>kf id verify</code></span>
+          </div>
+          <p class="replace-row"><span class="lbl alt">Replaces:</span> PGP public keys (<code>.asc</code>), SSH public keys, or self-signed X.509 certificates for identifying peers, scripts, and services.</p>
+          <p class="replace-row"><span class="lbl">How:</span> Exports a public, zero-secret JSON card (<code>0644</code>) carrying your <b>ML-DSA-87</b> (FIPS 204) public key, optional claims (such as <code>role</code> or <code>tenant</code>), optional expiration, and a self-signature. Anyone can inspect or verify it offline without a passphrase or CA, and pin its 16-byte fingerprint via <code>--expect</code>.</p>
+        </li>
+
+        <li>
+          <div class="replace-head">
+            <h3>4. Air-gapped key pairing (no server)</h3>
+            <span class="replace-cmd"><code>kf pollen</code> · <code>kf pollinate</code> · <a href="pollinate.html">pollinate.html</a></span>
+          </div>
+          <p class="replace-row"><span class="lbl alt">Replaces:</span> Online Diffie-Hellman handshakes, key-exchange servers, cloud brokers, or pasting shared secrets over chat or email.</p>
+          <p class="replace-row"><span class="lbl">How:</span> Two devices swap signed pairing bundles directly out of band via CLI pipes, USB/file drop, Animated QR codes, serverless LAN WebRTC, or acoustic sound (GGwave). Both sides confirm each other's ML-DSA-87 fingerprint and derive the same 256-bit shared key with zero Diffie-Hellman traffic on the wire to harvest now and decrypt later.</p>
+        </li>
+
+        <li>
+          <div class="replace-head">
+            <h3>5. Self-healing encrypted messaging</h3>
+            <span class="replace-cmd"><code>kf chat start|send|recv|live</code></span>
+          </div>
+          <p class="replace-row"><span class="lbl alt">Replaces:</span> PGP-encrypted messages (no forward secrecy), manual <code>gpg</code> paste workflows, or cloud chat relays for piping encrypted text over SSH, <code>nc</code>, or files.</p>
+          <p class="replace-row"><span class="lbl">How:</span> Runs a Signal-style double ratchet built on <b>ML-KEM-1024</b> and <b>AES-256-GCM</b> (plus optional <code>--hybrid</code> X25519). Every message uses a fresh one-time key, and every reply runs a new post-quantum key encapsulation so a leaked session heals itself after one clean round trip.</p>
+        </li>
+
+        <li>
+          <div class="replace-head">
+            <h3>6. Drop-in encrypted AI agent &amp; MCP tunnels</h3>
+            <span class="replace-cmd"><code>kf mcp serve|connect</code> · <code>kf tunnel listen|connect</code></span>
+          </div>
+          <p class="replace-row"><span class="lbl alt">Replaces:</span> Plaintext <code>stdio</code> MCP tool pipes, unauthenticated local sockets, manual SSH port-forwarding scripts, or full mTLS/CA certificate infrastructure just to let two agents talk privately.</p>
+          <p class="replace-row"><span class="lbl">How:</span> Wraps any existing <code>stdio</code> MCP server or line-based agent stream over a <code>0600</code> Unix socket or TCP socket with ML-KEM-1024 double-ratchet encryption, ML-DSA-87 peer pinning, automatic reconnect and rekey on dropped links, and deny-by-default tool/resource/prompt allowlists (<code>--policy</code>) keyed to verified peer identity, with zero changes to agent code.</p>
+        </li>
+
+        <li>
+          <div class="replace-head">
+            <h3>7. RAM-only ephemeral key rotation</h3>
+            <span class="replace-cmd"><code>kf live</code></span>
+          </div>
+          <p class="replace-row"><span class="lbl alt">Replaces:</span> Long-lived static API keys, shared secrets baked into config files, or custom cron scripts rotating symmetric keys across air-gapped machines.</p>
+          <p class="replace-row"><span class="lbl">How:</span> Evolves keys strictly in memory on a timer using fresh OS randomness, hands out short-lived epoch keys to local processes over an NDJSON REPL, and wipes RAM on exit without writing the live root to disk. Paired machines can automatically re-key each other over air-gapped <code>0600</code> file-drop directories.</p>
+        </li>
+
+        <li>
+          <div class="replace-head">
+            <h3>8. Multi-tenant agent isolation &amp; live revocation</h3>
+            <span class="replace-cmd"><code>kf garden init|plant|wire|policy|retire|live</code></span>
+          </div>
+          <p class="replace-row"><span class="lbl alt">Replaces:</span> One shared master key reused across every customer or agent, loose folders of unmanaged keyfiles, or heavyweight KMS/Vault clusters for small multi-agent setups.</p>
+          <p class="replace-row"><span class="lbl">How:</span> Groups separate per-tenant or per-agent keyfiles into one workspace where each agent can hold its own passphrase (<code>--own-passphrase</code>), independent pairwise encrypted links (<code>ring</code>, <code>star</code>, or <code>mesh</code>), and per-peer MCP tool permissions. Running <code>kf garden retire --scrub</code> wipes one agent's keys and revokes its MCP access live on open tunnels without disrupting sibling agents.</p>
+        </li>
+
+        <li>
+          <div class="replace-head">
+            <h3>9. Offline key-age &amp; topology health views</h3>
+            <span class="replace-cmd"><code>kf view</code> · <a href="garden.html">garden.html</a> · <a href="bouquet.html">bouquet.html</a></span>
+          </div>
+          <p class="replace-row"><span class="lbl alt">Replaces:</span> Spreadsheets or raw CLI timestamps for catching expiring keys, without risking secret exposure in monitoring dashboards.</p>
+          <p class="replace-row"><span class="lbl">How:</span> Derives a strictly public 16-byte visual tag (zero key bits leaked) and tracks each storage key's 365-day age so a static offline browser page renders aging ("wilting") keys and multi-agent link health without ever touching a secret.</p>
+        </li>
+      </ul>
+    </section>
+
     <section>
-      <p class="kicker">The idea</p>
+      <p class="kicker">The metaphor behind the name</p>
       <h2>Plant a seed. <span class="lead">Grow a key.</span></h2>
       <p>KEYflower takes an ever-changing artificial-life genome and turns it into
         real encryption keys. It is a keyfile that lives on your own machine and
@@ -351,6 +457,10 @@
 <span class="k">kf</span> garden wire --dir ./ops-garden
 <span class="k">kf</span> garden live --dir ./ops-garden --repl --json
 
+<span class="c"># export a public, zero-secret ML-DSA-87 identity card (0644) and verify it offline</span>
+<span class="k">kf</span> id export -o hub.id.json --claim role=mcp-hub --expires-days 365
+<span class="k">kf</span> id verify hub.id.json --expect "&lt;fingerprint&gt;"
+
 <span class="c"># a healing, post-quantum chat between two pollinated flowers</span>
 <span class="k">kf</span> chat start --role responder    <span class="c"># prints a signed invite</span>
 <span class="k">kf</span> chat live                       <span class="c"># one long-lived session, pipe it anywhere</span></pre>
@@ -478,7 +588,8 @@
 <span class="k">npm</span> run test:l5         <span class="c"># 67 checks: L5 deterministic rendering, cryptoperiod wilting, kf view</span>
 <span class="k">npm</span> run test:garden     <span class="c"># 65 checks: L6 multi-flower gardens, topologies, tenant isolation</span>
 <span class="k">npm</span> run test:l7         <span class="c"># 55 checks: L7 per-plot passphrases, garden MCP/tunnel, live policy revocation</span>
-<span class="c"># the full gate: KATs, CLI, chat, hybrid, tunnels, MCP, policy, living L1-L7, FIPS (169 checks)</span>
+<span class="k">npm</span> run test:id         <span class="c"># 82 checks: ID1 public ML-DSA-87 identity cards, zero-secret/tamper/expiry/v1</span>
+<span class="c"># the full gate: KATs, CLI, chat, hybrid, tunnels, MCP, policy, living L1-L7, ID1, FIPS (171 checks)</span>
 <span class="k">npm</span> test</pre>
       <p class="muted">The gate runs the full library, CLI, tunnel, and living-flower L1-L7
         test suite (including <code>test:live</code>, <code>test:l5</code>,
