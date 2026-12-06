@@ -527,7 +527,7 @@ section("4. Package exports, SKILL.md, site/llms.txt & relay deploy assets");
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   check(pkg.private !== true, "package.json is publishable (private flag removed)");
   check(pkg.license === "MIT" && existsSync(join(ROOT, "LICENSE")), "MIT LICENSE present and declared in package.json");
-  check(pkg.bin?.kf === "./cli.mjs" && pkg.bin?.keyflower === "./cli.mjs", "package.json exposes both `kf` and `keyflower` binaries");
+  check(pkg.bin?.kf === "cli.mjs" && pkg.bin?.keyflower === "cli.mjs", "package.json exposes both `kf` and `keyflower` binaries");
 
   const exportEntries = Object.entries(pkg.exports || {});
   check(exportEntries.length >= 15, `package.json defines ${exportEntries.length} clean ESM subpath exports`);

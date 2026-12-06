@@ -1,13 +1,13 @@
 {
   "name": "keyflower",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Zero-dependency post-quantum keystore, ML-DSA-87 peer identity & CRL pinning, authenticated online ML-KEM-1024 agent pairing, zero-trust relay, and encrypted MCP tunnels for Node 24+.",
   "type": "module",
   "license": "MIT",
   "author": "Justin Harvey",
   "repository": {
     "type": "git",
-    "url": "https://github.com/justin-harvey/KEYflower.git"
+    "url": "git+https://github.com/justin-harvey/KEYflower.git"
   },
   "homepage": "https://github.com/justin-harvey/KEYflower#readme",
   "bugs": {
@@ -32,8 +32,8 @@
     "node": ">=24"
   },
   "bin": {
-    "kf": "./cli.mjs",
-    "keyflower": "./cli.mjs"
+    "kf": "cli.mjs",
+    "keyflower": "cli.mjs"
   },
   "exports": {
     ".": "./keyflower.mjs",
