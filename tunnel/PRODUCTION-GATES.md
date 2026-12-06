@@ -14,7 +14,7 @@ external gate below is explicitly closed and signed off.**
 | 1 | Independent cryptographic audit (`ratchet.mjs`, M1/M3/M5 framing) | External auditor | **Open** | Any production or regulated claim |
 | 2 | FIPS 140-3 OpenSSL provider validation (`npm run test:fips`) | Ops / FIPS host owner | **Open** | FIPS / CNSA 2.0 compliance claim |
 | 3 | Operational review: at-rest key, wrapping-key & host hygiene | Security engineering / Ops | **Open** | Production deployment |
-| 4 | Signed release artifact publication | Project maintainer | **Ready locally (`v0.1.0` signed & verified); publish to remote release channel** | Public distribution |
+| 4 | Signed release artifact publication | Project maintainer | **Closed (`v0.1.0` signed & published)** | Public distribution |
 
 ---
 
@@ -120,10 +120,10 @@ mitigate the following boundaries:
 
 ## Gate 4 — Signed Release Publication
 
-The project ML-DSA-87 release signing keypair already exists (`keys/release.pub` committed,
+The project ML-DSA-87 release signing keypair (`keys/release.pub` committed,
 fingerprint `680a 0f7f 69bb 4eed e915 0897 aa83 d085`; private seed stored offline outside
-the repository). Release `v0.1.0` is packaged, signed, and verified locally; publish the
-tarball and `.sig` alongside the pushed `v0.1.0` tag for any external distribution:
+the repository) signed **`v0.1.0`**, published as a GitHub Release with both
+`keyflower-0.1.0.tgz` and `keyflower-0.1.0.tgz.sig` attached. Repeat for every future tag:
 1. Build release tarball (`npm pack`).
 2. Sign with `npm run release:sign -- <tarball> --key <offline-release.key>`.
 3. Verify independently with `npm run release:verify -- <tarball>` against
