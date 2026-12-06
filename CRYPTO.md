@@ -502,7 +502,7 @@ unaudited-ratchet and same-host active-malware boundaries documented in §10 and
 
 ---
 
-## 13. Quantum-resistant peer identity & pinning (ID1–ID2 shipped; ID3–ID5 planned)
+## 13. Quantum-resistant peer identity & pinning (ID1–ID3 shipped; ID4–ID5 planned)
 
 **Goal.** Separate public post-quantum peer identity from secret `pollen`
 exchange (`0600`) by building a zero-dependency ML-DSA-87 identity card, local
@@ -521,7 +521,7 @@ existing ML-DSA-87 identity keypair (`ID-DESIGN.md`).
 | `keyflower/ratchet/v2/prekey\n` | `canonical(body)` | Shipped | `ratchet.mjs` |
 | `keyflower/ratchet/v2/rekey\n` | `canonical(body)` | Shipped | `tunnel/reliable-frame.mjs` |
 | `keyflower/v2/id-card\n` | `canonical(body)` | Shipped (ID1) | `identity.mjs` |
-| `keyflower/v2/id-sign\n` | `canonical(body)` | Reserved (ID3) | `identity.mjs` (planned) |
+| `keyflower/v2/id-sign\n` | `canonical(body)` | Shipped (ID3) | `identity.mjs` |
 | `keyflower/v2/id-proof\n` | `canonical(body)` | Reserved (ID4) | `identity.mjs` (planned) |
 | `keyflower/v2/id-revoke\n` | `canonical(body)` | Reserved (ID5) | `identity.mjs` (planned) |
 | `keyflower/v2/id-rotate-old\n` | `canonical(body)` | Reserved (ID5) | `identity.mjs` (planned) |
@@ -545,6 +545,15 @@ existing ML-DSA-87 identity keypair (`ID-DESIGN.md`).
   `kf chat`/`kf tunnel`/`kf mcp`/`kf live` → `tunnel`; `kf id verify` → `sign`;
   `kf id verify-proof` → `auth`) and full SPKI public-key equality, failing
   closed on unknown, out-of-scope, expired, or tampered entries.
+- **Detached artifact signatures (ID3):** `*.kfsig` (`0644`, atomic writes,
+  32 KiB pre-`JSON.parse` ceiling) binds a suite SHA-384 payload digest
+  (buffered or streaming via `src/suite.mjs` `createHasher`) and a mandatory
+  printable-ASCII `context` (`1..128` chars, default `"file"`) under domain
+  `keyflower/v2/id-sign\n`. Verifiers (`kf id verify <file|-> --sig <file.kfsig|->`)
+  recompute the payload digest, check exact `context` equality, reject
+  cross-domain/key-substituted/redundant-fingerprint/secret-leaking artifacts,
+  enforce `--expect <fpr|@alias>` (`sign` scope), and support L4 TPM-bound
+  flowers. `scripts/release.mjs` (`keyflower/v2/release\n`) remains untouched.
 - **Canonical fingerprint & injective JSON:** Fingerprints are always recomputed
   from `identity` via `src/suite.mjs` `fingerprint()`; all signed payloads use
   injective `canonical(body)` with pre-`JSON.parse` byte ceilings and

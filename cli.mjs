@@ -11,7 +11,7 @@
 //   kf decrypt <in> [-o OUT] [-f FILE]
 //   kf pollen [-o OUT.json | -o -] [-f FILE]
 //   kf pollinate --peer PEER.json|- [--expect FINGERPRINT] [-f FILE]
-//   kf id [export|inspect|verify] ...
+//   kf id [export|inspect|sign|verify|trust|list|untrust] ...
 //   kf passwd [-f FILE]
 //   kf migrate [-f FILE]
 //   kf reseal <file.kf>... [-o OUT] [-f FILE]
@@ -38,7 +38,7 @@
 
 import "./src/guard.mjs"; // FIRST: readable exit on Node < 24 (no ML-KEM / ML-DSA)
 import {
-  readFileSync, writeFileSync, existsSync, statSync,
+  readFileSync, writeFileSync, existsSync, statSync, createReadStream,
 } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -70,6 +70,9 @@ import {
 } from "./garden.mjs";
 import {
   ID_CARD_MAX_BYTES,
+  DETACHED_SIG_KIND,
+  DETACHED_SIG_MAX_BYTES,
+  DEFAULT_SIGN_CONTEXT,
   TRUST_SCOPES,
   exportIdentityCard,
   verifyIdentityCard,
@@ -80,6 +83,8 @@ import {
   untrustPeer,
   listTrustedPeers,
   resolveExpectTarget,
+  signArtifactStream,
+  verifyArtifactStream,
 } from "./identity.mjs";
 import { openTunnelSession, DEFAULT_MAX_FRAME_BYTES } from "./src/tunnel-session.mjs";
 import { createReliableSession } from "./tunnel/reliable-frame.mjs";
@@ -657,10 +662,16 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
   kf id inspect <card.id.json | -> [--json] [--allow-expired]
                                                             inspect a public identity card and verify its signature
                                                             (no passphrase needed; --allow-expired for diagnostics)
+  kf id sign <file | -> [--context CTX] [-o OUT.kfsig | -o -] [-f FILE] [--json]
+                                                            create a detached ML-DSA-87 signature (0644) bound to a
+                                                            SHA-384 payload digest and mandatory context (default: "file";
+                                                            - reads binary payload from stdin; needs KEYFLOWER_PASSPHRASE)
   kf id verify <card.id.json | -> [--expect FPR|@alias] [--trust-store FILE] [--json]
-                                                            strictly verify a public identity card (rejects tamper,
-                                                            expired cards, secret leakage, and --expect mismatch;
-                                                            @alias requires scope: sign)
+  kf id verify <file | -> --sig <file.kfsig | -> [--context CTX] [--expect FPR|@alias] [--trust-store FILE] [--json]
+                                                            strictly verify a public identity card OR a detached *.kfsig
+                                                            artifact signature against a payload file/stream (rejects
+                                                            tamper, digest/context/signer mismatch, expired cards, and
+                                                            secret leakage; @alias requires scope: sign)
   kf id trust <alias> <card.id.json | -> [--scopes pollen,tunnel,sign,auth] [--expires ISO | --expires-days N]
         [--note TEXT] [--expect FPR] [--trust-store FILE] [--force] [--json]
                                                             verify and pin a public identity card under @alias in
@@ -2726,9 +2737,115 @@ async function main() {
           return;
         }
 
-        case "verify": {
+        case "sign": {
           const src = pos[1];
-          if (!src) die("id verify needs a card file (or - for stdin)");
+          if (!src) die("id sign needs a file (or - for stdin)");
+          if (src === "-" && process.env.KEYFLOWER_PASSPHRASE == null) {
+            die("cannot prompt for passphrase while reading payload from stdin; set KEYFLOWER_PASSPHRASE");
+          }
+          if (src !== "-") {
+            let st;
+            try { st = statSync(src); }
+            catch { die(`cannot read payload at ${src}`); }
+            if (st.isDirectory()) die(`cannot sign directory ${src}`);
+          }
+
+          const pass = await promptHidden("Passphrase: ");
+          const f = loadFlower(file, pass);
+          const context = opts.context !== undefined ? opts.context : DEFAULT_SIGN_CONTEXT;
+          const toStdout = opts.out === "-" || (src === "-" && !opts.out);
+          const out = toStdout ? null : (opts.out || `${src}.kfsig`);
+
+          const stream = src === "-" ? process.stdin : createReadStream(src);
+          let sigDoc;
+          try {
+            sigDoc = await signArtifactStream(f, stream, { context });
+          } catch (e) {
+            if (src !== "-" && typeof stream.destroy === "function") stream.destroy();
+            die(e?.message || String(e));
+          }
+
+          const fp = identityFingerprint(f);
+          const json = JSON.stringify(sigDoc, null, opts.out === "-" ? 0 : 2);
+          if (toStdout) {
+            process.stdout.write(json + "\n");
+            note(true, `signed ${srcName(src)} (context: ${sigDoc.context}, fingerprint: ${fp})`);
+          } else {
+            writeAtomic(out, json + "\n", 0o644);
+            if (opts.json) {
+              console.log(JSON.stringify({
+                signed: true,
+                file: srcName(src),
+                out,
+                suite: sigDoc.v,
+                kind: sigDoc.kind,
+                context: sigDoc.context,
+                digest: sigDoc.digest,
+                fingerprint: fp,
+                signedAt: sigDoc.signedAt,
+              }, null, 2));
+            } else {
+              ok(`signed ${srcName(src)} → ${out} (context: ${sigDoc.context}, fingerprint: ${fp})`);
+            }
+          }
+          return;
+        }
+
+        case "verify": {
+          const isDetached = opts.sig !== undefined || pos[2] !== undefined || opts.context !== undefined;
+          if (isDetached) {
+            if (opts.sig !== undefined && pos[2] !== undefined) {
+              die("specify detached signature via --sig <file.kfsig> or as second argument, not both");
+            }
+            const payloadSrc = pos[1];
+            if (!payloadSrc) die("id verify needs a payload file (or - for stdin) with --sig <file.kfsig>");
+            const sigSrc = opts.sig ?? pos[2] ?? (payloadSrc !== "-" && existsSync(`${payloadSrc}.kfsig`) ? `${payloadSrc}.kfsig` : null);
+            if (!sigSrc) {
+              die("id verify with --context requires --sig <file.kfsig> (or <file.kfsig> as second argument)");
+            }
+            if (payloadSrc === "-" && sigSrc === "-") {
+              die("cannot read both payload and detached signature from stdin");
+            }
+            if (payloadSrc !== "-") {
+              let st;
+              try { st = statSync(payloadSrc); }
+              catch { die(`cannot read payload at ${payloadSrc}`); }
+              if (st.isDirectory()) die(`cannot verify directory ${payloadSrc}`);
+            }
+
+            const resolvedExpect = resolveCliExpect(opts, "sign");
+            const rawSig = readBoundedArtifact(sigSrc, DETACHED_SIG_MAX_BYTES, "detached signature");
+            const expectedContext = opts.context !== undefined ? opts.context : DEFAULT_SIGN_CONTEXT;
+            const stream = payloadSrc === "-" ? process.stdin : createReadStream(payloadSrc);
+            let res;
+            try {
+              res = await verifyArtifactStream(rawSig, stream, {
+                expectedContext,
+                expectFingerprint: resolvedExpect?.fingerprint ?? null,
+                expectIdentity: resolvedExpect?.identity ?? null,
+              });
+            } catch (e) {
+              if (payloadSrc !== "-" && typeof stream.destroy === "function") stream.destroy();
+              die(e?.message || String(e));
+            }
+
+            const output = resolvedExpect?.alias
+              ? { ...res, pinnedAlias: resolvedExpect.alias }
+              : res;
+            if (opts.json) {
+              console.log(JSON.stringify(output, null, 2));
+            } else {
+              const pinNote = resolvedExpect?.alias ? `, pinned @${resolvedExpect.alias}` : "";
+              ok(
+                `verified detached signature for ${srcName(payloadSrc)} ` +
+                `(context: ${res.context}, suite v${res.suite}, fingerprint: ${res.fingerprint}${pinNote})`,
+              );
+            }
+            return;
+          }
+
+          const src = pos[1];
+          if (!src) die("id verify needs a card file (or - for stdin), or <file> --sig <file.kfsig>");
           const resolvedExpect = resolveCliExpect(opts, "sign");
           const raw = readBoundedArtifact(src, ID_CARD_MAX_BYTES, "identity card");
           let res;
@@ -2737,7 +2854,13 @@ async function main() {
               expectFingerprint: resolvedExpect?.fingerprint ?? null,
               expectIdentity: resolvedExpect?.identity ?? null,
             });
-          } catch (e) { die(e?.message || String(e)); }
+          } catch (e) {
+            const msg = e?.message || String(e);
+            if (msg.includes(`"${DETACHED_SIG_KIND}"`)) {
+              die(`${msg} (to verify a detached signature, run: kf id verify <file|-> --sig ${src})`);
+            }
+            die(msg);
+          }
 
           const output = resolvedExpect?.alias
             ? { ...res, pinnedAlias: resolvedExpect.alias }
@@ -2869,7 +2992,7 @@ async function main() {
         }
 
         default:
-          die(`unknown id subcommand "${sub}" (try: kf id export|inspect|verify|trust|list|untrust)`);
+          die(`unknown id subcommand "${sub}" (try: kf id export|inspect|sign|verify|trust|list|untrust)`);
       }
     }
 

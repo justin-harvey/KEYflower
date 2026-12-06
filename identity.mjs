@@ -22,12 +22,22 @@
 //     key-type + fingerprint consistency checks on load, and silent-TOFU
 //     refusal (existing aliases cannot be overwritten with a different key
 //     without explicit `--force` or a future ID5 rotation certificate).
+//
+// Milestone ID3: Detached Artifact Signatures (`*.kfsig`, mode 0644, max 32 KiB).
+//   - Domain-separated signature: UTF-8(`${s.domain}/id-sign\n${canonical(body)}`).
+//   - Mandatory non-empty ASCII `context` binding (default `"file"`, 1..128 chars)
+//     so signatures issued for one purpose cannot be substituted into another.
+//   - Suite digest over payload bytes (supports buffered and streaming inputs),
+//     zero-secret and redundant-fingerprint refusal, optional CRL hook, and
+//     `--expect` / `@alias` (`sign` scope) pinning.
 
 import { readFileSync, statSync } from "node:fs";
 import { writeAtomic } from "./src/fs.mjs";
 import {
   suite as getSuite,
   CURRENT,
+  digest,
+  createHasher,
   canonical,
   pubFromWire,
   keyAlgorithm,
@@ -39,6 +49,12 @@ import {
 export const ID_CARD_KIND = "keyflower/id/v1";
 export const ID_CARD_PURPOSE = "id-card";
 export const ID_CARD_MAX_BYTES = 64 * 1024;
+
+export const DETACHED_SIG_KIND = "keyflower/sig/v1";
+export const DETACHED_SIG_PURPOSE = "id-sign";
+export const DETACHED_SIG_MAX_BYTES = 32 * 1024;
+export const DEFAULT_SIGN_CONTEXT = "file";
+export const MAX_CONTEXT_LEN = 128;
 
 export const TRUST_STORE_VERSION = 1;
 export const TRUST_STORE_KIND = "keyflower/trusted-peers/v1";
@@ -80,7 +96,10 @@ const MAX_JSON_DEPTH = 16;
 const UTC_ISO_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?Z$/;
 const CANONICAL_B64_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 const FINGERPRINT_HEX_RE = /^[0-9a-f]{32}$/;
+const LOWER_HEX_RE = /^[0-9a-f]+$/;
+const ASCII_CONTEXT_RE = /^[\x20-\x7e]{1,128}$/;
 const ALIAS_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const DIGEST_HEX_LEN_BY_SUITE = new Map();
 
 // ---------------------------------------------------------------------------
 // shared validation & hardening helpers (reusable across ID1–ID5)
@@ -989,5 +1008,326 @@ export function resolveExpectTarget(
     identity: null,
     suite: null,
     scopes: null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// ID3: Detached Artifact Signatures (`*.kfsig`)
+// ---------------------------------------------------------------------------
+
+const idSignMessage = (s, body) => Buffer.from(`${s.domain}/${DETACHED_SIG_PURPOSE}\n${canonical(body)}`, "utf8");
+
+function suiteDigestHexLen(s) {
+  let len = DIGEST_HEX_LEN_BY_SUITE.get(s.id);
+  if (len === undefined) {
+    len = digest(s, Buffer.alloc(0)).length * 2;
+    DIGEST_HEX_LEN_BY_SUITE.set(s.id, len);
+  }
+  return len;
+}
+
+export function validateSignContext(context) {
+  if (typeof context !== "string" || !ASCII_CONTEXT_RE.test(context) || context.trim().length === 0) {
+    throw new Error(
+      `sign context must be a non-empty printable ASCII string (1..${MAX_CONTEXT_LEN} chars, no control characters)`,
+    );
+  }
+  return context;
+}
+
+function validateDigestHex(s, hex, fieldName = "digest") {
+  const expectedLen = suiteDigestHexLen(s);
+  if (typeof hex !== "string" || hex.length !== expectedLen || !LOWER_HEX_RE.test(hex)) {
+    throw new Error(`${fieldName} must be ${expectedLen} lowercase hex characters for suite v${s.id}`);
+  }
+  return hex;
+}
+
+export function digestPayload(s, payload) {
+  if (Buffer.isBuffer(payload) || payload instanceof Uint8Array) {
+    return digest(s, payload).toString("hex");
+  }
+  if (typeof payload === "string") {
+    return digest(s, Buffer.from(payload, "utf8")).toString("hex");
+  }
+  throw new TypeError("payload must be a Buffer, Uint8Array, or string");
+}
+
+export async function digestPayloadStream(s, readable) {
+  if (!readable || typeof readable[Symbol.asyncIterator] !== "function") {
+    throw new TypeError("payload stream must be an async iterable / Readable stream");
+  }
+  const hasher = createHasher(s);
+  for await (const chunk of readable) {
+    if (Buffer.isBuffer(chunk) || chunk instanceof Uint8Array) {
+      hasher.update(chunk);
+    } else if (typeof chunk === "string") {
+      hasher.update(chunk, "utf8");
+    } else {
+      throw new TypeError("payload stream chunks must be Buffer, Uint8Array, or string");
+    }
+  }
+  return hasher.digest("hex");
+}
+
+function assertSigningFlower(flower) {
+  if (!flower || typeof flower !== "object") {
+    throw new TypeError("detached signing requires a flower object");
+  }
+  const s = requireSigSuite(flower.suite);
+  if (!flower.identity || typeof flower.identity.pub !== "string" || typeof flower.identity.priv !== "string") {
+    throw new Error("this flower has no identity keypair (run kf migrate)");
+  }
+  assertCanonicalBase64(flower.identity.pub, "flower.identity.pub");
+  return s;
+}
+
+function coerceDetachedSigObject(sigInput) {
+  if (typeof sigInput === "string" || Buffer.isBuffer(sigInput) || sigInput instanceof Uint8Array) {
+    return parseBoundedJson(sigInput, { maxBytes: DETACHED_SIG_MAX_BYTES, label: "detached signature" });
+  }
+  if (isPlainObject(sigInput)) {
+    assertNoProtoPollution(sigInput, { label: "detached signature" });
+    let serialized;
+    try {
+      serialized = JSON.stringify(sigInput);
+    } catch {
+      throw new TypeError("detached signature object is not JSON-serializable");
+    }
+    const byteLength = Buffer.byteLength(serialized, "utf8");
+    if (byteLength > DETACHED_SIG_MAX_BYTES) {
+      throw new RangeError(
+        `detached signature exceeds maximum size of ${DETACHED_SIG_MAX_BYTES} bytes (got ${byteLength})`,
+      );
+    }
+    return sigInput;
+  }
+  throw new TypeError("detached signature must be a JSON string, Buffer, Uint8Array, or plain object");
+}
+
+function validateDetachedSigStructure(doc) {
+  if (!isPlainObject(doc)) {
+    throw new Error("detached signature must be a JSON object");
+  }
+  assertNoForbiddenSecrets(doc, { label: "detached signature" });
+  if (Object.hasOwn(doc, "fingerprint")) {
+    throw new Error("detached signature must not carry a redundant fingerprint field (fingerprints are derived from identity)");
+  }
+  if (doc.kind !== DETACHED_SIG_KIND) {
+    throw new Error(`unexpected detached signature kind "${doc.kind}" (expected "${DETACHED_SIG_KIND}")`);
+  }
+  const s = requireSigSuite(doc.v);
+  validateSignContext(doc.context);
+  validateDigestHex(s, doc.digest, "digest");
+  assertCanonicalBase64(doc.identity, "identity");
+  parseUtcIso(doc.signedAt, "signedAt");
+  assertCanonicalBase64(doc.sig, "sig");
+  return { s };
+}
+
+// Sign a precomputed suite digest hex string under `keyflower/v2/id-sign\n`.
+export function signArtifactDigest(
+  flower,
+  digestHex,
+  { context = DEFAULT_SIGN_CONTEXT, now = Date.now() } = {},
+) {
+  const s = assertSigningFlower(flower);
+  const cleanContext = validateSignContext(context);
+  const cleanDigest = validateDigestHex(s, digestHex, "digest");
+  const signedAt = new Date(resolveNowMs(now)).toISOString();
+
+  // Construct strictly from explicit public allowlist — never spread `flower`.
+  const body = {
+    v: s.id,
+    kind: DETACHED_SIG_KIND,
+    context: cleanContext,
+    digest: cleanDigest,
+    identity: flower.identity.pub,
+    signedAt,
+  };
+
+  assertNoForbiddenSecrets(body, { label: "detached signature" });
+
+  const sig = signWire(s, flower.identity.priv, idSignMessage(s, body));
+  const doc = { ...body, sig };
+
+  const bytes = Buffer.byteLength(JSON.stringify(doc), "utf8");
+  if (bytes > DETACHED_SIG_MAX_BYTES) {
+    throw new RangeError(
+      `detached signature exceeds maximum size of ${DETACHED_SIG_MAX_BYTES} bytes (got ${bytes})`,
+    );
+  }
+  return doc;
+}
+
+// Sign an in-memory Buffer / Uint8Array / UTF-8 string payload into a `*.kfsig` document.
+export function signArtifact(
+  flower,
+  payload,
+  { context = DEFAULT_SIGN_CONTEXT, now = Date.now() } = {},
+) {
+  const s = assertSigningFlower(flower);
+  validateSignContext(context);
+  const digestHex = digestPayload(s, payload);
+  return signArtifactDigest(flower, digestHex, { context, now });
+}
+
+// Sign an async iterable / Readable binary stream into a `*.kfsig` document.
+export async function signArtifactStream(
+  flower,
+  readable,
+  { context = DEFAULT_SIGN_CONTEXT, now = Date.now() } = {},
+) {
+  const s = assertSigningFlower(flower);
+  validateSignContext(context);
+  resolveNowMs(now);
+  const digestHex = await digestPayloadStream(s, readable);
+  return signArtifactDigest(flower, digestHex, { context, now });
+}
+
+function verifyDetachedSigEnvelope(
+  sigInput,
+  {
+    expectedContext = DEFAULT_SIGN_CONTEXT,
+    expectFingerprint = null,
+    expectIdentity = null,
+    isRevoked = null,
+  } = {},
+) {
+  const cleanExpectedContext = validateSignContext(expectedContext);
+  const doc = coerceDetachedSigObject(sigInput);
+  const { s } = validateDetachedSigStructure(doc);
+
+  // Strip ONLY `sig` before canonicalizing so no unauthenticated field can ride inside.
+  const { sig, ...body } = doc;
+  if (!verifyWire(s, body.identity, idSignMessage(s, body), sig)) {
+    throw new Error("detached signature is invalid (tampered, corrupt, or wrong key type)");
+  }
+
+  const fp = fingerprint(s, body.identity);
+  if (typeof isRevoked === "function" && isRevoked(fp)) {
+    throw new Error(`detached signature signer ${fp} is revoked`);
+  }
+
+  if (expectFingerprint != null) {
+    const expectedNorm = normalizeFingerprint(expectFingerprint);
+    const actualNorm = normalizeFingerprint(fp);
+    if (actualNorm !== expectedNorm) {
+      throw new Error(`detached signature fingerprint is ${fp}, expected ${expectFingerprint}`);
+    }
+  }
+
+  if (expectIdentity != null) {
+    if (typeof expectIdentity !== "string" || body.identity !== expectIdentity) {
+      throw new Error(`detached signature public key does not match pinned identity (fingerprint ${fp})`);
+    }
+  }
+
+  if (body.context !== cleanExpectedContext) {
+    throw new Error(`detached signature context is "${body.context}", expected "${cleanExpectedContext}"`);
+  }
+
+  return { s, body, fp };
+}
+
+// Strictly verify a `*.kfsig` detached signature against a precomputed suite digest hex.
+export function verifyArtifactDigest(
+  sigInput,
+  actualDigestHex,
+  {
+    expectedContext = DEFAULT_SIGN_CONTEXT,
+    expectFingerprint = null,
+    expectIdentity = null,
+    isRevoked = null,
+  } = {},
+) {
+  const { s, body, fp } = verifyDetachedSigEnvelope(sigInput, {
+    expectedContext,
+    expectFingerprint,
+    expectIdentity,
+    isRevoked,
+  });
+  const cleanActual = validateDigestHex(s, actualDigestHex, "payload digest");
+  if (body.digest !== cleanActual) {
+    throw new Error("payload digest does not match detached signature (payload modified or wrong file)");
+  }
+  return {
+    valid: true,
+    suite: s.id,
+    kind: body.kind,
+    context: body.context,
+    digest: body.digest,
+    identity: body.identity,
+    fingerprint: fp,
+    signedAt: body.signedAt,
+  };
+}
+
+// Strictly verify a `*.kfsig` detached signature against an in-memory Buffer / Uint8Array / string.
+export function verifyArtifact(
+  sigInput,
+  payload,
+  {
+    expectedContext = DEFAULT_SIGN_CONTEXT,
+    expectFingerprint = null,
+    expectIdentity = null,
+    isRevoked = null,
+  } = {},
+) {
+  const { s, body, fp } = verifyDetachedSigEnvelope(sigInput, {
+    expectedContext,
+    expectFingerprint,
+    expectIdentity,
+    isRevoked,
+  });
+  const actualDigestHex = digestPayload(s, payload);
+  if (body.digest !== actualDigestHex) {
+    throw new Error("payload digest does not match detached signature (payload modified or wrong file)");
+  }
+  return {
+    valid: true,
+    suite: s.id,
+    kind: body.kind,
+    context: body.context,
+    digest: body.digest,
+    identity: body.identity,
+    fingerprint: fp,
+    signedAt: body.signedAt,
+  };
+}
+
+// Strictly verify a `*.kfsig` detached signature against a binary Readable / async iterable stream.
+export async function verifyArtifactStream(
+  sigInput,
+  readable,
+  {
+    expectedContext = DEFAULT_SIGN_CONTEXT,
+    expectFingerprint = null,
+    expectIdentity = null,
+    isRevoked = null,
+  } = {},
+) {
+  if (!readable || typeof readable[Symbol.asyncIterator] !== "function") {
+    throw new TypeError("payload stream must be an async iterable / Readable stream");
+  }
+  const { s, body, fp } = verifyDetachedSigEnvelope(sigInput, {
+    expectedContext,
+    expectFingerprint,
+    expectIdentity,
+    isRevoked,
+  });
+  const actualDigestHex = await digestPayloadStream(s, readable);
+  if (body.digest !== actualDigestHex) {
+    throw new Error("payload digest does not match detached signature (payload modified or wrong file)");
+  }
+  return {
+    valid: true,
+    suite: s.id,
+    kind: body.kind,
+    context: body.context,
+    digest: body.digest,
+    identity: body.identity,
+    fingerprint: fp,
+    signedAt: body.signedAt,
   };
 }

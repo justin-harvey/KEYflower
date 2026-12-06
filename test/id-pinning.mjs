@@ -7,19 +7,23 @@ import { spawnSync } from "node:child_process";
 import {
   mkdtempSync, readFileSync, writeFileSync, statSync, existsSync, rmSync,
 } from "node:fs";
-import { getFips } from "node:crypto";
+import { getFips, randomBytes } from "node:crypto";
+import { Readable } from "node:stream";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  plant, pollen, backup, identityFingerprint, bindFlower,
+  plant, pollen, backup, restore, identityFingerprint, bindFlower,
 } from "../keyflower.mjs";
 import {
-  suite as getSuite, CURRENT, canonical, signWire, kemKeypair, dhKeypair, pubToWire,
+  suite as getSuite, CURRENT, digest, canonical, signWire, kemKeypair, dhKeypair, pubToWire,
 } from "../src/suite.mjs";
 import {
   ID_CARD_KIND,
   ID_CARD_MAX_BYTES,
+  DETACHED_SIG_KIND,
+  DETACHED_SIG_MAX_BYTES,
+  DEFAULT_SIGN_CONTEXT,
   TRUST_STORE_VERSION,
   TRUST_STORE_KIND,
   TRUST_STORE_MAX_BYTES,
@@ -30,6 +34,15 @@ import {
   inspectIdentityCard,
   validateAlias,
   validateScopes,
+  validateSignContext,
+  digestPayload,
+  digestPayloadStream,
+  signArtifactDigest,
+  signArtifact,
+  signArtifactStream,
+  verifyArtifactDigest,
+  verifyArtifact,
+  verifyArtifactStream,
   createTrustStore,
   parseTrustStore,
   serializeTrustStore,
@@ -56,6 +69,16 @@ const section = (t) => console.log(`\n${t}`);
 function throws(fn, pattern = null) {
   try {
     fn();
+    return false;
+  } catch (e) {
+    if (!pattern) return true;
+    return pattern.test(e?.message || String(e));
+  }
+}
+
+async function throwsAsync(fn, pattern = null) {
+  try {
+    await fn();
     return false;
   } catch (e) {
     if (!pattern) return true;
@@ -902,6 +925,428 @@ try {
     r = kf(["id", "list", "--trust-store", tamperedStorePath]);
     check(r.status === 1 && /does not match its identity key/.test(r.stderr),
       "kf id list fails closed on tampered trusted.json");
+  }
+
+  // -------------------------------------------------------------------------
+  // 6. ID3 Pure API — Detached Artifact Signatures (`*.kfsig`)
+  // -------------------------------------------------------------------------
+  section("6. ID3 API — detached artifact signatures, context binding, streams, tamper & L4");
+  {
+    const s = getSuite(CURRENT);
+    const alice = plant({ label: "alice-signer" });
+    const bob = plant({ label: "bob-signer" });
+    const aliceFp = identityFingerprint(alice);
+    const bobFp = identityFingerprint(bob);
+    const baseNow = Date.parse("2026-12-06T07:30:00.000Z");
+
+    // 6a. Basic UTF-8 string, empty buffer, binary buffer, and offset Uint8Array
+    const textPayload = "deploy: mcp-hub v2.1.0\n";
+    const sigDoc = signArtifact(alice, textPayload, { now: baseNow });
+    const sigJson = JSON.stringify(sigDoc);
+    const expectedDigest = digest(s, Buffer.from(textPayload, "utf8")).toString("hex");
+
+    check(sigDoc.v === CURRENT, "detached signature uses suite v2");
+    check(sigDoc.kind === DETACHED_SIG_KIND, `detached signature kind is ${DETACHED_SIG_KIND}`);
+    check(sigDoc.context === DEFAULT_SIGN_CONTEXT, `default sign context is "${DEFAULT_SIGN_CONTEXT}"`);
+    check(sigDoc.digest === expectedDigest && sigDoc.digest.length === 96,
+      "detached signature carries exact 96-hex SHA-384 digest of payload");
+    check(sigDoc.identity === alice.identity.pub, "detached signature carries ML-DSA-87 SPKI public key");
+    check(sigDoc.signedAt === "2026-12-06T07:30:00.000Z", "detached signature carries strict UTC ISO-8601 signedAt");
+    check(!Object.hasOwn(sigDoc, "fingerprint"), "detached signature omits redundant fingerprint field");
+    check(!FORBIDDEN_SECRET_KEYS.some((k) => Object.hasOwn(sigDoc, k)),
+      "detached signature contains zero forbidden secret keys");
+    check(!sigJson.includes(alice.identity.priv) && !sigJson.includes(alice.rootKey.toString("hex")),
+      "detached signature leaks no private key or rootKey");
+
+    const vRes = verifyArtifact(sigDoc, textPayload);
+    check(vRes.valid === true && vRes.suite === CURRENT && vRes.context === "file"
+      && vRes.digest === expectedDigest && vRes.fingerprint === aliceFp,
+      "verifyArtifact accepts valid signature and recomputes canonical fingerprint");
+
+    // Empty payload (0 bytes)
+    const emptySig = signArtifact(alice, Buffer.alloc(0), { now: baseNow });
+    check(verifyArtifact(emptySig, Buffer.alloc(0)).valid === true
+      && verifyArtifact(emptySig, "").valid === true,
+      "empty 0-byte payload signs and verifies cleanly");
+
+    // Binary payload with all 256 byte values + random bytes, and Uint8Array slice with byteOffset > 0
+    const allBytes = Buffer.alloc(256);
+    for (let i = 0; i < 256; i++) allBytes[i] = i;
+    const binPayload = Buffer.concat([allBytes, randomBytes(8192)]);
+    const binSig = signArtifact(alice, binPayload, { context: "binary-blob", now: baseNow });
+    check(verifyArtifact(binSig, binPayload, { expectedContext: "binary-blob" }).valid === true,
+      "binary payload with all byte values (0x00..0xFF) signs and verifies cleanly");
+    const padded = Buffer.concat([Buffer.from([0xaa, 0xbb, 0xcc]), binPayload, Buffer.from([0xdd])]);
+    const slicedView = new Uint8Array(padded.buffer, padded.byteOffset + 3, binPayload.length);
+    check(verifyArtifact(binSig, slicedView, { expectedContext: "binary-blob" }).valid === true,
+      "Uint8Array view with non-zero byteOffset verifies byte-identically");
+
+    // Non-Buffer/Uint8Array/string payloads rejected
+    check(throws(() => signArtifact(alice, 12345), /Buffer, Uint8Array, or string/),
+      "signArtifact rejects numeric payload (no silent coercion)");
+    check(throws(() => signArtifact(alice, { raw: true }), /Buffer, Uint8Array, or string/),
+      "signArtifact rejects plain object payload");
+    check(throws(() => verifyArtifact(sigDoc, null), /Buffer, Uint8Array, or string/),
+      "verifyArtifact rejects null payload");
+
+    // 6b. Streaming API (`signArtifactStream` / `verifyArtifactStream`) & cross-compat
+    const chunks = [binPayload.subarray(0, 100), binPayload.subarray(100, 3000), binPayload.subarray(3000)];
+    const streamSig = await signArtifactStream(alice, Readable.from(chunks), {
+      context: "binary-blob",
+      now: baseNow,
+    });
+    check(streamSig.digest === binSig.digest, "streaming hash digest is byte-identical to buffered digest");
+    const streamVer = await verifyArtifactStream(streamSig, Readable.from(chunks), {
+      expectedContext: "binary-blob",
+      expectFingerprint: aliceFp,
+      expectIdentity: alice.identity.pub,
+    });
+    check(streamVer.valid === true && streamVer.fingerprint === aliceFp,
+      "verifyArtifactStream verifies multi-chunk binary stream with full pinning");
+    check(verifyArtifact(streamSig, binPayload, { expectedContext: "binary-blob" }).valid === true,
+      "stream-signed artifact verifies with buffered verifyArtifact");
+    check((await verifyArtifactStream(binSig, Readable.from(chunks), { expectedContext: "binary-blob" })).valid === true,
+      "buffer-signed artifact verifies with streaming verifyArtifactStream");
+    const emptyStreamSig = await signArtifactStream(alice, Readable.from([]), { now: baseNow });
+    check((await verifyArtifactStream(emptyStreamSig, Readable.from([]))).valid === true,
+      "empty stream signs and verifies cleanly");
+    check(await throwsAsync(() => signArtifactStream(alice, "not-a-stream"), /must be an async iterable|chunks/),
+      "signArtifactStream rejects non-binary/invalid stream cleanly");
+    check(await throwsAsync(() => verifyArtifactStream(sigDoc, 42), /async iterable/),
+      "verifyArtifactStream rejects non-iterable stream");
+    check(await throwsAsync(
+      () => digestPayloadStream(s, Readable.from([123], { objectMode: true })),
+      /Buffer, Uint8Array, or string/,
+    ), "digestPayloadStream rejects non-binary/string stream chunks");
+
+    // Direct digest API
+    const directDigest = digestPayload(s, textPayload);
+    const directSig = signArtifactDigest(alice, directDigest, { context: "deploy-manifest", now: baseNow });
+    check(verifyArtifactDigest(directSig, directDigest, { expectedContext: "deploy-manifest" }).valid === true,
+      "signArtifactDigest / verifyArtifactDigest round-trip succeeds");
+    check(throws(() => signArtifactDigest(alice, directDigest.toUpperCase()), /lowercase hex/),
+      "signArtifactDigest rejects uppercase hex digest");
+    check(throws(() => signArtifactDigest(alice, "a".repeat(64)), /96 lowercase hex/),
+      "signArtifactDigest rejects wrong-length digest (64-hex SHA-256)");
+
+    // 6c. Mandatory context binding & validation
+    const ctxSig = signArtifact(alice, textPayload, { context: "mcp-config", now: baseNow });
+    check(verifyArtifact(ctxSig, textPayload, { expectedContext: "mcp-config" }).valid === true,
+      "custom context verifies when expectedContext matches");
+    check(throws(() => verifyArtifact(ctxSig, textPayload), /context is "mcp-config", expected "file"/),
+      "verifyArtifact rejects signature when context mismatches default 'file'");
+    check(throws(() => verifyArtifact(ctxSig, textPayload, { expectedContext: "deploy-manifest" }), /expected "deploy-manifest"/),
+      "verifyArtifact rejects cross-context substitution");
+    for (const badCtx of ["", "   ", "a".repeat(129), "bad\nctx", "bad\x00ctx", "caf\u00e9", null, 123]) {
+      check(throws(() => validateSignContext(badCtx), /printable ASCII/),
+        `validateSignContext rejects invalid context ${JSON.stringify(badCtx)}`);
+    }
+    check(throws(() => verifyArtifact(ctxSig, textPayload, { expectedContext: "" }), /printable ASCII/),
+      "verifyArtifact rejects empty expectedContext");
+
+    // 6d. Payload bit-flip, truncation, append & signature tampering
+    const flipped = Buffer.from(binPayload);
+    flipped[4096] ^= 0x01;
+    check(throws(() => verifyArtifact(binSig, flipped, { expectedContext: "binary-blob" }), /payload digest does not match/),
+      "1-bit flip in binary payload is rejected");
+    check(throws(() => verifyArtifact(binSig, binPayload.subarray(0, binPayload.length - 1), { expectedContext: "binary-blob" }), /payload digest does not match/),
+      "1-byte truncated payload is rejected");
+    check(throws(() => verifyArtifact(binSig, Buffer.concat([binPayload, Buffer.from([0])]), { expectedContext: "binary-blob" }), /payload digest does not match/),
+      "1-byte extended payload is rejected");
+    check(await throwsAsync(
+      () => verifyArtifactStream(binSig, Readable.from([flipped]), { expectedContext: "binary-blob" }),
+      /payload digest does not match/,
+    ), "1-bit flip in streamed payload is rejected");
+
+    check(throws(() => verifyArtifact({ ...ctxSig, context: "file" }, textPayload), /signature is invalid/),
+      "tampered context field in .kfsig fails signature check");
+    check(throws(() => verifyArtifact({ ...ctxSig, digest: digestPayload(s, "other") }, "other", { expectedContext: "mcp-config" }), /signature is invalid/),
+      "tampered digest field in .kfsig fails signature check");
+    check(throws(() => verifyArtifact({ ...ctxSig, signedAt: "2026-12-07T00:00:00.000Z" }, textPayload, { expectedContext: "mcp-config" }), /signature is invalid/),
+      "tampered signedAt field in .kfsig fails signature check");
+    check(throws(() => verifyArtifact({ ...ctxSig, extra: "unauthenticated" }, textPayload, { expectedContext: "mcp-config" }), /signature is invalid/),
+      "unauthenticated extra field appended to .kfsig is rejected");
+    const flippedSigBuf = Buffer.from(ctxSig.sig, "base64");
+    flippedSigBuf[0] ^= 0xff;
+    check(throws(() => verifyArtifact({ ...ctxSig, sig: flippedSigBuf.toString("base64") }, textPayload, { expectedContext: "mcp-config" }), /signature is invalid/),
+      "bit-flipped ML-DSA-87 signature is rejected");
+
+    // 6e. Domain separation (id-card, pollen, release domains must not verify as id-sign)
+    const { sig: _dropSig, ...sigBody } = sigDoc;
+    for (const wrongDomain of ["id-card", "pollen", "release"]) {
+      const wrongPayload = wrongDomain === "release"
+        ? Buffer.from(`${s.domain}/release\n${sigBody.digest}`, "utf8")
+        : Buffer.from(`${s.domain}/${wrongDomain}\n${canonical(sigBody)}`, "utf8");
+      const forgedSig = signWire(s, alice.identity.priv, wrongPayload);
+      check(throws(() => verifyArtifact({ ...sigBody, sig: forgedSig }, textPayload), /signature is invalid/),
+        `domain separation rejects signature generated under keyflower/v2/${wrongDomain}`);
+    }
+
+    // 6f. Redundant fingerprint, forbidden secrets, prototype pollution, size bounds, key substitution
+    const fpBody = { ...sigBody, fingerprint: aliceFp };
+    const fpSigned = {
+      ...fpBody,
+      sig: signWire(s, alice.identity.priv, Buffer.from(`${s.domain}/id-sign\n${canonical(fpBody)}`, "utf8")),
+    };
+    check(throws(() => verifyArtifact(fpSigned, textPayload), /redundant fingerprint/),
+      ".kfsig carrying redundant fingerprint field is rejected even when validly signed");
+
+    check(throws(() => verifyArtifact(pollen(alice), textPayload), /forbidden secret field "genome"/),
+      "verifyArtifact rejects secret pollen grain");
+    let allSigSecretsRejected = true;
+    for (const secretKey of FORBIDDEN_SECRET_KEYS) {
+      if (!throws(() => verifyArtifact({ ...sigDoc, [secretKey]: "leaked" }, textPayload), /forbidden secret field/)) {
+        allSigSecretsRejected = false;
+      }
+    }
+    check(allSigSecretsRejected, `all ${FORBIDDEN_SECRET_KEYS.length} forbidden secret keys rejected in .kfsig`);
+
+    check(throws(() => verifyArtifact(`{"__proto__":{"polluted":true},"v":2}`, textPayload), /forbidden property "__proto__"/),
+      "verifyArtifact rejects __proto__ prototype pollution");
+    const oversizedSig = " ".repeat(DETACHED_SIG_MAX_BYTES + 1);
+    check(throws(() => verifyArtifact(oversizedSig, textPayload), /exceeds maximum size of 32768/),
+      "verifyArtifact enforces 32 KiB ceiling before JSON.parse");
+
+    const kemPub = pubToWire(kemKeypair(s).publicKey);
+    const dhPub = pubToWire(dhKeypair().publicKey);
+    check(throws(() => verifyArtifact({ ...sigDoc, identity: kemPub }, textPayload), /signature is invalid/),
+      "ML-KEM-1024 public key substituted into .kfsig identity is rejected");
+    check(throws(() => verifyArtifact({ ...sigDoc, identity: dhPub }, textPayload), /signature is invalid/),
+      "X25519 public key substituted into .kfsig identity is rejected");
+    check(throws(() => verifyArtifact({ ...sigDoc, identity: bob.identity.pub }, textPayload), /signature is invalid/),
+      "wrong peer identity substituted into .kfsig is rejected");
+
+    // Signer pinning & CRL hook
+    check(throws(() => verifyArtifact(sigDoc, textPayload, { expectFingerprint: bobFp }), /expected/),
+      "verifyArtifact rejects mismatched expectFingerprint");
+    check(throws(() => verifyArtifact(sigDoc, textPayload, { expectIdentity: bob.identity.pub }), /does not match pinned identity/),
+      "verifyArtifact rejects mismatched expectIdentity");
+    check(throws(() => verifyArtifact(sigDoc, textPayload, { isRevoked: (fp) => fp === aliceFp }), /revoked/),
+      "verifyArtifact fails closed when isRevoked CRL hook flags signer");
+
+    // 6g. Suite v1 refusal (both default and CNSA-only)
+    if (!CNSA_ONLY) {
+      const legacy = plant({ label: "v1-flower", suite: 1 });
+      check(throws(() => signArtifact(legacy, textPayload), /kf migrate/),
+        "signArtifact refuses suite v1 flower with kf migrate guidance");
+      check(await throwsAsync(() => signArtifactStream(legacy, Readable.from(["hi"])), /kf migrate/),
+        "signArtifactStream refuses suite v1 flower with kf migrate guidance");
+      check(throws(() => verifyArtifact({ ...sigDoc, v: 1 }, textPayload), /kf migrate/),
+        "verifyArtifact refuses suite v1 detached signature");
+    } else {
+      check(throws(() => verifyArtifact({ ...sigDoc, v: 1 }, textPayload), /CNSA-only/),
+        "verifyArtifact refuses suite v1 detached signature in CNSA-only mode");
+    }
+
+    // 6h. L4 hardware-bound flower (`mock` provider) signs cleanly after backup/restore
+    const hwFlower = plant({ label: "hw-signer" });
+    bindFlower(hwFlower, { provider: "mock" });
+    const hwRestored = restore(backup(hwFlower, "hw-pass"), "hw-pass");
+    const hwSig = signArtifact(hwRestored, binPayload, { context: "firmware-image", now: baseNow });
+    check(!Object.hasOwn(hwSig, "hw") && !JSON.stringify(hwSig).includes("mock"),
+      "L4 hardware-bound flower produces clean .kfsig with zero hw metadata");
+    check(verifyArtifact(hwSig, binPayload, {
+      expectedContext: "firmware-image",
+      expectFingerprint: identityFingerprint(hwFlower),
+    }).valid === true,
+      "detached signature from L4 hardware-bound flower verifies cleanly");
+  }
+
+  // -------------------------------------------------------------------------
+  // 7. ID3 CLI E2E — `kf id sign` & `kf id verify` (files, stdin, L4, @alias)
+  // -------------------------------------------------------------------------
+  section("7. ID3 CLI E2E — kf id sign & verify (binary, streams, context, @alias & L4)");
+  {
+    const pass = "id3-cli-passphrase";
+    const kfHome = join(dir, "id3-home");
+    const envHome = { KEYFLOWER_HOME: kfHome, KEYFLOWER_PASSPHRASE: pass };
+    const aliceF = join(dir, "id3-alice.flower");
+    const bobF = join(dir, "id3-bob.flower");
+    const aliceCardF = join(dir, "id3-alice.id.json");
+    const bobCardF = join(dir, "id3-bob.id.json");
+
+    check(kf(["plant", "--label", "alice-id3", "-f", aliceF], { env: envHome }).status === 0,
+      "plant alice flower for ID3 CLI tests");
+    check(kf(["plant", "--label", "bob-id3", "-f", bobF], { env: envHome }).status === 0,
+      "plant bob flower for ID3 CLI tests");
+    check(kf(["id", "export", "-f", aliceF, "-o", aliceCardF], { env: envHome }).status === 0,
+      "export alice card for ID3 CLI tests");
+    check(kf(["id", "export", "-f", bobF, "-o", bobCardF], { env: envHome }).status === 0,
+      "export bob card for ID3 CLI tests");
+
+    const aliceFp = JSON.parse(kf(["id", "verify", aliceCardF, "--json"]).stdout).fingerprint;
+    const bobFp = JSON.parse(kf(["id", "verify", bobCardF, "--json"]).stdout).fingerprint;
+
+    check(kf(["id", "trust", "alice", aliceCardF], { env: { KEYFLOWER_HOME: kfHome } }).status === 0,
+      "trust @alice with all canonical scopes");
+    check(kf(["id", "trust", "alice-tunnel-only", aliceCardF, "--scopes", "tunnel"], { env: { KEYFLOWER_HOME: kfHome } }).status === 0,
+      "trust @alice-tunnel-only without sign scope");
+    check(kf(["id", "trust", "bob", bobCardF], { env: { KEYFLOWER_HOME: kfHome } }).status === 0,
+      "trust @bob for wrong-signer checks");
+
+    // 7a. Binary file default output (`<file>.kfsig`, mode 0644) + verify (`--sig`, positional, `--json`, `--expect @alias`)
+    const binFile = join(dir, "payload.bin");
+    const binData = Buffer.concat([Buffer.from([0x00, 0x01, 0xfe, 0xff]), randomBytes(65_536)]);
+    writeFileSync(binFile, binData);
+
+    let r = kf(["id", "sign", binFile, "-f", aliceF], { env: envHome });
+    const defaultSigFile = `${binFile}.kfsig`;
+    check(r.status === 0 && existsSync(defaultSigFile),
+      "kf id sign <file> creates default <file>.kfsig");
+    check((statSync(defaultSigFile).mode & 0o777) === 0o644,
+      "detached signature file is written mode 0644");
+
+    r = kf(["id", "verify", binFile, "--sig", defaultSigFile, "--expect", "@alice", "--json"], {
+      env: { KEYFLOWER_HOME: kfHome },
+    });
+    const verJson = r.status === 0 ? JSON.parse(r.stdout) : null;
+    check(r.status === 0 && verJson?.valid === true && verJson?.fingerprint === aliceFp
+      && verJson?.pinnedAlias === "alice" && verJson?.context === "file",
+      "kf id verify <file> --sig <kfsig> --expect @alice --json succeeds with pinnedAlias");
+
+    // Positional shorthand `kf id verify <file> <sig.kfsig>`
+    r = kf(["id", "verify", binFile, defaultSigFile, "--expect", aliceFp]);
+    check(r.status === 0 && r.stdout.includes(aliceFp),
+      "kf id verify <file> <sig.kfsig> --expect <fpr> succeeds");
+
+    // Scope & signer pinning checks
+    r = kf(["id", "verify", binFile, "--sig", defaultSigFile, "--expect", "@alice-tunnel-only"], {
+      env: { KEYFLOWER_HOME: kfHome },
+    });
+    check(r.status === 1 && /does not allow scope "sign"/.test(r.stderr),
+      "kf id verify --sig --expect @alice-tunnel-only fails closed without 'sign' scope");
+
+    r = kf(["id", "verify", binFile, "--sig", defaultSigFile, "--expect", "@bob"], {
+      env: { KEYFLOWER_HOME: kfHome },
+    });
+    check(r.status === 1 && /expected/.test(r.stderr),
+      "kf id verify --sig --expect @bob rejects signature made by @alice");
+
+    // 1-bit flip in payload file fails verification
+    const flippedFile = join(dir, "payload-flipped.bin");
+    const flippedData = Buffer.from(binData);
+    flippedData[12345] ^= 0x80;
+    writeFileSync(flippedFile, flippedData);
+    r = kf(["id", "verify", flippedFile, "--sig", defaultSigFile, "--expect", "@alice"], {
+      env: { KEYFLOWER_HOME: kfHome },
+    });
+    check(r.status === 1 && /payload digest does not match/.test(r.stderr),
+      "kf id verify rejects 1-bit flipped payload file");
+
+    // 7b. Custom `--context` enforcement + auto-detected `<file>.kfsig`
+    const manifestFile = join(dir, "deploy.json");
+    writeFileSync(manifestFile, JSON.stringify({ service: "mcp-hub", rev: 7 }) + "\n");
+    r = kf(["id", "sign", manifestFile, "--context", "deploy-manifest", "-f", aliceF, "--json"], { env: envHome });
+    const signSummary = r.status === 0 ? JSON.parse(r.stdout) : null;
+    check(r.status === 0 && signSummary?.signed === true && signSummary?.context === "deploy-manifest",
+      "kf id sign --context deploy-manifest --json emits structured summary");
+
+    r = kf(["id", "verify", manifestFile, "--context", "deploy-manifest", "--expect", "@alice"], {
+      env: { KEYFLOWER_HOME: kfHome },
+    });
+    check(r.status === 0 && r.stdout.includes("deploy-manifest"),
+      "kf id verify <file> --context <ctx> auto-loads <file>.kfsig and verifies");
+
+    r = kf(["id", "verify", manifestFile, "--sig", `${manifestFile}.kfsig`, "--expect", "@alice"], {
+      env: { KEYFLOWER_HOME: kfHome },
+    });
+    check(r.status === 1 && /context is "deploy-manifest", expected "file"/.test(r.stderr),
+      "kf id verify fails closed when --context is omitted for non-default context signature");
+
+    r = kf(["id", "verify", manifestFile, "--sig", `${manifestFile}.kfsig`, "--context", "other-ctx"], {
+      env: { KEYFLOWER_HOME: kfHome },
+    });
+    check(r.status === 1 && /expected "other-ctx"/.test(r.stderr),
+      "kf id verify fails closed on mismatched --context");
+
+    // 7c. Binary stdin / stdout piping
+    const stdinSigFile = join(dir, "stdin-bin.kfsig");
+    r = spawnSync(process.execPath, [CLI, "id", "sign", "-", "--context", "pipe-stream", "-o", stdinSigFile, "-f", aliceF], {
+      input: binData,
+      encoding: "utf8",
+      env: cleanEnv(envHome),
+    });
+    check(r.status === 0 && existsSync(stdinSigFile),
+      "kf id sign - -o <file.kfsig> signs binary stdin stream");
+
+    r = spawnSync(process.execPath, [CLI, "id", "verify", "-", "--sig", stdinSigFile, "--context", "pipe-stream", "--expect", "@alice"], {
+      input: binData,
+      encoding: "utf8",
+      env: cleanEnv({ KEYFLOWER_HOME: kfHome }),
+    });
+    check(r.status === 0 && r.stdout.includes("verified detached signature for stdin"),
+      "kf id verify - --sig <file.kfsig> verifies binary stdin stream");
+
+    // Pipe signature JSON out via `-o -` and directly into `kf id verify <file> --sig -`
+    r = kf(["id", "sign", binFile, "--context", "stdout-sig", "-o", "-", "-f", aliceF], { env: envHome });
+    check(r.status === 0 && r.stderr.includes("signed") && JSON.parse(r.stdout).kind === DETACHED_SIG_KIND,
+      "kf id sign <file> -o - emits clean .kfsig JSON on stdout and status on stderr");
+    const pipedSigText = r.stdout;
+    r = kf(["id", "verify", binFile, "--sig", "-", "--context", "stdout-sig", "--expect", "@alice"], {
+      input: pipedSigText,
+      env: { KEYFLOWER_HOME: kfHome },
+    });
+    check(r.status === 0 && r.stdout.includes(aliceFp),
+      "kf id verify <file> --sig - verifies piped signature from stdin");
+
+    // Empty stdin round-trip (stdin -> stdout sig -> verify empty stdin)
+    const emptySigOut = kf(["id", "sign", "-", "-f", aliceF], { input: "", env: envHome });
+    check(emptySigOut.status === 0 && JSON.parse(emptySigOut.stdout).kind === DETACHED_SIG_KIND,
+      "kf id sign - with empty stdin outputs valid .kfsig to stdout");
+    const emptySigFile = join(dir, "empty.kfsig");
+    writeFileSync(emptySigFile, emptySigOut.stdout);
+    r = kf(["id", "verify", "-", "--sig", emptySigFile, "--expect", "@alice"], {
+      input: "",
+      env: { KEYFLOWER_HOME: kfHome },
+    });
+    check(r.status === 0, "kf id verify - verifies 0-byte stdin payload");
+
+    // Error handling: stdin without passphrase, both stdin, oversized .kfsig, wrong single-arg usage
+    r = kf(["id", "sign", "-", "-f", aliceF], { input: "hello", env: { KEYFLOWER_HOME: kfHome } });
+    check(r.status === 1 && /KEYFLOWER_PASSPHRASE/.test(r.stderr),
+      "kf id sign - fails cleanly when KEYFLOWER_PASSPHRASE is unset");
+
+    r = kf(["id", "verify", "-", "--sig", "-"], { input: "hello" });
+    check(r.status === 1 && /both payload and detached signature from stdin/.test(r.stderr),
+      "kf id verify - --sig - refuses reading both payload and signature from stdin");
+
+    const bigSigFile = join(dir, "oversized.kfsig");
+    writeFileSync(bigSigFile, " ".repeat(DETACHED_SIG_MAX_BYTES + 10));
+    r = kf(["id", "verify", binFile, "--sig", bigSigFile]);
+    check(r.status === 1 && /exceeds maximum size of 32768/.test(r.stderr),
+      "kf id verify rejects >32 KiB detached signature file before reading/parsing");
+
+    r = kf(["id", "verify", defaultSigFile]);
+    check(r.status === 1 && /--sig/.test(r.stderr),
+      "single-arg kf id verify <file.kfsig> gives clear --sig usage hint");
+
+    // 7d. L4 hardware-bound flower CLI sign + verify
+    const hwCliFlower = join(dir, "id3-hw.flower");
+    const hwCliSig = join(dir, "id3-hw.kfsig");
+    r = kf(["plant", "--label", "hw-id3", "--bind", "--provider", "mock", "-f", hwCliFlower], {
+      env: { ...envHome, KEYFLOWER_HW: "mock" },
+    });
+    check(r.status === 0, "kf plant --bind --provider mock succeeds for ID3");
+    r = kf(["id", "sign", binFile, "--context", "hw-attested", "-o", hwCliSig, "-f", hwCliFlower], {
+      env: { ...envHome, KEYFLOWER_HW: "mock" },
+    });
+    check(r.status === 0 && existsSync(hwCliSig), "kf id sign works on L4 hardware-bound flower");
+    const hwCliSigObj = JSON.parse(readFileSync(hwCliSig, "utf8"));
+    check(!Object.hasOwn(hwCliSigObj, "hw"), "L4 bound flower CLI .kfsig contains no hw metadata");
+    const hwInfoFp = kf(["info", "-f", hwCliFlower], { env: { ...envHome, KEYFLOWER_HW: "mock" } })
+      .stdout.match(/identity:\s+([0-9a-f ]{39})/i)?.[1]?.trim();
+    r = kf(["id", "verify", binFile, "--sig", hwCliSig, "--context", "hw-attested", "--expect", hwInfoFp]);
+    check(r.status === 0, "kf id verify succeeds on detached signature from L4 hardware-bound flower");
+
+    // 7e. Suite v1 flower refused by CLI `kf id sign`
+    if (!CNSA_ONLY) {
+      const v1Flower = plant({ label: "v1-cli", suite: 1 });
+      const v1File = join(dir, "id3-v1.flower");
+      writeFileSync(v1File, backup(v1Flower, pass), { mode: 0o600 });
+      r = kf(["id", "sign", binFile, "-f", v1File], { env: envHome });
+      check(r.status === 1 && /kf migrate/.test(r.stderr),
+        "kf id sign refuses legacy suite v1 flower with kf migrate guidance");
+    }
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });

@@ -90,6 +90,11 @@ export function digest(s, buf) {
   return nc.createHash(s.hash).update(buf).digest();
 }
 
+// Streaming hash handle for large/piped payloads (keeps node:crypto isolated here).
+export function createHasher(s) {
+  return nc.createHash(s.hash);
+}
+
 // HKDF with domain separation: info = `${domain}/${info}`. One-way: given the
 // output you cannot recover ikm, which is what gives every ratchet its forward
 // secrecy. Output length is independent of the hash (32 bytes for AES-256 keys).
