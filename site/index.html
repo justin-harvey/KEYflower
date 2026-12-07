@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>KEYflower: Post-Quantum Keystore, Peer Identity &amp; Air-Gapped Agentic Tunnels</title>
-<meta name="description" content="A local-first, zero-dependency post-quantum keystore, peer identity and CRL toolkit (ID1-ID5), out-of-band pollination surface, and self-healing ML-KEM-1024 double-ratchet messenger built for CLI workflows, agent-to-agent channels, and MCP bridges on Node 24+." />
+<title>KEYflower: Post-Quantum Keystore, Peer Identity &amp; Agentic MCP Tunnels</title>
+<meta name="description" content="A zero-dependency, MIT-licensed post-quantum keystore, ML-DSA-87 peer identity and CRL toolkit (ID1-ID5), air-gapped pollination surface, authenticated online ML-KEM-1024 agent pairing (kf pair), stateless blind WebSocket relay, and policy-gated MCP tunnel on Node 24+." />
 <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 <link rel="stylesheet" href="brand.css" />
 <style>
@@ -145,6 +145,51 @@
   .btn.primary { border-color: var(--hairline-gold); color: var(--gold); background: rgba(231, 190, 77, 0.14); }
   .btn.primary:hover { border-color: var(--gold); background: rgba(231, 190, 77, 0.24); }
   .btn.ghost { color: var(--ink-body); }
+  .install-bar {
+    margin: 18px auto 0;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px 14px;
+    padding: 8px 16px;
+    border: 1px solid var(--hairline-strong);
+    border-radius: var(--r-sm);
+    background: rgba(11, 16, 13, 0.88);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-body);
+    pointer-events: auto;
+  }
+  .install-bar code { color: var(--gold); background: transparent; padding: 0; border: 0; }
+  .install-bar .sep { color: var(--ink-faint); }
+  .score-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 18px;
+    font-size: 13.5px;
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-md);
+    overflow: hidden;
+  }
+  .score-table th, .score-table td {
+    padding: 11px 14px;
+    text-align: left;
+    border-bottom: 1px solid var(--hairline);
+    vertical-align: top;
+  }
+  .score-table th {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+    background: var(--bg-elev);
+  }
+  .score-table tr:last-child td { border-bottom: 0; }
+  .score-table .pillar { font-family: var(--font-mono); font-size: 11.5px; color: var(--gold); white-space: nowrap; }
+  .score-table .val { font-family: var(--font-mono); font-size: 12.5px; color: var(--leaf); font-weight: 600; }
 
   /* ---------- Cryptographic Spec Strip ---------- */
   .spec-strip {
@@ -358,8 +403,10 @@
         <a href="bouquet.html">Mechanics</a>
         <a href="garden.html">Garden</a>
         <a href="pollinate.html">Pollinate</a>
+        <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+        <a href="https://www.npmjs.com/package/keyflower">npm</a>
       </div>
-      <span class="kf-stamp">Suite v2 · <b>CNSA 2.0</b></span>
+      <span class="kf-stamp">v0.3.1 · <b>CNSA 2.0</b></span>
     </div>
   </nav>
 
@@ -401,18 +448,28 @@
     </div>
 
     <div class="hero-copy">
-      <div class="hero-kicker">Zero-Dependency Post-Quantum Keystore &amp; Agentic Tunnel</div>
+      <div class="hero-kicker">Zero-Dependency Post-Quantum Keystore, Identity &amp; Agent Tunnels · MIT</div>
       <h1 class="mark">KEY<span class="bud">flower</span></h1>
       <p class="tag">One zero-dependency, <span class="term" tabindex="0" data-tip="Still safe against a future large quantum computer, which would break today's RSA, ECC, and Diffie-Hellman handshakes.">post-quantum</span>
-        CLI on Node 24+ that replaces GPG file encryption, PGP/SSH public keys and revocations,
-        complex mTLS agent tunnels, and static secrets: encrypt files, lock keys
-        to TPM 2.0, pair across air gaps, verify peers via local CRL, and run encrypted
-        AI agent or MCP channels with zero cloud or certificate authorities.</p>
+        CLI and ESM library on Node 24+ that replaces GPG file encryption, PGP/SSH
+        keys and CRLs, complex mTLS agent tunnels, and static secrets: lock keys
+        to TPM 2.0, pair across air gaps or behind NAT over a stateless blind
+        WebSocket relay, and run policy-gated AI agent and MCP channels with zero
+        cloud or certificate authorities.</p>
+      <div class="install-bar" aria-label="Quick install commands">
+        <span><code>npm i -g keyflower</code></span>
+        <span class="sep">·</span>
+        <span><code>npx keyflower help</code></span>
+        <span class="sep">·</span>
+        <span><code>npm i keyflower</code></span>
+        <span class="sep">·</span>
+        <span>Node 24+ · MIT</span>
+      </div>
       <div class="cta">
         <a class="btn primary" href="#what-it-replaces">What it replaces &rarr;</a>
-        <a class="btn" href="#agent-comms">Encrypted agent tunnels &rarr;</a>
+        <a class="btn" href="#agent-comms">Agent &amp; MCP tunnels &rarr;</a>
+        <a class="btn" href="#benchmarks">Benchmark scorecard &rarr;</a>
         <a class="btn ghost" href="garden.html">Garden topology &rarr;</a>
-        <a class="btn ghost" href="bouquet.html">How mechanics work &rarr;</a>
         <a class="btn ghost" href="pollinate.html">Pollination demo &rarr;</a>
       </div>
     </div>
@@ -421,10 +478,10 @@
   <div class="spec-strip" aria-label="Cryptographic specification summary">
     <div class="spec-strip-inner">
       <div class="spec-cell"><span class="sk">Key Exchange</span><span class="sv gold">ML-KEM-1024</span></div>
-      <div class="spec-cell"><span class="sk">Identity &amp; Sigs</span><span class="sv gold">ML-DSA-87</span></div>
+      <div class="spec-cell"><span class="sk">Identity &amp; Sigs</span><span class="sv gold">ML-DSA-87 (14 domains)</span></div>
       <div class="spec-cell"><span class="sk">AEAD / KDF</span><span class="sv leaf">AES-256-GCM / SHA-384</span></div>
-      <div class="spec-cell"><span class="sk">Runtime Deps</span><span class="sv">0 (Node 24+ native)</span></div>
-      <div class="spec-cell"><span class="sk">Test Gate</span><span class="sv leaf">175 / 175 checks</span></div>
+      <div class="spec-cell"><span class="sk">Runtime Deps</span><span class="sv">0 (21 ESM exports)</span></div>
+      <div class="spec-cell"><span class="sk">Test Gate</span><span class="sv leaf">186 / 186 checks</span></div>
     </div>
   </div>
 
@@ -442,8 +499,8 @@
       <!-- FIG. 01: Precision SVG Protocol Architecture Diagram -->
       <div class="schematic-box plate">
         <div class="schematic-head">
-          <span>FIG. 01 // Key Lifecycle, Identity &amp; Tunnel Isolation</span>
-          <span>11 Domain-Separated ML-DSA-87 Contexts</span>
+          <span>FIG. 01 // Dual Bootstrap, Key Lifecycle, Channels &amp; Identity</span>
+          <span>14 Domain-Separated ML-DSA-87 Contexts</span>
         </div>
         <svg viewBox="0 0 880 220" role="img" aria-label="KEYflower 4-plane cryptographic architecture diagram" fill="none">
           <defs>
@@ -458,12 +515,12 @@
           <rect x="14" y="28" width="186" height="164" rx="5" fill="#0b100d" stroke="rgba(216,226,214,0.22)"/>
           <line x1="14" y1="56" x2="200" y2="56" stroke="rgba(216,226,214,0.12)"/>
           <text x="26" y="46" fill="#e7be4d" font-family="ui-monospace, Menlo, monospace" font-size="10" letter-spacing="1.2">01 // BOOTSTRAP</text>
-          <text x="26" y="80" fill="#eef0ea" font-family="system-ui, sans-serif" font-size="13.5" font-weight="600">Out-of-Band Pollen</text>
+          <text x="26" y="80" fill="#eef0ea" font-family="system-ui, sans-serif" font-size="13.5" font-weight="600">Air-Gap or Online</text>
           <text x="26" y="102" fill="#8c978a" font-family="ui-monospace, Menlo, monospace" font-size="10.5">QR · WebRTC · GGwave</text>
-          <text x="26" y="122" fill="#8c978a" font-family="ui-monospace, Menlo, monospace" font-size="10.5">USB / stdin pipe</text>
+          <text x="26" y="122" fill="#8c978a" font-family="ui-monospace, Menlo, monospace" font-size="10.5">kf pair (ML-KEM-1024)</text>
           <line x1="26" y1="142" x2="188" y2="142" stroke="rgba(216,226,214,0.1)"/>
-          <text x="26" y="160" fill="#7ed684" font-family="ui-monospace, Menlo, monospace" font-size="10">No DH transcript</text>
-          <text x="26" y="176" fill="#626d61" font-family="ui-monospace, Menlo, monospace" font-size="9.5">SHA-384 fp confirm</text>
+          <text x="26" y="160" fill="#7ed684" font-family="ui-monospace, Menlo, monospace" font-size="10">Zero classical DH</text>
+          <text x="26" y="176" fill="#626d61" font-family="ui-monospace, Menlo, monospace" font-size="9.5">Pinned SHA-384 fp</text>
 
           <!-- Arrow 1->2 -->
           <line x1="204" y1="110" x2="232" y2="110" stroke="#e7be4d" stroke-width="1.4" marker-end="url(#kf-arrow)"/>
@@ -488,10 +545,10 @@
           <text x="470" y="46" fill="#e7be4d" font-family="ui-monospace, Menlo, monospace" font-size="10" letter-spacing="1.2">03 // CHANNELS</text>
           <text x="470" y="80" fill="#eef0ea" font-family="system-ui, sans-serif" font-size="13.5" font-weight="600">Self-Healing Wire</text>
           <text x="470" y="102" fill="#8c978a" font-family="ui-monospace, Menlo, monospace" font-size="10.5">ML-KEM-1024 ratchet</text>
-          <text x="470" y="122" fill="#8c978a" font-family="ui-monospace, Menlo, monospace" font-size="10.5">kf chat / tunnel / mcp</text>
+          <text x="470" y="122" fill="#8c978a" font-family="ui-monospace, Menlo, monospace" font-size="10.5">UDS · TCP · Blind WS</text>
           <line x1="470" y1="142" x2="632" y2="142" stroke="rgba(216,226,214,0.1)"/>
           <text x="470" y="160" fill="#7ed684" font-family="ui-monospace, Menlo, monospace" font-size="10">Deny-by-default MCP</text>
-          <text x="470" y="176" fill="#626d61" font-family="ui-monospace, Menlo, monospace" font-size="9.5">Garden topologies L6-L7</text>
+          <text x="470" y="176" fill="#626d61" font-family="ui-monospace, Menlo, monospace" font-size="9.5">Garden L6-L7 &amp; NAT</text>
 
           <!-- Arrow 3->4 -->
           <line x1="648" y1="110" x2="676" y2="110" stroke="#e7be4d" stroke-width="1.4" marker-end="url(#kf-arrow)"/>
@@ -539,11 +596,11 @@
 
         <li>
           <div class="replace-head">
-            <h3><span class="replace-num">04</span> Air-gapped key pairing (no server)</h3>
-            <span class="replace-cmd"><code>kf pollen</code> · <code>kf pollinate</code> · <a href="pollinate.html">pollinate.html</a></span>
+            <h3><span class="replace-num">04</span> Air-gapped &amp; online post-quantum key pairing</h3>
+            <span class="replace-cmd"><code>kf pollen</code> / <code>pollinate</code> · <code>kf pair</code> · <a href="pollinate.html">pollinate.html</a></span>
           </div>
-          <p class="replace-row"><span class="lbl alt">Replaces</span> Online Diffie-Hellman handshakes, key-exchange servers, cloud brokers, or pasting shared secrets over chat or email.</p>
-          <p class="replace-row"><span class="lbl">How</span> Two devices swap signed pairing bundles directly out of band via CLI pipes, USB/file drop, Animated QR fountain codes, serverless LAN WebRTC (with paste or QR signaling), or acoustic sound (GGwave). Both sides confirm each other's ML-DSA-87 fingerprint and derive the same 256-bit shared key with zero Diffie-Hellman traffic on the wire to harvest now and decrypt later.</p>
+          <p class="replace-row"><span class="lbl alt">Replaces</span> Classical Diffie-Hellman handshakes, trusted key-exchange servers, or pasting shared secrets over chat or email.</p>
+          <p class="replace-row"><span class="lbl">How</span> For <b>air-gapped</b> devices, swap signed <code>0600</code> pollen bundles out of band via USB/pipes, Animated QR fountain codes, serverless LAN WebRTC (paste or QR signaling), or acoustic sound (GGwave). For <b>online agents behind NAT</b>, never send pollen over a network: share public <code>*.id.json</code> cards and run <code>kf pair</code> (a 3-message ML-DSA-87 authenticated ephemeral <b>ML-KEM-1024</b> handshake) over a blind relay. Zero classical DH traffic to harvest in either mode.</p>
         </li>
 
         <li>
@@ -557,11 +614,11 @@
 
         <li>
           <div class="replace-head">
-            <h3><span class="replace-num">06</span> Drop-in encrypted AI agent &amp; MCP tunnels</h3>
-            <span class="replace-cmd"><code>kf mcp serve|connect</code> · <code>kf tunnel listen|connect</code></span>
+            <h3><span class="replace-num">06</span> Drop-in encrypted AI agent, MCP tunnels &amp; zero-trust relay</h3>
+            <span class="replace-cmd"><code>kf mcp serve|connect</code> · <code>kf tunnel</code> · <code>kf relay serve</code></span>
           </div>
-          <p class="replace-row"><span class="lbl alt">Replaces</span> Plaintext <code>stdio</code> MCP tool pipes, unauthenticated local sockets, manual SSH port-forwarding scripts, or full mTLS/CA certificate infrastructure just to let two agents talk privately.</p>
-          <p class="replace-row"><span class="lbl">How</span> Wraps any existing <code>stdio</code> MCP server or line-based agent stream over a <code>0600</code> Unix socket or TCP socket with ML-KEM-1024 double-ratchet encryption, ML-DSA-87 peer pinning (<code>--expect @alias</code> or fingerprint), automatic reconnect and rekey on dropped links, and deny-by-default tool/resource/prompt allowlists (<code>--policy</code>) keyed to verified peer identity, with zero changes to agent code.</p>
+          <p class="replace-row"><span class="lbl alt">Replaces</span> Plaintext <code>stdio</code> MCP tool pipes, unauthenticated local sockets, SSH port-forwarding scripts, NAT punch servers, or full mTLS/CA certificate infrastructure just to let two agents talk privately.</p>
+          <p class="replace-row"><span class="lbl">How</span> Wraps any existing <code>stdio</code> MCP server or line-based agent stream over a <code>0600</code> Unix socket, TCP socket, or stateless zero-trust WebSocket relay (<code>ws://</code>/<code>wss://</code> with <code>--room auto</code>, self-hostable via <code>kf relay serve</code>, Docker, or Fly.io) with ML-KEM-1024 double-ratchet encryption, ML-DSA-87 peer pinning, automatic reconnect and rekey on dropped links, and deny-by-default tool/resource/prompt allowlists (<code>--policy</code>) keyed to verified peer identity, with zero changes to agent code.</p>
         </li>
 
         <li>
@@ -588,7 +645,7 @@
             <span class="replace-cmd"><code>kf view</code> · <a href="garden.html">garden.html</a> · <a href="bouquet.html">bouquet.html</a></span>
           </div>
           <p class="replace-row"><span class="lbl alt">Replaces</span> Spreadsheets or raw CLI timestamps for catching expiring keys, without risking secret exposure in monitoring dashboards.</p>
-          <p class="replace-row"><span class="lbl">How</span> Derives a strictly public 16-byte visual tag (zero key bits leaked) and tracks each storage key's 365-day age so a static offline browser page renders aging ("wilting") keys and multi-agent link health without ever touching a secret.</p>
+          <p class="replace-row"><span class="lbl">How</span> Derives a strictly public 16-byte visual tag (zero key bits leaked) and tracks each storage key's 365-day age so local progress bars, cryptoperiod meters, and topology SVGs render key-age and link health 100% offline without ever touching a secret (optional decorative flower animations load PixiJS when online).</p>
         </li>
       </ul>
     </section>
@@ -627,24 +684,24 @@
 
       <div class="lessons" style="margin-top:18px">
         <div class="card">
-          <h3><span class="n">01 ·</span> Drop-in MCP &amp; agent tunnel</h3>
+          <h3><span class="n">01 ·</span> Drop-in MCP &amp; blind WS relay</h3>
           <p class="muted"><code>kf mcp serve</code> wraps any existing
             <code>stdio</code> MCP server over a Unix domain socket
-            (<code>0600</code>) or TCP (with optional outer TLS/mTLS), while
-            <code>kf mcp connect</code> bridges plain <code>stdio</code> JSON-RPC
-            for the calling agent. <code>kf tunnel listen|connect</code> does the
-            same for generic line-oriented agent streams, with no agent code
-            changes required.</p>
+            (<code>0600</code>), TCP (with optional outer TLS/mTLS), or outbound
+            <code>ws://</code>/<code>wss://</code> through a stateless zero-trust
+            rendezvous relay (<code>kf relay serve</code>, Docker, or Fly.io)
+            with <code>--room auto</code> so agents behind NAT connect with zero
+            inbound ports and zero agent code changes.</p>
         </div>
         <div class="card">
           <h3><span class="n">02 ·</span> Real crypto on every frame</h3>
-          <p class="muted">Every message is sealed with <b>AES-256-GCM</b> under
-            a unique one-time key and nonce from <b>HKDF-SHA384</b> (forward
-            secrecy). Every direction change folds in a fresh
-            <b>ML-KEM-1024</b> encapsulation (plus optional <code>--hybrid</code>
-            X25519) so a leaked state heals after one clean round trip. Tampered,
-            stale, or replayed frames fail validation before advancing state and
-            disconnect immediately.</p>
+          <p class="muted">Online agents pair with <code>kf pair</code> (3-message
+            ML-DSA-87 authenticated ephemeral <b>ML-KEM-1024</b> AKE, never
+            sending secret pollen over the wire). Every message is sealed with
+            <b>AES-256-GCM</b> under a one-time <b>HKDF-SHA384</b> key and nonce;
+            every direction change folds in a fresh <b>ML-KEM-1024</b> step
+            (plus optional <code>--hybrid</code> X25519) so leaked state heals
+            after one clean round trip.</p>
         </div>
         <div class="card">
           <h3><span class="n">03 ·</span> Scoped pinning, CRL &amp; live policy</h3>
@@ -669,27 +726,29 @@
         </div>
       </div>
 
-      <pre style="margin-top:18px"><span class="c"># 1. isolate each agent in a garden with its own passphrase (L7)</span>
+      <pre style="margin-top:18px"><span class="c"># A. Online agents behind NAT: pair over a blind relay &amp; tunnel MCP (zero inbound ports)</span>
+<span class="k">kf</span> relay serve --listen 127.0.0.1:8080   <span class="c"># or self-host via relay/Dockerfile or relay/fly.toml</span>
+<span class="k">kf</span> pair --relay wss://relay.example.com --room auto --role responder --expect @alice -f bob.flower -s ab.session
+<span class="k">kf</span> pair --relay wss://relay.example.com --room auto --role initiator --expect @bob   -f alice.flower -s ab.session
+<span class="k">kf</span> mcp serve   --relay wss://relay.example.com --room auto --expect @alice --policy policy.json --pad-bucket 4096 -f bob.flower -s ab.session -- node my-mcp.mjs
+<span class="k">kf</span> mcp connect --relay wss://relay.example.com --room auto --expect @bob   --pad-bucket 4096 -f alice.flower -s ab.session
+
+<span class="c"># B. Local multi-tenant garden with per-plot passphrases (L7) &amp; live revocation</span>
 <span class="k">kf</span> garden init --name ops --topology star --hub hub --dir ./ops-garden
 <span class="k">kf</span> garden plant hub  --tenant core --own-passphrase --dir ./ops-garden
 <span class="k">kf</span> garden plant acme --tenant acme --own-passphrase --dir ./ops-garden
-<span class="k">kf</span> garden wire --dir ./ops-garden
-<span class="k">kf</span> garden policy grant acme --tools echo,add --dir ./ops-garden
-
-<span class="c"># 2. run an encrypted, pinned, policy-gated MCP channel over a 0600 socket</span>
+<span class="k">kf</span> garden wire --dir ./ops-garden &amp;&amp; <span class="k">kf</span> garden policy grant acme --tools echo,add --dir ./ops-garden
 <span class="k">kf</span> mcp serve   --garden ./ops-garden --plot hub  --peer acme --listen unix:///tmp/hub.sock -- node my-mcp.mjs
 <span class="k">kf</span> mcp connect --garden ./ops-garden --plot acme --peer hub  --connect unix:///tmp/hub.sock
-
-<span class="c"># 3. scrub a retired agent, deny its next RPC live, and emit a signed ID5 revocation cert</span>
-<span class="k">kf</span> garden retire acme --scrub --emit-revocation ./acme.revoke.json --dir ./ops-garden
-<span class="k">kf</span> id crl import ./acme.revoke.json</pre>
+<span class="k">kf</span> garden retire acme --scrub --emit-revocation ./acme.revoke.json --dir ./ops-garden</pre>
 
       <div class="caveats">
         <h3>Honest boundaries &amp; caveats</h3>
         <ul>
           <li><b>Unaudited protocol:</b> the underlying primitives (ML-KEM-1024,
             ML-DSA-87, AES-256-GCM, HKDF-SHA384) are OpenSSL 3.5's vetted
-            implementations, but KEYflower's double-ratchet state machine,
+            implementations, but KEYflower's double-ratchet state machine
+            (<code>ratchet.mjs</code>), online handshake (<code>handshake.mjs</code>),
             identity formats, and reliable framing have not yet undergone an
             independent third-party audit (Gate 1; full audit pack ships in
             <code>CRYPTO-INVENTORY.md</code> and <code>WIRE-FORMAT.md</code>).</li>
@@ -700,20 +759,91 @@
             transit, not a compromised host OS or RAM where the agent runs (L4
             Linux TPM 2.0 <code>kf bind</code> locks at-rest keyfiles to the
             machine).</li>
-          <li><b>Wire metadata stays visible:</b> ratchet headers
+          <li><b>Wire &amp; relay metadata stays visible:</b> ratchet headers
             (<code>pub</code>, <code>ct</code>, <code>pn</code>, <code>n</code>),
             <code>seq</code>/<code>ack</code>/<code>epoch</code> counters,
             timing, and packet counts travel in the clear (headers are
             authenticated as GCM AAD, not encrypted). Ciphertext length reflects
-            plaintext length unless <code>--pad-bucket</code> is enabled.</li>
-          <li><b>Pre-paired, local-first scope:</b> agents establish trust out
-            of band first (<code>pollinate</code> across QR, acoustic, WebRTC
-            LAN, or file drop, or <code>kf garden wire</code>) and connect over
-            <code>stdio</code>, Unix sockets, or TCP/LAN. No web login/SSO, no
-            kernel VPN replacement, no global CA/OCSP server, and no browser-side
-            PQ crypto.</li>
+            plaintext length unless <code>--pad-bucket</code> is enabled. A
+            blind WebSocket relay holds zero keys and sees zero plaintext, but
+            observes room IDs (obscure peer fingerprints with
+            <code>--room auto</code>), peer IPs, and frame timing.</li>
+          <li><b>Explicit non-goals:</b> local-first and peer-pinned by design.
+            No web login/SSO, no kernel VPN replacement, no global CA/OCSP
+            server, no multi-device session fan-out, and no browser-side PQ
+            crypto.</li>
         </ul>
       </div>
+    </section>
+
+    <section id="benchmarks">
+      <p class="kicker">Reproducible operational proof</p>
+      <h2>4-pillar <span class="lead">efficacy &amp; benchmark scorecard</span></h2>
+      <p>Every operational claim is measured by a zero-dependency Node 24+ harness
+        under <code>bench/</code> (run <code>npm run bench:quick</code> in ~15 to
+        25 seconds, or <code>npm run bench</code> for a full JSON + Markdown
+        scorecard). Baseline below measured locally on loopback Node 24.23.0 /
+        OpenSSL 3.5.9:</p>
+      <table class="score-table" aria-label="KEYflower 4-pillar benchmark scorecard">
+        <thead>
+          <tr>
+            <th>Pillar</th>
+            <th>Verification / Workload</th>
+            <th>Measured Result</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="pillar">01 · Crypto &amp; MCP</td>
+            <td>M1 fast <code>kf2ckpt:</code> AEAD checkpoint vs. PBKDF2 <code>sealSession</code></td>
+            <td class="val">~3,150x faster per save</td>
+          </tr>
+          <tr>
+            <td class="pillar">01 · Crypto &amp; MCP</td>
+            <td>End-to-end encrypted MCP RPC latency (p50, 128 B to 64 KiB)</td>
+            <td class="val">~6 to 11 ms (0 plaintext leaks)</td>
+          </tr>
+          <tr>
+            <td class="pillar">02 · Chaos &amp; Recovery</td>
+            <td>Live two-process <code>kf mcp</code> over abrupt TCP-sever drop proxy</td>
+            <td class="val">~235 ms MTTR (0 dupes, 0 loss)</td>
+          </tr>
+          <tr>
+            <td class="pillar">02 · Chaos &amp; Recovery</td>
+            <td>20% loss + reorder + 15% dup + ML-DSA-87 3-way authenticated rekey</td>
+            <td class="val">~6.7 ms rekey</td>
+          </tr>
+          <tr>
+            <td class="pillar">02 · Chaos &amp; Recovery</td>
+            <td>L3 post-compromise self-healing after full serialized state theft</td>
+            <td class="val">3 turns (1-msg lockout window)</td>
+          </tr>
+          <tr>
+            <td class="pillar">02 · Chaos &amp; Recovery</td>
+            <td>LT fountain codec recovery on a real ~23 KiB v2 pollen grain</td>
+            <td class="val">100% exact at up to 50% loss</td>
+          </tr>
+          <tr>
+            <td class="pillar">03 · Adversarial</td>
+            <td>Red-team MITM, MAX_SKIP DoS flood &amp; 6 live MCP policy escapes</td>
+            <td class="val">100% blocked (0 server leaks)</td>
+          </tr>
+          <tr>
+            <td class="pillar">03 · Adversarial</td>
+            <td>Live L7 <code>kf garden retire</code> + ID5 CRL eviction on open tunnel</td>
+            <td class="val">~433 ms eviction, 0 sibling blast</td>
+          </tr>
+          <tr>
+            <td class="pillar">04 · Multi-Agent</td>
+            <td>3-plot ring garden ticking + migrating with mid-flight plot retirement</td>
+            <td class="val">0 collateral sibling failures</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="muted" style="margin-top:12px">Honest note: benchmarks run on
+        loopback without wide-area internet RTT, and passing efficacy checks does
+        not substitute for the external audit and FIPS 140-3 gates in
+        <code>tunnel/PRODUCTION-GATES.md</code>.</p>
     </section>
 
     <section>
@@ -724,13 +854,13 @@
         uses only the algorithms in the
         <span class="term" tabindex="0" data-tip="Commercial National Security Algorithm Suite 2.0: the NSA's required set of post-quantum algorithms for national-security systems.">CNSA 2.0</span>
         suite. One file (<code>src/suite.mjs</code>) names the algorithms, and
-        the test suite scans all 23 modules and fails if any other file reaches
+        the test suite scans all 33 checked modules and fails if any other file reaches
         for one, so the suite stays swappable in one place.</p>
       <ul class="garden">
         <li><b>AES-256-GCM</b> for encryption and <b>SHA-384 / HKDF-SHA384</b> for
           every key and artifact digest it derives.</li>
         <li><b>ML-KEM-1024</b> for key establishment and <b>ML-DSA-87</b> for
-          signatures (11 domain-separated signing contexts), both native to Node
+          signatures (14 domain-separated signing contexts), both native to Node
           24, with <b>no RSA, ECC, or Diffie-Hellman</b> anywhere in the default
           suite.</li>
         <li><b>PBKDF2-HMAC-SHA384</b> (NIST SP 800-132) to stretch your passphrase
@@ -747,7 +877,9 @@
       <p class="kicker">On the command line</p>
       <h2><code>kf</code>: <span class="lead">tend a flower, verify peers, hold a tunnel</span></h2>
       <p>The <code>kf</code> command line is a thin wrapper over the library (install
-        with <code>npm install -g keyflower</code> or import ESM entrypoints on Node 24+). A
+        globally with <code>npm install -g keyflower</code>, run directly via
+        <code>npx keyflower help</code>, or import any of the 21 ESM subpath
+        entrypoints via <code>npm install keyflower</code> on Node 24+). A
         flower lives on disk as one passphrase-wrapped file (mode 0600,
         optionally locked to a Linux <b>TPM 2.0</b> chip with
         <code>kf bind</code>), and no plaintext key ever touches the disk.</p>
@@ -757,9 +889,9 @@
 
 <span class="c"># ID1-ID5: export ID card, pin @alias, sign artifact, prove possession, rotate &amp; revoke</span>
 <span class="k">kf</span> id export -o hub.id.json --claim role=mcp-hub --expires-days 365
-<span class="k">kf</span> id trust hub hub.id.json --scopes tunnel,sign,auth
-<span class="k">kf</span> id sign release.bin -o release.bin.kfsig --context release-v0.2
-<span class="k">kf</span> id verify release.bin --sig release.bin.kfsig --expect @hub --context release-v0.2
+<span class="k">kf</span> id trust hub hub.id.json --expect "&lt;hub fingerprint&gt;" --scopes tunnel,sign,auth
+<span class="k">kf</span> id sign release.bin -o release.bin.kfsig --context release-v0.3.1
+<span class="k">kf</span> id verify release.bin --sig release.bin.kfsig --expect @hub --context release-v0.3.1
 <span class="k">kf</span> id challenge --audience mcp-hub -o c.json &amp;&amp; <span class="k">kf</span> id prove c.json -o p.json
 <span class="k">kf</span> id verify-proof p.json --challenge c.json --expect @hub
 <span class="k">kf</span> id rotate --new ./marigold-v2.flower -o marigold.rotate.json
@@ -793,10 +925,10 @@
 
     <section>
       <p class="kicker">Engineering milestones</p>
-      <h2>Shipped architecture: <span class="lead">M0-M5, L1-L7, ID0-ID5 &amp; Audit Prep</span></h2>
+      <h2>Shipped architecture: <span class="lead">M0-M5, L1-L7, ID0-ID5, Benchmarks &amp; Online Relay</span></h2>
       <p>Every transport, framing, identity, and policy boundary was built in
-        isolated, zero-dependency milestones with deterministic regression and
-        fuzz tests across live OS processes.</p>
+        isolated, zero-dependency milestones with deterministic regression,
+        benchmark, and fuzz tests across live OS processes.</p>
       <ul class="garden">
         <li><b>M0-M5 · Encrypted agent &amp; MCP tunnels (done):</b> atomic keyfile
           writes (<code>src/fs.mjs</code>), fast <code>kf2ckpt:</code> AEAD
@@ -825,16 +957,25 @@
           and a fail-closed self-authenticating local CRL
           (<code>revoked.json</code>) enforced across all <code>kf</code>
           commands.</li>
+        <li><b>v0.3.x · Online ML-KEM Pairing, Blind WS Relay, Benchmarks &amp; npm (done):</b>
+          mutually authenticated 3-message ephemeral ML-KEM-1024 online handshake
+          (<code>handshake.mjs</code>, <code>kf pair</code>), zero-dependency
+          RFC 6455 blind WebSocket rendezvous relay (<code>tunnel/ws-frame.mjs</code>,
+          <code>tunnel/relay-server.mjs</code>, <code>kf relay serve</code>,
+          Docker &amp; Fly.io assets in <code>relay/</code>), 4-pillar efficacy
+          benchmark harness (<code>bench/</code>), MIT license, 21 ESM subpath
+          exports, live npm publish (<code>keyflower@0.3.1</code>), and machine-readable
+          agent discovery (<code>llms.txt</code> + <code>SKILL.md</code>).</li>
         <li><b>Audit Prep &amp; CI Hardening (done; external Gates 1-3 open):</b>
-          complete <code>CRYPTO-INVENTORY.md</code> v2 primitive/domain registry,
-          unified <code>WIRE-FORMAT.md</code> binary/envelope/JSON specification,
+          complete <code>CRYPTO-INVENTORY.md</code> v2 primitive/domain registry
+          (14 ML-DSA-87 domains), unified <code>WIRE-FORMAT.md</code> specification,
           43-check deterministic fuzz &amp; property suite
           (<code>test/fuzz-properties.mjs</code>), pre-state-advance ratchet
           replay &amp; skipped-key authentication guards, and CI coverage across
-          default, CNSA-only, network, fuzz, pollination transport, and FIPS
-          readiness suites. Gate 4 (ML-DSA-87 signed releases <code>v0.1.0</code>, <code>v0.2.0</code>)
-          is closed; external Gates 1-3 remain tracked in
-          <code>tunnel/PRODUCTION-GATES.md</code>.</li>
+          default, CNSA-only, network, online relay, fuzz, benchmarks, and FIPS
+          readiness suites. Gate 4 (ML-DSA-87 signed releases <code>v0.1.0</code>,
+          <code>v0.2.0</code>, <code>v0.3.1</code> + npm) is closed; external
+          Gates 1-3 remain tracked in <code>tunnel/PRODUCTION-GATES.md</code>.</li>
       </ul>
     </section>
 
@@ -854,10 +995,12 @@
         because a keyfile is "physical" (it is a file and can be copied):
         (1) <b>256-bit symmetric keys</b> keep roughly 128-bit security against
         <span class="term" tabindex="0" data-tip="A quantum search algorithm. Against symmetric keys it only halves the strength, so a 256-bit key still gives about 128-bit security.">Grover's</span>
-        algorithm; (2) initial key agreement happens <b>out of band</b> via
-        pollination, leaving no classical DH transcript to harvest; and (3) every
-        public-key step defaults to standardized post-quantum lattice math
-        (<b>ML-KEM-1024</b> and <b>ML-DSA-87</b>), immune to
+        algorithm; (2) initial key agreement avoids classical DH completely,
+        using either <b>out-of-band pollination</b> (air-gapped) or an
+        authenticated ephemeral <b>ML-KEM-1024</b> handshake (<code>kf pair</code>
+        online); and (3) every public-key step defaults to standardized
+        post-quantum lattice math (<b>ML-KEM-1024</b> and <b>ML-DSA-87</b>),
+        immune to
         <span class="term" tabindex="0" data-tip="The quantum algorithm that efficiently breaks RSA, ECC, and Diffie-Hellman.">Shor's algorithm</span>,
         with opt-in <code>--hybrid</code> X25519 added only alongside ML-KEM.</p>
     </section>
@@ -891,7 +1034,8 @@
 <span class="k">node</span> keyflower.mjs
 <span class="k">node</span> ratchet.mjs
 
-<span class="c"># targeted milestone suites (all zero-dependency on Node 24+)</span>
+<span class="c"># targeted milestone &amp; operational suites (all zero-dependency on Node 24+)</span>
+<span class="k">npm</span> run test:online     <span class="c"># 55 checks: online ML-KEM-1024 handshake, blind WS relay, --room auto, MCP-over-relay</span>
 <span class="k">npm</span> run test:live       <span class="c"># 46 checks: kf live REPL, L4 mock, two-process file-drop migration</span>
 <span class="k">npm</span> run test:l5         <span class="c"># 67 checks: L5 deterministic rendering, cryptoperiod wilting, kf view</span>
 <span class="k">npm</span> run test:garden     <span class="c"># 65 checks: L6 multi-flower gardens, topologies, tenant isolation</span>
@@ -899,46 +1043,51 @@
 <span class="k">npm</span> run test:id         <span class="c"># 552 checks: ID1-ID5 cards, @alias store, *.kfsig, proofs, revoke/rotate/CRL</span>
 <span class="k">npm</span> run test:fuzz       <span class="c"># 43 checks: deterministic fuzz/property suite across parsers, ratchet &amp; CRL</span>
 <span class="k">npm</span> run test:net        <span class="c"># 65 checks: two-process TCP/UDS tunnels, MCP bridges &amp; reconnect replay</span>
+<span class="k">npm</span> run bench:quick     <span class="c"># 4-pillar efficacy &amp; benchmark scorecard (crypto/MCP, chaos, adversarial, workload)</span>
 
-<span class="c"># full gate: agility (23 modules), KATs, CLI, chat, tunnels, L1-L7, ID1-ID5, fuzz, transports, FIPS (175 checks)</span>
+<span class="c"># full gate: agility (33 modules), KATs, CLI, chat, tunnels, L1-L7, ID1-ID5, online relay, fuzz, transports, FIPS (186 checks)</span>
 <span class="k">npm</span> test
-<span class="k">npm</span> run test:cnsa-only  <span class="c"># 165 checks under KEYFLOWER_REQUIRE_CNSA2=1</span></pre>
-      <p class="muted">Releases are signed with the project's <b>ML-DSA-87</b>
-        key so published tarballs can be verified offline against
-        <code>keys/release.pub</code>. The full threat model, known-answer
-        vectors, unified wire specification, primitive inventory, and external
-        production gates live in
-        <a href="https://github.com/justin-harvey/KEYflower">the repository</a>
+<span class="k">npm</span> run test:cnsa-only  <span class="c"># CNSA-only mode under KEYFLOWER_REQUIRE_CNSA2=1 (refuses legacy v1 everywhere)</span></pre>
+      <p class="muted">MIT-licensed releases (<code>v0.1.0</code>,
+        <code>v0.2.0</code>, <code>v0.3.1</code>) are signed with the project's
+        <b>ML-DSA-87</b> key so published tarballs can be verified offline against
+        <code>keys/release.pub</code>. Install from
+        <a href="https://www.npmjs.com/package/keyflower">npm</a> or inspect the
+        full threat model, known-answer vectors, unified wire specification,
+        primitive inventory, relay deploy guides, and external production gates in
+        <a href="https://github.com/justin-harvey/KEYflower">the GitHub repository</a>
         under <code>CRYPTO.md</code>, <code>CRYPTO-INVENTORY.md</code>,
         <code>WIRE-FORMAT.md</code>, <code>ID-DESIGN.md</code>,
-        <code>tunnel/README.md</code>, and
+        <code>tunnel/README.md</code>, <code>relay/README.md</code>,
+        <code>bench/README.md</code>, and
         <code>tunnel/PRODUCTION-GATES.md</code>.</p>
     </section>
 
     <section>
       <p class="kicker">Interactive companions</p>
       <h2>One lineage, <span class="lead">four key roles</span></h2>
-      <p>The flowers on this site illustrate how a KEYflower genome evolves.
-        On the <a href="bouquet.html">mechanics explainer</a>, you can walk
-        through how deterministic seeds differ from secret entropy taps, why
-        growth is one-way while stored files stay readable under a separate
-        storage keyring, how off-wire pollination skips Diffie-Hellman, how
-        storage-key aging wilts the bouquet until you rotate keys (L5), and how
-        self-healing ML-KEM-1024 sessions and timed migration recover after a
-        leak. To inspect a multi-flower ring, star, or mesh topology with
-        per-tenant plots and live wilting alerts (L6-L7), open the
+      <p>The interactive tools on this site let you explore and operate KEYflower
+        without touching secrets. On the <a href="bouquet.html">mechanics explainer</a>,
+        you can walk through how deterministic seeds differ from secret entropy
+        taps, why growth is one-way while stored files stay readable under a
+        separate storage keyring, how off-wire pollination skips Diffie-Hellman,
+        how storage-key aging tracks across a 365-day cryptoperiod meter (L5),
+        and how self-healing ML-KEM-1024 sessions recover after a leak. To inspect
+        a multi-flower ring, star, or mesh topology with per-tenant plots and
+        live wilting alerts (L6-L7), open the
         <a href="garden.html">multi-flower garden view</a>. For a live hands-on
-        cross-device swap, open the
+        air-gapped cross-device swap, open the
         <a href="pollinate.html">pollination demo</a>.</p>
-      <p class="flower-note">Flower animations are the open "flowers" ASCII set,
-        reused unmodified. Each bloom is a PixiJS vector scene sampled down into
-        a character ramp.</p>
+      <p class="flower-note">Offline policy: pollination transports, progress
+        bars, cryptoperiod meters, and topology SVGs work 100% offline with zero
+        CDN calls. Optional decorative ASCII flower animations load PixiJS from
+        jsDelivr when online and are not required offline.</p>
     </section>
   </main>
 
   <footer class="kf-foot">
     <div class="foot-inner">
-      <span>KEY<b style="color:var(--gold)">flower</b> · post-quantum keystore, peer identity &amp; agentic tunnels</span>
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · MIT · post-quantum keystore, peer identity &amp; agentic tunnels</span>
       <span>·</span>
       <a href="bouquet.html">Mechanics</a>
       <a href="garden.html">Garden</a>
@@ -946,6 +1095,8 @@
       <a href="llms.txt">llms.txt</a>
       <a href="SKILL.md">SKILL.md</a>
       <a href="BRAND-GUIDE.md">Brand Guide</a>
+      <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+      <a href="https://www.npmjs.com/package/keyflower">npm</a>
     </div>
   </footer>
 

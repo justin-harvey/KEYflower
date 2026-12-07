@@ -156,7 +156,8 @@ try {
         hasEmDash: text.includes("\u2014"),
         hasNav: !!document.querySelector("nav.kf-nav"),
         hasId5: text.includes("ID1-ID5") && text.includes("revoked.json") && text.includes("*.kfsig"),
-        hasAudit: text.includes("WIRE-FORMAT.md") && text.includes("test:fuzz") && text.includes("175"),
+        hasAudit: text.includes("WIRE-FORMAT.md") && text.includes("test:fuzz") && text.includes("186"),
+        hasV031: text.includes("kf pair") && text.includes("kf relay serve") && text.includes("bench:quick") && text.includes("14 domains"),
         figVisible: !!fig && fig.width > 400 && fig.height > 100,
         heroSvgVisible: !!heroSvg && heroSvg.width > 400 && heroSvg.height > 200,
         tooltipCount: document.querySelectorAll(".term[data-tip]").length,
@@ -165,7 +166,8 @@ try {
     check("index.html has zero em dashes", !info.hasEmDash);
     check("index.html renders unified masthead nav", info.hasNav);
     check("index.html synced to ID1-ID5 (cards, @alias, *.kfsig, CRL)", info.hasId5);
-    check("index.html synced to Audit Prep (WIRE-FORMAT, fuzz, 175 checks)", info.hasAudit);
+    check("index.html synced to Audit Prep (WIRE-FORMAT, fuzz, 186 checks)", info.hasAudit);
+    check("index.html synced to v0.3.1 (kf pair, relay, benchmarks, 14 domains)", info.hasV031);
     check("index.html renders hero botanical SVG and FIG. 01 schematic", info.heroSvgVisible && info.figVisible);
     check("index.html retains glossary tooltips", info.tooltipCount >= 10, `count=${info.tooltipCount}`);
     await page.close();
