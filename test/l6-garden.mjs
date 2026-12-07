@@ -366,14 +366,15 @@ try {
   // regardless of who won the deterministic initiator/responder split); remote
   // runs until SIGTERM once garden completes.
   const gardenProc = spawnKf([
-    "garden", "live", "--dir", extDir, "--interval", "600000", "--migrate-ms", "40", "--poll-ms", "20", "--migrations", "3", "--json",
+    "garden", "live", "--dir", extDir, "--interval", "600000", "--migrate-ms", "40", "--poll-ms", "20", "--resend-after", "100", "--migrations", "3", "--json",
   ]);
   const remoteProc = spawnKf([
     "live", "-f", extPeerFlower, "--peer", localOutPollen, "--expect", localFpr,
     "--prekey", extPeerPrekey, "--inbox", spoolRIn, "--outbox", spoolGIn,
-    "--interval", "600000", "--migrate-ms", "40", "--poll-ms", "20", "--json",
+    "--interval", "600000", "--migrate-ms", "40", "--poll-ms", "20", "--resend-after", "100", "--json",
   ]);
   const gRes = await gardenProc.done;
+  await waitFor(() => remoteProc.events.filter((e) => e.event === "migrated").length >= 2, 10_000);
   remoteProc.child.kill("SIGTERM");
   const remRes = await remoteProc.done;
   check(gRes.code === 0 && remRes.code === 0, "two-process kf garden live <-> kf live air-gapped migration exits 0 on both sides");

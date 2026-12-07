@@ -583,8 +583,10 @@
       <a href="bouquet.html">Mechanics</a>
       <a href="garden.html" aria-current="page">Garden</a>
       <a href="pollinate.html">Pollinate</a>
+      <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+      <a href="https://www.npmjs.com/package/keyflower">npm</a>
     </div>
-    <span class="kf-stamp">Suite v2 · <b>CNSA 2.0</b></span>
+    <span class="kf-stamp">v0.3.1 · <b>CNSA 2.0</b></span>
   </div>
 </nav>
 
@@ -625,11 +627,12 @@
           certificate (<code>--emit-revocation</code>).</p>
       </div>
       <div class="bluf-meta">
-        <p class="meta-k">Public Surface Guarantee</p>
-        <p>Strictly public view: this page renders only non-secret 16-byte <code>view()</code> tags,
-          storage cryptoperiod health ratios, and topology labels. Paste the output of
-          <code>kf garden view --json</code> or open any <code>garden.html#g=...</code> link printed
-          by the CLI.</p>
+        <p class="meta-k">Public &amp; Offline Surface Guarantee</p>
+        <p>Strictly public view: renders only non-secret 16-byte <code>view()</code> tags,
+          storage cryptoperiod health ratios, and topology labels from
+          <code>kf garden view --json</code> or <code>garden.html#g=...</code>. The topology
+          SVG, telemetry counters, and health bars work 100% offline; decorative ASCII flower
+          frames load PixiJS when online.</p>
       </div>
     </div>
   </section>
@@ -700,7 +703,7 @@
   <section class="plots-grid" id="plotsGrid" aria-label="Garden flower plots"></section>
 
   <section class="cli-snippet plate">
-    <h2>Run a real garden on Node 24+</h2>
+    <h2>Run a real garden on Node 24+ (<code>npm i -g keyflower</code>)</h2>
     <pre><span class="c"># initialize a multi-flower garden and plant isolated tenant/task plots</span>
 <span class="k">kf</span> garden init --name ops --topology ring --dir ./ops-garden
 <span class="k">kf</span> garden plant hub     --tenant core   --own-passphrase --dir ./ops-garden
@@ -710,6 +713,10 @@
 <span class="c"># wire pairwise ML-KEM-1024 + ML-DSA-87 migration links and inspect public viewer URL</span>
 <span class="k">kf</span> garden wire   --dir ./ops-garden
 <span class="k">kf</span> garden view   --dir ./ops-garden --json
+
+<span class="c"># attach encrypted MCP tunnels over Unix sockets, TCP, or a blind WS relay (--relay --room auto)</span>
+<span class="k">kf</span> mcp serve   --garden ./ops-garden --plot hub  --peer acme --listen unix:///tmp/hub.sock -- node my-mcp.mjs
+<span class="k">kf</span> mcp connect --garden ./ops-garden --plot acme --peer hub  --connect unix:///tmp/hub.sock
 
 <span class="c"># run the whole garden in RAM (coordinated ticks + 0600 file-drop migration + REPL)</span>
 <span class="k">kf</span> garden live   --dir ./ops-garden --repl --json
@@ -721,11 +728,16 @@
 
 <footer class="kf-foot">
   <div class="foot-inner">
-    <span>KEY<b style="color:var(--gold)">flower</b> · L6-L7 multi-flower gardens</span>
+    <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · L6-L7 multi-flower gardens</span>
     <span>·</span>
     <a href="index.html">Overview</a>
     <a href="bouquet.html">Mechanics</a>
     <a href="pollinate.html">Pollinate</a>
+    <a href="llms.txt">llms.txt</a>
+    <a href="SKILL.md">SKILL.md</a>
+    <a href="BRAND-GUIDE.md">Brand Guide</a>
+    <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+    <a href="https://www.npmjs.com/package/keyflower">npm</a>
   </div>
 </footer>
 

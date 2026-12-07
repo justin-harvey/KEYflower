@@ -1,7 +1,9 @@
 /* ==========================================================================
    KEYflower — HERBARIUM // CNSA-2.0 Shared Design System
    Dark Editorial Herbarium x Swiss Cryptographic Instrument
-   100% self-contained, zero CDN dependencies, offline/air-gap ready.
+   Zero external font CDNs; measurements, progress bars, topology SVGs and
+   pollination transports work 100% offline. Decorative flower animations load
+   PixiJS when online.
    ========================================================================== */
 
 :root {

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>ASCII Bouquet — bundle</title>
+<title>ASCII Bouquet: bundle</title>
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   body { display: flex; justify-content: center; align-items: center; }
@@ -123,37 +123,44 @@
   }
   updateHint();
 
+  const hasPixi = typeof window.PIXI !== "undefined";
   let ctrl = null;
-  run(initial.defs, registry, { seed: initial.seed, health: currentHealth })
-    .then((c) => { ctrl = c; })
-    .catch((e) => {
-      hintEl.textContent = "error: " + e.message;
-      console.error(e);
-    });
+  if (hasPixi) {
+    run(initial.defs, registry, { seed: initial.seed, health: currentHealth })
+      .then((c) => { ctrl = c; })
+      .catch((e) => {
+        hintEl.textContent = "error: " + e.message;
+        console.error(e);
+      });
+  } else {
+    hintEl.textContent = "offline: decorative bloom skipped (metrics & health bars active)";
+  }
 
   // Allow host pages (e.g. site/bouquet.html) to smoothly update wilting health
   // or step to a new epoch/view tag without tearing down the WebGL context.
   window.addEventListener("message", (ev) => {
     const msg = ev.data;
-    if (!msg || typeof msg !== "object" || !ctrl) return;
+    if (!msg || typeof msg !== "object") return;
     if (msg.type === "kf:health") {
       currentHealth = clampHealth(msg.health);
-      ctrl.setHealth(currentHealth);
-      updateHint();
+      if (ctrl) ctrl.setHealth(currentHealth);
+      if (hasPixi) updateHint();
     } else if (msg.type === "kf:update") {
       if (msg.health !== undefined) currentHealth = clampHealth(msg.health);
       if (msg.epoch !== undefined) currentEpoch = msg.epoch;
-      if (msg.view !== undefined || msg.seed !== undefined || msg.mix !== undefined) {
-        const next = resolveBundle({
-          mixParam: msg.mix ?? null,
-          viewParam: msg.view ?? null,
-          seedParam: msg.seed ?? null,
-        });
-        ctrl.setDefs(next.defs, { seed: next.seed, health: currentHealth });
-      } else if (msg.health !== undefined) {
-        ctrl.setHealth(currentHealth);
+      if (ctrl) {
+        if (msg.view !== undefined || msg.seed !== undefined || msg.mix !== undefined) {
+          const next = resolveBundle({
+            mixParam: msg.mix ?? null,
+            viewParam: msg.view ?? null,
+            seedParam: msg.seed ?? null,
+          });
+          ctrl.setDefs(next.defs, { seed: next.seed, health: currentHealth });
+        } else if (msg.health !== undefined) {
+          ctrl.setHealth(currentHealth);
+        }
       }
-      updateHint();
+      if (hasPixi) updateHint();
     }
   });
 </script>

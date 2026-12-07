@@ -314,6 +314,8 @@
       <a href="bouquet.html">Mechanics</a>
       <a href="garden.html">Garden</a>
       <a href="pollinate.html" aria-current="page">Pollinate</a>
+      <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+      <a href="https://www.npmjs.com/package/keyflower">npm</a>
     </div>
     <span class="kf-stamp">Air-Gap Ready · <b>0 CDN</b></span>
   </div>
@@ -330,6 +332,15 @@
     and self-healing <code>ML-KEM-1024</code> chat/tunnel sessions stay in the
     <code>kf</code> CLI on Node 24+; this page never sees your passphrase.
   </p>
+
+  <div class="callout">
+    <b>Online agents behind NAT?</b> Do <b>not</b> send secret <code>0600</code>
+    <code>*.pollen.json</code> grains over chat, email, or an untrusted network. This page is
+    for <b>air-gapped or physical-proximity</b> pairing. For online agents across networks,
+    share public zero-secret <code>*.id.json</code> cards, pin peers with <code>kf id trust</code>,
+    and pair via <code>kf pair --relay wss://... --room auto</code> (authenticated ephemeral
+    <b>ML-KEM-1024</b> over a stateless blind relay; see <a href="SKILL.md">SKILL.md</a>).
+  </div>
 
   <div class="callout">
     <b>Why not one QR code?</b> A pollen grain is ~23&nbsp;KB (a 13&nbsp;KB genome plus a
@@ -577,8 +588,8 @@
       <tbody>
         <tr>
           <th>Paste / file</th>
-          <td>You can already move a file or text between the devices (AirDrop, chat, a USB stick). Always available; the floor under everything else.</td>
-          <td>Any way to copy ~23&nbsp;KB of text across</td>
+          <td>You can already move a file locally between devices you control (USB stick, AirDrop, or a local file drop; never over untrusted chat or public networks). Always available; the floor under everything else.</td>
+          <td>Any trusted local way to copy ~23&nbsp;KB of text across</td>
           <td>Instant</td>
           <td class="net">Every browser</td>
         </tr>
@@ -625,11 +636,16 @@
 
 <footer class="kf-foot">
   <div class="foot-inner">
-    <span>KEY<b style="color:var(--gold)">flower</b> · pollinate is a transport + verification surface (all PQ crypto stays in Node 24+)</span>
+    <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · pollinate is a 100% offline transport + verification surface (all PQ crypto stays in Node 24+)</span>
     <span>·</span>
     <a href="index.html">Overview</a>
     <a href="bouquet.html">Mechanics</a>
     <a href="garden.html">Garden</a>
+    <a href="llms.txt">llms.txt</a>
+    <a href="SKILL.md">SKILL.md</a>
+    <a href="BRAND-GUIDE.md">Brand Guide</a>
+    <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+    <a href="https://www.npmjs.com/package/keyflower">npm</a>
   </div>
 </footer>
 

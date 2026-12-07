@@ -341,8 +341,10 @@
         <a href="bouquet.html" aria-current="page">Mechanics</a>
         <a href="garden.html">Garden</a>
         <a href="pollinate.html">Pollinate</a>
+        <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+        <a href="https://www.npmjs.com/package/keyflower">npm</a>
       </div>
-      <span class="kf-stamp">Suite v2 · <b>CNSA 2.0</b></span>
+      <span class="kf-stamp">v0.3.1 · <b>CNSA 2.0</b></span>
     </div>
   </nav>
 
@@ -421,11 +423,13 @@
 
     <div class="arch-grid" aria-label="Four key roles inside a KEYflower">
       <div class="arch-card">
-        <p class="tag">Role 01 · Who you are</p>
+        <p class="tag">Role 01 · Who you are (ID1-ID5)</p>
         <h3>Identity <span class="role">(ML-DSA-87)</span></h3>
-        <p>Signs pollen grains, chat/tunnel prekey invites, and background
-          migrants. Peers pin its SHA-384 fingerprint out of band with
-          <code>--expect</code>.</p>
+        <p>Exports zero-secret public <code>*.id.json</code> cards, pins scoped
+          <code>@alias</code> peers in <code>trusted.json</code>, signs detached
+          <code>*.kfsig</code> artifacts, proves liveness, rotates keys, and
+          enforces fail-closed local CRLs (<code>revoked.json</code>) across 14
+          disjoint signing domains.</p>
       </div>
       <div class="arch-card">
         <p class="tag">Role 02 · Forward-only epoch</p>
@@ -444,9 +448,10 @@
       <div class="arch-card">
         <p class="tag">Role 04 · Self-healing wire</p>
         <h3>Session ratchet <span class="role">(ML-KEM-1024)</span></h3>
-        <p>Per-message symmetric chain plus ML-KEM-1024 (and optional
-          <code>--hybrid</code> X25519) on every direction change, for
-          <code>kf chat</code>, <code>kf mcp</code> tunnels, and L3 migration.</p>
+        <p>Bootstraps via air-gapped pollination or online <code>kf pair</code>
+          over a blind WS relay. Per-message symmetric chain plus ML-KEM-1024
+          (and optional <code>--hybrid</code> X25519) on every turn for
+          <code>kf chat</code>, <code>kf mcp</code>, and L3 migration.</p>
       </div>
     </div>
 
@@ -624,18 +629,25 @@
           <code>storage.mjs</code> drives continuous wilting (droop, muted tones,
           tighter petals) so a stale storage key is obvious at a glance. Run
           <code>kf view</code> to print the public visual descriptor and viewer
-          link for any v2 flower.</p>
+          link for any v2 flower. All cryptoperiod bars, lineage metrics, and
+          controls run 100% offline; decorative ASCII flower animations load
+          PixiJS when online and degrade cleanly offline.</p>
       </section>
     </div>
   </div>
 
   <footer class="kf-foot">
     <div class="foot-inner">
-      <span>KEY<b style="color:var(--gold)">flower</b> · flowers reused unmodified from the open ASCII set</span>
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · install via <code>npm i -g keyflower</code></span>
       <span>·</span>
       <a href="index.html">Overview</a>
       <a href="garden.html">Garden</a>
       <a href="pollinate.html">Pollinate</a>
+      <a href="llms.txt">llms.txt</a>
+      <a href="SKILL.md">SKILL.md</a>
+      <a href="BRAND-GUIDE.md">Brand Guide</a>
+      <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+      <a href="https://www.npmjs.com/package/keyflower">npm</a>
     </div>
   </footer>
 
