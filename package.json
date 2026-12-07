@@ -46,6 +46,7 @@
     "./migration": "./migration.mjs",
     "./garden": "./garden.mjs",
     "./suite": "./src/suite.mjs",
+    "./hwkey": "./src/hwkey.mjs",
     "./tunnel/session": "./src/tunnel-session.mjs",
     "./tunnel/reliable": "./tunnel/reliable-frame.mjs",
     "./tunnel/net": "./tunnel/net-transport.mjs",
@@ -54,6 +55,7 @@
     "./tunnel/mcp": "./tunnel/mcp-bridge.mjs",
     "./tunnel/policy": "./tunnel/mcp-policy.mjs",
     "./tunnel/padding": "./tunnel/padding.mjs",
+    "./tunnel/lifecycle": "./tunnel/lifecycle.mjs",
     "./package.json": "./package.json"
   },
   "files": [

@@ -6,21 +6,26 @@
 //   kf view  [--json] [-f FILE]
 //   kf bind  [--provider P] [--recovery FILE] [--force] [-f FILE]
 //   kf unbind [-f FILE]
-//   kf grow  -n N [-f FILE]
+//   kf grow  [-n N] [--task NAME] [--tenant NAME] [--retire-session FILE] [-f FILE]
 //   kf encrypt <in> [--epoch] [-o OUT] [-f FILE]
 //   kf decrypt <in> [-o OUT] [-f FILE]
-//   kf pollen [-o OUT.json | -o -] [-f FILE]
-//   kf pollinate --peer PEER.json|- [--expect FINGERPRINT] [-f FILE]
-//   kf id [export|inspect|sign|verify|challenge|prove|verify-proof|trust|list|untrust] ...
+//   kf pollen [--prekey BUNDLE.json] [-o OUT.json | -o -] [-f FILE]
+//   kf pollinate --peer PEER.json|- [--own OWN.json] [--expect FPR|@alias] [-f FILE]
+//   kf id [export|inspect|sign|verify|challenge|prove|verify-proof|trust|list|untrust|revoke|rotate|verify-rotation|crl] ...
 //   kf passwd [-f FILE]
 //   kf migrate [-f FILE]
 //   kf reseal <file.kf>... [-o OUT] [-f FILE]
 //   kf storage [list|rotate|prune --force] [-f FILE]
 //   kf live prekey [-o OUT.prekey] [--pollen OUT.json|-] [--bundle OUT.json] [--force] [-f FILE]
 //   kf live [--interval MS] [--ticks N] [--migrations N] [--repl] [--json]
-//           [--peer PEER.json --inbox DIR --outbox DIR [--prekey FILE] [--expect FPR]
+//           [--peer PEER.json --inbox DIR --outbox DIR [--prekey FILE] [--expect FPR|@alias]
 //            [--migrate-ms MS] [--poll-ms MS] [--resend-after N]] [-f FILE]
 //   kf garden [init|plant|passwd|link|wire|policy|status|list|view|rotate|retire|live] [-d DIR]
+//   kf chat [start|send|recv|live] ...
+//   kf tunnel [listen|connect] ...
+//   kf mcp [serve|connect] ...
+//   kf pair --relay <ws[s]://...> --room <ID|auto> --role initiator|responder --expect <FPR|@alias> ...
+//   kf relay serve [--listen <host:port>] ...
 //
 // AT-REST MODEL (the chosen design): a flower lives on disk as the *same*
 // PBKDF2-SHA384 (v2) / scrypt (v1) + AES-256-GCM blob that `backup()` produces
@@ -727,21 +732,21 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
   kf pollen [--prekey BUNDLE.json] [-o OUT.json | -o -] [-f FILE]
                                                             export this flower's pollen (-o - streams to stdout;
                                                             --prekey embeds a signed prekey bundle in the grain)
-  kf pollinate --peer PEER.json|- [--own OWN.json] [--expect FPR|@alias] [--trust-store FILE] [-f FILE]
+  kf pollinate --peer PEER.json|- [--own OWN.json] [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [-f FILE]
                                                             agree a shared root (no DH); --peer - reads stdin,
                                                             --expect pins the peer's fingerprint or @alias (scope: pollen)
   kf id export [-o OUT.id.json | -o -] [--label NAME] [--expires ISO | --expires-days N]
         [--claim KEY=VAL ...] [-f FILE]                     export a public, zero-secret ML-DSA-87 identity card
                                                             (0644; safe to publish or commit — no pollen/secrets)
-  kf id inspect <card.id.json | -> [--json] [--allow-expired]
+  kf id inspect <card.id.json | -> [--json] [--allow-expired] [--crl FILE]
                                                             inspect a public identity card and verify its signature
                                                             (no passphrase needed; --allow-expired for diagnostics)
   kf id sign <file | -> [--context CTX] [-o OUT.kfsig | -o -] [-f FILE] [--json]
                                                             create a detached ML-DSA-87 signature (0644) bound to a
                                                             SHA-384 payload digest and mandatory context (default: "file";
                                                             - reads binary payload from stdin; needs KEYFLOWER_PASSPHRASE)
-  kf id verify <card.id.json | -> [--expect FPR|@alias] [--trust-store FILE] [--json]
-  kf id verify <file | -> --sig <file.kfsig | -> [--context CTX] [--expect FPR|@alias] [--trust-store FILE] [--json]
+  kf id verify <card.id.json | -> [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [--json]
+  kf id verify <file | -> [--sig <file.kfsig | -> | <file.kfsig>] [--context CTX] [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [--json]
                                                             strictly verify a public identity card OR a detached *.kfsig
                                                             artifact signature against a payload file/stream (rejects
                                                             tamper, digest/context/signer mismatch, expired cards, and
@@ -754,12 +759,12 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
                                                             against a challenge (L4 TPM-bound compatible; - reads
                                                             challenge from stdin, needs KEYFLOWER_PASSPHRASE)
   kf id verify-proof <proof.json | -> --audience AUD [--challenge FILE|-] [--nonce HEX] [--binding STR]
-        [--clock-skew SEC] [--expect FPR|@alias] [--trust-store FILE] [--json]
+        [--clock-skew SEC] [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [--json]
                                                             strictly verify an ML-DSA-87 proof of possession against
                                                             exact audience, TTL, optional challenge/binding, and signer
                                                             pin (@alias requires scope: auth; use createChallengeVerifier
                                                             in long-lived services for single-use nonce replay defense)
-  kf id trust <alias> [<card.id.json | ->] [--rotation CERT.rotate.json] [--scopes pollen,tunnel,sign,auth]
+  kf id trust <alias> [<card.id.json | ->] [--rotation CERT.rotate.json] [--scopes|--scope pollen,tunnel,sign,auth]
         [--expires ISO | --expires-days N] [--note TEXT] [--expect FPR]
         [--trust-store FILE] [--crl FILE] [--force] [--json]
                                                             verify and pin a public identity card under @alias in
@@ -796,7 +801,7 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
                                                             with the prekey bundle embedded
   kf live [--interval MS] [--ticks N] [--migrations N] [--repl] [--json] [-f FILE]
         [--peer PEER.pollen.json --inbox DIR --outbox DIR [--prekey FILE] [--expect FPR|@alias]
-         [--trust-store FILE] [--migrate-ms MS] [--poll-ms MS] [--resend-after N]]
+         [--trust-store FILE] [--crl FILE] [--migrate-ms MS] [--poll-ms MS] [--resend-after N]]
                                                             run a living flower in RAM (ticks with fresh CSPRNG
                                                             taps, never writes the living root to disk, wipes
                                                             RAM on exit). With --peer/--inbox/--outbox, runs
@@ -816,14 +821,15 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
                                                             without touching sibling plots
   kf garden link <plotA> <plotB> [-d DIR] [--force]         pair two plots with isolated per-plot edge endpoints
   kf garden link --plot NAME --peer PEER.json --peer-name P --inbox DIR --outbox DIR
-        [--prekey FILE] [--expect FPR|@alias] [--trust-store FILE] [--pollen OUT.json] [-d DIR] [--force]
+        [--prekey FILE] [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [--pollen OUT.json] [-d DIR] [--force]
                                                             link one plot to an external peer (air-gapped)
   kf garden wire [--topology ring|star|mesh|none] [--hub PLOT] [-d DIR] [--force]
                                                             wire all missing edges for the garden topology
-  kf garden policy show [--json] [--policy FILE] [-d DIR]   inspect garden MCP policy & active/stale peers
-  kf garden policy grant <plot|peer|fpr> [--methods M,...] [--tools T,...] [--deny-tools T,...]
-        [--resources R,...] [--deny-resources R,...] [--prompts P,...] [--deny-prompts P,...]
-        [--label L] [--allow-batch] [--policy FILE] [-d DIR]
+  kf garden policy show|list [--json] [--policy FILE] [-d DIR]
+                                                            inspect garden MCP policy & active/stale peers
+  kf garden policy grant <plot|peer|fpr> [--methods M,...] [--deny-methods M,...] [--tools T,...]
+        [--deny-tools T,...] [--resources R,...] [--deny-resources R,...] [--prompts P,...]
+        [--deny-prompts P,...] [--label L] [--allow-batch] [--policy FILE] [-d DIR]
                                                             grant deny-by-default MCP scopes to a plot/peer
   kf garden policy revoke <plot|peer|fpr> [--policy FILE] [-d DIR]
                                                             revoke a peer's ML-DSA-87 identity from MCP policy
@@ -831,7 +837,7 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
   kf garden status|list [--json] [-d DIR]                   show plots, health/wilting alerts & topology (public)
   kf garden view [--json] [-d DIR]                          public garden descriptor & garden.html#g= viewer URL
   kf garden rotate <name> [-d DIR]                          rotate a plot's L2 storage key (relieves wilting)
-  kf garden retire <name> [--scrub] [--emit-revocation OUT.revoke.json [--reason R]]
+  kf garden retire <name> [--scrub] [--force] [--emit-revocation OUT.revoke.json [--reason R]]
         [--retire-session FILE] [--policy FILE] [-d DIR]    retire a plot, optionally emit a signed revocation cert
                                                             before scrubbing, advance epoch, scrub links & sessions,
                                                             and revoke its fingerprint from garden/external policies
@@ -842,7 +848,7 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
 
   kf chat start --role initiator|responder [-f FILE] [-s SESSION]
         responder also: --invite OUT.json [--hybrid]  (the ML-DSA-signed prekey; give it to the initiator)
-        initiator  also: --invite PEER.json [--expect FPR|@alias] [--trust-store FILE]  (scope: tunnel)
+        initiator  also: --invite PEER.json [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] (scope: tunnel)
                                                             open a self-healing ratchet session
         --hybrid: fold an extra X25519 leg into each root step (v2+, defense-in-depth)
   kf chat send [MSG | -] [--text STR] [-s SESSION] [-o OUT.kfmsg]
@@ -853,22 +859,22 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
 
   kf tunnel listen (--listen <unix:///path|tcp://host:port|ws[s]://.../room/ID> | --relay <ws[s]://...> --room <ID|auto>)
         [-f FILE] [-s SESSION] [--garden DIR --plot NAME --peer NAME] [--invite OUT.json]
-        [--expect FPR|@alias] [--trust-store FILE] [--hybrid] [--auth-token STR] [--topic STR]
+        [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [--hybrid] [--auth-token STR] [--topic STR]
         [--framing line|length] [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES]
         [--json] [--no-reconnect] [--strict] [--force]
-        [--tls --tls-cert PEM --tls-key PEM [--tls-ca PEM --tls-request-cert]]
+        [--tls --tls-cert PEM --tls-key PEM [--tls-ca PEM --tls-request-cert] [--tls-insecure]]
                                                             listen for a ratcheted line tunnel (stdio <-> net/relay)
   kf tunnel connect (--connect <unix:///path|tcp://host:port|ws[s]://.../room/ID> | --relay <ws[s]://...> --room <ID|auto>)
         [-f FILE] [-s SESSION] [--garden DIR --plot NAME --peer NAME] [--invite PEER.json]
-        [--expect FPR|@alias] [--trust-store FILE] [--auth-token STR] [--topic STR]
+        [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [--auth-token STR] [--topic STR]
         [--framing line|length] [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES]
         [--json] [--no-reconnect] [--force]
-        [--tls [--tls-ca PEM] [--tls-cert PEM --tls-key PEM] [--tls-servername HOST]]
+        [--tls [--tls-ca PEM] [--tls-cert PEM --tls-key PEM] [--tls-servername HOST] [--tls-insecure]]
                                                             connect to a ratcheted line tunnel (stdio <-> net/relay)
 
   kf mcp serve (--listen <unix:///path|tcp://host:port|ws[s]://.../room/ID> | --relay <ws[s]://...> --room <ID|auto>)
         [-f FILE] [-s SESSION] [--garden DIR --plot NAME --peer NAME] [--invite OUT.json]
-        [--expect FPR|@alias] [--trust-store FILE] [--policy POLICY.json | --no-garden-policy]
+        [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [--policy POLICY.json | --no-garden-policy]
         [--hybrid] [--auth-token STR] [--topic STR] [--framing line|length]
         [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES] [--no-reconnect]
         [--strict] [--force] [--tls ...] -- <mcp-server-cmd> [args...]
@@ -877,7 +883,7 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
                                                             deny-by-default authorization keyed off peer identity)
   kf mcp connect (--connect <unix:///path|tcp://host:port|ws[s]://.../room/ID> | --relay <ws[s]://...> --room <ID|auto>)
         [-f FILE] [-s SESSION] [--garden DIR --plot NAME --peer NAME] [--invite PEER.json]
-        [--expect FPR|@alias] [--trust-store FILE] [--policy POLICY.json | --no-garden-policy]
+        [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [--policy POLICY.json | --no-garden-policy]
         [--auth-token STR] [--topic STR] [--framing line|length]
         [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES] [--no-reconnect]
         [--force] [--tls ...]
@@ -885,14 +891,16 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
 
   kf pair --relay <ws[s]://...> --room <ID|auto> --role initiator|responder --expect <FPR|@alias>
         [-f FILE] [-s SESSION] [--trust-store FILE] [--crl FILE] [--hybrid] [--topic STR]
-        [--auth-token STR] [--timeout-ms MS] [--tls-ca PEM] [--tls-servername HOST] [--force] [--json]
-                                                            pair two online agents via an authenticated ML-KEM-1024
+        [--auth-token STR] [--timeout-ms MS] [--max-frame BYTES]
+        [--tls [--tls-ca PEM] [--tls-cert PEM --tls-key PEM] [--tls-servername HOST] [--tls-insecure]]
+        [--force] [--json]                                  pair two online agents via an authenticated ML-KEM-1024
                                                             handshake over a blind relay (never sends secret pollen);
                                                             saves a 0600 kf2sess: ratchet session ready for tunnel/mcp
 
   kf relay serve [--listen <host:port>] [--max-rooms N] [--max-peers N] [--max-conns-per-ip N]
-        [--max-frame BYTES] [--idle-ms MS] [--auth-token STR]
-        [--tls --tls-cert PEM --tls-key PEM]                run a stateless zero-trust WebSocket rendezvous relay
+        [--max-frame BYTES] [--idle-ms MS] [--auth-token STR] [--json]
+        [--tls --tls-cert PEM --tls-key PEM [--tls-ca PEM --tls-request-cert] [--tls-insecure]]
+                                                            run a stateless zero-trust WebSocket rendezvous relay
                                                             (blind ciphertext forwarder; env KEYFLOWER_RELAY_TOKEN)
 
 Default flower file:   ${DEFAULT_FILE}  (override with -f)
@@ -900,12 +908,15 @@ Default chat session:  ${DEFAULT_SESSION}  (override with -s)
 Default trust store:   ${DEFAULT_TRUST_STORE}  (override with --trust-store)
 Default local CRL:     ${DEFAULT_CRL}  (override with --crl)
 Passphrase: prompted with no echo, or via KEYFLOWER_PASSPHRASE.
-Chat and tunnel sessions need two flowers that have already pollinated (shared root);
-a v2 responder signs its prekey invite with its ML-DSA-87 identity and the initiator
-verifies it (--expect pins the fingerprint). Diagnostics go to stderr; stdout stays clean.
-Honesty: the ratchet (ratchet.mjs) is NOT an audited protocol, stock Node 24 has no
-FIPS 140-3 validated module, and wire headers/lengths expose metadata unless --pad-bucket
-is enabled (which quantizes plaintext length only; headers/timing stay visible).
+Chat and tunnel sessions bootstrap via air-gapped pollination (kf pollen / pollinate),
+online authenticated ML-KEM-1024 pairing (kf pair over a blind relay), or L7 gardens
+(kf garden wire). A v2 responder signs its prekey invite with ML-DSA-87 and the
+initiator pins it (--expect); local CRL revocations fail closed everywhere.
+Diagnostics go to stderr; stdout stays clean.
+Honesty: the ratchet (ratchet.mjs) and online handshake (handshake.mjs) are NOT audited
+protocols, stock Node 24 has no FIPS 140-3 validated module, and wire headers/lengths
+expose metadata unless --pad-bucket is enabled (which quantizes plaintext length only;
+headers/timing stay visible).
 Pre-production prerequisites: see tunnel/PRODUCTION-GATES.md and tunnel/README.md.`;
 
 // ---------------------------------------------------------------------------
