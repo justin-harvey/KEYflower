@@ -124,9 +124,10 @@ the repo `BACKLOG.md` under "Original BLE plan (SUPERSEDED)" for the record.
 Every transport library is **vendored** and runs entirely in the page — nothing is
 fetched from a CDN at runtime — so all paths work offline / air-gapped. See `VENDOR.md`
 for the exact versions, licenses and SHA-256s (`qrcode.mjs`, `jsQR.js`, `ggwave.js`).
-The KEYflower-authored glue (`fountain.mjs`, `wire-codec.mjs`, the three skins) carries
-no third-party code. The `keyflower` npm package stays **zero runtime dependency**:
-these files are browser-only site assets, not npm deps.
+The KEYflower-authored glue (`fountain.mjs`, `wire-codec.mjs`, `qr-transport.mjs`,
+`qr-fountain.mjs`, `webrtc-transport.mjs`, `sdp-qr.mjs`, `audio-transport.mjs`)
+carries no third-party code. The `keyflower` npm package stays **zero runtime
+dependency**: these files are browser-only site assets, not npm deps.
 
 ## iOS / Chromium reality
 

@@ -38,7 +38,8 @@ npm pack qrcode-generator@2.0.4 jsqr@1.4.0 ggwave@0.4.0
 sha256sum qrcode.mjs jsQR.js ggwave.js   # must match the table above
 ```
 
-The KEYflower-authored glue — the chunking/fountain protocol, gzip via the native
-`CompressionStream`, the camera loop, and the GGwave play/capture wiring — lives in
-`qr-transport.mjs`, `qr-fountain.mjs` and `audio-transport.mjs`, which are ours and
-carry no third-party code.
+The KEYflower-authored glue — the shared LT fountain codec, gzip wire codec via
+native `CompressionStream`, QR/WebRTC/SDP-over-QR/GGwave skins, camera loop, and
+audio wiring — lives in `fountain.mjs`, `wire-codec.mjs`, `qr-transport.mjs`,
+`qr-fountain.mjs`, `webrtc-transport.mjs`, `sdp-qr.mjs`, and
+`audio-transport.mjs`, which are ours and carry no third-party code.

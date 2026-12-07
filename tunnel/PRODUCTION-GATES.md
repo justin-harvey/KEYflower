@@ -1,9 +1,11 @@
 # KEYflower Tunnel — Pre-Production External Gates
 
-**Status:** Engineering milestones **M0–M5** of `../improvements/messaging branch/MILESTONES.md`
-are complete for local/LAN prototyping and internal evaluation. **Do not make any
-regulated-production, FIPS-compliance, or security-certification claim until every
-external gate below is explicitly closed and signed off.**
+**Status:** Engineering milestones **M0–M5**, **L1–L7**, **ID0–ID5**, the
+**4-pillar benchmark harness**, and the **`v0.3.x` online ML-KEM handshake +
+blind WebSocket relay** are complete for local/LAN/relay prototyping and
+evaluation. **Do not make any regulated-production, FIPS-compliance, or
+security-certification claim until every external gate below is explicitly
+closed and signed off.**
 
 ---
 
@@ -11,10 +13,10 @@ external gate below is explicitly closed and signed off.**
 
 | # | Gate | Owner | Current Status | Blocking For |
 |---|---|---|---|---|
-| 1 | Independent cryptographic audit (`ratchet.mjs`, M1/M3/M5 framing) | External auditor | **Open** | Any production or regulated claim |
+| 1 | Independent cryptographic audit (`ratchet.mjs`, `handshake.mjs`, M1/M3/M5 framing, ID1–ID5, relay) | External auditor | **Open** | Any production or regulated claim |
 | 2 | FIPS 140-3 OpenSSL provider validation (`npm run test:fips`) | Ops / FIPS host owner | **Open** | FIPS / CNSA 2.0 compliance claim |
-| 3 | Operational review: at-rest key, wrapping-key & host hygiene | Security engineering / Ops | **Open** | Production deployment |
-| 4 | Signed release artifact publication | Project maintainer | **Closed (`v0.1.0` & `v0.2.0` signed & published)** | Public distribution |
+| 3 | Operational review: at-rest key, wrapping-key, relay & host hygiene | Security engineering / Ops | **Open** | Production deployment |
+| 4 | Signed release artifact publication | Project maintainer | **Closed (`v0.1.0`, `v0.2.0`, `v0.3.1` signed & published; live on npm)** | Public distribution |
 
 ---
 
@@ -53,6 +55,15 @@ See `../CRYPTO-INVENTORY.md` (full primitive & domain-separation inventory) and
   atomic rollback on malformed/unpadded payloads.
 - `tunnel/net-transport.mjs` — pre-AEAD `MAX_SKIP` DoS surface mitigation (bounded frames,
   immediate disconnect on first forged frame, per-peer sliding-window rate limiter).
+- `handshake.mjs` — 3-message mutually authenticated ephemeral ML-KEM-1024 (+ optional
+  X25519 `--hybrid`) online handshake (`online-hello`/`online-accept`/`online-confirm`),
+  transcript hashing, HKDF root/confirm derivation, constant-time `confirmTag` check,
+  fail-closed pinning/CRL enforcement, hybrid downgrade refusal, and opaque
+  `deriveRelayRoom()` (`--room auto`).
+- `tunnel/ws-frame.mjs`, `tunnel/relay-server.mjs`, `tunnel/relay-transport.mjs` —
+  RFC 6455 frame parsing & pure-JS RFC 3174 SHA-1 Upgrade framing digest, stateless
+  blind forwarding, 2-peer room cap, per-IP/rate/frame/pending bounds, Bearer auth
+  constant-time check, and hard-fail handshake error handling.
 
 ### Exit criteria
 - Written audit report with all Critical/High/Medium findings remediated and regression-tested.
@@ -97,6 +108,11 @@ mitigate the following boundaries:
 | `*.session.ckpt` | `0600` (atomic) | Live ratchet state + unacked **ciphertext** buffer (`_meta`) | Encrypted under per-session random 32-byte `wrapKey` (itself PBKDF2-wrapped in header); zero plaintext on disk; removed on clean `close()` |
 | `*.pollen.json` | `0600` | Shared-root pollen secret + ML-DSA-87 signature | **Secret material** — whoever holds both peers' pollen grains derives the shared root; handle out-of-band and delete after pollination |
 | `*.invite.json` | `0644` | Public ML-DSA-87 signed prekey bundle | Public, but must be pinned with `--expect <fingerprint>` out-of-band |
+| `*.id.json`, `*.kfsig`, `*.rotate.json` | `0644` | Public ML-DSA-87 identity card / detached sig / dual-signed rotation | Public, zero-secret; pin via `trusted.json` / `--expect` |
+| `*.revoke.json` | `0600` (`--prepare`) / `0644` | Signed ML-DSA-87 revocation tombstone | Keep offline/private if pre-generated with `--prepare`; public once published |
+| `trusted.json` / `revoked.json` | `0600` (atomic) | Pinned SPKI keys + scopes / self-authenticating CRL tombstones | Integrity-critical local trust & revocation anchors |
+| `*.prekey` / `edges/*.link` | `0600` (atomic) | `kf2pre:` / `kf2edge:` passphrase-wrapped migration & garden links | Secret material; isolated per plot under L7 `--own-passphrase` |
+| `garden.json` | `0600` / `0644` | Garden topology & public SHA-384 fingerprints (no secrets) | Integrity-critical workspace metadata |
 | `policy.json` | read-only | Peer fingerprint -> MCP method/tool/resource allowlist | Integrity-critical: protect against unauthorized modification (e.g., `0444` owned by root/service admin) |
 
 ### RAM & lifecycle hygiene
@@ -122,10 +138,13 @@ mitigate the following boundaries:
   authorization keyed off verified ML-DSA-87 `identityFingerprint` (post-verification,
   pre-execution). It does **not** replace OS/container sandboxing for the spawned MCP server
   child process.
-- **Metadata exposure:** Without `--pad-bucket`, ciphertext length matches plaintext length.
+- **Metadata & blind relay exposure:** Without `--pad-bucket`, ciphertext length matches plaintext length.
   Even with `--pad-bucket <BYTES>`, plaintext length is only hidden up to bucket granularity,
   while ratchet headers (`pub`, `ct`, `pn`, `n`), reliable envelope counters (`seq`, `ack`,
-  `epoch`), packet counts, and timing remain observable on the wire.
+  `epoch`), packet counts, and timing remain observable on the wire. On a WebSocket relay
+  (`kf relay serve`), room IDs, peer IP addresses, and frame timing are visible to the relay
+  operator; use `--room auto` to obscure peer fingerprints, terminate TLS (`wss://`), and
+  gate private relays with `KEYFLOWER_RELAY_TOKEN` (`--auth-token`).
 
 ---
 
@@ -133,8 +152,9 @@ mitigate the following boundaries:
 
 The project ML-DSA-87 release signing keypair (`keys/release.pub` committed,
 fingerprint `680a 0f7f 69bb 4eed e915 0897 aa83 d085`; private seed stored offline outside
-the repository) signed **`v0.1.0`** and **`v0.2.0`**, published as GitHub Releases with
-each `keyflower-<version>.tgz` and `keyflower-<version>.tgz.sig` attached. Repeat for every future tag:
+the repository) signed **`v0.1.0`**, **`v0.2.0`**, and **`v0.3.1`**, published as GitHub
+Releases with each `keyflower-<version>.tgz` and `keyflower-<version>.tgz.sig` attached
+(and `keyflower@0.3.1` published live on npm). Repeat for every future tag:
 1. Build release tarball (`npm pack`).
 2. Sign with `npm run release:sign -- <tarball> --key <offline-release.key>`.
 3. Verify independently with `npm run release:verify -- <tarball>` against

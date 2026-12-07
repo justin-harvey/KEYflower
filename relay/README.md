@@ -12,9 +12,29 @@ A stateless, zero-dependency WebSocket (`ws://` / `wss://`) blind ciphertext for
 
 ```bash
 kf relay serve --listen 127.0.0.1:8080
+# Optional TLS, auth token, and NDJSON telemetry:
+kf relay serve --listen 0.0.0.0:8443 --tls --tls-cert cert.pem --tls-key key.pem \
+  --auth-token "$KEYFLOWER_RELAY_TOKEN" --max-rooms 512 --idle-ms 300000 --json
 # Health check:
 curl http://127.0.0.1:8080/healthz
 ```
+
+## Connect Online Agents (`--relay` + `--room auto`)
+
+```bash
+# 1. Pair online via ML-KEM-1024 + ML-DSA-87 (never sends secret 0600 pollen):
+kf pair --relay wss://your-app.fly.dev --room auto --role responder --expect @alice -f bob.flower -s ab.session
+kf pair --relay wss://your-app.fly.dev --room auto --role initiator --expect @bob   -f alice.flower -s ab.session
+
+# 2. Run an encrypted, policy-gated MCP tunnel over the same blind relay:
+kf mcp serve   --relay wss://your-app.fly.dev --room auto --expect @alice --policy policy.json --pad-bucket 4096 -f bob.flower -s ab.session -- node server.mjs
+kf mcp connect --relay wss://your-app.fly.dev --room auto --expect @bob --pad-bucket 4096 -f alice.flower -s ab.session
+```
+
+`--room auto` derives an opaque deterministic room ID (`kf-<32-hex>`) from the
+sorted pair of pinned ML-DSA-87 fingerprints (plus optional `--topic`) so peer
+identities never appear in the relay URL (`/room/<id>`). Pass `--auth-token` or
+set `KEYFLOWER_RELAY_TOKEN` on both server and clients for private relays.
 
 ## Run with Docker
 
