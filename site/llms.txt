@@ -25,7 +25,7 @@ kf relay serve --listen 127.0.0.1:8080
 # 1. Each agent plants a flower and shares its public zero-secret ID card (0644):
 KEYFLOWER_PASSPHRASE="..." kf plant --label agent-a -f a.flower
 KEYFLOWER_PASSPHRASE="..." kf id export -f a.flower -o a.id.json
-kf id trust agent-b b.id.json --scopes tunnel,sign,auth
+kf id trust agent-b b.id.json --expect "<Agent B's SHA-384 fingerprint>" --scopes tunnel,sign,auth
 
 # 2. Pair online over the blind relay (no secret pollen sent; --room auto derives an opaque room ID):
 KEYFLOWER_PASSPHRASE="..." kf pair --relay wss://relay.example.com --room auto --role responder --expect @agent-a -f b.flower -s ab.session
@@ -36,28 +36,39 @@ KEYFLOWER_PASSPHRASE="..." kf mcp serve --relay wss://relay.example.com --room a
 KEYFLOWER_PASSPHRASE="..." kf mcp connect --relay wss://relay.example.com --room auto --expect @agent-b -f a.flower -s ab.session
 ```
 
-## Programmatic ESM Entrypoints
+## Programmatic ESM Entrypoints (21 Subpaths)
 
 - `keyflower`: core keystore (`plant`, `grow`, `encrypt`, `decrypt`, `backup`, `restore`, `pollen`, `pollinate`, `identityFingerprint`, `viewTag`)
 - `keyflower/handshake`: authenticated online ML-KEM-1024 key agreement (`createOnlineInitiator`, `createOnlineResponder`, `deriveRelayRoom`)
 - `keyflower/identity`: ID1-ID5 public identity cards, `trusted.json`, detached `*.kfsig` signatures, challenge-response proofs, revocations, rotation certs, and local fail-closed CRL (`revoked.json`)
 - `keyflower/ratchet`: ML-KEM-1024 (+ optional X25519 hybrid) double ratchet
 - `keyflower/session`: `kf2sess:`, `kf2pre:`, and `kf2edge:` authenticated at-rest envelopes
-- `keyflower/garden`: multi-flower orchestration (`Garden`, topologies, per-plot passphrases, garden-backed tunnels)
-- `keyflower/tunnel/relay-server`: zero-dependency stateless WebSocket rendezvous relay server (`createRelayServer`)
-- `keyflower/tunnel/relay`: `ws://` / `wss://` relay transport client & `runOnlineHandshakeOverRelay`
+- `keyflower/living`: L1 RAM-only timed `LivingFlower` epoch evolution
+- `keyflower/storage`: L2 stable 365-day storage keyring & per-file HKDF sealing
+- `keyflower/migration`: L3 timed ML-KEM-1024 + ML-DSA-87 peer migration
+- `keyflower/garden`: L6-L7 multi-flower orchestration (`Garden`, topologies, per-plot passphrases, garden-backed tunnels, live revocation)
+- `keyflower/suite`: single-file CNSA 2.0 cryptographic suite registry
+- `keyflower/hwkey`: L4 Linux TPM 2.0 and mock hardware KEK providers
+- `keyflower/tunnel/session`: M1 serialized session actor & fast `kf2ckpt:` AEAD checkpoints
+- `keyflower/tunnel/reliable`: M3 `msg`/`ack`/`rekey` reliable framing & reconnect replay
 - `keyflower/tunnel/net`: `unix://` and `tcp://` (+ outer TLS/mTLS) bounded transport adapters
+- `keyflower/tunnel/relay-server`: zero-dependency stateless WebSocket rendezvous relay server (`createRelayServer`, Docker & Fly.io assets in `relay/`)
+- `keyflower/tunnel/relay`: `ws://` / `wss://` relay transport client & `runOnlineHandshakeOverRelay`
 - `keyflower/tunnel/mcp`: reliable bidirectional stdio MCP host/responder bridges
 - `keyflower/tunnel/policy`: deny-by-default MCP authorization keyed off verified ML-DSA-87 fingerprints
+- `keyflower/tunnel/padding`: M5 optional fixed-bucket inner plaintext padding (`--pad-bucket`)
+- `keyflower/tunnel/lifecycle`: M5 task/tenant epoch rotation & best-effort session scrubbing
+- `keyflower/package.json`: package metadata
 
 ## Agent Docs & Resources
 
-- [Agent Skill Instructions (SKILL.md)](SKILL.md): full copy-paste CLI + security rules for AI agents
-- [Project Overview & Visual Guide](index.html): protocol overview, replacement matrix, and honest threat model
-- [Browser Air-Gapped Pollination Tool](pollinate.html): offline animated QR, WebRTC LAN (SDP-over-QR), and acoustic GGwave pollination
-- [Multi-Flower Garden Viewer](garden.html): live topology and cryptoperiod health inspector
-- [Cryptographic Mechanics Explainer](bouquet.html): interactive walkthrough of the four key roles
-- [Source Repository & Specifications](https://github.com/justin-harvey/KEYflower): `CRYPTO.md`, `WIRE-FORMAT.md`, `ID-DESIGN.md`, `RATCHET-DESIGN.md`, `tunnel/PRODUCTION-GATES.md`, and `relay/README.md`
+- [Agent Skill Instructions (SKILL.md)](https://keyf1ower.netlify.app/SKILL.md): full copy-paste CLI + security rules for AI agents
+- [Project Overview & Visual Guide](https://keyf1ower.netlify.app/): protocol overview, replacement matrix, benchmark scorecard, and honest threat model
+- [Browser Air-Gapped Pollination Tool](https://keyf1ower.netlify.app/pollinate.html): 100% offline animated QR, WebRTC LAN (SDP-over-QR), and acoustic GGwave pollination
+- [Multi-Flower Garden Viewer](https://keyf1ower.netlify.app/garden.html): topology SVG and cryptoperiod health inspector
+- [Cryptographic Mechanics Explainer](https://keyf1ower.netlify.app/bouquet.html): interactive walkthrough of the four key roles and cryptoperiod meters
+- [npm Package (keyflower)](https://www.npmjs.com/package/keyflower): MIT-licensed zero-dependency package with `kf` and `keyflower` binaries
+- [Source Repository & Specifications](https://github.com/justin-harvey/KEYflower): `CRYPTO.md`, `CRYPTO-INVENTORY.md`, `WIRE-FORMAT.md`, `ID-DESIGN.md`, `RATCHET-DESIGN.md`, `tunnel/PRODUCTION-GATES.md`, `relay/README.md` (Docker/Fly.io self-hosting), and `bench/README.md` (4-pillar benchmark harness)
 
 ## Honest Security Boundaries
 

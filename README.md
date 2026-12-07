@@ -1,10 +1,14 @@
 # 🌼 KEYflower
 
-**A zero-dependency, post-quantum encryption toolkit for files, peer identities, AI agents, and offline teams.**
+**A zero-dependency, post-quantum encryption toolkit for files, peer identities, AI agents, and air-gapped or online teams.**
 
-KEYflower replaces a stack of separate security tools (GPG/age file encryption, SSH/PGP public-key sharing, mTLS/CA certificate setups for local agent tunnels, and static long-lived secrets) with one local-first CLI built on Node 24's native **ML-KEM-1024**, **ML-DSA-87**, **HKDF-SHA384**, and **AES-256-GCM**. There is no cloud service, no certificate authority, no message broker, and zero npm runtime dependencies.
+[![npm](https://img.shields.io/npm/v/keyflower)](https://www.npmjs.com/package/keyflower) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE) [![Node >=24](https://img.shields.io/badge/node-%3E%3D24-brightgreen.svg)](./package.json)
 
-*(About the naming: KEYflower uses a garden metaphor for key lifecycles. A "flower" is an encrypted keyfile, "pollen" is a pairing bundle, and a "garden" is a multi-agent workspace. Every command below maps to standard, vetted cryptography.)*
+**Live site & offline tools:** [keyf1ower.netlify.app](https://keyf1ower.netlify.app/) · **npm:** [keyflower](https://www.npmjs.com/package/keyflower) · **Signed Releases:** [GitHub Releases](https://github.com/justin-harvey/KEYflower/releases) · **AI Agents:** [SKILL.md](https://keyf1ower.netlify.app/SKILL.md) · [llms.txt](https://keyf1ower.netlify.app/llms.txt)
+
+KEYflower replaces a stack of separate security tools (GPG/age file encryption, SSH/PGP public-key sharing, mTLS/CA certificate setups for agent tunnels, and static long-lived secrets) with one zero-dependency CLI and ESM library built on Node 24's native **ML-KEM-1024**, **ML-DSA-87**, **HKDF-SHA384**, and **AES-256-GCM**. It works both **air-gapped** (QR/LAN/acoustic pollen, TPM 2.0 binding, RAM-only file-drop rotation) and **online behind NAT** (authenticated ephemeral ML-KEM-1024 pairing via `kf pair` + stateless blind WebSocket relay via `kf relay serve`). There is no cloud service, no certificate authority, and zero npm runtime dependencies.
+
+*(About the naming: KEYflower uses a garden metaphor for key lifecycles. A "flower" is an encrypted keyfile, "pollen" is an offline pairing bundle, and a "garden" is a multi-agent workspace. Every command below maps to standard, vetted cryptography.)*
 
 ## What each feature replaces (and how)
 
@@ -18,30 +22,42 @@ KEYflower replaces a stack of separate security tools (GPG/age file encryption, 
 | **Encrypted AI agent & MCP tunnels** (`kf mcp serve\|connect`, `kf tunnel listen\|connect`, `kf pair`, `kf relay serve`) | Plaintext `stdio` MCP connections, unauthenticated local sockets, SSH tunnel scripts, NAT port-forwarding, or complex mTLS/CA cert setups | Wraps any `stdio` MCP server or line-oriented agent stream over a `0600` Unix socket, TCP socket, or stateless zero-trust WebSocket relay (`ws://`/`wss://`) with ML-KEM-1024 double-ratchet encryption, authenticated online ML-KEM pairing (`kf pair`, never sending secret pollen over the wire), ML-DSA-87 peer pinning, automatic reconnect/rekey on dropped links, and deny-by-default MCP tool/resource/prompt allowlists (`--policy`) tied to verified peer identity. Zero code changes to your agent. |
 | **RAM-only ephemeral key rotation** (`kf live`) | Long-lived static API keys, shared secrets baked into config files, or manual cron key-rotation scripts | Evolves keys strictly in memory on a timer using fresh OS randomness, serves short-lived epoch keys over an NDJSON REPL, and wipes RAM on exit without writing the live root to disk. Paired machines can auto-rekey over air-gapped `0600` file-drop folders. |
 | **Multi-tenant agent isolation & live revocation** (`kf garden`) | One shared master key across all tenants/agents, loose folders of keyfiles, or heavyweight KMS/Vault clusters for local agent fleets | Organizes separate per-tenant/per-agent keyfiles ("plots") into one workspace with independent per-agent passphrases (`--own-passphrase`), isolated pairwise links (`ring`/`star`/`mesh`), and per-peer MCP policies. `kf garden retire --scrub` wipes one agent's keys and revokes its MCP access live on open tunnels without disrupting sibling agents. |
-| **Offline key-age & topology monitoring** (`kf view`, `site/garden.html`) | Spreadsheets or raw CLI dates for tracking expiring keys, without risking secret leakage to a dashboard | Derives a strictly public 16-byte visual tag (zero key bits leaked) and tracks each storage key's 365-day age so a static local browser page shows aging ("wilting") keys and topology health completely offline. |
+| **Offline key-age & topology monitoring** (`kf view`, `site/garden.html`) | Spreadsheets or raw CLI dates for tracking expiring keys, without risking secret leakage to a dashboard | Derives a strictly public 16-byte visual tag (zero key bits leaked) and tracks each storage key's 365-day age so a local browser page ([garden.html](https://keyf1ower.netlify.app/garden.html)) shows aging ("wilting") keys, progress bars, and topology health completely offline (optional decorative flower animations load PixiJS when online). |
 
-Requires **Node 24+** (OpenSSL 3.5, for native ML-KEM / ML-DSA). Zero build step.
+### Choose your pairing path: Air-Gapped vs. Online Behind NAT
+
+| Environment | Pairing Mechanism | What Crosses the Wire | Command Flow |
+|---|---|---|---|
+| **Air-gapped / physical proximity** | Out-of-band signed pollen (`0600`) via USB, stdin pipe, Animated QR, LAN WebRTC, or acoustic GGwave | Signed `*.pollen.json` (secret material — never send over untrusted networks) + SHA-384 fingerprint confirm | `kf pollen` → [pollinate.html](https://keyf1ower.netlify.app/pollinate.html) → `kf pollinate --expect` |
+| **Online agents behind NAT / firewalls** | 3-message mutually authenticated ephemeral ML-KEM-1024 handshake (`handshake.mjs`) over a stateless blind WebSocket relay | Public `*.id.json` cards (`0644`) pinned first; ephemeral ML-KEM-1024 + ML-DSA-87 handshake over `wss://` (zero static secrets sent) | `kf id export` → `kf id trust` → `kf pair --relay ... --room auto` → `kf mcp` / `kf tunnel` |
+| **Local multi-agent fleet** | Isolated per-tenant garden workspace (`garden.mjs`, L6–L7) | Pairwise isolated `0600` edge endpoints + live deny-by-default MCP policy | `kf garden init\|plant\|wire\|policy` → `kf mcp --garden` |
+
+Requires **Node 24+** (OpenSSL 3.5, for native ML-KEM / ML-DSA). Zero build step. MIT licensed.
 
 ### Install (CLI & ESM library)
 
 ```bash
 npm install -g keyflower    # installs `kf` and `keyflower` CLI binaries
-npm install keyflower       # ESM library exports (`keyflower`, `keyflower/handshake`, `keyflower/identity`, `keyflower/tunnel/relay`, ...)
+npx keyflower help          # run directly without a global install
+npm install keyflower       # 21 ESM subpath exports (`keyflower`, `keyflower/handshake`, `keyflower/identity`, `keyflower/tunnel/relay`, ...)
 ```
 
-For AI agents: see [SKILL.md](./SKILL.md) (Agent Skills format) and [site/llms.txt](./site/llms.txt). For self-hosting a blind zero-trust WebSocket relay (Docker / Fly.io), see [relay/README.md](./relay/README.md).
+For AI agents: see [SKILL.md](./SKILL.md) (Agent Skills format, live at [keyf1ower.netlify.app/SKILL.md](https://keyf1ower.netlify.app/SKILL.md)) and [site/llms.txt](./site/llms.txt) (live at [keyf1ower.netlify.app/llms.txt](https://keyf1ower.netlify.app/llms.txt)). For self-hosting a blind zero-trust WebSocket relay (Docker / Fly.io), see [relay/README.md](./relay/README.md).
 
 ```bash
-npm test                # full gate: KATs, CLI, chat, tunnels, MCP policy, living L1-L7, ID1-ID5, online relay, fuzz, fountain skins
-npm run test:online     # online ML-KEM-1024 handshake, blind WS relay, --room auto, CRL/pinning & encrypted MCP-over-relay E2E
+npm test                # full zero-dep gate (186 checks; §0 agility across 33 modules; KATs, CLI, chat, tunnels, L1-L7, ID1-ID5, online relay, fuzz, fountain skins)
+npm run test:cnsa-only  # full gate under KEYFLOWER_REQUIRE_CNSA2=1 (refuses legacy v1 everywhere)
+npm run test:online     # online ML-KEM-1024 handshake, blind WS relay, --room auto, CRL/pinning & encrypted MCP-over-relay E2E (55 checks)
 npm run test:fuzz       # deterministic fuzz & property suite: canonical(), AEAD, padding, ratchet, containers, ID1-ID5, fountain (43 checks)
 npm run test:net        # UDS/TCP/TLS transport E2E, framing bounds, MAX_SKIP mitigation & reconnect replay (65 checks)
 npm run test:live       # kf live CLI E2E: RAM-only ticks, --repl epoch keys, L4 mock, air-gapped file-drop migration (46 checks)
 npm run test:l5         # L5 deterministic view-tag rendering, cryptoperiod wilting & kf view (67 checks)
-npm run test:garden     # L6 multi-flower gardens: ring/star/mesh topologies, tenant isolation, kf garden CLI & site viewer
+npm run test:garden     # L6 multi-flower gardens: ring/star/mesh topologies, tenant isolation, kf garden CLI & site viewer (65 checks)
 npm run test:l7         # L7 garden-backed MCP/tunnel endpoints, per-plot passphrases & live policy revocation (55 checks)
 npm run test:id         # ID1-ID5 public ML-DSA-87 identity cards, trust store, @alias pinning, detached signing, proof of possession, rotation & local CRL (552 checks)
-npm run bench:quick     # efficacy & benchmark harness: crypto/MCP overhead, chaos MTTR, adversarial policy scoreboard & multi-agent garden workload (npm run bench for full)
+npm run test:site       # headless Playwright verification of all 4 marketing site pages & SVG topology geometry (42 checks)
+npm run fips:check      # FIPS 140-3 readiness probes (provider check, ML-KEM/ML-DSA, external AES-GCM IV)
+npm run bench:quick     # 4-pillar efficacy & benchmark harness (~15-25 s; `npm run bench` for full scorecard)
 node keyflower.mjs      # proves seed-replay resistance + HKDF-vs-raw-slice entropy
 node ratchet.mjs        # proves forward secrecy + post-compromise self-healing
 node living.mjs         # L1: flower evolving on a timer in memory
@@ -52,6 +68,22 @@ node garden.mjs         # L6: coordinated multi-flower garden self-test
 
 Those commands are the whole trust story: every claim below reproduces from
 them, and `test/kat.mjs` pins the exact byte outputs in [CRYPTO.md](./CRYPTO.md).
+
+## Efficacy & benchmark scorecard (`bench/`)
+
+Reproduce locally with `npm run bench:quick` or `npm run bench` (see [bench/README.md](./bench/README.md); loopback Node `24.23.0` / OpenSSL `3.5.9` baseline):
+
+| Pillar | Benchmark / Verification | Measured Result |
+|---|---|---|
+| **1. Crypto & MCP** | M1 `kf2ckpt:` fast AEAD checkpoint vs. PBKDF2 `sealSession` | **~3,150× faster** per save |
+| **1. Crypto & MCP** | Encrypted MCP RPC latency (p50) | **~6–11 ms** (0 plaintext canary leaks) |
+| **2. Chaos & Recovery** | Live TCP-sever proxy MTTR (`kf mcp`) | **~235 ms** (100% delivery, 0 dupes, 0 loss) |
+| **2. Chaos & Recovery** | 20% drop + reorder + 15% dup + ML-DSA-87 3-way rekey | **~6.7 ms** authenticated rekey |
+| **2. Chaos & Recovery** | L3 PCS self-healing after full state theft | **3 turns** (1-message lockout window) |
+| **2. Chaos & Recovery** | LT fountain recovery on ~23 KiB v2 pollen | **100% byte-exact** up to 50% droplet loss |
+| **3. Adversarial & Policy** | Red-team MITM, DoS flood & MCP policy escape suite | **100% blocked** (`-32003`, 0 MCP server leaks) |
+| **3. Adversarial & Policy** | Live L7 `kf garden retire` + ID5 CRL eviction on open tunnel | **~433 ms** eviction, **0** sibling blast radius |
+| **4. Multi-Agent Workload** | 3-plot ring garden ticks + migrations + mid-flight retire | **0** collateral failures on surviving siblings |
 
 ## Project goals & roadmap
 
@@ -64,14 +96,14 @@ them, and `test/kat.mjs` pins the exact byte outputs in [CRYPTO.md](./CRYPTO.md)
 - **Online agent pairing & zero-trust WebSocket relay (`handshake.mjs`, `tunnel/relay-server.mjs`, `tunnel/relay-transport.mjs`, `relay/`, `SKILL.md`, `site/llms.txt`):** Mutually authenticated 3-message ephemeral ML-KEM-1024 (+ optional `--hybrid` X25519) online handshake (`kf pair`) with fail-closed ML-DSA-87 pinning and local CRL enforcement so online agents never transmit secret `0600` pollen over an untrusted network; stateless zero-dependency blind WebSocket rendezvous relay (`kf relay serve`, Docker & Fly.io ready in `relay/`) and outbound `ws://`/`wss://` (`--relay` + `--room auto`) support in `kf tunnel` and `kf mcp`; clean `package.json` ESM `"exports"`, portable [SKILL.md](./SKILL.md), and [site/llms.txt](./site/llms.txt).
 - **Two-party KEM double ratchet (`ratchet.mjs`, `session.mjs`):** `ML-KEM-1024` + `HKDF-SHA384` + `AES-256-GCM` with `ML-DSA-87`-signed prekeys, opt-in `X25519` hybrid (`--hybrid`), and interactive/piped `kf chat start|send|recv|live`.
 
-### Active messaging & agentic tunnel milestones
-Tracked in [MILESTONES.md](./improvements/messaging%20branch/MILESTONES.md), [tunnel/README.md](./tunnel/README.md), [hydrogen notes.md](./hydrogen%20notes.md), and [BACKLOG.md](./BACKLOG.md):
+### Shipped messaging & agentic tunnel milestones (M0–M5)
+Documented in [tunnel/README.md](./tunnel/README.md), [tunnel/PRODUCTION-GATES.md](./tunnel/PRODUCTION-GATES.md), [relay/README.md](./relay/README.md), and [BACKLOG.md](./BACKLOG.md):
 - **M0 — Baseline alignment (done):** Scope locked in [tunnel/README.md](./tunnel/README.md), `writeAtomic` extracted to `src/fs.mjs`, and peer pinning standardized on `verifyPrekeyBundle`, `initInitiator(..., { peerIdentity })`, `pollinate(..., { expectPeerFingerprint })`, and `identityFingerprint`.
 - **M1 — Fast serialized session actor (done):** `src/tunnel-session.mjs` wraps `ratchetEncrypt`/`ratchetDecrypt` behind a single-writer async queue with fast `kf2ckpt:` AEAD checkpoints (`seal`/`open`, `0600` atomic writes, sustaining 1,000+ msg/s vs. ~3 msg/s under per-message PBKDF2) and pre-`JSON.parse` frame bounds; `sealSession`/`openSession` stay for cold start and clean shutdown.
 - **M2 — Concurrent `stdio` MCP bridge & local E2E harness (done):** `tunnel/mcp-bridge.mjs` wraps local `stdio` MCP servers and host pipes with concurrent bidirectional pumps over the M1 actor, backpressure, pre-`JSON.parse` line bounds, and strict `stderr` log isolation; `test/mcp-ratchet.mjs` exercises `initialize`, `tools/list`, rapid `tools/call` bursts, bidirectional notifications, pure v2 + `--hybrid` KEM steps, out-of-order `MAX_SKIP`, tampering, and identity pinning.
 - **M3 — Reconnect & chain-loss recovery (done):** `tunnel/reliable-frame.mjs` adds a bounded `msg`/`ack`/`rekey` envelope above the M1 actor with AEAD-checkpointed unacked ciphertext replay (zero key reuse, zero plaintext on disk), `(epoch, header.pub, header.n)` duplicate suppression with GCM tag verification, and ML-DSA-87 authenticated 3-way `rekey` on dropped initial chains or gaps exceeding `MAX_SKIP` (1,024); `tunnel/mcp-bridge.mjs` adds reconnectable `startReliableHostBridge`/`startReliableResponderBridge` verified by `test/reliable-frame.mjs` and fault-injection sections 8–12 of `test/mcp-ratchet.mjs`.
 - **M4 — Local/LAN network adapters (`kf tunnel` / `kf mcp`) (done):** `tunnel/net-transport.mjs` provides a zero-dependency Unix domain socket (`0600`) and TCP (`node:net`) adapter with optional outer TLS/mTLS hook, bounded `line` or 4-byte uint32BE `length` framing, idle timeouts, and immediate disconnect + sliding-window rate limiting on invalid frames (mitigating pre-AEAD `MAX_SKIP` probing); wired into `cli.mjs` as `kf tunnel listen|connect`, `kf mcp serve|connect`, and `kf pollen --prekey` / `kf pollinate --own`, verified by two-process TCP/UDS E2E tests in `test/net-transport.mjs` (`npm run test:net`).
-- **M5 — Policy boundary, key lifecycle & pre-production gates (done; external gates 1–3 remain open):** `tunnel/mcp-policy.mjs` enforces deny-by-default MCP tool/resource/prompt authorization keyed off verified ML-DSA-87 `identityFingerprint` (post-verification, pre-execution, `--policy` requiring `--expect`); `tunnel/padding.mjs` adds optional fixed-bucket inner frame padding (`--pad-bucket`); `tunnel/lifecycle.mjs` wires `kf grow --task --tenant --retire-session` epoch isolation and session retirement (`npm run test:policy`); and [tunnel/PRODUCTION-GATES.md](./tunnel/PRODUCTION-GATES.md) documents the remaining external pre-production prerequisites (independent crypto audit, real FIPS 140-3 host `npm run test:fips`, and operational key-hygiene review; Gate 4 signed release publication is closed via `v0.1.0` and `v0.2.0`).
+- **M5 — Policy boundary, key lifecycle & pre-production gates (done; external gates 1–3 remain open):** `tunnel/mcp-policy.mjs` enforces deny-by-default MCP tool/resource/prompt authorization keyed off verified ML-DSA-87 `identityFingerprint` (post-verification, pre-execution, `--policy` requiring `--expect`); `tunnel/padding.mjs` adds optional fixed-bucket inner frame padding (`--pad-bucket`); `tunnel/lifecycle.mjs` wires `kf grow --task --tenant --retire-session` epoch isolation and session retirement (`npm run test:policy`); and [tunnel/PRODUCTION-GATES.md](./tunnel/PRODUCTION-GATES.md) documents the remaining external pre-production prerequisites (independent crypto audit, real FIPS 140-3 host `npm run test:fips`, and operational key-hygiene review; Gate 4 signed release publication is closed via `v0.1.0`, `v0.2.0`, and `v0.3.1` + live npm publish).
 
 ### Explicit non-goals
 - **Not a login/SSO or PKI system:** No OIDC/SAML/WebAuthn, user accounts, or multi-device fan-out.
@@ -135,70 +167,86 @@ rename, so a crash never truncates it). Unlock it with the passphrase (prompted
 with no echo) or the `KEYFLOWER_PASSPHRASE` env var for scripting.
 
 ```bash
-node cli.mjs plant --label marigold --grow 5   # plant & press a new flower
-node cli.mjs plant --label laptop --bind       # plant & bind to this machine's TPM 2.0 (L4)
-node cli.mjs bind --recovery offline.flower    # bind an existing flower + export offline recovery copy
-node cli.mjs unbind                            # remove hardware binding (on the bound device)
-node cli.mjs info                              # label + generation + identity + storage + binding
-node cli.mjs encrypt secret.pdf                 # → secret.pdf.kf  (stable storage key, survives grow)
-node cli.mjs encrypt --epoch temp.txt           # → temp.txt.kf    (root-sealed, locked out by grow)
-node cli.mjs decrypt secret.pdf.kf              # → secret.pdf
-node cli.mjs grow -n 3                           # ratchet root forward (--epoch / v1 files lock out)
-node cli.mjs pollen -o me.pollen.json           # export signed pollen + your identity fingerprint
-node cli.mjs pollinate --peer them.pollen.json --expect "<their fingerprint>"  # shared root + shared storage key
-node cli.mjs id export -o me.id.json --claim role=hub --expires-days 365       # public zero-secret ML-DSA-87 ID card (0644)
-node cli.mjs id inspect me.id.json                                             # inspect & verify card (no passphrase)
-node cli.mjs id trust alice alice.id.json --expect "<Alice's fingerprint>"     # pin @alice in trusted.json (0600)
-node cli.mjs id verify alice.id.json --expect @alice                           # fail-closed card verification & pinning
-node cli.mjs id sign deploy.tar --context deploy-manifest                      # → deploy.tar.kfsig (0644, SHA-384 + ML-DSA-87)
-node cli.mjs id verify deploy.tar --sig deploy.tar.kfsig --context deploy-manifest --expect @alice
-node cli.mjs passwd                              # re-wrap under a new passphrase
-node cli.mjs migrate                             # upgrade a v1 flower to suite v2 (CNSA 2.0)
-node cli.mjs reseal old.kf                       # move a sealed file onto the current storage key
-node cli.mjs storage [list|rotate|prune --force] # manage the stable keys files are sealed under
+# Core keystore, TPM 2.0 binding & L2 storage keyring (use `kf` after `npm i -g keyflower`, or `npx keyflower`)
+kf plant --label marigold --grow 5             # plant & press a new flower (0600)
+kf plant --label laptop --bind                 # plant & bind to this machine's TPM 2.0 (L4)
+kf bind --recovery offline.flower              # bind an existing flower + export offline recovery copy
+kf unbind                                      # remove hardware binding (on the bound device)
+kf info                                        # label + generation + identity + storage + binding
+kf view --json                                 # public L5 view tag, species mix & cryptoperiod health
+kf encrypt secret.pdf                          # → secret.pdf.kf  (stable storage key, survives grow)
+kf encrypt --epoch temp.txt                    # → temp.txt.kf    (root-sealed, locked out by grow)
+kf decrypt secret.pdf.kf                       # → secret.pdf
+kf grow -n 3                                   # ratchet root forward (--epoch / v1 files lock out)
+kf passwd                                      # re-wrap under a new passphrase
+kf migrate                                     # upgrade a v1 flower to suite v2 (CNSA 2.0)
+kf reseal old.kf                               # move a sealed file onto the current storage key
+kf storage [list|rotate|prune --force]         # manage the stable keys files are sealed under
 
-# a two-party self-healing conversation (both flowers must have pollinated first)
-node cli.mjs chat start --role responder --invite bob.invite.json   # Bob: ML-DSA-signed prekey invite
-node cli.mjs chat start --role initiator --invite bob.invite.json --expect "<Bob's fingerprint>"
-node cli.mjs chat send --text "hello bob" -o m1.kfmsg               # encrypt + advance the ratchet
-node cli.mjs chat recv m1.kfmsg                                      # decrypt + advance the ratchet
-node cli.mjs chat live                                               # line-oriented REPL (one in-memory session)
+# ID1-ID5: public ML-DSA-87 ID cards, @alias pinning, signing, proof of possession, rotation & local CRL
+kf id export -o me.id.json --claim role=hub --expires-days 365
+kf id inspect me.id.json
+kf id trust alice alice.id.json --expect "<Alice's fingerprint>" --scopes tunnel,sign,auth
+kf id verify alice.id.json --expect @alice
+kf id sign deploy.tar --context deploy-manifest
+kf id verify deploy.tar --sig deploy.tar.kfsig --context deploy-manifest --expect @alice
+kf id challenge --audience mcp-hub -o ch.json && kf id prove ch.json -o proof.json
+kf id verify-proof proof.json --challenge ch.json --audience mcp-hub --expect @alice
+kf id rotate --new ./marigold-v2.flower -o marigold.rotate.json
+kf id trust alice --rotation marigold.rotate.json --scopes tunnel,sign,auth
+kf id revoke --prepare -o me.revoke.json       # pre-signed 0600 offline revocation cert
+kf id crl import alice.revoke.json && kf id crl list
 
-# living flowers (L1 + L3) & air-gapped file-drop re-keying (RAM-only root, wiped on exit)
-node cli.mjs live --interval 10000 --repl --json       # tick in RAM, derive :key/:view/:status as NDJSON
-node cli.mjs live prekey -f alice.flower -o alice.prekey --pollen alice.pollen.json
-node cli.mjs live prekey -f bob.flower   -o bob.prekey   --pollen bob.pollen.json
-node cli.mjs pollinate -f alice.flower --own alice.pollen.json --peer bob.pollen.json --expect "<Bob's fingerprint>"
-node cli.mjs pollinate -f bob.flower   --own bob.pollen.json   --peer alice.pollen.json --expect "<Alice's fingerprint>"
-node cli.mjs live -f alice.flower --peer bob.pollen.json --expect "<Bob's fingerprint>" --prekey alice.prekey --inbox ./spool/alice-in --outbox ./spool/bob-in
-node cli.mjs live -f bob.flower   --peer alice.pollen.json --expect "<Alice's fingerprint>" --prekey bob.prekey --inbox ./spool/bob-in --outbox ./spool/alice-in
+# Online agents behind NAT: pair via authenticated ML-KEM-1024 over a blind relay (never sends secret pollen)
+kf relay serve --listen 127.0.0.1:8080         # or deploy relay/Dockerfile / relay/fly.toml
+kf pair --relay wss://relay.example.com --room auto --role responder --expect @alice -f bob.flower -s ab.session
+kf pair --relay wss://relay.example.com --room auto --role initiator --expect @bob   -f alice.flower -s ab.session
+kf mcp serve   --relay wss://relay.example.com --room auto --expect @alice --policy policy.json --pad-bucket 4096 -f bob.flower -s ab.session -- node my-mcp-server.mjs
+kf mcp connect --relay wss://relay.example.com --room auto --expect @bob   --pad-bucket 4096 -f alice.flower -s ab.session
 
-# multi-flower gardens (L6-L7: topologies, per-plot passphrases, garden-backed MCP & policy sync)
-node cli.mjs garden init --name ops --topology star --hub hub --dir ./ops-garden
-node cli.mjs garden plant hub    --tenant core   --own-passphrase --dir ./ops-garden
-node cli.mjs garden plant acme   --tenant acme   --task billing --own-passphrase --dir ./ops-garden
-node cli.mjs garden plant globex --tenant globex --task audit   --own-passphrase --dir ./ops-garden
-node cli.mjs garden wire   --dir ./ops-garden                    # isolated per-plot ML-KEM-1024 + ML-DSA-87 endpoints
-node cli.mjs garden passwd acme  --dir ./ops-garden              # rotate one plot's passphrase independently
-node cli.mjs garden policy grant acme --tools echo,add --dir ./ops-garden  # deny-by-default MCP policy by plot name
-node cli.mjs garden status --dir ./ops-garden                    # public status, wilting alerts & viewer URL
-node cli.mjs garden view   --dir ./ops-garden --json             # public JSON for site/garden.html
-node cli.mjs garden live   --dir ./ops-garden --repl --json      # run all plots + file-drop migrations in RAM
-node cli.mjs mcp serve   --garden ./ops-garden --plot hub  --peer acme --listen unix:///tmp/hub.sock -- node my-mcp-server.mjs
-node cli.mjs mcp connect --garden ./ops-garden --plot acme --peer hub  --connect unix:///tmp/hub.sock
-node cli.mjs garden retire acme --scrub --emit-revocation acme.revoke.json --dir ./ops-garden  # emits signed revocation cert, scrubs plot/links/sessions & revokes MCP policy live
+# Air-gapped pairing (no server) & self-healing chat
+kf pollen -o me.pollen.json                    # export signed 0600 pollen (offline/air-gap only)
+kf pollinate --peer them.pollen.json --expect "<their fingerprint>"
+kf chat start --role responder --invite bob.invite.json
+kf chat start --role initiator --invite bob.invite.json --expect "<Bob's fingerprint>"
+kf chat send --text "hello bob" -o m1.kfmsg && kf chat recv m1.kfmsg
+kf chat live                                   # line-oriented REPL (one in-memory session)
 
-# two-process PQ network tunnels & MCP stdio bridge over Unix domain sockets or TCP
-node cli.mjs mcp serve --listen unix:///tmp/kf-mcp.sock --invite bob.invite.json --expect "<Alice's fingerprint>" --policy policy.json --pad-bucket 512 -- node my-mcp-server.mjs
-node cli.mjs mcp connect --connect unix:///tmp/kf-mcp.sock --invite bob.invite.json --expect "<Bob's fingerprint>" --pad-bucket 512
-node cli.mjs tunnel listen --listen tcp://127.0.0.1:9443 --invite bob.invite.json --expect "<Alice's fingerprint>"
-node cli.mjs tunnel connect --connect tcp://127.0.0.1:9443 --invite bob.invite.json --expect "<Bob's fingerprint>"
-node cli.mjs grow --tenant acme --task task-b --retire-session ~/.keyflower/task-a.session  # isolate task epoch & retire old session
+# Living flowers (L1 + L3) & air-gapped file-drop re-keying (RAM-only root, wiped on exit)
+kf live --interval 10000 --repl --json         # tick in RAM, derive :key/:view/:status as NDJSON
+kf live prekey -f alice.flower -o alice.prekey --pollen alice.pollen.json
+kf live prekey -f bob.flower   -o bob.prekey   --pollen bob.pollen.json
+kf live -f alice.flower --peer bob.pollen.json --expect @bob --prekey alice.prekey --inbox ./spool/alice-in --outbox ./spool/bob-in
+kf live -f bob.flower   --peer alice.pollen.json --expect @alice --prekey bob.prekey --inbox ./spool/bob-in --outbox ./spool/alice-in
+
+# Multi-flower gardens (L6-L7: topologies, per-plot passphrases, garden-backed MCP & live revocation)
+kf garden init --name ops --topology star --hub hub --dir ./ops-garden
+kf garden plant hub    --tenant core   --own-passphrase --dir ./ops-garden
+kf garden plant acme   --tenant acme   --task billing --own-passphrase --dir ./ops-garden
+kf garden plant globex --tenant globex --task audit   --own-passphrase --dir ./ops-garden
+kf garden wire   --dir ./ops-garden            # isolated per-plot ML-KEM-1024 + ML-DSA-87 endpoints
+kf garden passwd acme --dir ./ops-garden       # rotate one plot's passphrase independently
+kf garden policy grant acme --tools echo,add --dir ./ops-garden
+kf garden status --dir ./ops-garden            # public status, wilting alerts & viewer URL
+kf garden view   --dir ./ops-garden --json     # public JSON for site/garden.html
+kf garden live   --dir ./ops-garden --repl --json
+kf mcp serve   --garden ./ops-garden --plot hub  --peer acme --listen unix:///tmp/hub.sock -- node my-mcp-server.mjs
+kf mcp connect --garden ./ops-garden --plot acme --peer hub  --connect unix:///tmp/hub.sock
+kf garden retire acme --scrub --emit-revocation acme.revoke.json --dir ./ops-garden
+
+# Two-process PQ network tunnels & MCP stdio bridge over Unix domain sockets, TCP, or WS relay
+kf mcp serve --listen unix:///tmp/kf-mcp.sock --invite bob.invite.json --expect @alice --policy policy.json --pad-bucket 512 -- node my-mcp-server.mjs
+kf mcp connect --connect unix:///tmp/kf-mcp.sock --invite bob.invite.json --expect @bob --pad-bucket 512
+kf tunnel listen --listen tcp://127.0.0.1:9443 --invite bob.invite.json --expect @alice
+kf tunnel connect --connect tcp://127.0.0.1:9443 --invite bob.invite.json --expect @bob
+kf grow --tenant acme --task task-b --retire-session ~/.keyflower/task-a.session
 ```
 
 For air-gapped or cross-device pollination without copying files manually, open
-`site/pollinate.html` (Animated QR fountain, serverless WebRTC LAN, and acoustic
-GGwave — details in [TRANSPORTS.md](./site/lib/TRANSPORTS.md)).
+[keyf1ower.netlify.app/pollinate.html](https://keyf1ower.netlify.app/pollinate.html)
+(or local `site/pollinate.html` — Animated QR fountain, serverless WebRTC LAN
+with SDP-over-QR, and acoustic GGwave; details in
+[TRANSPORTS.md](./site/lib/TRANSPORTS.md)).
 
 **Upgrading a v1 flower:** `kf migrate`, then `kf reseal` every `.kf` file
 *before* any `grow`, then `kf grow -n 1`, then re-pollinate with peers (they
@@ -228,6 +276,26 @@ lives at `~/.keyflower/default.flower`; override with `-f`.
 | `growFromSim(flower, world, …)` | Grow a flower in a live simulation garden; incoming pollen is the secret tap. |
 | `backup` / `restore` | Press a flower to a passphrase-sealed blob (PBKDF2-HMAC-SHA384 + AES-GCM in v2) and revive it later. |
 
+### Programmatic ESM exports (21 entrypoints)
+
+| Subpath | Module | Role |
+|---|---|---|
+| `keyflower` | `keyflower.mjs` | Core keystore (`plant`, `grow`, `encrypt`, `decrypt`, `pollen`, `pollinate`, `backup`, `restore`, `identityFingerprint`, `viewTag`) |
+| `keyflower/handshake` | `handshake.mjs` | Authenticated 3-message online ML-KEM-1024 handshake & `deriveRelayRoom` |
+| `keyflower/identity` | `identity.mjs` | ID1–ID5 cards, `trusted.json`, detached `*.kfsig` signing, challenges/proofs, revocations, rotations & local CRL |
+| `keyflower/ratchet` | `ratchet.mjs` | ML-KEM-1024 (+ optional X25519 hybrid) double ratchet |
+| `keyflower/session` | `session.mjs` | `kf2sess:`, `kf2pre:`, and `kf2edge:` authenticated envelopes |
+| `keyflower/living`, `.../storage`, `.../migration`, `.../garden` | `living.mjs`, `storage.mjs`, `migration.mjs`, `garden.mjs` | L1–L7 living roots, 365-day storage keyring, timed migration & multi-flower gardens |
+| `keyflower/suite`, `keyflower/hwkey` | `src/suite.mjs`, `src/hwkey.mjs` | Single-file CNSA 2.0 suite registry & Linux TPM 2.0 / mock L4 providers |
+| `keyflower/tunnel/*` | `session`, `reliable`, `net`, `relay`, `relay-server`, `mcp`, `policy`, `padding`, `lifecycle` | M1–M5 + `v0.3.x` tunnel actor, reliable framing, UDS/TCP/TLS, blind WS relay, MCP bridge, policy, padding & lifecycle |
+
+## Documentation map
+
+- **Getting started & AI agents:** [README.md](./README.md) · [SKILL.md](./SKILL.md) · [site/llms.txt](./site/llms.txt) · [Live site](https://keyf1ower.netlify.app/)
+- **Cryptography & audit pack:** [CRYPTO.md](./CRYPTO.md) · [CRYPTO-INVENTORY.md](./CRYPTO-INVENTORY.md) · [WIRE-FORMAT.md](./WIRE-FORMAT.md) · [RATCHET-DESIGN.md](./RATCHET-DESIGN.md) · [ID-DESIGN.md](./ID-DESIGN.md)
+- **Tunnels, relay, benchmarks & gates:** [tunnel/README.md](./tunnel/README.md) · [relay/README.md](./relay/README.md) · [bench/README.md](./bench/README.md) · [tunnel/PRODUCTION-GATES.md](./tunnel/PRODUCTION-GATES.md)
+- **Offline browser pollination & brand:** [site/lib/TRANSPORTS.md](./site/lib/TRANSPORTS.md) · [site/lib/VENDOR.md](./site/lib/VENDOR.md) · [site/BRAND-GUIDE.md](./site/BRAND-GUIDE.md)
+
 ## Why post-quantum? (precise claims)
 
 The post-quantum posture rests on three pillars, not on any "physical" property of
@@ -237,14 +305,16 @@ the file (it is a file — it can be copied):
   AEAD keys are 256-bit secrets derived via HKDF and protected with AES-256-GCM.
   Grover's algorithm offers only a quadratic speedup on symmetric search, halving
   effective strength from 256 bits to ~128 bits — the standard PQ-safe margin.
-- **Out-of-band initial key agreement.** `pollinate` combines out-of-band pollen
-  grains with no interactive Diffie-Hellman key exchange, so there is no DH
-  transcript on the wire for a harvest-now-decrypt-later adversary to capture.
+- **No classical Diffie-Hellman key agreement.** Air-gapped `pollinate` combines
+  out-of-band pollen grains with zero interactive traffic, and online `kf pair`
+  runs a mutually authenticated ephemeral **ML-KEM-1024** handshake — leaving no
+  classical DH transcript on the wire for a harvest-now-decrypt-later adversary.
 - **Post-quantum asymmetric primitives by default.** Where public-key operations
-  *are* used — ML-KEM for the self-healing root ratchet (`ratchet.mjs`) and
-  ML-DSA for signing pollen, prekey bundles, and releases (suite v2) — they are
-  standardized post-quantum lattice algorithms (FIPS 203 ML-KEM-1024 and FIPS 204
-  ML-DSA-87), never RSA or classical ECC/DH.
+  *are* used — ML-KEM for online pairing (`handshake.mjs`) and the self-healing
+  root ratchet (`ratchet.mjs`), and ML-DSA for signing pollen, prekey bundles,
+  identity/CRL artifacts, handshake phases, and releases (14 disjoint domains in
+  suite v2) — they are standardized post-quantum lattice algorithms (FIPS 203
+  ML-KEM-1024 and FIPS 204 ML-DSA-87), never RSA or classical ECC/DH.
 
 The optional **X25519 + ML-KEM hybrid** (`kf chat start --hybrid`) concatenates
 the X25519 shared secret with the ML-KEM shared secret into the root HKDF
@@ -368,8 +438,8 @@ vectors are in **[CRYPTO.md](./CRYPTO.md)**. In short:
 
 - **Algorithm alignment ≠ certification.** Suite v2 targets CNSA 2.0 algorithm
   choices (AES-256, SHA-384, ML-KEM-1024, ML-DSA-87); it does **not** claim FIPS
-  140-3 validation or a third-party audit. The ratchet is an unaudited
-  implementation of a known pattern.
+  140-3 validation or a third-party audit. Both `ratchet.mjs` and
+  `handshake.mjs` are unaudited implementations of known patterns (Gate 1).
 - **Keyfile by default; optionally device-bound (L4).** By default a flower is
   a file on disk — protected at rest by a passphrase, vulnerable to copying if
   both file and passphrase leak. With `kf bind` / `kf plant --bind` (L4), the
@@ -377,10 +447,18 @@ vectors are in **[CRYPTO.md](./CRYPTO.md)**. In short:
   passphrase to another machine fails; it still does not defend against active
   malware on the same booted host or RAM scraping. The backup blob escrows the
   live root key (a deliberate recoverability-vs-forward-secrecy trade-off).
-- **Out-of-band trust anchor.** ML-DSA-87 signatures authenticate *integrity*
-  (the pollen/prekey was not altered after signing); `--expect <fingerprint>`
-  authenticates *identity*. Without pinning the fingerprint out-of-band, an
-  attacker controlling invite delivery can substitute their own signed bundle.
+- **Out-of-band trust anchor & local CRL.** ML-DSA-87 signatures authenticate
+  *integrity* (the pollen, ID card, handshake, or prekey was not altered after
+  signing); `--expect <fingerprint|@alias>` authenticates *identity*. Without
+  pinning the fingerprint out-of-band, an active attacker controlling delivery
+  can substitute their own signed bundle. Local revocations (`revoked.json`)
+  fail closed everywhere.
+- **Metadata & blind relay boundaries.** Ratchet headers (`pub`, `ct`, `pn`,
+  `n`), reliable counters, timing, and packet counts remain visible on the wire;
+  enable `--pad-bucket <64..65536>` to quantize plaintext length. On a blind
+  WebSocket relay (`kf relay serve`), the server holds zero keys and sees zero
+  plaintext, but observes room IDs (obscure peer fingerprints with
+  `--room auto`), IP addresses, and frame timing.
 - **Base `grow` is forward-secret, not self-healing on its own.** Post-compromise
   recovery needs the two-party KEM double ratchet above, and nonce reuse under a
   given root key must be avoided.

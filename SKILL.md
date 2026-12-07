@@ -26,7 +26,7 @@ Zero-dependency post-quantum cryptography CLI (`kf`) and ESM library built on No
 2. **Never skip `--expect <FPR|@alias>`.** Always pin the remote peer's ML-DSA-87 identity card (`*.id.json`, safe to share publicly) in `trusted.json` via `kf id trust` before pairing or opening tunnels. Silent TOFU is refused by design.
 3. **Check revocations fail-closed.** Import any peer `*.revoke.json` into the local CRL (`kf id crl import`); revoked fingerprints override `trusted.json`, `garden.json`, and `--expect` everywhere.
 4. **Always enforce `--policy` on exposed MCP servers.** `kf mcp serve --policy policy.json --expect @client` applies deny-by-default method/tool/resource/prompt authorization keyed off the verified ML-DSA-87 peer identity.
-5. **Respect honest boundaries:** `ratchet.mjs` is an unaudited implementation of a known double-ratchet pattern; stock Node 24 is not FIPS 140-3 validated; ciphertext length leaks unless `--pad-bucket <64..65536>` is set.
+5. **Respect honest boundaries:** `ratchet.mjs` and `handshake.mjs` are unaudited implementations of known cryptographic patterns over OpenSSL 3.5 vetted primitives; stock Node 24 is not FIPS 140-3 validated; ciphertext length leaks unless `--pad-bucket <64..65536>` is set.
 
 ## Core Workflows
 
@@ -39,8 +39,8 @@ KEYFLOWER_PASSPHRASE="..." kf plant --label agent-a -f agent-a.flower
 # Export a strictly public, zero-secret ML-DSA-87 identity card (mode 0644)
 KEYFLOWER_PASSPHRASE="..." kf id export -f agent-a.flower -o agent-a.id.json --claim role=mcp-host
 
-# Pin a remote agent's public identity card for tunnel + signing scopes
-kf id trust agent-b agent-b.id.json --scopes tunnel,sign,auth
+# Pin a remote agent's public identity card for tunnel + signing scopes (always pin --expect out of band)
+kf id trust agent-b agent-b.id.json --expect "<Agent B's SHA-384 fingerprint>" --scopes tunnel,sign,auth
 kf id list --json
 ```
 
@@ -103,16 +103,46 @@ kf id verify-proof proof.json --challenge ch.json --audience "api.example.com" -
 # Local file encryption (L2 stable storage key survives kf grow; --epoch locks out on kf grow)
 KEYFLOWER_PASSPHRASE="..." kf encrypt secret.bin -o secret.bin.kf -f agent-a.flower
 KEYFLOWER_PASSPHRASE="..." kf decrypt secret.bin.kf -o secret.out -f agent-a.flower
+
+# Rotate or revoke an agent identity (ID5) & import into fail-closed local CRL
+KEYFLOWER_PASSPHRASE="..." kf id revoke --prepare -o agent-a.revoke.json -f agent-a.flower
+kf id crl import agent-b.revoke.json && kf id crl list --json
+KEYFLOWER_PASSPHRASE="..." KEYFLOWER_NEW_PASSPHRASE="..." kf id rotate --old agent-a.flower --new agent-a-v2.flower -o agent-a.rotate.json
+kf id trust agent-a --rotation agent-a.rotate.json --scopes tunnel,sign,auth
 ```
 
-## Programmatic ESM Exports (Node 24+)
+### 5. Multi-Agent Isolation & Live Revocation (`kf garden`, L6-L7)
+
+```bash
+kf garden init --name ops --topology star --hub hub --dir ./ops-garden
+kf garden plant hub  --tenant core --own-passphrase --dir ./ops-garden
+kf garden plant acme --tenant acme --own-passphrase --dir ./ops-garden
+kf garden wire --dir ./ops-garden
+kf garden policy grant acme --tools echo,add --dir ./ops-garden
+kf mcp serve --garden ./ops-garden --plot hub --peer acme --listen unix:///tmp/hub.sock -- node ./my-mcp-server.mjs
+kf garden retire acme --scrub --emit-revocation acme.revoke.json --dir ./ops-garden
+```
+
+## Programmatic ESM Exports (Node 24+, 21 Subpaths)
 
 ```js
 import { plant, encrypt, decrypt, identityFingerprint } from "keyflower";
 import { createOnlineInitiator, createOnlineResponder, deriveRelayRoom } from "keyflower/handshake";
+import { initInitiator, initResponder, ratchetEncrypt, ratchetDecrypt } from "keyflower/ratchet";
+import { exportIdentityCard, verifyIdentityCard, signArtifact, verifyArtifact } from "keyflower/identity";
+import { openGardenTunnelEndpoint, retireInGarden } from "keyflower/garden";
 import { createRelayServer } from "keyflower/tunnel/relay-server";
 import { runOnlineHandshakeOverRelay, bindBridgeToRelay } from "keyflower/tunnel/relay";
-import { exportIdentityCard, verifyIdentityCard, signArtifact, verifyArtifact } from "keyflower/identity";
+import { createNetListener, createNetClient } from "keyflower/tunnel/net";
 import { startReliableHostBridge, startReliableResponderBridge } from "keyflower/tunnel/mcp";
 import { loadLivePolicyFile } from "keyflower/tunnel/policy";
+import { rotateTaskEpoch, scrubAndUnlink } from "keyflower/tunnel/lifecycle";
+import { getProvider } from "keyflower/hwkey";
 ```
+
+## Canonical References
+
+- Live site & offline visual tools: https://keyf1ower.netlify.app/
+- LLM discovery index: https://keyf1ower.netlify.app/llms.txt
+- Source repository & audit specs (`CRYPTO.md`, `CRYPTO-INVENTORY.md`, `WIRE-FORMAT.md`, `relay/README.md`, `bench/README.md`): https://github.com/justin-harvey/KEYflower
+- npm package: https://www.npmjs.com/package/keyflower
