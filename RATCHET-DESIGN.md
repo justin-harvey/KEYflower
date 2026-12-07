@@ -133,9 +133,11 @@ surviving message can drive the receiver's step and reordering/small losses with
 a chain stay decryptable. It is the encapsulation cost we save by only stepping on
 a turn, not the header bytes.
 
-**Initial root.** Comes from `pollinate` (symmetric, out-of-band, already PQ). The
-responder's KEM prekey travels in the same out-of-band pollen. So the full
-handshake still has **no online DH** — consistent with the existing story.
+**Initial root.** Comes from one of three post-quantum bootstraps: (1) air-gapped
+out-of-band `pollinate` (with the responder's signed prekey bundle), (2) the
+online mutually authenticated 3-message ephemeral ML-KEM-1024 handshake
+(`handshake.mjs`, `kf pair`) over a blind relay, or (3) an L7 garden pairwise
+edge (`deriveGardenTunnelRoot`). None rely on classical Diffie-Hellman.
 
 **Binding & nonces.** The header `{ pub, ct, pn, n }` is fed as AES-256-GCM
 AAD, so tampering with it fails the tag. Per-message AEAD key+nonce are both
@@ -184,12 +186,15 @@ derived from it.
   keypairs the attacker never observed. An attacker who continuously exfiltrates
   state on every turn — or who holds a compromised endpoint and actively injects
   forged KEM steps — prevents recovery.
-- **A whole chain can still be lost.** Because the KEM ciphertext rides on every
-  message of a chain, *any* surviving message establishes the step — but if
-  *every* message of a new chain is dropped, the next chain can't be reached (the
-  root never advances past it). Real deployments resend / use sender-keys; out of
-  scope. The per-message header carries the full public key + ciphertext (~4.2 KB
-  in v2), the price of that reordering robustness.
+- **Whole-chain loss on raw `ratchet.mjs` (recovered in M3 tunnels).** Because
+  the KEM ciphertext rides on every message of a chain, *any* surviving message
+  establishes the step — but on raw `ratchet.mjs` / `kf chat`, if *every*
+  message of a new chain is dropped, the next chain can't be reached (the root
+  never advances past it). For `kf tunnel` and `kf mcp`, M3
+  `tunnel/reliable-frame.mjs` resolves this with AEAD-checkpointed unacked
+  ciphertext replay and an ML-DSA-87 authenticated 3-way `rekey` past
+  `MAX_SKIP`. The per-message header carries the full public key + ciphertext
+  (~4.2 KB in v2), the price of that reordering robustness.
 - **Unverified out-of-band identity.** In suite v2, `ML-DSA-87` signatures prove
   that a prekey bundle was not modified after signing, **not** who generated it.
   If the initiator does not pin the responder's identity fingerprint out-of-band
@@ -211,9 +216,12 @@ derived from it.
   **are** now persisted between CLI invocations (`session.mjs` seals the live
   ratchet to disk under the same passphrase envelope as a flower, mode `0600`),
   but there is no cross-device session sync or multi-party fan-out.
-- **Metadata & traffic analysis.** Ciphertext lengths reflect plaintext lengths
-  (no padding), and ratchet headers expose key-rotation boundaries and message
-  counters (`pn`, `n`) in the clear (authenticated, not encrypted).
+- **Metadata & traffic analysis.** On raw `ratchet.mjs` / `kf chat`, ciphertext
+  lengths reflect plaintext lengths. On `kf tunnel` and `kf mcp`, optional
+  fixed-bucket inner padding (`--pad-bucket <64..65536>`, `tunnel/padding.mjs`)
+  quantizes plaintext length to bucket multiples. In all modes, ratchet headers
+  expose key-rotation boundaries and message counters (`pn`, `n`) in the clear
+  (authenticated as AAD, not encrypted).
 - **At-rest & endpoint compromise.** Between CLI invocations, session state is
   stored on disk inside a passphrase-encrypted envelope (`0600`). Weak
   passphrases, malware, RAM scraping, or a compromised OS/Node runtime are out
@@ -248,6 +256,15 @@ Shipped since (all covered by `npm test`):
   across process invocations without desyncing the ratchet.
 - **The X25519 + ML-KEM hybrid** — now an authenticated opt-in (§2), not a
   follow-up.
+- **Out-of-band & online transports** — `site/pollinate.html` (Animated QR
+  fountain, serverless WebRTC LAN with SDP-over-QR, GGwave acoustic) +
+  `kf pollen --prekey` for air-gapped setup; `handshake.mjs` (`kf pair`) +
+  `tunnel/relay-server.mjs` (`kf relay serve`) for online agents behind NAT;
+  M1–M5 tunnels (`kf tunnel`, `kf mcp`) with fast `kf2ckpt:` checkpoints, M3
+  reliable reconnect/rekey, M5 `--pad-bucket` padding, and deny-by-default MCP
+  policy.
 
-Still ahead (see BACKLOG): QR / out-of-band transport for pollen + prekey,
-multi-device session sync, and third-party review before any non-toy use.
+**Still ahead (external gates, see `tunnel/PRODUCTION-GATES.md`):** independent
+third-party cryptographic audit (Gate 1), real FIPS 140-3 OpenSSL host
+validation (Gate 2), and operational key-hygiene sign-off (Gate 3). Multi-device
+session fan-out/sync remains an explicit non-goal.

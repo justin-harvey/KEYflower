@@ -1,4 +1,4 @@
-# 🌼 KEYflower — Quantum-Resistant Peer Identity & Pinning Design Spec (ID0)
+# 🌼 KEYflower — Quantum-Resistant Peer Identity & Pinning Design Spec (ID0–ID5)
 
 _Status: **ID0–ID5 Complete on `main` (2026-12-06)** — design and domain-separation contract locked by ID0 and implemented across `identity.mjs`, `cli.mjs`, `garden.mjs`, and `test/id-pinning.mjs` (`ID1` `66838a7`, `ID2` `b69d6df`, `ID3` `9aaa8ff`, `ID4` `ad54f4e`, `ID5` `a91ca8a`)._
 
@@ -6,25 +6,27 @@ _Status: **ID0–ID5 Complete on `main` (2026-12-06)** — design and domain-sep
 
 ## 1. Purpose & Honest Scope
 
-Suite v2 KEYflower keyfiles already carry an **ML-DSA-87** (FIPS 204) identity
+Suite v2 KEYflower keyfiles carry an **ML-DSA-87** (FIPS 204) identity
 keypair and a 16-byte SHA-384 fingerprint (`kf info`, `kf pollen`, `--expect`).
-Today that identity is coupled tightly to secret exchange:
+Prior to ID1–ID5, that identity was coupled tightly to secret exchange:
 
 - **`pollen` is NOT a public ID card:** a pollen grain (`0600`) carries secret
   material used to derive a shared root key during pollination, so it cannot be
   published, committed to git, or shared with untrusted verifiers.
-- **Pinning is manual:** callers must pass raw 32-hex `--expect` fingerprints on
-  every command rather than referencing a local pinned trust store.
+- **Pinning was manual:** callers previously had to pass raw 32-hex `--expect`
+  fingerprints on every command rather than referencing a local pinned trust
+  store.
 - **No general detached signing, live proof-of-possession, or offline
-  revocation:** `scripts/release.mjs` signs only release tarballs, there is no
-  nonce-bound liveness challenge, and outside L7 gardens there is no signed
+  revocation:** `scripts/release.mjs` signed only release tarballs, there was no
+  nonce-bound liveness challenge, and outside L7 gardens there was no signed
   revocation tombstone or rotation chain.
 
-Milestones **ID1–ID5** turn that existing ML-DSA-87 keypair into a standalone,
-zero-dependency **post-quantum peer identity layer** for CLI workflows, scripts,
-agents, and local services, while preserving KEYflower's single-file
-crypto-agility (`src/suite.mjs`), CNSA-only mode (`KEYFLOWER_REQUIRE_CNSA2=1`),
-and optional L4 TPM 2.0 device binding (`kf bind`).
+Milestones **ID1–ID5** (now shipped on `main`) turn that ML-DSA-87 keypair into
+a standalone, zero-dependency **post-quantum peer identity layer** for CLI
+workflows, scripts, agents, and local services, while preserving KEYflower's
+single-file crypto-agility (`src/suite.mjs`), CNSA-only mode
+(`KEYFLOWER_REQUIRE_CNSA2=1`), and optional L4 TPM 2.0 device binding
+(`kf bind`).
 
 ### Explicit Non-Goals (Honest Boundaries)
 - **Not a web login or SSO system:** no OIDC, SAML, OAuth2, session cookies, or
@@ -94,7 +96,7 @@ the canonical JSON bodies happen to contain overlapping fields.
 *(For reference, `keyflower/v2/hw\n` is used as AES-256-GCM AAD in
 `keyflower.mjs`, not an ML-DSA signature.)*
 
-### Reserved ID0–ID5 Domains (Locked by ID0)
+### Shipped ID1–ID5 Domains (`identity.mjs`)
 
 | Milestone | Prefix (`s.domain` = `keyflower/v2`) | Signed Payload | Signer |
 |---|---|---|---|
@@ -104,6 +106,16 @@ the canonical JSON bodies happen to contain overlapping fields.
 | **ID5** | `${s.domain}/id-revoke\n` | `canonical(body)` | Revoking identity (`identity.priv`) |
 | **ID5** | `${s.domain}/id-rotate-old\n` | `canonical(body)` | Outgoing identity (`old.priv`) |
 | **ID5** | `${s.domain}/id-rotate-new\n` | `canonical(body)` | Incoming identity (`new.priv`) |
+
+### Shipped Online Handshake Domains (`v0.3.0`, `handshake.mjs`)
+
+| Milestone | Prefix (`s.domain` = `keyflower/v2`) | Signed Payload | Signer |
+|---|---|---|---|
+| **`v0.3.0`** | `${s.domain}/online-hello\n` | `canonical(body)` | Online initiator (`identity.priv`) |
+| **`v0.3.0`** | `${s.domain}/online-accept\n` | `canonical(body)` | Online responder (`identity.priv`) |
+| **`v0.3.0`** | `${s.domain}/online-confirm\n` | `canonical(body)` | Online initiator (`identity.priv`) |
+
+*(All 14 disjoint ML-DSA-87 domains are mirrored in `CRYPTO-INVENTORY.md` §3.1.)*
 
 **Role separation on rotation:** `id-rotate-old` and `id-rotate-new` use
 distinct prefixes over the same canonical body so `oldSig` and `newSig` can
@@ -188,10 +200,11 @@ Stored at `<KEYFLOWER_HOME>/trusted.json` (mode `0600`, atomic writes via
 - **Alias grammar:** `/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/` (disallows `@`,
   whitespace, path separators, `..`, and prototype keys).
 - **Canonical scopes:** `pollen`, `tunnel`, `sign`, `auth`. Any command
-  resolving `--expect @<alias>` checks the required scope (`kf pollinate` ->
-  `pollen`, `kf chat`/`kf tunnel`/`kf mcp`/`kf live` -> `tunnel`,
-  `kf id verify` -> `sign`, `kf id verify-proof` -> `auth`) and fails closed on
-  unknown alias, missing scope, expired entry, or revoked fingerprint.
+  resolving `--expect @<alias>` checks the required scope (`kf pollinate` /
+  `kf garden link` -> `pollen`, `kf pair` / `kf chat` / `kf tunnel` / `kf mcp` /
+  `kf live` -> `tunnel`, `kf id verify` -> `sign`, `kf id verify-proof` ->
+  `auth`) and fails closed on unknown alias, missing scope, expired entry, or
+  revoked fingerprint.
 - **No silent TOFU:** `kf id trust` refuses to overwrite an existing alias with
   a different fingerprint unless `--force` or a valid **ID5** rotation
   certificate chaining from the currently pinned key is provided.
@@ -218,7 +231,8 @@ Stored at `<KEYFLOWER_HOME>/trusted.json` (mode `0600`, atomic writes via
   against `sig.digest`, verifies the ML-DSA-87 signature, checks CRL status
   (ID5), and checks `--expect <fp|@alias>`.
 - `scripts/release.mjs` (`keyflower/v2/release\n`) remains untouched and
-  backward-compatible for `v0.1.0` and future release tarballs.
+  backward-compatible for `v0.1.0`, `v0.2.0`, `v0.3.1`, and future release
+  tarballs.
 
 ### 4.4 ID4 — Challenge-Response Proof of Possession
 
@@ -300,8 +314,9 @@ Stored at `<KEYFLOWER_HOME>/trusted.json` (mode `0600`, atomic writes via
 **Local CRL (`<KEYFLOWER_HOME>/revoked.json`, mode `0600`, atomic):**
 - Stores verified revocation tombstones keyed by normalized 32-hex fingerprint.
 - **Revocation precedence (fail-closed):** A fingerprint present in `revoked.json`
-  is rejected everywhere (`kf id verify`, `kf id verify-proof`, `kf pollinate`,
-  `kf chat start`, `kf live`, `kf tunnel`, `kf mcp`), overriding `trusted.json`,
+  is rejected everywhere (`kf id verify`, `kf id verify-proof`, `kf id trust`,
+  `kf id verify-rotation`, `kf pollinate`, `kf pair`, `kf chat start`, `kf live`,
+  `kf tunnel`, `kf mcp`, `kf garden link`), overriding `trusted.json`,
   `garden.json`, and `--expect`. A `"compromised"` revocation also invalidates
   any rotation certificate signed by that compromised key.
 - **L7 garden bridge:** `kf garden retire <plot> --emit-revocation <file>`

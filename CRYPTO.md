@@ -1,9 +1,11 @@
 # CRYPTO.md — KEYflower
 
-Threat model, security claims, and known-answer test vectors for `keyflower.mjs`
-and `ratchet.mjs`. Every claim in this document is scoped to what the code
-actually does: what it protects against, what it explicitly does **not**, and how
-to reproduce the exact byte outputs.
+Threat model, security claims, and known-answer test vectors for KEYflower
+(`keyflower.mjs`, `ratchet.mjs`, `handshake.mjs`, `identity.mjs`, `storage.mjs`,
+`living.mjs`, `migration.mjs`, `garden.mjs`, `src/hwkey.mjs`, and `tunnel/*`).
+Every claim in this document is scoped to what the code actually does: what it
+protects against, what it explicitly does **not**, and how to reproduce the exact
+byte outputs.
 
 KEYflower has two **suites**, defined in `src/suite.mjs` (the only file that names
 an algorithm):
@@ -44,8 +46,8 @@ flower's suite (§2): v2 (default, CNSA 2.0) or v1 (legacy).
 | Authenticated encryption | AES-256-GCM (128-bit tag) | same | `encrypt`/`decrypt`, `backup`/`restore`, CLI files, ratchet |
 | Genome fingerprint / mixer | SHA-384 | SHA-256 | `genomeDigest`, `pollinate`, `gardenTap` |
 | Passphrase stretch (pressing) | PBKDF2-HMAC-SHA384, 600,000 iterations (NIST SP 800-132), 32-byte salt | scrypt `N=2^15, r=8, p=1` | `backup`/`restore` |
-| Key establishment (ratchet) | ML-KEM-1024 (FIPS 203, Category 5) | ML-KEM-768 | `ratchet.mjs` |
-| Signatures (identity, pollen, prekeys, releases) | ML-DSA-87 (FIPS 204) | none | see §8 |
+| Key establishment (online AKE & ratchet) | ML-KEM-1024 (FIPS 203, Category 5) | ML-KEM-768 | `handshake.mjs`, `ratchet.mjs` |
+| Signatures (identity, pollen, prekeys, ID1–ID5, online AKE, releases) | ML-DSA-87 (FIPS 204) | none | see §8, §13, §14 |
 | Entropy source | `crypto.randomBytes` (CSPRNG) | same | `plant`, `grow`, `encrypt` |
 
 Keys are 256-bit; AES-GCM nonces are 96-bit (12 bytes); the GCM tag is 128-bit.
@@ -115,7 +117,10 @@ the flower (and especially any pressed-flower backup blob) like a private key.
   CSPRNG randomness per call; **if a caller supplies nonces manually they must
   never repeat under the same root key.** The CLI/library must preserve this.
 - **Endpoint / malware, side channels, RAM scraping, rubber-hose.** Out of scope.
-- **Metadata.** Ciphertext length leaks plaintext length (no padding).
+- **Metadata.** Raw file/message ciphertext length reflects plaintext length;
+  for `kf tunnel` and `kf mcp`, optional fixed-bucket inner padding
+  (`--pad-bucket <64..65536>`, `tunnel/padding.mjs`) quantizes plaintext lengths
+  to bucket multiples, while headers, packet counts, and timing remain visible.
 
 ---
 
@@ -273,10 +278,12 @@ identity and a randomized signature, so 6.5 pins the root derivation itself:
 ## 7. Crypto work — status
 
 **Done:**
-1. **CLI** (`cli.mjs`) — file encrypt/decrypt, `pollinate`, press/revive. The
-   at-rest decision was resolved in favor of a **passphrase-wrapped file** (the
-   scrypt + AES-256-GCM `backup()` blob written mode `0600`); no plaintext key on
-   disk.
+1. **CLI** (`cli.mjs`) — file encrypt/decrypt, `pollinate`, press/revive,
+   `kf pair`, `kf relay`, `kf id`, `kf live`, `kf garden`, `kf tunnel`, `kf mcp`.
+   The at-rest decision was resolved in favor of a **passphrase-wrapped file**
+   (`PBKDF2-HMAC-SHA384` + `AES-256-GCM` in suite v2, legacy `scrypt` in v1,
+   plus optional L4 Linux TPM 2.0 KEK wrapping, written atomically mode `0600`);
+   no plaintext key on disk.
 2. **KEM double ratchet (self-healing)** (`ratchet.mjs`) — a post-quantum analog
    of the Signal Double Ratchet: a per-message symmetric chain (forward secrecy)
    plus a **ML-KEM root ratchet on each direction change** (ML-KEM-1024 in v2,
@@ -301,8 +308,9 @@ identity and a randomized signature, so 6.5 pins the root derivation itself:
 (the code is ready; the module is not ours to validate); third-party review of
 the v2 protocol, ratchet, and tunnel framing before any non-toy use; and
 publishing signed release artifacts alongside tagged releases (the ML-DSA-87
-project key is generated, `keys/release.pub` is committed, and `v0.1.0` /
-`v0.2.0` are signed and verified via `npm run release:sign` / `npm run release:verify`).
+project key is generated, `keys/release.pub` is committed, and `v0.1.0`,
+`v0.2.0`, and `v0.3.1` are signed and verified via `npm run release:sign` /
+`npm run release:verify`, with `keyflower@0.3.1` published to public npm).
 The X25519 + ML-KEM hybrid is **implemented as an opt-in**
 (`kf chat start --hybrid`), not the default: it is a strictly-additive
 classical leg concatenated into the root HKDF (see §4). It is off by default
@@ -333,6 +341,8 @@ file. It signs:
 | Pollen | `keyflower/v2/pollen\n` + canonical JSON of `{ v, genome, identity, [prekey] }` | `pollinate` (both grains, always) |
 | Ratchet prekey bundle | `keyflower/ratchet/v2/prekey\n` + canonical JSON of `{ v, prekey, identity }` | `initInitiator` (v2 refuses an unsigned or invalid bundle) |
 | Release artifacts | `keyflower/v2/release\n` + SHA-384 hex of the file | `scripts/release.mjs verify` |
+
+*(For the complete 14-context ML-DSA-87 domain registry — including L3 migrants §10, M3 rekeys, ID1–ID5 §13, and online handshake phases §14 — see §13 below and `CRYPTO-INVENTORY.md` §3.1.)*
 
 **What a signature proves, and what it doesn't.** A valid signature proves the
 pollen or prekey wasn't altered after its owner signed it. It does *not* prove
@@ -510,8 +520,8 @@ pinning store, detached artifact signing, nonce-bound challenge-response proof
 of possession, and signed revocation/rotation layer on top of suite v2's
 existing ML-DSA-87 identity keypair (`ID-DESIGN.md`).
 
-**Signature domain-separation registry (all ML-DSA-87 signatures sign
-`UTF-8("<prefix>\n" + <payload>)`):**
+**Signature domain-separation registry (all 14 ML-DSA-87 signatures sign
+`UTF-8("<prefix>\n" + <payload>)`; canonical mirror in `CRYPTO-INVENTORY.md` §3.1):**
 
 | Prefix | Payload | Status | Module |
 |---|---|---|---|
@@ -526,6 +536,9 @@ existing ML-DSA-87 identity keypair (`ID-DESIGN.md`).
 | `keyflower/v2/id-revoke\n` | `canonical(body)` | Shipped (ID5) | `identity.mjs` |
 | `keyflower/v2/id-rotate-old\n` | `canonical(body)` | Shipped (ID5) | `identity.mjs` |
 | `keyflower/v2/id-rotate-new\n` | `canonical(body)` | Shipped (ID5) | `identity.mjs` |
+| `keyflower/v2/online-hello\n` | `canonical(body)` | Shipped (`v0.3.0`) | `handshake.mjs` |
+| `keyflower/v2/online-accept\n` | `canonical(body)` | Shipped (`v0.3.0`) | `handshake.mjs` |
+| `keyflower/v2/online-confirm\n` | `canonical(body)` | Shipped (`v0.3.0`) | `handshake.mjs` |
 
 **Invariants locked by ID0 (`ID-DESIGN.md`):**
 - **Suite v2+ only:** Requires `s.sig` (`ML-DSA-87` + `SHA-384`); legacy suite
@@ -589,8 +602,8 @@ existing ML-DSA-87 identity keypair (`ID-DESIGN.md`).
     tombstones can never be downgraded and invalidate any rotation certificate
     signed by that compromised key; revoked fingerprints override `trusted.json`,
     `garden.json`, and `--expect` across `kf id verify`, `kf id verify-proof`,
-    `kf id trust`, `kf pollinate`, `kf chat start`, `kf live`, `kf tunnel`,
-    `kf mcp`, and `kf garden link`.
+    `kf id trust`, `kf pollinate`, `kf pair`, `kf chat start`, `kf live`,
+    `kf tunnel`, `kf mcp`, and `kf garden link`.
   - *L7 garden bridge:* `kf garden retire <plot> --emit-revocation <file>`
     (`retireInGarden`) signs and writes a revocation tombstone before rotating or
     scrubbing `plots/<plot>.flower`, so offline peers outside the garden can

@@ -4,13 +4,14 @@ Every cryptographic primitive KEYflower uses, where it is isolated, every HKDF
 and signature domain-separation prefix, every on-disk and wire artifact, and
 current FIPS / CNSA 2.0 readiness.
 
-- **Scope:** Full codebase through **CNSA 2.0 (M0–M5)**, **Tunnel/MCP (M0–M5)**,
-  **Living/Garden (L1–L7)**, and **Peer Identity & Pinning (ID0–ID5)**.
+- **Scope:** Full codebase through **CNSA 2.0 (M0–M6)**, **Tunnel/MCP (M0–M5)**,
+  **Living/Garden (L1–L7)**, **Peer Identity & Pinning (ID0–ID5)**, and
+  **Online ML-KEM Handshake & Zero-Trust Relay (`v0.3.x`)**.
 - **Runtime verified:** Node `24.23.0`, OpenSSL `3.5.9`.
 - **Single-file agility invariant:** Every algorithm name and every `node:crypto`
   primitive call lives exclusively in `src/suite.mjs` (plus runtime key-type
-  probing in `src/runtime.mjs`). `test/run.mjs §0` enforces this across all
-  library, CLI, tunnel, and script modules.
+  probing in `src/runtime.mjs`). `test/run.mjs §0` enforces this across all 33
+  checked library, CLI, tunnel, benchmark, and script modules.
 - **Companion references:** `CRYPTO.md` (threat model & KAT vectors),
   `WIRE-FORMAT.md` (unified binary/envelope/JSON wire layouts),
   `RATCHET-DESIGN.md` (KEM double ratchet design & caveats), `ID-DESIGN.md`
@@ -27,20 +28,21 @@ suite **v2**. Requirements column references the
 | Primitive | Parameters | Used For | Isolated In | CNSA 2.0 Status |
 |---|---|---|---|---|
 | **AES-256-GCM** | 256-bit key, 96-bit nonce (enforced by `assertNonce`), 128-bit tag | Message/file AEAD (`KFLW`), pressed flowers (`kf2:`), sessions (`kf2sess:`), migration prekeys (`kf2pre:`), garden links (`kf2edge:`), fast checkpoints (`kf2ckpt:`), ratchet frames, L2 storage sealing, L4 hardware KEK wrapping | `src/suite.mjs` (`seal`, `open`) | Compliant algorithm (module FIPS 140-3 validation pending Gate 2) |
-| **SHA-384** | 384-bit digest (FIPS 180-4) | Genome digests, pollen digests, public key fingerprints (first 16 bytes = 128 bits grouped hex), release tarball digests, ID3 detached artifact digests (`createHasher` / `digest`) | `src/suite.mjs` (`digest`, `createHasher`, `fingerprint`) | Compliant algorithm |
-| **HKDF-SHA384** | RFC 5869 over SHA-384 | Root ratcheting (`grow`), per-message keys, pollination shared root, ratchet root/chain/AEAD/export keys, L1 living epoch views/keys, L2 per-file & shared storage keys, M3 rekey epoch roots, L7 garden tunnel roots | `src/suite.mjs` (`hkdf`) | Compliant (uses SHA-384) |
+| **SHA-384** | 384-bit digest (FIPS 180-4) | Genome digests, pollen digests, public key fingerprints (first 16 bytes = 128 bits grouped hex), release tarball digests, ID3 detached artifact digests (`createHasher` / `digest`), online handshake transcript/confirm/relay-room digests (`handshake.mjs`) | `src/suite.mjs` (`digest`, `createHasher`, `fingerprint`) | Compliant algorithm |
+| **HKDF-SHA384** | RFC 5869 over SHA-384 | Root ratcheting (`grow`), per-message keys, pollination shared root, online handshake root & confirm keys (`handshake.mjs`), ratchet root/chain/AEAD/export keys, L1 living epoch views/keys, L2 per-file & shared storage keys, M3 rekey epoch roots, L7 garden tunnel roots | `src/suite.mjs` (`hkdf`) | Compliant (uses SHA-384) |
 | **PBKDF2-HMAC-SHA384** | 600,000 default iterations (`>= 100,000` enforced, bounded `<= 10M` / `<= 20M` on parse), 32-byte salt, 32-byte key (NIST SP 800-132) | Passphrase wrapping for `kf2:` flower backups, `kf2sess:`, `kf2pre:`, `kf2edge:`, and `kf2ckpt:` wrapping-key headers | `src/suite.mjs` (`stretch`) | NIST-approved KDF with SHA-384 |
-| **ML-KEM-1024** | FIPS 203 (Category 5), SPKI/PKCS#8 DER wire | Double ratchet root steps (`ratchet.mjs`), prekey bundles, L3 `migration.mjs`, L6/L7 garden links, M1–M5 tunnels | `src/suite.mjs` (`kemKeypair`, `kemEncapsulate`, `kemDecapsulate`) | Compliant (FIPS 203 Category 5) |
-| **ML-DSA-87** | FIPS 204 (Category 5), SPKI/PKCS#8 DER wire | Pollen signatures, ratchet prekey bundles, M3 rekey envelopes, L3 migrants, release tarball signatures, ID1 cards, ID3 detached signatures, ID4 proofs of possession, ID5 revocations & dual-signed rotations | `src/suite.mjs` (`sigKeypair`, `identityKeypair`, `signWire`, `verifyWire`) | Compliant (FIPS 204 Category 5) |
-| **CSPRNG** | `crypto.randomBytes` (OpenSSL DRBG) | Plant entropy, `grow` taps, AEAD nonces, salts, storage key IDs/keys, checkpoint `wrapKey`, ID4 32-byte challenge nonces, rekey salts/challenges, L4 KEKs | `src/suite.mjs` (`randomBytes`) | Compliant when backed by a FIPS-validated module (Gate 2) |
+| **ML-KEM-1024** | FIPS 203 (Category 5), SPKI/PKCS#8 DER wire | Online PQ-AKE (`handshake.mjs`), double ratchet root steps (`ratchet.mjs`), prekey bundles, L3 `migration.mjs`, L6/L7 garden links, M1–M5 tunnels | `src/suite.mjs` (`kemKeypair`, `kemEncapsulate`, `kemDecapsulate`) | Compliant (FIPS 203 Category 5) |
+| **ML-DSA-87** | FIPS 204 (Category 5), SPKI/PKCS#8 DER wire | Pollen signatures, ratchet prekey bundles, M3 rekey envelopes, L3 migrants, release tarball signatures, ID1 cards, ID3 detached signatures, ID4 proofs of possession, ID5 revocations & dual-signed rotations, online handshake phases (`handshake.mjs`) | `src/suite.mjs` (`sigKeypair`, `identityKeypair`, `signWire`, `verifyWire`) | Compliant (FIPS 204 Category 5) |
+| **CSPRNG** | `crypto.randomBytes` (OpenSSL DRBG) | Plant entropy, `grow` taps, AEAD nonces, salts, storage key IDs/keys, checkpoint `wrapKey`, ID4 32-byte challenge nonces, online handshake 32-byte nonces (`handshake.mjs`), rekey salts/challenges, L4 KEKs | `src/suite.mjs` (`randomBytes`) | Compliant when backed by a FIPS-validated module (Gate 2) |
 
 ### Opt-In / Auxiliary Primitives (Non-Default or Hardware-Local)
 
 | Primitive | Parameters | Used For | Isolated In | CNSA 2.0 Notes |
 |---|---|---|---|---|
-| **X25519** *(opt-in `--hybrid` only)* | RFC 7748, SPKI/PKCS#8 DER wire | Optional classical defense-in-depth leg in ratchet root steps (`ikm = ml_kem_1024_ss \|\| x25519_ss`, negotiated inside ML-DSA-87-signed prekey/rekey envelopes) | `src/suite.mjs` (`HYBRID_DH`, `dhKeypair`, `dhDerive`) | **Not a CNSA 2.0 algorithm.** Off by default; pure ML-KEM-1024 is the default. Adding X25519 via concatenation never weakens PQ security. |
+| **X25519** *(opt-in `--hybrid` only)* | RFC 7748, SPKI/PKCS#8 DER wire | Optional classical defense-in-depth leg in online handshake (`handshake.mjs`) and ratchet root steps (`ikm = ml_kem_1024_ss \|\| x25519_ss`, negotiated inside ML-DSA-87-signed envelopes) | `src/suite.mjs` (`HYBRID_DH`, `dhKeypair`, `dhDerive`) | **Not a CNSA 2.0 algorithm.** Off by default; pure ML-KEM-1024 is the default. Adding X25519 via concatenation never weakens PQ security. |
 | **TPM 2.0 Parent Profiles** *(L4 `kf bind` only)* | Ordered preference: `sha384` + `ecc384:aes256cfb`, `rsa2048:aes256cfb`, `ecc256:aes256cfb`; fallback `sha256` (`ecc256` / `rsa2048`) when not in CNSA-only mode | Local TPM 2.0 storage primary parent for sealing a random 256-bit KEK (`TPM2_Create`/`TPM2_Load`/`TPM2_Unseal` via `tpm2-tools`) | `src/suite.mjs` (`TPM_PARENT_PROFILES`), orchestrated in `src/hwkey.mjs` | Child private blobs are symmetrically wrapped by the TPM parent's internal `seedValue` (AES-256-CFB + HMAC), not asymmetric encryption. CNSA-only mode restricts parent hashes to `sha384`. |
 | **CRC-32 (IEEE 802.3)** *(non-cryptographic)* | 32-bit polynomial `0xedb88320` | Browser pollination LT fountain codec reassembly/stop guard (`site/lib/fountain.mjs`) | `site/lib/fountain.mjs` | Not used for security. End-to-end authenticity of pollen grains is enforced by ML-DSA-87 signatures + out-of-band SHA-384 fingerprint confirmation. |
+| **RFC 3174 SHA-1 (pure JS)** *(non-cryptographic transport framing)* | Pure-JS SHA-1 mandated by RFC 6455 §1.3 | Computing `Sec-WebSocket-Accept` during WebSocket Upgrade framing (`computeWsAccept`) | `tunnel/ws-frame.mjs` | **Not used for confidentiality, integrity, or authentication.** Implemented in pure JS so `tunnel/ws-frame.mjs` never imports `node:crypto` and stays operational under OpenSSL FIPS providers that block SHA-1. All end-to-end security comes from ML-DSA-87 + ML-KEM-1024 + AES-256-GCM. |
 
 ---
 
@@ -62,7 +64,7 @@ mode or with `KEYFLOWER_REQUIRE_CNSA2=1`, suite **v1** is **refused everywhere**
 
 ## 3. Complete Domain-Separation Registry
 
-### 3.1 Signature Domains (ML-DSA-87, Suite v2)
+### 3.1 Signature Domains (ML-DSA-87, Suite v2 — 14 Disjoint Contexts)
 
 Every ML-DSA-87 signature signs `UTF-8("<prefix>\n" + <payload>)`. No prefix can
 collide with another.
@@ -80,6 +82,9 @@ collide with another.
 | `keyflower/v2/id-revoke\n` | `canonical(body)` | `identity.mjs` | ID5 revocation certificate (`*.revoke.json`) |
 | `keyflower/v2/id-rotate-old\n` | `canonical(body)` | `identity.mjs` | ID5 outgoing key signature (`*.rotate.json`) |
 | `keyflower/v2/id-rotate-new\n` | `canonical(body)` | `identity.mjs` | ID5 incoming key signature (`*.rotate.json`) |
+| `keyflower/v2/online-hello\n` | `canonical(body)` | `handshake.mjs` | Online PQ-AKE Phase 1 initiator hello (`kf pair`) |
+| `keyflower/v2/online-accept\n` | `canonical(body)` | `handshake.mjs` | Online PQ-AKE Phase 2 responder accept (`kf pair`) |
+| `keyflower/v2/online-confirm\n` | `canonical(body)` | `handshake.mjs` | Online PQ-AKE Phase 3 initiator confirm (`kf pair`) |
 
 ### 3.2 HKDF Info & Salt Domains
 
@@ -105,6 +110,10 @@ as the HKDF `info` parameter (`s.domain` = `keyflower/v2` or `keyflower/v1`;
 | `<ratchetDomain>/aead` | empty | 44 B | `ratchet.mjs` | Per-message `(32 B AES key \|\| 12 B GCM nonce)` |
 | `<ratchetDomain>/export/<label>` | empty | caller `len` | `ratchet.mjs` | Session key exporter (e.g. `"living"` in L3 migration) |
 | `<ratchetDomain>/rekey/epoch/<epoch>` | 32 B random `salt` | 32 B | `tunnel/reliable-frame.mjs` | Fresh epoch root during M3 authenticated rekey |
+| `<domain>/online-handshake/root` | `transcriptHash` (48 B) | 32 B | `handshake.mjs` | Initial ratchet `sharedRoot` from `ss1 \|\| ss2 [\|\| dhSS]` (`kf pair`) |
+| `<domain>/online-handshake/confirm` | `transcriptHash` (48 B) | 32 B | `handshake.mjs` | Key-confirmation input key for constant-time `confirmTag` (`kf pair`) |
+
+*(SHA-384 digest domain prefixes in `handshake.mjs`: `<domain>/online-handshake/transcript\n` for handshake transcript hashing, and `<domain>/relay-room\n` for deterministic opaque `--room auto` derivation via `deriveRelayRoom()`.)*
 
 ### 3.3 Dedicated AAD Prefixes
 
@@ -142,6 +151,8 @@ See `WIRE-FORMAT.md` for full byte-level layouts and size ceilings.
 | Rotation cert (`*.rotate.json`) | `keyflower/id-rotate/v1` | Dual ML-DSA-87 (`id-rotate-old` + `id-rotate-new`) | `0644` | **Public** |
 | Local trust store (`trusted.json`) | `keyflower/trusted-peers/v1` | Pinned SPKI keys & SHA-384 fingerprints | `0600` (atomic) | Integrity-critical local trust anchor |
 | Local CRL (`revoked.json`) | `keyflower/revoked-peers/v1` | Self-authenticating ML-DSA-87 tombstones (re-verified on load) | `0600` (atomic) | Integrity-critical local revocation state |
+| Online handshake wire (`kf pair`) | `keyflower/online-handshake/v1` | Ephemeral ML-KEM-1024 (+ optional X25519) + ML-DSA-87 + HKDF-SHA384 | transient wire | Authenticated ephemeral AKE (zero static secrets transmitted) |
+| Blind WS relay framing (`kf relay serve`) | `keyflower-relay/v1` (RFC 6455) | Pure-JS RFC 3174 SHA-1 Upgrade digest + optional Bearer token | transient wire | Blind ciphertext forwarder (zero keys, zero disk writes) |
 | Release signature (`*.tgz.sig`) | `{ suite:2, digest, sig }` | SHA-384 + ML-DSA-87 (`release`) | `0644` | **Public** (`keys/release.pub`) |
 
 ---

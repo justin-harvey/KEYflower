@@ -268,8 +268,8 @@ Used by online agents (`kf pair`) so secret `0600` pollen grains never cross an 
 
 ### 3.9 Zero-Trust WebSocket Rendezvous Relay (`tunnel/relay-server.mjs`, `tunnel/relay-transport.mjs`)
 
-- Standard RFC 6455 WebSocket over `ws://` or `wss://` at `/room/<roomId>` (`roomId` matching `/^[A-Za-z0-9._:-]{1,128}$/`), plus `GET /healthz` returning non-secret JSON stats.
-- Strictly blind ciphertext forwarder: holds zero keys, writes nothing to disk, enforces 2-peer room cap (HTTP `409 Conflict` on 3rd peer), `maxFrameBytes = 1 MiB`, per-IP connection cap, per-connection frame rate limit, bounded pending queue for startup races, and optional `Authorization: Bearer <token>` header.
+- Standard RFC 6455 WebSocket (`RELAY_PROTOCOL = "keyflower-relay/v1"`, Upgrade `Sec-WebSocket-Accept` computed with pure-JS RFC 3174 SHA-1 in `tunnel/ws-frame.mjs` for zero-dep FIPS compatibility) over `ws://` or `wss://` at `/room/<roomId>` (`roomId` matching `/^[A-Za-z0-9._:-]{1,128}$/`), plus `GET /healthz` and `GET /` returning non-secret JSON stats (`{ ok, protocol, rooms, peers, uptimeSec }`).
+- Strictly blind ciphertext forwarder: holds zero keys, writes nothing to disk, enforces 2-peer room cap (HTTP `409 Conflict` on 3rd peer), `401 Unauthorized` when `--auth-token` / `KEYFLOWER_RELAY_TOKEN` Bearer auth fails, `413` / close `1009` above `maxFrameBytes = 1 MiB`, `429 Too Many Requests` above per-IP connection cap (`32`) or max rooms (`1024`), per-connection frame rate limit (`120` frames/s), and a bounded pending queue (`16` frames / `256 KiB`, `30 s` TTL) for startup join races.
 
 ---
 
@@ -320,6 +320,7 @@ SHA-384 fingerprint confirmation.
   ASCII frame `KF2Q:<seq>:<total>:<base64(chunk)>`.
 - **GGwave Acoustic (`site/lib/audio-transport.mjs`):**
   Raw binary fountain droplets (`blockSize = 120` -> 140 B = `MAX_PACKET`, no ASCII prefix or base64).
-- **WebRTC LAN (`site/lib/webrtc-transport.mjs`):**
-  - Serverless non-trickle SDP blob: `base64(UTF-8(JSON {"t": "offer"|"answer", "s": sdp}))`.
+- **WebRTC LAN (`site/lib/webrtc-transport.mjs`, `site/lib/sdp-qr.mjs`):**
+  - Serverless non-trickle SDP blob: `base64(UTF-8(JSON {"t": "offer"|"answer", "s": sdp}))` (3.5 s ICE-gathering cap).
+  - Serverless SDP-over-QR (`site/lib/sdp-qr.mjs`): single-frame ASCII `KF2SDP:<base64(gzip(sdpJson))>` when `<= 1,400` base64 chars (`SDP_SINGLE_MAX_B64`), falling back automatically to multi-frame `KF2F:<base64(droplet)>` LT fountain QR when larger.
   - Reliable ordered datachannel sequence: text `"KFG:<totalGzipBytes>"` -> binary chunks (`<= 16 KiB`) -> text `"KFE"`.
