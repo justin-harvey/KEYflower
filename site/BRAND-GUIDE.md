@@ -55,6 +55,7 @@ Never set long-form reading paragraphs in raw monospace. Separate editorial read
 ## 5. Shared Surface Files
 
 - `site/brand.css`: Shared design tokens, typography triad, unified masthead navigation, architectural grid/specimen framing, buttons, code blocks, tooltips, and footer colophon.
+- `site/tooltips.js`: Zero-dependency progressive-enhancement helper for `.term[data-tip]` glossary tooltips (viewport-edge clamping, top-flip under sticky nav, and touch tap-to-open/dismiss; CSS `:hover`/`:focus` still works with zero JS).
 - `site/favicon.svg`: Vector botanical-lattice brand mark.
 - `site/index.html`, `site/bouquet.html`, `site/garden.html`, `site/pollinate.html`: All four pages load `brand.css` and share one cohesive masthead and visual grammar.
 - `site/llms.txt` and `site/SKILL.md`: Machine-readable agent discovery and skill instructions deployed alongside the HTML surfaces at `https://keyf1ower.netlify.app/`.

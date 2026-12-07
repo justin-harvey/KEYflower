@@ -7,6 +7,7 @@
 <meta name="description" content="Exchange two KEYflower pollen grains and confirm identity fingerprints out-of-band before deriving a shared root. Animated-QR, WebRTC-LAN with paste or QR signaling, and GGwave acoustic transports; all crypto stays in the kf CLI." />
 <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 <link rel="stylesheet" href="brand.css" />
+<script src="tooltips.js" defer></script>
 <style>
   main { max-width: 980px; margin: 0 auto; padding: 36px 22px 84px; }
   h1 { font-size: clamp(30px, 5vw, 48px); line-height: 1.12; margin: 0 0 12px; }
@@ -326,25 +327,25 @@
   <h1>Exchange <span class="bud">pollen</span>, confirm the root</h1>
   <p class="lead">
     Two flowers agree on a shared root by swapping <b>pollen grains</b>, with no
-    Diffie-Hellman and no key agreement over the wire. This page is the meeting point:
+    <span class="term" tabindex="0" data-tip="The classic way two parties agree on a shared key over an open line. A quantum computer can break it, so KEYflower avoids it.">Diffie-Hellman</span> and no key agreement over the wire. This page is the meeting point:
     it moves the two grains between devices and makes you <b>confirm each other's
-    identity fingerprint</b> before anything is derived. Signing, root derivation,
-    and self-healing <code>ML-KEM-1024</code> chat/tunnel sessions stay in the
+    <span class="term" tabindex="0" data-tip="A short SHA-384 digest of a peer's ML-DSA-87 public key (8 groups of 4 hex characters). Comparing it out-of-band stops a machine-in-the-middle from swapping grains.">identity fingerprint</span></b> before anything is derived. Signing, root derivation,
+    and self-healing <code><span class="term" tabindex="0" data-tip="NIST FIPS 203 (formerly Kyber): a Category 5 post-quantum key encapsulation mechanism used for self-healing chat and tunnel sessions.">ML-KEM-1024</span></code> chat/tunnel sessions stay in the
     <code>kf</code> CLI on Node 24+; this page never sees your passphrase.
   </p>
 
   <div class="callout">
-    <b>Online agents behind NAT?</b> Do <b>not</b> send secret <code>0600</code>
+    <b>Online agents behind <span class="term" tabindex="0" data-tip="Network Address Translation: the router layer that hides private machines so they cannot accept inbound connections directly.">NAT</span>?</b> Do <b>not</b> send secret <code>0600</code>
     <code>*.pollen.json</code> grains over chat, email, or an untrusted network. This page is
     for <b>air-gapped or physical-proximity</b> pairing. For online agents across networks,
     share public zero-secret <code>*.id.json</code> cards, pin peers with <code>kf id trust</code>,
     and pair via <code>kf pair --relay wss://... --room auto</code> (authenticated ephemeral
-    <b>ML-KEM-1024</b> over a stateless blind relay; see <a href="SKILL.md">SKILL.md</a>).
+    <b>ML-KEM-1024</b> over a stateless <span class="term" tabindex="0" data-tip="A minimal WebSocket server that holds zero keys and only forwards opaque encrypted frames between two paired peers.">blind relay</span>; see <a href="SKILL.md">SKILL.md</a>).
   </div>
 
   <div class="callout">
     <b>Why not one QR code?</b> A pollen grain is ~23&nbsp;KB (a 13&nbsp;KB genome plus a
-    ~3.5&nbsp;KB ML-DSA-87 public key and a ~6&nbsp;KB signature). A single QR code holds
+    ~3.5&nbsp;KB <span class="term" tabindex="0" data-tip="NIST FIPS 204 post-quantum digital signature standard. Proves the grain was signed by your peer and not altered in transit.">ML-DSA-87</span> public key and a ~6&nbsp;KB signature). A single QR code holds
     under 3&nbsp;KB, so a grain needs <b>~5+ animated frames</b>. That size is inherent to
     post-quantum material, which is why four transports live below (animated QR, a direct WebRTC
     LAN link with paste or single-frame QR signaling, acoustic data-over-sound for air-gapped
@@ -391,7 +392,7 @@
   <div class="xport" id="xport-webrtc" hidden>
     <p class="hint" style="margin-top:0">
       A direct link on a shared LAN: swap one short offer and answer code each way (by copy/paste
-      or by scanning a compact <b>SDP QR code</b>), then <b>both grains cross at once</b>. Load
+      or by scanning a compact <b><span class="term" tabindex="0" data-tip="Session Description Protocol: the small connection descriptor two WebRTC peers exchange once to open a direct LAN data channel without a signaling server.">SDP</span> QR code</b>), then <b>both grains cross at once</b>. Load
       your grain on the left (below) first. No signaling server is involved. <b>You still confirm
       the fingerprint:</b> a LAN peer could be anyone, so this moves bytes without vouching for them.
     </p>
@@ -452,7 +453,7 @@
   <div class="xport" id="xport-audio" hidden>
     <p class="hint" style="margin-top:0">
       Data over sound (speaker to microphone, <b>no camera and no network</b>). This is the
-      slowest path (GGwave carries ~15 bytes/second, so a full grain takes several minutes)
+      slowest path (<span class="term" tabindex="0" data-tip="A tiny data-over-sound acoustic codec (vendored offline as WASM) that encodes bytes into audible multi-frequency tones.">GGwave</span> carries ~15 bytes/second, so a full grain takes several minutes)
       and the last-resort fallback for a truly air-gapped device. Put the two devices close,
       keep the room quiet, and if your OS offers echo cancellation, leave it off. Load your
       grain on the left (below) first. <b>You still confirm the fingerprint:</b> sound moves
@@ -562,7 +563,7 @@
     </div>
     <p class="muted" style="font-size:12.5px;margin-bottom:0">
       Do the mirror on your peer's device. Both sides must exchange pollen <b>before</b>
-      either grows: growing past the exchange locks the other out (forward secrecy).
+      either grows: growing past the exchange locks the other out (<span class="term" tabindex="0" data-tip="Stealing today's key still cannot unlock yesterday's messages because earlier roots are irreversibly overwritten.">forward secrecy</span>).
       Once both flowers share a root, start a self-healing <code>ML-KEM-1024</code>
       session with <code>kf chat start</code>, <code>kf tunnel</code>, or
       <code>kf mcp</code> on Node 24+.
@@ -575,7 +576,7 @@
     All four move the <b>same</b> grain and change nothing about security: the grain's
     ML-DSA-87 signature and the out-of-band fingerprint you confirm above are what make the
     exchange safe. The transport only decides <b>how the bytes get across</b>, so pick by what
-    the two devices can do. Every air-gap path runs over one shared rateless code
+    the two devices can do. Every air-gap path runs over one shared <span class="term" tabindex="0" data-tip="Luby Transform fountain coding: streams endless XOR-mixed droplets so the receiver rebuilds the grain from any ~K received droplets, even with heavy loss.">rateless code</span>
     (<a href="lib/fountain.mjs">fountain.mjs</a>): the sender streams endless droplets and the
     receiver rebuilds the grain from any ~K it gets, so a dropped frame, lost burst, or flaky
     link never stalls it.
@@ -618,7 +619,7 @@
     </table>
   </div>
   <div class="callout">
-    <b>Why no Bluetooth?</b> Web Bluetooth only lets a browser act as a <i>central</i> (a GATT
+    <b>Why no Bluetooth?</b> Web Bluetooth only lets a browser act as a <i>central</i> (a <span class="term" tabindex="0" data-tip="Generic Attribute Profile: the client/server data model used by Bluetooth Low Energy. Browsers can only be clients, never servers, so two browsers cannot connect directly over BLE.">GATT</span>
     client), never as a peripheral, so two browsers can't pair directly (there is nothing for
     the other side to connect to). The acoustic path fills the same "no camera, no network" gap
     without that limit. Every transport here works on iOS; Bluetooth was the only one that

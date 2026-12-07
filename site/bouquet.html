@@ -7,6 +7,7 @@
 <meta name="description" content="A step-by-step explanation of KEYflower's post-quantum mechanics: deterministic genome vs. secret entropy taps, forward-only growth, stable storage keys, off-wire pollination, and self-healing ML-KEM-1024 ratchets." />
 <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 <link rel="stylesheet" href="brand.css" />
+<script src="tooltips.js" defer></script>
 <style>
   em { color: var(--leaf); font-style: normal; }
 
@@ -406,7 +407,7 @@
         <li><span class="verb">6. Seal &amp; bind</span><span>Press the flower to disk
           mode <code>0600</code> under <code><span class="term" tabindex="0" data-tip="A password-based key function (NIST SP 800-132) built to be slow, so guessing your passphrase is expensive.">PBKDF2-HMAC-SHA384</span></code>
           + <code><span class="term" tabindex="0" data-tip="The standard symmetric cipher that actually scrambles your data, with built-in tamper detection.">AES-256-GCM</span></code>,
-          and optionally bind it to local Linux TPM 2.0 hardware with
+          and optionally bind it to local Linux <span class="term" tabindex="0" data-tip="Trusted Platform Module 2.0: a security chip on modern motherboards that seals your keyfile to one physical machine.">TPM 2.0</span> hardware with
           <code>kf bind</code>. A living flower's ticking root stays in RAM and is
           never serialized.</span></li>
       </ul>
@@ -428,7 +429,7 @@
         <p>Exports zero-secret public <code>*.id.json</code> cards, pins scoped
           <code>@alias</code> peers in <code>trusted.json</code>, signs detached
           <code>*.kfsig</code> artifacts, proves liveness, rotates keys, and
-          enforces fail-closed local CRLs (<code>revoked.json</code>) across 14
+          enforces fail-closed local <span class="term" tabindex="0" data-tip="Certificate Revocation Lists: local signed lists of cancelled or compromised identities checked automatically before trusting a peer.">CRLs</span> (<code>revoked.json</code>) across 14
           disjoint signing domains.</p>
       </div>
       <div class="arch-card">
@@ -442,7 +443,7 @@
         <p class="tag">Role 03 · Durable files</p>
         <h3>Storage keyring <span class="role">(AES-256-GCM)</span></h3>
         <p>Stable 256-bit key per keyring slot with a random 32-byte per-file
-          salt and 365-day cryptoperiod. Survives growth; rotates via
+          salt and 365-day <span class="term" tabindex="0" data-tip="The planned lifetime of a key before you rotate to a fresh one and re-seal stored files.">cryptoperiod</span>. Survives growth; rotates via
           <code>kf storage rotate</code> + <code>kf reseal</code>.</p>
       </div>
       <div class="arch-card">
@@ -450,7 +451,7 @@
         <h3>Session ratchet <span class="role">(ML-KEM-1024)</span></h3>
         <p>Bootstraps via air-gapped pollination or online <code>kf pair</code>
           over a blind WS relay. Per-message symmetric chain plus ML-KEM-1024
-          (and optional <code>--hybrid</code> X25519) on every turn for
+          (and optional <code>--hybrid</code> <span class="term" tabindex="0" data-tip="A classical elliptic-curve key exchange added only as an opt-in extra layer alongside ML-KEM-1024 so sessions survive a break of either one.">X25519</span>) on every turn for
           <code>kf chat</code>, <code>kf mcp</code>, and L3 migration.</p>
       </div>
     </div>
@@ -511,7 +512,7 @@
           the exact same genome byte for byte and still cannot derive a single key.</p>
         <p class="muted">Where does the real secret come from? In the Node library,
           every plant, grow, living tick, and pollination folds in fresh
-          <code>CSPRNG</code> entropy taps via <code>HKDF-SHA384</code>. Those
+          <code><span class="term" tabindex="0" data-tip="Cryptographically secure random number generator: the OS source of unguessable randomness.">CSPRNG</span></code> entropy taps via <code>HKDF-SHA384</code>. Those
           secret taps never appear in the seed and are not shown in this visual
           sketch.</p>
       </section>
@@ -552,7 +553,7 @@
             (<code>storage.mjs</code>) inside the passphrase-wrapped flower. Each
             <code>.kf</code> file gets its own one-time AES-256-GCM key derived
             from the storage key plus a random 32-byte <code>fileSalt</code>, with
-            the header (including <code>keyId</code>) authenticated as GCM AAD.
+            the header (including <code>keyId</code>) authenticated as <span class="term" tabindex="0" data-tip="Additional Authenticated Data: plaintext header metadata cryptographically bound to the AES-GCM tag so tampering breaks decryption.">GCM AAD</span>.
             Files survive growth; you rotate keys on a 365-day schedule with
             <code>kf storage rotate</code>, <code>kf reseal</code>, and
             <code>kf storage prune --force</code>.</li>
@@ -603,7 +604,7 @@
             reconnect ciphertext replay, deny-by-default MCP authorization keyed off
             verified peer fingerprints, and optional fixed-bucket padding.</li>
           <li><b>Automatic background migration (<code>migration.mjs</code>):</b>
-            Post-compromise healing only happens when fresh KEM steps actually run.
+            <span class="term" tabindex="0" data-tip="Even if an attacker steals your full live session state today, the next clean ML-KEM-1024 round trip locks them back out.">Post-compromise healing</span> only happens when fresh KEM steps actually run.
             Paired flowers can exchange <code>ML-DSA-87</code>-signed migrants on a
             timer (even when idle), taking strict turns over a shared folder or
             channel and feeding a domain-separated export key back into both living

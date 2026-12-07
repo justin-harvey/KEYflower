@@ -7,6 +7,7 @@
 <meta name="description" content="A zero-dependency, MIT-licensed post-quantum keystore, ML-DSA-87 peer identity and CRL toolkit (ID1-ID5), air-gapped pollination surface, authenticated online ML-KEM-1024 agent pairing (kf pair), stateless blind WebSocket relay, and policy-gated MCP tunnel on Node 24+." />
 <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 <link rel="stylesheet" href="brand.css" />
+<script src="tooltips.js" defer></script>
 <style>
   /* ---------- Hero: Archival Botanical Lattice + Animated ASCII Snapdragon ---------- */
   .hero {
@@ -171,7 +172,7 @@
     background: var(--surface);
     border: 1px solid var(--hairline);
     border-radius: var(--r-md);
-    overflow: hidden;
+    overflow: visible;
   }
   .score-table th, .score-table td {
     padding: 11px 14px;
@@ -451,10 +452,10 @@
       <div class="hero-kicker">Zero-Dependency Post-Quantum Keystore, Identity &amp; Agent Tunnels · MIT</div>
       <h1 class="mark">KEY<span class="bud">flower</span></h1>
       <p class="tag">One zero-dependency, <span class="term" tabindex="0" data-tip="Still safe against a future large quantum computer, which would break today's RSA, ECC, and Diffie-Hellman handshakes.">post-quantum</span>
-        CLI and ESM library on Node 24+ that replaces GPG file encryption, PGP/SSH
-        keys and CRLs, complex mTLS agent tunnels, and static secrets: lock keys
-        to TPM 2.0, pair across air gaps or behind NAT over a stateless blind
-        WebSocket relay, and run policy-gated AI agent and MCP channels with zero
+        CLI and ESM library on Node 24+ that replaces <span class="term" tabindex="0" data-tip="GNU Privacy Guard: the classic command-line tool for PGP file encryption and signing. Most GPG keys rely on RSA or ECC, which quantum computers can break.">GPG</span> file encryption, PGP/SSH
+        keys and <span class="term" tabindex="0" data-tip="Certificate Revocation Lists: lists of cancelled or compromised keys that peers check before trusting an identity.">CRLs</span>, complex <span class="term" tabindex="0" data-tip="Mutual TLS: two-way encrypted connections where both sides prove identity with X.509 certificates, usually requiring a certificate authority.">mTLS</span> agent tunnels, and static secrets: lock keys
+        to <span class="term" tabindex="0" data-tip="Trusted Platform Module 2.0: a dedicated security chip built into modern motherboards that seals keys to one physical machine.">TPM 2.0</span>, pair across air gaps or behind <span class="term" tabindex="0" data-tip="Network Address Translation: the router layer that hides home or cloud machines behind private IPs so they cannot easily accept inbound connections.">NAT</span> over a stateless blind
+        WebSocket relay, and run policy-gated AI agent and <span class="term" tabindex="0" data-tip="Model Context Protocol: the JSON-RPC protocol AI hosts use to talk to local or remote tool servers over stdio, sockets, or HTTP.">MCP</span> channels with zero
         cloud or certificate authorities.</p>
       <div class="install-bar" aria-label="Quick install commands">
         <span><code>npm i -g keyflower</code></span>
@@ -477,9 +478,9 @@
 
   <div class="spec-strip" aria-label="Cryptographic specification summary">
     <div class="spec-strip-inner">
-      <div class="spec-cell"><span class="sk">Key Exchange</span><span class="sv gold">ML-KEM-1024</span></div>
-      <div class="spec-cell"><span class="sk">Identity &amp; Sigs</span><span class="sv gold">ML-DSA-87 (14 domains)</span></div>
-      <div class="spec-cell"><span class="sk">AEAD / KDF</span><span class="sv leaf">AES-256-GCM / SHA-384</span></div>
+      <div class="spec-cell"><span class="sk">Key Exchange</span><span class="sv gold"><span class="term" tabindex="0" data-tip="NIST FIPS 203 (formerly Kyber): a Category 5 post-quantum key encapsulation mechanism used for pairing and self-healing session rekeys.">ML-KEM-1024</span></span></div>
+      <div class="spec-cell"><span class="sk">Identity &amp; Sigs</span><span class="sv gold"><span class="term" tabindex="0" data-tip="NIST FIPS 204 (formerly Dilithium): a Category 5 post-quantum digital signature standard used across 14 domain-separated signing contexts.">ML-DSA-87</span> (14 domains)</span></div>
+      <div class="spec-cell"><span class="sk">AEAD / KDF</span><span class="sv leaf"><span class="term" tabindex="0" data-tip="Authenticated Encryption with Associated Data: AES with a 256-bit key in Galois/Counter Mode scrambles data and detects any tampering.">AES-256-GCM</span> / <span class="term" tabindex="0" data-tip="A 384-bit cryptographic hash from the SHA-2 family, selected by CNSA 2.0 for quantum-safe collision resistance and key derivation.">SHA-384</span></span></div>
       <div class="spec-cell"><span class="sk">Runtime Deps</span><span class="sv">0 (21 ESM exports)</span></div>
       <div class="spec-cell"><span class="sk">Test Gate</span><span class="sv leaf">186 / 186 checks</span></div>
     </div>
@@ -493,7 +494,8 @@
         encrypted keyfile, "pollen" is a pairing bundle, a "garden" is a
         multi-agent workspace). Underneath the theme, every feature is a
         concrete, zero-dependency replacement for everyday security plumbing
-        built on Node 24's native <b>AES-256-GCM</b>, <b>HKDF-SHA384</b>,
+        built on Node 24's native <b>AES-256-GCM</b>,
+        <b><span class="term" tabindex="0" data-tip="HMAC-based Key Derivation Function on SHA-384: stretches and separates raw secret bytes into independent, full-strength keys for each purpose.">HKDF-SHA384</span></b>,
         <b>ML-KEM-1024</b>, and <b>ML-DSA-87</b>.</p>
 
       <!-- FIG. 01: Precision SVG Protocol Architecture Diagram -->
@@ -573,7 +575,7 @@
             <span class="replace-cmd"><code>kf plant</code> · <code>kf encrypt</code> / <code>kf decrypt</code> · <code>kf storage</code></span>
           </div>
           <p class="replace-row"><span class="lbl alt">Replaces</span> <code>gpg</code> symmetric/keyfile encryption, <code>age</code>, OpenSSL <code>enc</code> scripts, or unencrypted <code>.env</code> and key files on disk.</p>
-          <p class="replace-row"><span class="lbl">How</span> Locks your keys inside one passphrase-protected <code>0600</code> file (PBKDF2-HMAC-SHA384 + AES-256-GCM, written atomically). Each file gets its own AES-256-GCM key derived from a stable storage keyring (365-day rotation schedule), so rotating session keys never locks you out of saved files. Add <code>--epoch</code> when you want a disposable file to become permanently unreadable after the next key rotation.</p>
+          <p class="replace-row"><span class="lbl">How</span> Locks your keys inside one passphrase-protected <code>0600</code> file (<span class="term" tabindex="0" data-tip="Password-Based Key Derivation Function 2 (NIST SP 800-132): intentionally slow stretching that makes offline passphrase guessing expensive.">PBKDF2-HMAC-SHA384</span> + AES-256-GCM, written atomically). Each file gets its own AES-256-GCM key derived from a stable storage keyring (365-day rotation schedule), so rotating session keys never locks you out of saved files. Add <code>--epoch</code> when you want a disposable file to become permanently unreadable after the next key rotation.</p>
         </li>
 
         <li>
@@ -581,7 +583,7 @@
             <h3><span class="replace-num">02</span> Hardware device locking (TPM 2.0)</h3>
             <span class="replace-cmd"><code>kf plant --bind</code> · <code>kf bind</code> / <code>kf unbind</code></span>
           </div>
-          <p class="replace-row"><span class="lbl alt">Replaces</span> Copyable private keyfiles that work on any machine if stolen, or external HSMs and smartcards just to tie a key to one Linux host.</p>
+          <p class="replace-row"><span class="lbl alt">Replaces</span> Copyable private keyfiles that work on any machine if stolen, or external <span class="term" tabindex="0" data-tip="Hardware Security Modules: dedicated tamper-resistant appliances or USB security devices used to store private keys off normal disks.">HSMs</span> and smartcards just to tie a key to one Linux host.</p>
           <p class="replace-row"><span class="lbl">How</span> Wraps your secret keys under a 256-bit key sealed directly to your Linux machine's TPM 2.0 chip on top of your passphrase. Even if someone steals both the file and passphrase, it refuses to unlock on another computer. Pass <code>--recovery</code> to save an offline passphrase-only backup.</p>
         </li>
 
@@ -591,7 +593,7 @@
             <span class="replace-cmd"><code>kf id export|trust|sign|verify|prove|revoke|rotate|crl</code></span>
           </div>
           <p class="replace-row"><span class="lbl alt">Replaces</span> PGP public keys (<code>.asc</code>), detached GPG signatures, SSH <code>known_hosts</code>, custom challenge-response auth, and self-signed X.509 CRL setups.</p>
-          <p class="replace-row"><span class="lbl">How</span> Ships the full <b>ML-DSA-87</b> (FIPS 204) peer identity stack: zero-secret public ID cards (<code>0644</code>), a <code>0600</code> local trust store (<code>trusted.json</code>) with canonical <code>@alias</code> scopes (<code>pollen</code>, <code>tunnel</code>, <code>sign</code>, <code>auth</code>) and silent-TOFU refusal, streaming SHA-384 detached artifact signatures (<code>*.kfsig</code>), single-use nonce challenge-response proofs of possession, dual-signed key rotation (<code>kf id rotate</code>), and a self-authenticating fail-closed local CRL (<code>revoked.json</code>) enforced automatically across every <code>kf</code> command.</p>
+          <p class="replace-row"><span class="lbl">How</span> Ships the full <b>ML-DSA-87</b> (FIPS 204) peer identity stack: zero-secret public ID cards (<code>0644</code>), a <code>0600</code> local trust store (<code>trusted.json</code>) with canonical <code>@alias</code> scopes (<code>pollen</code>, <code>tunnel</code>, <code>sign</code>, <code>auth</code>) and silent-<span class="term" tabindex="0" data-tip="Trust On First Use: automatically trusting whatever key a peer presents on first contact. KEYflower refuses silent TOFU and requires explicit fingerprint pinning.">TOFU</span> refusal, streaming SHA-384 detached artifact signatures (<code>*.kfsig</code>), single-use nonce challenge-response proofs of possession, dual-signed key rotation (<code>kf id rotate</code>), and a self-authenticating fail-closed local CRL (<code>revoked.json</code>) enforced automatically across every <code>kf</code> command.</p>
         </li>
 
         <li>
@@ -599,8 +601,8 @@
             <h3><span class="replace-num">04</span> Air-gapped &amp; online post-quantum key pairing</h3>
             <span class="replace-cmd"><code>kf pollen</code> / <code>pollinate</code> · <code>kf pair</code> · <a href="pollinate.html">pollinate.html</a></span>
           </div>
-          <p class="replace-row"><span class="lbl alt">Replaces</span> Classical Diffie-Hellman handshakes, trusted key-exchange servers, or pasting shared secrets over chat or email.</p>
-          <p class="replace-row"><span class="lbl">How</span> For <b>air-gapped</b> devices, swap signed <code>0600</code> pollen bundles out of band via USB/pipes, Animated QR fountain codes, serverless LAN WebRTC (paste or QR signaling), or acoustic sound (GGwave). For <b>online agents behind NAT</b>, never send pollen over a network: share public <code>*.id.json</code> cards and run <code>kf pair</code> (a 3-message ML-DSA-87 authenticated ephemeral <b>ML-KEM-1024</b> handshake) over a blind relay. Zero classical DH traffic to harvest in either mode.</p>
+          <p class="replace-row"><span class="lbl alt">Replaces</span> Classical <span class="term" tabindex="0" data-tip="The classic way two parties agree on a shared key over an open line. A quantum computer can break it, so KEYflower avoids it.">Diffie-Hellman</span> handshakes, trusted key-exchange servers, or pasting shared secrets over chat or email.</p>
+          <p class="replace-row"><span class="lbl">How</span> For <b>air-gapped</b> devices, swap signed <code>0600</code> pollen bundles out of band via USB/pipes, Animated QR <span class="term" tabindex="0" data-tip="Rateless erasure coding (Luby Transform): streams endless mixed droplets so the receiver rebuilds the whole payload from any ~K frames, even if frames are dropped.">fountain codes</span>, serverless LAN <span class="term" tabindex="0" data-tip="Web Real-Time Communication: direct peer-to-peer browser data channels that cross a local Wi-Fi or LAN without a cloud server.">WebRTC</span> (paste or QR signaling), or acoustic sound (<span class="term" tabindex="0" data-tip="A tiny data-over-sound audio codec that sends bytes from a speaker to a microphone so air-gapped devices can pair with no camera or network.">GGwave</span>). For <b>online agents behind NAT</b>, never send pollen over a network: share public <code>*.id.json</code> cards and run <code>kf pair</code> (a 3-message ML-DSA-87 authenticated ephemeral <b>ML-KEM-1024</b> handshake) over a blind relay. Zero classical DH traffic to harvest in either mode.</p>
         </li>
 
         <li>
@@ -608,8 +610,8 @@
             <h3><span class="replace-num">05</span> Self-healing encrypted messaging</h3>
             <span class="replace-cmd"><code>kf chat start|send|recv|live</code></span>
           </div>
-          <p class="replace-row"><span class="lbl alt">Replaces</span> PGP-encrypted messages (no forward secrecy), manual <code>gpg</code> paste workflows, or cloud chat relays for piping encrypted text over SSH, <code>nc</code>, or files.</p>
-          <p class="replace-row"><span class="lbl">How</span> Runs a Signal-style double ratchet built on <b>ML-KEM-1024</b> and <b>AES-256-GCM</b> (plus optional <code>--hybrid</code> X25519). Every message uses a fresh one-time key, and every reply runs a new post-quantum key encapsulation so a leaked session heals itself after one clean round trip.</p>
+          <p class="replace-row"><span class="lbl alt">Replaces</span> PGP-encrypted messages (no <span class="term" tabindex="0" data-tip="Stealing today's key still cannot unlock yesterday's messages because prior keys are erased after use.">forward secrecy</span>), manual <code>gpg</code> paste workflows, or cloud chat relays for piping encrypted text over SSH, <code>nc</code>, or files.</p>
+          <p class="replace-row"><span class="lbl">How</span> Runs a Signal-style <span class="term" tabindex="0" data-tip="A two-party protocol that advances a symmetric key on every message (forward secrecy) and runs a fresh asymmetric key exchange on every reply (self-healing after a leak).">double ratchet</span> built on <b>ML-KEM-1024</b> and <b>AES-256-GCM</b> (plus optional <code>--hybrid</code> <span class="term" tabindex="0" data-tip="A fast classical elliptic-curve key exchange. Added only as an opt-in extra layer concatenated alongside ML-KEM-1024 so sessions survive a break of either one.">X25519</span>). Every message uses a fresh one-time key, and every reply runs a new post-quantum key encapsulation so a leaked session heals itself after one clean round trip.</p>
         </li>
 
         <li>
@@ -617,8 +619,8 @@
             <h3><span class="replace-num">06</span> Drop-in encrypted AI agent, MCP tunnels &amp; zero-trust relay</h3>
             <span class="replace-cmd"><code>kf mcp serve|connect</code> · <code>kf tunnel</code> · <code>kf relay serve</code></span>
           </div>
-          <p class="replace-row"><span class="lbl alt">Replaces</span> Plaintext <code>stdio</code> MCP tool pipes, unauthenticated local sockets, SSH port-forwarding scripts, NAT punch servers, or full mTLS/CA certificate infrastructure just to let two agents talk privately.</p>
-          <p class="replace-row"><span class="lbl">How</span> Wraps any existing <code>stdio</code> MCP server or line-based agent stream over a <code>0600</code> Unix socket, TCP socket, or stateless zero-trust WebSocket relay (<code>ws://</code>/<code>wss://</code> with <code>--room auto</code>, self-hostable via <code>kf relay serve</code>, Docker, or Fly.io) with ML-KEM-1024 double-ratchet encryption, ML-DSA-87 peer pinning, automatic reconnect and rekey on dropped links, and deny-by-default tool/resource/prompt allowlists (<code>--policy</code>) keyed to verified peer identity, with zero changes to agent code.</p>
+          <p class="replace-row"><span class="lbl alt">Replaces</span> Plaintext <code><span class="term" tabindex="0" data-tip="Standard input and standard output: the local text pipes most MCP servers use to exchange unencrypted JSON-RPC messages with an AI host.">stdio</span></code> MCP tool pipes, unauthenticated local sockets, SSH port-forwarding scripts, NAT punch servers, or full mTLS/CA certificate infrastructure just to let two agents talk privately.</p>
+          <p class="replace-row"><span class="lbl">How</span> Wraps any existing <code>stdio</code> MCP server or line-based agent stream over a <code>0600</code> <span class="term" tabindex="0" data-tip="Unix Domain Socket: a fast local-only OS pipe exposed as a filesystem path with standard 0600 owner-only permissions.">Unix socket</span>, TCP socket, or stateless <span class="term" tabindex="0" data-tip="A minimal WebSocket forwarding server that holds zero cryptographic keys and only passes already-encrypted ciphertext between two paired peers behind NAT.">zero-trust WebSocket relay</span> (<code>ws://</code>/<code>wss://</code> with <code>--room auto</code>, self-hostable via <code>kf relay serve</code>, Docker, or Fly.io) with ML-KEM-1024 double-ratchet encryption, ML-DSA-87 peer pinning, automatic reconnect and rekey on dropped links, and deny-by-default tool/resource/prompt allowlists (<code>--policy</code>) keyed to verified peer identity, with zero changes to agent code.</p>
         </li>
 
         <li>
@@ -627,7 +629,7 @@
             <span class="replace-cmd"><code>kf live</code></span>
           </div>
           <p class="replace-row"><span class="lbl alt">Replaces</span> Long-lived static API keys, shared secrets baked into config files, or custom cron scripts rotating symmetric keys across air-gapped machines.</p>
-          <p class="replace-row"><span class="lbl">How</span> Evolves keys strictly in memory on a timer using fresh OS randomness, hands out short-lived epoch keys to local processes over an NDJSON REPL, and wipes RAM on exit without writing the live root to disk. Paired machines can automatically re-key each other over air-gapped <code>0600</code> file-drop directories.</p>
+          <p class="replace-row"><span class="lbl">How</span> Evolves keys strictly in memory on a timer using fresh OS randomness, hands out short-lived epoch keys to local processes over an <span class="term" tabindex="0" data-tip="Newline-Delimited JSON: one self-contained JSON object per line, easy to stream and pipe between CLI tools and background services.">NDJSON</span> REPL, and wipes RAM on exit without writing the live root to disk. Paired machines can automatically re-key each other over air-gapped <code>0600</code> file-drop directories.</p>
         </li>
 
         <li>
@@ -645,7 +647,7 @@
             <span class="replace-cmd"><code>kf view</code> · <a href="garden.html">garden.html</a> · <a href="bouquet.html">bouquet.html</a></span>
           </div>
           <p class="replace-row"><span class="lbl alt">Replaces</span> Spreadsheets or raw CLI timestamps for catching expiring keys, without risking secret exposure in monitoring dashboards.</p>
-          <p class="replace-row"><span class="lbl">How</span> Derives a strictly public 16-byte visual tag (zero key bits leaked) and tracks each storage key's 365-day age so local progress bars, cryptoperiod meters, and topology SVGs render key-age and link health 100% offline without ever touching a secret (optional decorative flower animations load PixiJS when online).</p>
+          <p class="replace-row"><span class="lbl">How</span> Derives a strictly public 16-byte visual tag (zero key bits leaked) and tracks each storage key's 365-day age so local progress bars, <span class="term" tabindex="0" data-tip="The planned lifetime of a cryptographic key (365 days for KEYflower storage keys) before you should rotate to a fresh key and re-seal stored files.">cryptoperiod</span> meters, and topology SVGs render key-age and link health 100% offline without ever touching a secret (optional decorative flower animations load PixiJS when online).</p>
         </li>
       </ul>
     </section>
@@ -696,7 +698,8 @@
         <div class="card">
           <h3><span class="n">02 ·</span> Real crypto on every frame</h3>
           <p class="muted">Online agents pair with <code>kf pair</code> (3-message
-            ML-DSA-87 authenticated ephemeral <b>ML-KEM-1024</b> AKE, never
+            ML-DSA-87 authenticated ephemeral <b>ML-KEM-1024</b>
+            <span class="term" tabindex="0" data-tip="Authenticated Key Exchange: a handshake where both peers prove their identities with ML-DSA-87 signatures while establishing a fresh shared session key.">AKE</span>, never
             sending secret pollen over the wire). Every message is sealed with
             <b>AES-256-GCM</b> under a one-time <b>HKDF-SHA384</b> key and nonce;
             every direction change folds in a fresh <b>ML-KEM-1024</b> step
@@ -720,7 +723,7 @@
             framing replays unacked ciphertext across dropped sockets without
             ever reusing keys, suppresses duplicates, and runs an
             <b>ML-DSA-87</b> authenticated 3-way rekey if a whole chain is lost
-            past <code>MAX_SKIP</code>. Fast <code>kf2ckpt:</code> AEAD
+            past <code><span class="term" tabindex="0" data-tip="Maximum skipped-message cache cap (1,024 messages per chain): prevents a forged high sequence number from forcing unbounded memory or CPU work.">MAX_SKIP</span></code>. Fast <code>kf2ckpt:</code> AEAD
             checkpoints sustain high-rate RPC streams without per-message PBKDF2
             stalls.</p>
         </div>
@@ -753,7 +756,7 @@
             independent third-party audit (Gate 1; full audit pack ships in
             <code>CRYPTO-INVENTORY.md</code> and <code>WIRE-FORMAT.md</code>).</li>
           <li><b>Not FIPS-certified yet:</b> stock Node 24 binaries do not link
-            an active FIPS 140-3 OpenSSL provider (Gate 2; readiness probes ship
+            an active <span class="term" tabindex="0" data-tip="Federal Information Processing Standards 140-3: the US/Canadian government benchmark for validating cryptographic software modules in regulated deployments.">FIPS 140-3</span> OpenSSL provider (Gate 2; readiness probes ship
             via <code>npm run fips:check</code>).</li>
           <li><b>Endpoint &amp; RAM boundary:</b> encryption protects traffic in
             transit, not a compromised host OS or RAM where the agent runs (L4
@@ -763,7 +766,7 @@
             (<code>pub</code>, <code>ct</code>, <code>pn</code>, <code>n</code>),
             <code>seq</code>/<code>ack</code>/<code>epoch</code> counters,
             timing, and packet counts travel in the clear (headers are
-            authenticated as GCM AAD, not encrypted). Ciphertext length reflects
+            authenticated as <span class="term" tabindex="0" data-tip="Additional Authenticated Data: metadata left readable on the wire for routing, but cryptographically locked to the GCM tag so any tampering causes decryption to fail.">GCM AAD</span>, not encrypted). Ciphertext length reflects
             plaintext length unless <code>--pad-bucket</code> is enabled. A
             blind WebSocket relay holds zero keys and sees zero plaintext, but
             observes room IDs (obscure peer fingerprints with
@@ -815,7 +818,7 @@
           </tr>
           <tr>
             <td class="pillar">02 · Chaos &amp; Recovery</td>
-            <td>L3 post-compromise self-healing after full serialized state theft</td>
+            <td>L3 <span class="term" tabindex="0" data-tip="Post-compromise security: even if an attacker steals your full live session state today, the next clean ML-KEM-1024 round trip locks them back out.">post-compromise self-healing</span> after full serialized state theft</td>
             <td class="val">3 turns (1-msg lockout window)</td>
           </tr>
           <tr>
@@ -869,7 +872,7 @@
       <p class="muted">Honest status: the <b>algorithms</b> are aligned with CNSA
         2.0, but full compliance also needs a FIPS 140-3 validated module and an
         independent review, and neither is in place yet. Older v1 flowers
-        (SHA-256, scrypt, ML-KEM-768) still open, and <code>kf migrate</code> plus
+        (SHA-256, <span class="term" tabindex="0" data-tip="A memory-hard password key-derivation function used in legacy KEYflower v1 files; v2 uses PBKDF2-HMAC-SHA384 to align with CNSA 2.0 and FIPS.">scrypt</span>, ML-KEM-768) still open, and <code>kf migrate</code> plus
         <code>kf reseal</code> upgrade them.</p>
     </section>
 
@@ -993,7 +996,7 @@
         now, decrypt later</span></b>.</p>
       <p>KEYflower is post-quantum because of three concrete properties, not
         because a keyfile is "physical" (it is a file and can be copied):
-        (1) <b>256-bit symmetric keys</b> keep roughly 128-bit security against
+        (1) <b>256-bit <span class="term" tabindex="0" data-tip="Both sides share the same secret key (like AES-256-GCM) rather than a public/private key pair. Symmetric encryption stays strong against quantum computers.">symmetric keys</span></b> keep roughly 128-bit security against
         <span class="term" tabindex="0" data-tip="A quantum search algorithm. Against symmetric keys it only halves the strength, so a 256-bit key still gives about 128-bit security.">Grover's</span>
         algorithm; (2) initial key agreement avoids classical DH completely,
         using either <b>out-of-band pollination</b> (air-gapped) or an
@@ -1013,7 +1016,7 @@
           <h3><span class="n">01 ·</span> The dynamics are a mixer, not a secret</h3>
           <p class="muted">The whole chaotic growth trajectory is a deterministic
             function of the seed, worth <b>0 bits of key</b>. The secret is the
-            entropy taps folded in:
+            <span class="term" tabindex="0" data-tip="True randomness an attacker cannot guess or reproduce. Entropy taps provide 100% of the key's secrecy.">entropy</span> taps folded in:
             <span class="term" tabindex="0" data-tip="Cryptographically secure random number generator: the system source of unguessable randomness.">CSPRNG</span>,
             pollination, timing. A seed-replay attacker regrows the exact genome
             and still can't decrypt.</p>

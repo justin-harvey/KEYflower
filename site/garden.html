@@ -7,6 +7,7 @@
 <meta name="description" content="Visualize and orchestrate a multi-flower KEYflower garden: per-tenant and per-task plots, ring/star/mesh post-quantum migration topologies, live epoch ticks, and cryptoperiod wilting alerts." />
 <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 <link rel="stylesheet" href="brand.css" />
+<script src="tooltips.js" defer></script>
 <style>
   /* ---------- Garden Instrument Controls Bar ---------- */
   .garden-toolbar {
@@ -619,17 +620,17 @@
       <div>
         <h1>One garden, <span class="lead">many isolated flowers</span></h1>
         <p>A KEYflower <b>garden</b> orchestrates separate flowers per tenant, agent, or task in one
-          coordinated lifecycle. Each plot keeps its own living root, ML-DSA-87 identity, L2 storage
+          coordinated lifecycle. Each plot keeps its own living root, <span class="term" tabindex="0" data-tip="NIST FIPS 204 post-quantum digital signature standard used to pin and authenticate each plot's identity.">ML-DSA-87</span> identity, L2 storage
           keyring, and optional independent passphrase (<code>--own-passphrase</code>), while pairwise
-          ML-KEM-1024 migrations and encrypted <code>kf mcp</code> / <code>kf tunnel</code> channels run
+          <span class="term" tabindex="0" data-tip="NIST FIPS 203 post-quantum key encapsulation mechanism used to re-key paired plots and heal compromised sessions.">ML-KEM-1024</span> migrations and encrypted <code>kf mcp</code> / <code>kf tunnel</code> channels run
           along a <b>ring</b>, <b>star</b>, or <b>mesh</b> topology. Retiring a plot wipes its RAM keys,
-          drops only its edges, revokes its MCP policy live, and can emit a signed ID5 revocation
-          certificate (<code>--emit-revocation</code>).</p>
+          drops only its edges, revokes its <span class="term" tabindex="0" data-tip="Model Context Protocol: JSON-RPC tool/resource interface between AI hosts and tool servers, gated here by deny-by-default allowlists.">MCP</span> policy live, and can emit a signed ID5 <span class="term" tabindex="0" data-tip="A signed tombstone file proving an identity key has been permanently retired or compromised so peers refuse it automatically.">revocation
+          certificate</span> (<code>--emit-revocation</code>).</p>
       </div>
       <div class="bluf-meta">
         <p class="meta-k">Public &amp; Offline Surface Guarantee</p>
-        <p>Strictly public view: renders only non-secret 16-byte <code>view()</code> tags,
-          storage cryptoperiod health ratios, and topology labels from
+        <p>Strictly public view: renders only non-secret 16-byte <code><span class="term" tabindex="0" data-tip="A domain-separated HKDF output used strictly to drive deterministic flower visuals; reveals zero bits of any secret key.">view()</span></code> tags,
+          storage <span class="term" tabindex="0" data-tip="The planned 365-day lifetime of a storage key before rotating and re-sealing files. Aging keys wilt visually on the plot ring.">cryptoperiod</span> health ratios, and topology labels from
           <code>kf garden view --json</code> or <code>garden.html#g=...</code>. The topology
           SVG, telemetry counters, and health bars work 100% offline; decorative ASCII flower
           frames load PixiJS when online.</p>

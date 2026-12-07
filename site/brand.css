@@ -333,19 +333,27 @@ pre .k { color: var(--leaf); font-weight: 600; }
 
 /* ---------- Glossary Tooltips ---------- */
 .term {
-  border-bottom: 1px dotted var(--ink-faint);
+  border-bottom: 1px dotted rgba(231, 190, 77, 0.58);
   cursor: help;
   position: relative;
   pointer-events: auto;
+  transition: border-bottom-color 0.14s ease, color 0.14s ease;
 }
-.term:focus { outline: none; border-bottom-color: var(--gold); }
+.term:hover,
+.term:focus,
+.term.tip-open {
+  outline: none;
+  border-bottom-color: var(--gold);
+  border-bottom-style: solid;
+  color: var(--ink);
+}
 .term::after {
   content: attr(data-tip);
   position: absolute;
-  left: 0;
+  left: 50%;
   bottom: calc(100% + 10px);
   width: max-content;
-  max-width: min(320px, 76vw);
+  max-width: min(320px, calc(100vw - 32px));
   background: #111712;
   color: var(--ink);
   border: 1px solid var(--hairline-gold);
@@ -356,20 +364,28 @@ pre .k { color: var(--leaf); font-weight: 600; }
   letter-spacing: 0;
   white-space: normal;
   text-align: left;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
-  z-index: 50;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.78);
+  z-index: 80;
   opacity: 0;
-  transform: translateY(4px);
+  transform: translate(calc(-50% + var(--tip-shift, 0px)), 4px);
   pointer-events: none;
   transition: opacity 0.14s ease, transform 0.14s ease;
 }
+.term.tip-below::after {
+  bottom: auto;
+  top: calc(100% + 10px);
+  transform: translate(calc(-50% + var(--tip-shift, 0px)), -4px);
+}
 .term:hover::after,
-.term:focus::after {
+.term:focus::after,
+.term.tip-open::after {
   opacity: 1;
-  transform: translateY(0);
+  transform: translate(calc(-50% + var(--tip-shift, 0px)), 0);
 }
 @media (max-width: 560px) {
-  .term::after { left: auto; right: 0; }
+  .term::after {
+    max-width: min(300px, calc(100vw - 28px));
+  }
 }
 
 /* ---------- Footer Colophon ---------- */

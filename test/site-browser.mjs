@@ -132,7 +132,8 @@ async function openCleanPage(path) {
   page.on("console", (m) => {
     if (m.type() === "error") {
       const txt = m.text();
-      if (!/cdn\.jsdelivr\.net|ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|PIXI/i.test(txt)) {
+      const loc = m.location()?.url || "";
+      if (!/cdn\.jsdelivr\.net/i.test(loc) && !/cdn\.jsdelivr\.net|ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|PIXI/i.test(txt)) {
         errors.push(txt);
       }
     }
@@ -153,7 +154,7 @@ try {
       const fig = document.querySelector(".schematic-box svg")?.getBoundingClientRect();
       const heroSvg = document.querySelector(".hero-backdrop")?.getBoundingClientRect();
       return {
-        hasEmDash: text.includes("\u2014"),
+        hasEmDash: text.includes("\u2014") || [...document.querySelectorAll(".term[data-tip]")].some((el) => (el.getAttribute("data-tip") || "").includes("\u2014")),
         hasNav: !!document.querySelector("nav.kf-nav"),
         hasId5: text.includes("ID1-ID5") && text.includes("revoked.json") && text.includes("*.kfsig"),
         hasAudit: text.includes("WIRE-FORMAT.md") && text.includes("test:fuzz") && text.includes("186"),
@@ -161,15 +162,26 @@ try {
         figVisible: !!fig && fig.width > 400 && fig.height > 100,
         heroSvgVisible: !!heroSvg && heroSvg.width > 400 && heroSvg.height > 200,
         tooltipCount: document.querySelectorAll(".term[data-tip]").length,
+        replaceTooltipCount: document.querySelectorAll("#what-it-replaces .term[data-tip]").length,
       };
     });
-    check("index.html has zero em dashes", !info.hasEmDash);
+    check("index.html has zero em dashes (body + tooltips)", !info.hasEmDash);
     check("index.html renders unified masthead nav", info.hasNav);
     check("index.html synced to ID1-ID5 (cards, @alias, *.kfsig, CRL)", info.hasId5);
     check("index.html synced to Audit Prep (WIRE-FORMAT, fuzz, 186 checks)", info.hasAudit);
     check("index.html synced to v0.3.1 (kf pair, relay, benchmarks, 14 domains)", info.hasV031);
     check("index.html renders hero botanical SVG and FIG. 01 schematic", info.heroSvgVisible && info.figVisible);
-    check("index.html retains glossary tooltips", info.tooltipCount >= 10, `count=${info.tooltipCount}`);
+    check("index.html has rich glossary tooltips incl. #what-it-replaces", info.tooltipCount >= 35 && info.replaceTooltipCount >= 12, `total=${info.tooltipCount} replace=${info.replaceTooltipCount}`);
+    const tipCheck = await page.evaluate(() => {
+      const el = document.querySelector("#what-it-replaces .term[data-tip]");
+      el.focus();
+      const cs = getComputedStyle(el, "::after");
+      return {
+        hasContent: cs.content && cs.content !== "none" && cs.content.length > 10,
+        hasShiftVar: el.style.getPropertyValue("--tip-shift") !== "",
+      };
+    });
+    check("index.html glossary tooltip activates on focus with viewport clamping", tipCheck.hasContent && tipCheck.hasShiftVar, JSON.stringify(tipCheck));
     await page.close();
   }
 
@@ -274,8 +286,12 @@ try {
     check("garden.html #g= hash restores 5 plots cleanly", reloadedPlots === 5 && err2.length === 0, `plots=${reloadedPlots}`);
     await page2.close();
 
-    const hasEmDash = await page.evaluate(() => document.body.innerText.includes("\u2014"));
-    check("garden.html has zero em dashes", !hasEmDash);
+    const gTips = await page.evaluate(() => ({
+      hasEmDash: document.body.innerText.includes("\u2014") || [...document.querySelectorAll(".term[data-tip]")].some((el) => (el.getAttribute("data-tip") || "").includes("\u2014")),
+      count: document.querySelectorAll(".term[data-tip]").length,
+    }));
+    check("garden.html has zero em dashes (body + tooltips)", !gTips.hasEmDash);
+    check("garden.html includes glossary tooltips", gTips.count >= 5, `count=${gTips.count}`);
     check("garden.html had zero JS/console errors", errors.length === 0, errors.join("; "));
     await page.close();
   }
@@ -305,8 +321,12 @@ try {
     const pollinatedPanel = await page.textContent("#panel");
     check("bouquet.html Cross-pollinate creates commutative child", pollinatedPanel.includes("commutative pollination"));
 
-    const hasEmDash = await page.evaluate(() => document.body.innerText.includes("\u2014"));
-    check("bouquet.html has zero em dashes", !hasEmDash);
+    const bTips = await page.evaluate(() => ({
+      hasEmDash: document.body.innerText.includes("\u2014") || [...document.querySelectorAll(".term[data-tip]")].some((el) => (el.getAttribute("data-tip") || "").includes("\u2014")),
+      count: document.querySelectorAll(".term[data-tip]").length,
+    }));
+    check("bouquet.html has zero em dashes (body + tooltips)", !bTips.hasEmDash);
+    check("bouquet.html retains & expands glossary tooltips", bTips.count >= 18, `count=${bTips.count}`);
     check("bouquet.html had zero JS/console errors", errors.length === 0, errors.join("; "));
     await page.close();
   }
@@ -320,8 +340,12 @@ try {
     const grain = execFileSync("node", [join(HERE, "..", "cli.mjs"), "pollen", "-o", "-"], { env }).toString().trim();
 
     const { page, errors } = await openCleanPage("pollinate.html");
-    const hasEmDash = await page.evaluate(() => document.body.innerText.includes("\u2014"));
-    check("pollinate.html has zero em dashes", !hasEmDash);
+    const pTips = await page.evaluate(() => ({
+      hasEmDash: document.body.innerText.includes("\u2014") || [...document.querySelectorAll(".term[data-tip]")].some((el) => (el.getAttribute("data-tip") || "").includes("\u2014")),
+      count: document.querySelectorAll(".term[data-tip]").length,
+    }));
+    check("pollinate.html has zero em dashes (body + tooltips)", !pTips.hasEmDash);
+    check("pollinate.html includes glossary tooltips", pTips.count >= 8, `count=${pTips.count}`);
 
     await page.click("#tab-webrtc");
     await page.fill("#mine", grain);
