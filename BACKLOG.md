@@ -13,7 +13,7 @@ _Last updated: 2026-12-06_
 Canonical live site URL: **`https://keyf1ower.netlify.app/`**.
 Offline visual policy: **flower animations are decorative and online-only (PixiJS CDN)** — only progress bars, topology SVGs, and measurement visualizations (`pollinate.html`, `garden.html` metrics/graph, `bouquet.html` cryptoperiod bars/lineage) are guaranteed 100% offline / 0-CDN.
 
-- [ ] **Item 1 — Public repo hygiene:** Remove tracked internal scratch files (`improvements/`, `hydrogen notes.md`, `HANDOFF-L4.md`) from `main` (retained in git history) and clean up stale `Repo: ... PRIVATE` text in `BACKLOG.md`.
+- [x] **Item 1 — Public repo hygiene:** Remove tracked internal scratch files (`improvements/`, `hydrogen notes.md`, `HANDOFF-L4.md`) from `main` (retained in git history) and clean up stale `Repo: ... PRIVATE` text in `BACKLOG.md`.
 - [ ] **Item 2 — Audit pack & protocol specs sync (`CRYPTO-INVENTORY.md`, `WIRE-FORMAT.md`, `CRYPTO.md`, `ID-DESIGN.md`, `RATCHET-DESIGN.md`):** Add `handshake.mjs`, all 14 ML-DSA-87 domains, 2 `online-handshake/*` HKDF domains, and pure-JS RFC 3174 SHA-1 WS framing note (`tunnel/ws-frame.mjs`) to `CRYPTO-INVENTORY.md`; add `KF2SDP:` (`site/lib/sdp-qr.mjs`) and `keyflower-relay/v1` details to `WIRE-FORMAT.md`; fix stale `(no padding)`, `scrypt`, `v0.2.0`, and 11-domain table entries in `CRYPTO.md`; update `ID-DESIGN.md` title/§1/§3/CRL lists; update `RATCHET-DESIGN.md` §5–§6 for M3 rekey, M5 padding, shipped QR/WebRTC/GGwave, and non-goal multi-device sync.
 - [ ] **Item 3 — Sub-READMEs, gates & site-lib docs sync (`tunnel/README.md`, `tunnel/PRODUCTION-GATES.md`, `relay/README.md`, `bench/README.md`, `site/lib/VENDOR.md`, `site/lib/TRANSPORTS.md`, `site/BRAND-GUIDE.md`):** Update `tunnel/README.md` with `ws-frame.mjs`/`relay-server.mjs`/`relay-transport.mjs` and remove the 3 contradicted non-goals (revocation lists, NAT traversal, zero-dep WS server); add `handshake.mjs`/relay to Gate 1, ID1–ID5/garden/relay to Gate 3, and `v0.3.1`/npm to Gate 4 in `tunnel/PRODUCTION-GATES.md`; expand `relay/README.md` (`--tls*`, client `--relay --room auto`) and `bench/README.md` (measured baseline table); complete KEYflower-authored file lists in `site/lib/VENDOR.md` & `site/lib/TRANSPORTS.md`; align `site/BRAND-GUIDE.md` (`--surface-2: #151d18`, offline policy for measurements vs optional PixiJS animations).
 - [ ] **Item 4 — `cli.mjs` help, `package.json` exports & CI polish:** Sync `cli.mjs` header comment and `USAGE` (`garden policy grant --deny-methods`, `garden policy list`, `garden retire --force`, `relay serve --json/--tls-*`, `pair --max-frame/--tls-*`, `--tls-insecure`, `--crl` across commands); add `./tunnel/lifecycle` and `./hwkey` ESM exports in `package.json`; update `.github/workflows/test.yml` step labels and add `npm run bench:quick`.
@@ -165,13 +165,7 @@ copyable file, so a **keyfile threat model**.
   test:cnsa-only` = 97 in CNSA-only mode, all green); `node keyflower.mjs` runs
   just the library self-test. `npm run fips:check` runs the M6 readiness probes;
   `npm run test:fips` runs the gate under a FIPS provider (SKIPPED if none).
-- **Repo:** `justin-harvey/KEYflower`, **PRIVATE**. `main` @ `eddc0eb`
-  (CNSA 2.0 M0–M6 via PR #2, the `kf chat` transport, then the X25519+ML-KEM hybrid
-  root step via PR #3 — all landed 2026-12-03; `kf chat live` via PR #4 2026-12-04;
-  M6 FIPS-readiness tooling 2026-12-04; the ML-DSA-87 release key generated +
-  `keys/release.pub` committed `2dd6c5f` 2026-12-04; the marketing site brought
-  current to the CNSA 2.0 line `eddc0eb` 2026-12-04). `main` is pushed and the tree
-  is clean.
+- **Repo:** `justin-harvey/KEYflower`, **PUBLIC** (live site `https://keyf1ower.netlify.app/`, npm `keyflower@0.3.1`). *(Historical note from 2026-12-04: initially private through `eddc0eb` covering CNSA 2.0 M0–M6, `kf chat`, X25519+ML-KEM hybrid, `kf chat live`, FIPS readiness, and release keygen.)*
 - Spun out of the field sim (`~/field-sim`, repo `justin-harvey/galapa-git`) on
   2026-12-02, renamed from the old "PUF companion" to the botanical KEYflower.
 
