@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KEYflower for AI agents: post-quantum encrypted MCP tunnels</title>
+<meta name="description" content="Wrap any stdio MCP server or agent stream in a post-quantum ML-KEM-1024 ratchet tunnel with ML-DSA-87 peer pinning, a blind WebSocket relay for agents behind NAT, and deny-by-default tool policy. Zero dependencies, Node 24+." />
+<link rel="icon" type="image/svg+xml" href="favicon.svg" />
+<link rel="stylesheet" href="brand.css" />
+<link rel="stylesheet" href="kf-page.css" />
+<script src="tooltips.js" defer></script>
+<script src="kf-page.js" defer></script>
+</head>
+<body>
+
+  <!-- thumb-friendly scroll rail (touch devices) -->
+  <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
+
+  <nav class="kf-nav" aria-label="Primary navigation">
+    <div class="kf-nav-inner">
+      <a class="kf-brand" href="index.html">
+        <svg class="kf-crest" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <polygon points="32,5 55.4,18.5 55.4,45.5 32,59 8.6,45.5 8.6,18.5" stroke="#e7be4d" stroke-opacity="0.7" stroke-width="2"/>
+          <path d="M32 13 C36.5 19.5 36.5 26 32 32 C27.5 26 27.5 19.5 32 13 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+          <path d="M32 51 C36.5 44.5 36.5 38 32 32 C27.5 38 27.5 44.5 32 51 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+          <path d="M48.5 22.5 C43.5 29.2 38 31.8 32 32 C35.2 26.2 40.8 22.8 48.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M15.5 41.5 C20.5 34.8 26 32.2 32 32 C28.8 37.8 23.2 41.2 15.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M15.5 22.5 C23.2 22.8 28.8 26.2 32 32 C26 31.8 20.5 29.2 15.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M48.5 41.5 C40.8 41.2 35.2 37.8 32 32 C38 32.2 43.5 34.8 48.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <circle cx="32" cy="32" r="5" fill="#070a08" stroke="#e7be4d" stroke-width="2"/>
+        </svg>
+        <span class="kf-wordmark">KEY<span class="bud">flower</span></span>
+      </a>
+      <div class="kf-links">
+        <a href="index.html">Overview</a>
+        <a href="agents.html" aria-current="page">Agents</a>
+        <a href="identity.html">Identity</a>
+        <a href="files.html">Files</a>
+        <a href="bouquet.html">Mechanics</a>
+        <a href="garden.html">Garden</a>
+        <a href="pollinate.html">Pollinate</a>
+        <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+        <a href="https://www.npmjs.com/package/keyflower">npm</a>
+      </div>
+      <span class="kf-stamp">v0.3.1 · <b>CNSA 2.0</b></span>
+    </div>
+  </nav>
+
+  <header class="page-hero">
+    <div class="page-hero-inner">
+      <p class="crumb"><a href="index.html">KEYflower</a> / AI agents &amp; MCP</p>
+      <h1>Encrypted tunnels <span class="lead">between AI agents</span></h1>
+      <p class="lede">Wrap any <span class="term" tabindex="0" data-tip="Model Context Protocol: the JSON-RPC protocol AI hosts use to talk to local or remote tool servers over stdio, sockets, or HTTP.">MCP</span>
+        server or agent stream in post-quantum encryption, pin the peer's
+        identity, and allow only the tools you choose. Works over a local socket,
+        TCP, or a blind relay when both agents sit behind
+        <span class="term" tabindex="0" data-tip="Network Address Translation: the router layer that hides home or cloud machines behind private IPs so they cannot easily accept inbound connections.">NAT</span>.
+        No agent code changes and no certificate authority.</p>
+      <div class="cta">
+        <a class="btn primary" href="#quick-start">Quick start &darr;</a>
+        <a class="btn" href="#how">How it works &darr;</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="replaces">
+      <p class="kicker">What it replaces</p>
+      <ul class="replaces">
+        <li>Plaintext <code><span class="term" tabindex="0" data-tip="Standard input and standard output: the local text pipes most MCP servers use to exchange unencrypted JSON-RPC messages with an AI host.">stdio</span></code> MCP pipes and unauthenticated local sockets</li>
+        <li>SSH port-forwarding scripts and NAT punch servers</li>
+        <li>A full <span class="term" tabindex="0" data-tip="Mutual TLS: two-way encrypted connections where both sides prove identity with X.509 certificates, usually requiring a certificate authority.">mTLS</span> and certificate-authority setup just so two agents can talk</li>
+        <li>One master key shared across every customer, tenant or agent</li>
+      </ul>
+    </section>
+
+    <section id="how">
+      <p class="kicker">How it works</p>
+      <h2>Real post-quantum crypto <span class="lead">on every frame</span></h2>
+      <div class="cards">
+        <div class="card">
+          <h3><span class="n">01</span>Drop-in for any MCP server</h3>
+          <p><code>kf mcp serve</code> wraps an existing stdio MCP server over a
+            <code>0600</code>
+            <span class="term" tabindex="0" data-tip="Unix Domain Socket: a fast local-only OS pipe exposed as a filesystem path with standard 0600 owner-only permissions.">Unix socket</span>,
+            TCP (with optional outer TLS) or a relay. <code>kf mcp connect</code>
+            attaches your MCP host's stdio on the other end. Plain line streams
+            use <code>kf tunnel</code> the same way.</p>
+          <p class="cmd"><code>kf mcp serve|connect</code> · <code>kf tunnel listen|connect</code></p>
+        </div>
+        <div class="card">
+          <h3><span class="n">02</span>Pairing without inbound ports</h3>
+          <p>Online agents exchange public <code>*.id.json</code> cards and run
+            <code>kf pair</code>: a 3-message, ML-DSA-87 authenticated, ephemeral
+            ML-KEM-1024 <span class="term" tabindex="0" data-tip="Authenticated Key Exchange: a handshake where both peers prove their identities with ML-DSA-87 signatures while establishing a fresh shared session key.">AKE</span>
+            over a
+            <span class="term" tabindex="0" data-tip="A minimal WebSocket forwarding server that holds zero cryptographic keys and only passes already-encrypted ciphertext between two paired peers behind NAT.">zero-trust WebSocket relay</span>.
+            <code>--room auto</code> derives the room from both fingerprints.
+            Secret pollen never crosses the network.</p>
+          <p class="cmd"><code>kf pair</code> · <code>kf relay serve</code> · Docker &amp; Fly.io in <code>relay/</code></p>
+        </div>
+        <div class="card">
+          <h3><span class="n">03</span>A self-healing ratchet</h3>
+          <p>Each message is sealed with AES-256-GCM under a one-time HKDF-SHA384
+            key for
+            <span class="term" tabindex="0" data-tip="Stealing today's key still cannot unlock yesterday's messages because prior keys are erased after use.">forward secrecy</span>.
+            Every direction change folds in a fresh ML-KEM-1024 step (plus
+            optional <code>--hybrid</code>
+            <span class="term" tabindex="0" data-tip="A fast classical elliptic-curve key exchange. Added only as an opt-in extra layer concatenated alongside ML-KEM-1024 so sessions survive a break of either one.">X25519</span>),
+            so a leaked session locks the thief out after one clean round trip.</p>
+        </div>
+        <div class="card">
+          <h3><span class="n">04</span>Deny-by-default tool policy</h3>
+          <p>Peers are pinned by fingerprint or <code>@alias</code>
+            (<code>--expect</code>) and checked fail-closed against your local
+            revocation list. On top of that, <code>--policy</code> allowlists MCP
+            methods, tools, resources and prompts per verified peer. Anything not
+            listed is refused before it reaches your server.</p>
+        </div>
+        <div class="card">
+          <h3><span class="n">05</span>Survives dropped links</h3>
+          <p>Bounded <code>msg</code>/<code>ack</code>/<code>rekey</code> framing
+            replays unacked ciphertext after a reconnect without reusing keys and
+            drops duplicates. If a whole chain is lost past
+            <code><span class="term" tabindex="0" data-tip="Maximum skipped-message cache cap (1,024 messages per chain): prevents a forged high sequence number from forcing unbounded memory or CPU work.">MAX_SKIP</span></code>,
+            peers run an authenticated 3-way rekey. Fast <code>kf2ckpt:</code>
+            checkpoints keep high-rate RPC streams from stalling on disk writes.</p>
+        </div>
+        <div class="card">
+          <h3><span class="n">06</span>Multi-tenant gardens</h3>
+          <p>Give each tenant or agent its own keyfile and passphrase, wire
+            independent pairwise links (ring, star or mesh), and grant tools per
+            peer. Retiring one agent scrubs its keys, cuts its access on tunnels
+            that are already open, and emits a signed revocation. Its siblings
+            keep running.</p>
+          <p class="cmd"><code>kf garden init|plant|wire|policy|retire</code> · <a href="garden.html">garden view</a></p>
+        </div>
+      </div>
+    </section>
+
+    <section id="quick-start">
+      <p class="kicker">Quick start</p>
+      <h2>Two agents, <span class="lead">one private channel</span></h2>
+      <p class="qs-install"><code>npm i -g keyflower</code> · Node 24+ · run each command on the agent named in its <code>-f</code> flower</p>
+
+      <div class="tabs" role="tablist" aria-label="Agent quick start">
+        <button type="button" class="tab" role="tab" id="tab-pair" aria-controls="qs-pair" aria-selected="true">Relay &amp; pair</button>
+        <button type="button" class="tab" role="tab" id="tab-mcp" aria-controls="qs-mcp" aria-selected="false" tabindex="-1">MCP over relay</button>
+        <button type="button" class="tab" role="tab" id="tab-local" aria-controls="qs-local" aria-selected="false" tabindex="-1">Local socket</button>
+        <button type="button" class="tab" role="tab" id="tab-garden" aria-controls="qs-garden" aria-selected="false" tabindex="-1">Garden</button>
+      </div>
+
+      <div class="tabpanel" role="tabpanel" id="qs-pair" aria-labelledby="tab-pair">
+        <button type="button" class="copy" data-copy-target="qs-pair">Copy</button>
+<pre><span class="c"># 0. each agent exports a public ID card; pin the other's (confirm it out of band)</span>
+<span class="k">kf</span> id export -f bob.flower -o bob.id.json
+<span class="k">kf</span> id trust alice alice.id.json --expect "&lt;alice fingerprint&gt;" --scopes tunnel
+
+<span class="c"># 1. start a blind relay (or self-host relay/Dockerfile, relay/fly.toml)</span>
+<span class="k">kf</span> relay serve --listen 127.0.0.1:8080
+
+<span class="c"># 2. pair over it: one command per agent, in either order</span>
+<span class="k">kf</span> pair --relay wss://relay.example.com --room auto \
+  --role responder --expect @alice -f bob.flower -s ab.session
+<span class="k">kf</span> pair --relay wss://relay.example.com --room auto \
+  --role initiator --expect @bob -f alice.flower -s ab.session</pre>
+      </div>
+
+      <div class="tabpanel" role="tabpanel" id="qs-mcp" aria-labelledby="tab-mcp">
+        <button type="button" class="copy" data-copy-target="qs-mcp">Copy</button>
+<pre><span class="c"># bob exposes an MCP server, deny-by-default, padded to 4 KiB buckets</span>
+<span class="k">kf</span> mcp serve --relay wss://relay.example.com --room auto \
+  --expect @alice --policy policy.json --pad-bucket 4096 \
+  -f bob.flower -s ab.session -- node my-mcp.mjs
+
+<span class="c"># alice attaches her MCP host's stdio to the tunnel</span>
+<span class="k">kf</span> mcp connect --relay wss://relay.example.com --room auto \
+  --expect @bob --pad-bucket 4096 -f alice.flower -s ab.session
+
+<span class="c"># policy.json: peers are keyed by verified fingerprint; * is a wildcard</span>
+{ "v": 1, "default": "deny",
+  "peers": { "&lt;alice fingerprint&gt;": {
+    "label": "alice",
+    "methods": ["tools/list", "tools/call"],
+    "tools": ["search_*"] } } }</pre>
+      </div>
+
+      <div class="tabpanel" role="tabpanel" id="qs-local" aria-labelledby="tab-local">
+        <button type="button" class="copy" data-copy-target="qs-local">Copy</button>
+<pre><span class="c"># same machine: an owner-only 0600 Unix socket instead of a relay</span>
+<span class="k">kf</span> mcp serve --listen unix:///tmp/ab.sock --expect @alice \
+  --policy policy.json -f bob.flower -s ab.session -- node my-mcp.mjs
+<span class="k">kf</span> mcp connect --connect unix:///tmp/ab.sock --expect @bob \
+  -f alice.flower -s ab.session
+
+<span class="c"># across a LAN: TCP, optionally wrapped in outer TLS (--tls ...)</span>
+<span class="k">kf</span> tunnel listen  --listen tcp://0.0.0.0:7700 --expect @alice -s ab.session
+<span class="k">kf</span> tunnel connect --connect tcp://10.0.0.5:7700 --expect @bob -s ab.session</pre>
+      </div>
+
+      <div class="tabpanel" role="tabpanel" id="qs-garden" aria-labelledby="tab-garden">
+        <button type="button" class="copy" data-copy-target="qs-garden">Copy</button>
+<pre><span class="c"># a star garden: one hub, one keyfile and passphrase per tenant</span>
+<span class="k">kf</span> garden init --name ops --topology star --hub hub --dir ./ops-garden
+<span class="k">kf</span> garden plant hub  --tenant core --own-passphrase --dir ./ops-garden
+<span class="k">kf</span> garden plant acme --tenant acme --own-passphrase --dir ./ops-garden
+<span class="k">kf</span> garden wire --dir ./ops-garden
+<span class="k">kf</span> garden policy grant acme --tools echo,add --dir ./ops-garden
+
+<span class="c"># serve MCP from the hub to acme over a local socket</span>
+<span class="k">kf</span> mcp serve --garden ./ops-garden --plot hub --peer acme \
+  --listen unix:///tmp/hub.sock -- node my-mcp.mjs
+<span class="k">kf</span> mcp connect --garden ./ops-garden --plot acme --peer hub \
+  --connect unix:///tmp/hub.sock
+
+<span class="c"># retire acme live: scrub keys, cut open tunnels, emit a revocation</span>
+<span class="k">kf</span> garden retire acme --scrub --emit-revocation ./acme.revoke.json \
+  --dir ./ops-garden</pre>
+      </div>
+
+      <p class="qs-note muted">Building an agent? It can read
+        <a href="SKILL.md"><code>SKILL.md</code></a> or <a href="llms.txt"><code>llms.txt</code></a>,
+        or import <code>keyflower/handshake</code>, <code>keyflower/tunnel/relay</code> and
+        <code>keyflower/tunnel/mcp</code> directly.</p>
+    </section>
+
+    <section id="benchmarks">
+      <p class="kicker">Measured</p>
+      <h2>Under load, loss <span class="lead">and attack</span></h2>
+      <p class="intro muted">From <code>npm run bench</code> on loopback (Node 24.23.0 / OpenSSL 3.5.9). No wide-area latency is included.</p>
+      <table class="score-table" aria-label="Agent tunnel benchmarks">
+        <thead><tr><th>Workload</th><th>Result</th></tr></thead>
+        <tbody>
+          <tr><td>End-to-end encrypted MCP RPC latency (p50, 128 B to 64 KiB)</td><td class="val">~6 to 11 ms, 0 plaintext leaks</td></tr>
+          <tr><td><code>kf2ckpt:</code> checkpoint vs. PBKDF2 session save</td><td class="val">~3,150x faster per save</td></tr>
+          <tr><td>Live two-process <code>kf mcp</code> across an abrupt TCP drop</td><td class="val">~235 ms recovery, 0 dupes, 0 loss</td></tr>
+          <tr><td>20% loss, reordering, 15% duplicates, then authenticated 3-way rekey</td><td class="val">~6.7 ms rekey</td></tr>
+          <tr><td><span class="term" tabindex="0" data-tip="Post-compromise security: even if an attacker steals your full live session state today, the next clean ML-KEM-1024 round trip locks them back out.">Post-compromise</span> healing after full session-state theft</td><td class="val">3 turns (1-message window)</td></tr>
+          <tr><td>Red-team MITM, MAX_SKIP flood &amp; 6 live MCP policy escapes</td><td class="val">100% blocked, 0 server leaks</td></tr>
+          <tr><td>Live <code>kf garden retire</code> + revocation on an open tunnel</td><td class="val">~433 ms eviction, 0 sibling failures</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="boundaries">
+      <div class="caveats">
+        <h3>Honest boundaries for agent tunnels</h3>
+        <ul>
+          <li><b>Unaudited protocol:</b> the primitives are OpenSSL 3.5's, but the
+            ratchet, online handshake and reliable framing have not had an
+            independent audit yet.</li>
+          <li><b>Metadata:</b> ratchet headers, sequence counters, timing and sizes
+            travel as
+            <span class="term" tabindex="0" data-tip="Additional Authenticated Data: metadata left readable on the wire for routing, but cryptographically locked to the GCM tag so any tampering causes decryption to fail.">GCM AAD</span>:
+            tamper-proof but readable. Use <code>--pad-bucket</code> to hide
+            message lengths.</li>
+          <li><b>Relays:</b> a relay holds no keys and sees no plaintext, but it
+            does see room IDs, peer IPs and timing. Self-host it and set
+            <code>--auth-token</code> to control who can use it.</li>
+          <li><b>Authorization, not a sandbox:</b> <code>--policy</code> gates
+            JSON-RPC calls; run untrusted tool servers inside OS or container
+            isolation too.</li>
+          <li><b>Endpoints:</b> encryption protects traffic in transit, not a
+            compromised host running the agent.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="related">
+      <p class="kicker">Keep going</p>
+      <div class="related">
+        <a href="identity.html"><b>Identity &rarr;</b><span>Cards, @alias pins, signatures and revocation behind <code>--expect</code>.</span></a>
+        <a href="files.html"><b>Keys &amp; files &rarr;</b><span>Encrypt files, lock keys to TPM 2.0, pair across an air gap.</span></a>
+        <a href="garden.html"><b>Garden view &rarr;</b><span>See ring, star and mesh topologies and key health offline.</span></a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="kf-foot">
+    <div class="foot-inner">
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · MIT · post-quantum keystore, peer identity &amp; agentic tunnels</span>
+      <span>·</span>
+      <a href="agents.html">Agents</a>
+      <a href="identity.html">Identity</a>
+      <a href="files.html">Files</a>
+      <a href="bouquet.html">Mechanics</a>
+      <a href="garden.html">Garden</a>
+      <a href="pollinate.html">Pollinate</a>
+      <a href="llms.txt">llms.txt</a>
+      <a href="SKILL.md">SKILL.md</a>
+      <a href="BRAND-GUIDE.md">Brand Guide</a>
+      <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+      <a href="https://www.npmjs.com/package/keyflower">npm</a>
+    </div>
+  </footer>
+
+</body>
+</html>
