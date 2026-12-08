@@ -513,7 +513,7 @@ section("5. Core & CLI L5 integration (viewTag, kf view, wilting & rotation, kf 
 section("6. Site hygiene (zero em dashes, balanced script tags)");
 {
   const EM_DASH = /\u2014|&mdash;|&#8212;|&#x2014;/i;
-  for (const name of ["site/index.html", "site/bouquet.html"]) {
+  for (const name of ["site/index.html", "site/bouquet.html", "site/agents.html", "site/identity.html", "site/files.html"]) {
     const html = readFileSync(join(ROOT, name), "utf8");
     check(!EM_DASH.test(html), `${name} has zero em dashes`);
     const opens = (html.match(/<script\b/gi) || []).length;
