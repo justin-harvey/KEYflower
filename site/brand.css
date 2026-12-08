@@ -227,6 +227,22 @@ b, strong { color: var(--ink); font-weight: 600; }
 
 @media (max-width: 720px) {
   .kf-stamp { display: none; }
+  /* Phones: keep the masthead to one row. The brand stays pinned left and the
+     page links scroll sideways instead of wrapping into a second sticky row. */
+  .kf-nav-inner { flex-wrap: nowrap; padding: 9px 14px; gap: 12px; }
+  .kf-links {
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    -webkit-mask-image: linear-gradient(to right, #000 82%, transparent);
+    mask-image: linear-gradient(to right, #000 82%, transparent);
+  }
+  .kf-links::-webkit-scrollbar { display: none; }
+  .kf-links a { white-space: nowrap; padding: 7px 9px; }
 }
 
 /* ---------- Specimen Kickers & Hairline Plates ---------- */
@@ -333,6 +349,9 @@ pre .k { color: var(--leaf); font-weight: 600; }
 
 /* ---------- Glossary Tooltips ---------- */
 .term {
+  /* Never split a term across lines: a wrapped inline anchors its bubble from
+     the wrong fragment and pushes it off-screen (all labels are <= ~26 chars). */
+  white-space: nowrap;
   border-bottom: 1px dotted rgba(231, 190, 77, 0.58);
   cursor: help;
   position: relative;
@@ -366,10 +385,13 @@ pre .k { color: var(--leaf); font-weight: 600; }
   text-align: left;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.78);
   z-index: 80;
+  /* Out of layout until shown: an invisible-but-positioned bubble near the
+     right edge widened the page and caused sideways scrolling on phones. */
+  display: none;
   opacity: 0;
   transform: translate(calc(-50% + var(--tip-shift, 0px)), 4px);
   pointer-events: none;
-  transition: opacity 0.14s ease, transform 0.14s ease;
+  transition: opacity 0.14s ease, transform 0.14s ease, display 0.14s allow-discrete;
 }
 .term.tip-below::after {
   bottom: auto;
@@ -379,8 +401,18 @@ pre .k { color: var(--leaf); font-weight: 600; }
 .term:hover::after,
 .term:focus::after,
 .term.tip-open::after {
+  display: block;
   opacity: 1;
   transform: translate(calc(-50% + var(--tip-shift, 0px)), 0);
+}
+/* Keep the fade-in where @starting-style is supported (no-op elsewhere). */
+@starting-style {
+  .term:hover::after,
+  .term:focus::after,
+  .term.tip-open::after {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--tip-shift, 0px)), 4px);
+  }
 }
 @media (max-width: 560px) {
   .term::after {

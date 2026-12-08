@@ -4,16 +4,18 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>KEYflower: Post-Quantum Keystore, Peer Identity &amp; Agentic MCP Tunnels</title>
-<meta name="description" content="A zero-dependency, MIT-licensed post-quantum keystore, ML-DSA-87 peer identity and CRL toolkit (ID1-ID5), air-gapped pollination surface, authenticated online ML-KEM-1024 agent pairing (kf pair), stateless blind WebSocket relay, and policy-gated MCP tunnel on Node 24+." />
+<meta name="description" content="A zero-dependency, MIT-licensed post-quantum keystore, ML-DSA-87 peer identity and CRL toolkit, air-gapped pollination, authenticated ML-KEM-1024 agent pairing, blind WebSocket relay, and policy-gated MCP tunnels on Node 24+." />
 <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 <link rel="stylesheet" href="brand.css" />
 <script src="tooltips.js" defer></script>
 <style>
-  /* ---------- Hero: Archival Botanical Lattice + Animated ASCII Snapdragon ---------- */
+  [id] { scroll-margin-top: 72px; }
+
+  /* ---------- Hero ---------- */
   .hero {
     position: relative;
-    min-height: 82vh;
-    max-height: 860px;
+    min-height: 70vh;
+    max-height: 820px;
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
@@ -25,358 +27,297 @@
       #050806;
   }
   .hero-backdrop {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-    z-index: 0;
-    opacity: 0.9;
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 0; opacity: 0.9;
   }
   .hero iframe {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    border: 0;
-    display: block;
-    z-index: 1;
-    mix-blend-mode: screen;
-    opacity: 0.92;
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    border: 0; display: block; z-index: 1;
+    mix-blend-mode: screen; opacity: 0.92;
   }
   .hero::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 2;
-    pointer-events: none;
-    background: linear-gradient(
-      to bottom,
-      rgba(7, 10, 8, 0.25) 0%,
-      rgba(7, 10, 8, 0.15) 42%,
-      rgba(7, 10, 8, 0.84) 76%,
-      var(--bg) 100%
-    );
+    content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+    background: linear-gradient(to bottom, rgba(7, 10, 8, 0.25) 0%, rgba(7, 10, 8, 0.15) 40%, rgba(7, 10, 8, 0.86) 74%, var(--bg) 100%);
   }
   .scroll-note {
-    position: absolute;
-    top: 18px;
-    left: 24px;
-    right: 24px;
-    z-index: 3;
-    display: flex;
-    justify-content: space-between;
-    font-family: var(--font-mono);
-    font-size: 10.5px;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--ink-faint);
-    pointer-events: none;
-  }
-  @media (max-width: 640px) {
-    .scroll-note span:last-child { display: none; }
+    position: absolute; top: 16px; left: 22px; right: 22px; z-index: 3;
+    display: flex; justify-content: space-between;
+    font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.12em;
+    text-transform: uppercase; color: var(--ink-faint); pointer-events: none;
   }
   .hero-copy {
-    position: relative;
-    z-index: 3;
-    max-width: 960px;
-    width: 100%;
-    margin: 0 auto;
-    padding: 96px 24px 44px;
-    text-align: center;
-    pointer-events: none;
+    position: relative; z-index: 3;
+    max-width: 820px; width: 100%;
+    margin: 0 auto; padding: 96px 22px 40px;
+    text-align: center; pointer-events: none;
   }
   .hero-kicker {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font-family: var(--font-mono);
-    font-size: 11px;
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
-    color: var(--leaf);
-    border: 1px solid var(--hairline-leaf);
-    background: rgba(7, 10, 8, 0.78);
-    border-radius: var(--r-xs);
-    padding: 4px 12px;
-    margin-bottom: 18px;
+    display: inline-flex; align-items: center; gap: 8px;
+    font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.16em;
+    text-transform: uppercase; color: var(--leaf);
+    border: 1px solid var(--hairline-leaf); background: rgba(7, 10, 8, 0.78);
+    border-radius: var(--r-xs); padding: 4px 12px; margin-bottom: 16px;
   }
   .mark {
     font-family: var(--font-display);
-    font-size: clamp(44px, 7.6vw, 84px);
-    font-weight: 500;
-    line-height: 1.02;
-    letter-spacing: -0.025em;
-    margin: 0;
-    text-shadow: 0 8px 40px rgba(0, 0, 0, 0.9);
+    font-size: clamp(46px, 7.6vw, 84px);
+    font-weight: 500; line-height: 1.02; letter-spacing: -0.025em;
+    margin: 0; text-shadow: 0 8px 40px rgba(0, 0, 0, 0.9);
   }
   .mark .bud { color: var(--gold); font-style: italic; }
   .tag {
-    margin: 18px auto 0;
-    max-width: 720px;
-    color: var(--ink-body);
-    font-size: clamp(15px, 2vw, 18px);
-    line-height: 1.58;
+    margin: 16px auto 0; max-width: 640px;
+    color: var(--ink); font-size: clamp(16px, 2.1vw, 19px); line-height: 1.5;
     text-shadow: 0 2px 18px rgba(0, 0, 0, 0.9);
   }
-  .cta {
-    margin-top: 26px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    justify-content: center;
+  .tag-sub {
+    margin: 10px auto 0; max-width: 640px;
+    color: var(--ink-body); font-size: clamp(13.5px, 1.6vw, 15px); line-height: 1.6;
+    text-shadow: 0 2px 18px rgba(0, 0, 0, 0.9);
     pointer-events: auto;
   }
+  .install {
+    margin: 20px auto 0;
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 6px 6px 6px 14px;
+    border: 1px solid var(--hairline-strong); border-radius: var(--r-sm);
+    background: rgba(11, 16, 13, 0.9);
+    font-family: var(--font-mono); font-size: 13px;
+    pointer-events: auto;
+  }
+  .install code { color: var(--gold); background: transparent; border: 0; padding: 0; font-size: 13px; }
+  .install-meta { color: var(--ink-faint); font-size: 11px; letter-spacing: 0.06em; }
+  .copy {
+    font: 600 11px/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--ink-body); background: var(--surface-2);
+    border: 1px solid var(--hairline-strong); border-radius: var(--r-xs);
+    padding: 8px 10px; cursor: pointer; min-width: 64px;
+  }
+  .copy:hover, .copy:focus-visible { color: var(--gold); border-color: var(--hairline-gold); outline: none; }
+  .cta {
+    margin-top: 18px; display: flex; flex-wrap: wrap; gap: 10px;
+    justify-content: center; pointer-events: auto;
+  }
   .btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-family: var(--font-mono);
-    font-size: 12px;
-    letter-spacing: 0.05em;
-    border: 1px solid var(--hairline-strong);
-    border-radius: var(--r-sm);
-    padding: 10px 18px;
-    color: var(--ink);
-    background: rgba(11, 16, 13, 0.85);
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    font-family: var(--font-mono); font-size: 12.5px; letter-spacing: 0.04em;
+    border: 1px solid var(--hairline-strong); border-radius: var(--r-sm);
+    padding: 11px 18px; min-height: 44px;
+    color: var(--ink); background: rgba(11, 16, 13, 0.85);
     backdrop-filter: blur(6px);
     transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
   }
   .btn:hover { border-color: var(--gold); color: var(--gold); background: var(--surface-2); text-decoration: none; }
   .btn.primary { border-color: var(--hairline-gold); color: var(--gold); background: rgba(231, 190, 77, 0.14); }
   .btn.primary:hover { border-color: var(--gold); background: rgba(231, 190, 77, 0.24); }
-  .btn.ghost { color: var(--ink-body); }
-  .install-bar {
-    margin: 18px auto 0;
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 8px 14px;
-    padding: 8px 16px;
-    border: 1px solid var(--hairline-strong);
-    border-radius: var(--r-sm);
-    background: rgba(11, 16, 13, 0.88);
-    font-family: var(--font-mono);
-    font-size: 12px;
-    color: var(--ink-body);
-    pointer-events: auto;
+
+  /* ---------- Spec strip ---------- */
+  .spec-strip { border-bottom: 1px solid var(--hairline); background: var(--bg-elev); }
+  .spec-strip-inner {
+    max-width: 1040px; margin: 0 auto; padding: 12px 22px;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 16px;
   }
-  .install-bar code { color: var(--gold); background: transparent; padding: 0; border: 0; }
-  .install-bar .sep { color: var(--ink-faint); }
+  .spec-cell { display: flex; flex-direction: column; gap: 2px; border-left: 1px solid var(--hairline); padding-left: 12px; }
+  .spec-cell .sk { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-faint); }
+  .spec-cell .sv { font-family: var(--font-mono); font-size: 12.5px; color: var(--ink); font-weight: 600; }
+  .spec-cell .sv.gold { color: var(--gold); }
+  .spec-cell .sv.leaf { color: var(--leaf); }
+
+  /* ---------- Layout ---------- */
+  main { max-width: 960px; margin: 0 auto; padding: 40px 22px 56px; }
+  section { margin: 0 0 64px; }
+  h2 { font-size: clamp(25px, 4vw, 34px); line-height: 1.18; margin: 0 0 10px; }
+  h2 .lead { color: var(--leaf); font-style: italic; }
+  .muted { color: var(--ink-muted); }
+  .intro { max-width: 720px; }
+
+  /* ---------- "I want to" jump row ---------- */
+  .jump {
+    display: flex; align-items: center; gap: 8px;
+    margin: 0 0 48px; padding: 2px 0 6px;
+    overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  .jump::-webkit-scrollbar { display: none; }
+  .jump-lbl {
+    flex: 0 0 auto; font-family: var(--font-mono); font-size: 11px;
+    letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-faint);
+  }
+  .jump a {
+    flex: 0 0 auto; white-space: nowrap;
+    font-family: var(--font-mono); font-size: 12px; color: var(--ink-body);
+    border: 1px solid var(--hairline-strong); border-radius: 999px;
+    padding: 8px 14px; background: var(--surface);
+  }
+  .jump a:hover { color: var(--gold); border-color: var(--hairline-gold); text-decoration: none; }
+
+  /* ---------- FIG. 01 ---------- */
+  .schematic-box {
+    margin: 22px 0 26px; padding: 16px 18px 12px;
+    background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-md);
+  }
+  .schematic-head {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+    padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--hairline);
+    font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.12em;
+    text-transform: uppercase; color: var(--ink-muted);
+  }
+  .schematic-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .schematic-box svg { width: 100%; height: auto; display: block; }
+  .swipe-hint { display: none; font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-faint); margin-top: 6px; }
+
+  /* ---------- Use-case accordion ---------- */
+  .uc-list { display: grid; gap: 10px; }
+  details.uc {
+    border: 1px solid var(--hairline); border-radius: var(--r-md);
+    background: var(--surface); transition: border-color 0.15s ease;
+  }
+  details.uc:hover, details.uc[open] { border-color: var(--hairline-strong); }
+  details.uc > summary {
+    list-style: none; cursor: pointer;
+    display: grid; grid-template-columns: auto 1fr auto; gap: 0 12px; align-items: start;
+    padding: 14px 16px;
+  }
+  details.uc > summary::-webkit-details-marker { display: none; }
+  details.uc > summary:focus-visible { outline: 1px solid var(--gold); outline-offset: -1px; border-radius: var(--r-md); }
+  .uc-num { font-family: var(--font-mono); color: var(--gold); font-size: 12.5px; padding-top: 3px; }
+  .uc-title { display: block; font-size: 15.5px; font-weight: 600; color: var(--ink); line-height: 1.35; }
+  .uc-rep { display: block; margin-top: 3px; font-size: 13.5px; color: var(--ink-muted); line-height: 1.5; }
+  .uc-rep i { font-style: normal; font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold); margin-right: 4px; }
+  .uc-chev {
+    width: 9px; height: 9px; margin: 7px 4px 0 0;
+    border-right: 1.5px solid var(--ink-muted); border-bottom: 1.5px solid var(--ink-muted);
+    transform: rotate(45deg); transition: transform 0.18s ease;
+  }
+  details.uc[open] .uc-chev { transform: rotate(225deg); margin-top: 11px; }
+  .uc-body { padding: 0 16px 16px 44px; }
+  .uc-body p { margin: 0 0 10px; font-size: 14.5px; }
+  .uc-cmd { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-muted); }
+  .uc-cmd code { overflow-wrap: anywhere; }
+
+  /* ---------- Quick start tabs ---------- */
+  .qs-install { margin: 14px 0 0; font-family: var(--font-mono); font-size: 12px; color: var(--ink-muted); }
+  .qs-install code { font-size: 12px; }
+  .tabs {
+    display: flex; gap: 2px; margin-top: 18px;
+    overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--hairline);
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    flex: 0 0 auto; white-space: nowrap; cursor: pointer;
+    font: 600 11.5px/1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--ink-muted); background: none; border: 0; border-bottom: 2px solid transparent;
+    padding: 12px 12px 11px; margin-bottom: -1px;
+  }
+  .tab:hover { color: var(--ink); }
+  .tab[aria-selected="true"] { color: var(--gold); border-bottom-color: var(--gold); }
+  .tab:focus-visible { outline: 1px solid var(--gold); outline-offset: -2px; }
+  .tabpanel { position: relative; }
+  .tabpanel pre { margin: 0; border-top-left-radius: 0; border-top-right-radius: 0; padding-right: 86px; }
+  .tabpanel .copy { position: absolute; top: 10px; right: 10px; }
+  .qs-note { margin-top: 12px; font-size: 13.5px; }
+
+  /* ---------- Security ---------- */
+  .duo { display: grid; gap: 16px; margin-top: 20px; }
+  @media (min-width: 760px) { .duo { grid-template-columns: 1fr 1fr; } }
+  .panel { border: 1px solid var(--hairline); border-radius: var(--r-md); padding: 18px 20px; background: var(--surface); }
+  .panel h3 {
+    margin: 0 0 12px; font-family: var(--font-mono); font-size: 11.5px; font-weight: 600;
+    letter-spacing: 0.14em; text-transform: uppercase; color: var(--leaf);
+  }
+  .points { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+  .points li { font-size: 14px; color: var(--ink-body); line-height: 1.55; }
+  .points b { display: block; color: var(--ink); font-size: 14.5px; margin-bottom: 1px; }
+  .cnsa { margin-top: 16px; font-size: 14px; }
+  .caveats {
+    margin-top: 16px; border: 1px solid var(--hairline-gold); border-left: 3px solid var(--gold);
+    border-radius: var(--r-md); padding: 16px 20px;
+    background: linear-gradient(135deg, rgba(231, 190, 77, 0.06), rgba(16, 22, 18, 0.94));
+  }
+  .caveats h3 {
+    margin: 0 0 8px; font-family: var(--font-mono); font-size: 11.5px; font-weight: 600;
+    color: var(--gold); letter-spacing: 0.14em; text-transform: uppercase;
+  }
+  .caveats ul { margin: 0; padding-left: 18px; color: var(--ink-body); font-size: 14px; }
+  .caveats li { margin: 6px 0; }
+  details.more {
+    margin-top: 16px; border: 1px solid var(--hairline); border-radius: var(--r-md); background: var(--surface);
+  }
+  details.more > summary {
+    cursor: pointer; padding: 14px 18px; font-size: 14.5px; font-weight: 600; color: var(--ink);
+  }
+  details.more > summary::marker { color: var(--gold); }
+  details.more .more-body { padding: 0 18px 14px; }
+  details.more .more-body p { font-size: 14px; margin: 0 0 10px; }
+
+  /* ---------- Proof ---------- */
   .score-table {
-    width: 100%;
-    border-collapse: collapse;
-    margin-top: 18px;
-    font-size: 13.5px;
-    background: var(--surface);
-    border: 1px solid var(--hairline);
-    border-radius: var(--r-md);
-    overflow: visible;
+    width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13.5px;
+    background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-md);
   }
-  .score-table th, .score-table td {
-    padding: 11px 14px;
-    text-align: left;
-    border-bottom: 1px solid var(--hairline);
-    vertical-align: top;
-  }
+  .score-table th, .score-table td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--hairline); vertical-align: top; }
   .score-table th {
-    font-family: var(--font-mono);
-    font-size: 10.5px;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--ink-muted);
-    background: var(--bg-elev);
+    font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--ink-muted); background: var(--bg-elev);
   }
   .score-table tr:last-child td { border-bottom: 0; }
   .score-table .pillar { font-family: var(--font-mono); font-size: 11.5px; color: var(--gold); white-space: nowrap; }
   .score-table .val { font-family: var(--font-mono); font-size: 12.5px; color: var(--leaf); font-weight: 600; }
+  .verify { margin-top: 26px; }
+  .verify h3 { margin: 0 0 10px; font-family: var(--font-sans); font-size: 16px; font-weight: 600; }
+  .docs { margin-top: 12px; font-size: 13.5px; }
+  .qs-install code, .docs code, .uc-rep code { white-space: nowrap; }
 
-  /* ---------- Cryptographic Spec Strip ---------- */
-  .spec-strip {
-    border-bottom: 1px solid var(--hairline);
-    background: var(--bg-elev);
-  }
-  .spec-strip-inner {
-    max-width: 1040px;
-    margin: 0 auto;
-    padding: 12px 24px;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
-    gap: 10px 16px;
-  }
-  .spec-cell {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    border-left: 1px solid var(--hairline);
-    padding-left: 12px;
-  }
-  .spec-cell .sk {
-    font-family: var(--font-mono);
-    font-size: 10px;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--ink-faint);
-  }
-  .spec-cell .sv {
-    font-family: var(--font-mono);
-    font-size: 12.5px;
-    color: var(--ink);
-    font-weight: 600;
-  }
-  .spec-cell .sv.gold { color: var(--gold); }
-  .spec-cell .sv.leaf { color: var(--leaf); }
-
-  /* ---------- Editorial Monograph Main ---------- */
-  main { max-width: 960px; margin: 0 auto; padding: 64px 24px 80px; }
-  section { margin: 0 0 72px; }
-  h2 {
-    font-size: clamp(26px, 4vw, 36px);
-    line-height: 1.18;
-    margin: 0 0 12px;
-  }
-  h2 .lead { color: var(--leaf); font-style: italic; }
-  .muted { color: var(--ink-muted); }
-
-  /* ---------- Architectural Protocol Schematic (FIG. 01) ---------- */
-  .schematic-box {
-    margin: 26px 0 34px;
-    padding: 18px 20px 14px;
-    background: var(--surface);
-    border: 1px solid var(--hairline);
-    border-radius: var(--r-md);
-  }
-  .schematic-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 10px;
-    padding-bottom: 10px;
-    margin-bottom: 12px;
-    border-bottom: 1px solid var(--hairline);
-    font-family: var(--font-mono);
-    font-size: 11px;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--ink-muted);
-  }
-  .schematic-box svg { width: 100%; height: auto; display: block; }
-
-  /* ---------- Feature Replacement Catalog ---------- */
-  .replace-list {
-    list-style: none;
-    margin: 22px 0 0;
-    padding: 0;
-    display: grid;
-    gap: 14px;
-  }
-  .replace-list li {
-    border: 1px solid var(--hairline);
-    border-radius: var(--r-md);
-    padding: 18px 20px;
-    background: var(--surface);
+  /* ---------- Explore ---------- */
+  .explore { display: grid; gap: 12px; margin-top: 18px; }
+  @media (min-width: 760px) { .explore { grid-template-columns: repeat(3, 1fr); } }
+  .explore a {
+    display: block; border: 1px solid var(--hairline); border-radius: var(--r-md);
+    padding: 16px 18px; background: var(--surface); color: var(--ink-body);
     transition: border-color 0.15s ease;
   }
-  .replace-list li:hover { border-color: var(--hairline-strong); }
-  .replace-head {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 8px 14px;
-    padding-bottom: 10px;
-    margin-bottom: 10px;
-    border-bottom: 1px solid rgba(216, 226, 214, 0.07);
-  }
-  .replace-head h3 {
-    margin: 0;
-    font-family: var(--font-sans);
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--ink);
-  }
-  .replace-num {
-    font-family: var(--font-mono);
-    color: var(--gold);
-    font-size: 12.5px;
-    margin-right: 6px;
-  }
-  .replace-cmd { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-muted); }
-  .replace-row { margin: 7px 0 0; font-size: 14.5px; color: var(--ink-body); }
-  .replace-row .lbl {
-    font-family: var(--font-mono);
-    font-size: 11.5px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--leaf);
-    font-weight: 600;
-    margin-right: 6px;
-  }
-  .replace-row .lbl.alt { color: var(--gold); }
+  .explore a:hover { border-color: var(--hairline-gold); text-decoration: none; }
+  .explore b { display: block; color: var(--gold); font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 4px; }
+  .explore span { font-size: 14px; }
+  .flower-note { margin-top: 12px; font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-faint); }
 
-  /* ---------- Structured Lists & Cards ---------- */
-  .garden {
-    list-style: none;
-    margin: 18px 0 0;
-    padding: 0;
-    display: grid;
-    gap: 12px;
-  }
-  .garden li {
-    border: 1px solid var(--hairline);
-    border-radius: var(--r-md);
-    padding: 15px 18px;
-    background: var(--surface);
-    font-size: 14.5px;
-    color: var(--ink-body);
+  /* ---------- Phones ---------- */
+  @media (max-width: 640px) {
+    .hero { min-height: 0; }
+    .hero-copy { padding: 64px 18px 28px; }
+    .scroll-note { left: 18px; right: 18px; }
+    .scroll-note span:last-child { display: none; }
+    .hero-kicker { font-size: 10px; letter-spacing: 0.12em; padding: 3px 10px; }
+    .install { display: flex; width: 100%; justify-content: space-between; }
+    .install-meta { display: none; }
+    .cta .btn { flex: 1 1 0; padding: 11px 10px; }
+    .spec-strip-inner { padding: 12px 18px; grid-template-columns: 1fr 1fr; }
+    .spec-cell:last-child { grid-column: 1 / -1; }
+    .spec-cell .sv { font-size: 11.5px; }
+    .verify pre { font-size: 11.5px; padding: 13px 14px; }
+    main { padding: 28px 16px 40px; }
+    section { margin-bottom: 52px; }
+    .jump { margin: 0 -16px 36px; padding: 2px 16px 6px; }
+    .schematic-box { padding: 14px 12px 10px; }
+    .schematic-head span:last-child { display: none; }
+    .schematic-scroll svg { min-width: 680px; }
+    .swipe-hint { display: block; }
+    details.uc > summary { padding: 13px 14px; gap: 0 10px; }
+    .uc-body { padding: 0 14px 14px 14px; }
+    .uc-title { font-size: 15px; }
+    .tabpanel pre { font-size: 11.5px; padding: 14px 14px 14px 14px; padding-top: 50px; }
+    .panel { padding: 16px; }
+    .caveats { padding: 14px 16px; }
+    .score-table thead { display: none; }
+    .score-table, .score-table tbody, .score-table tr, .score-table td { display: block; width: 100%; }
+    .score-table tr { padding: 12px 14px; border-bottom: 1px solid var(--hairline); }
+    .score-table tr:last-child { border-bottom: 0; }
+    .score-table td { padding: 0; border: 0; }
+    .score-table td + td { margin-top: 3px; }
+    .score-table .pillar { font-size: 10.5px; letter-spacing: 0.08em; }
   }
 
-  .lessons { display: grid; gap: 16px; }
-  @media (min-width: 700px) { .lessons { grid-template-columns: 1fr 1fr; } }
-  .card {
-    border: 1px solid var(--hairline);
-    border-radius: var(--r-md);
-    padding: 20px;
-    background: var(--surface);
-  }
-  .card h3 {
-    margin: 0 0 10px;
-    font-family: var(--font-sans);
-    font-size: 15.5px;
-    font-weight: 600;
-    color: var(--ink);
-  }
-  .card .n { font-family: var(--font-mono); color: var(--gold); font-size: 13px; margin-right: 4px; }
-  .card p { margin: 0; font-size: 14px; }
-
-  .caveats {
-    margin-top: 20px;
-    border: 1px solid var(--hairline-gold);
-    border-left: 3px solid var(--gold);
-    border-radius: var(--r-md);
-    padding: 18px 20px;
-    background: linear-gradient(135deg, rgba(231, 190, 77, 0.06), rgba(16, 22, 18, 0.94));
-  }
-  .caveats h3 {
-    margin: 0 0 10px;
-    font-family: var(--font-mono);
-    font-size: 11.5px;
-    color: var(--gold);
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-  }
-  .caveats ul { margin: 0; padding-left: 18px; color: var(--ink-body); font-size: 14px; }
-  .caveats li { margin: 7px 0; }
-
-  .flower-note {
-    margin-top: 12px;
-    font-family: var(--font-mono);
-    font-size: 11.5px;
-    color: var(--ink-faint);
-  }
-
-  @media (pointer: coarse) { .hero iframe, .stem iframe { pointer-events: none; } }
+  @media (pointer: coarse) { .hero iframe { pointer-events: none; } }
+  @media (prefers-reduced-motion: reduce) { .uc-chev { transition: none; } }
 </style>
 </head>
 <body>
@@ -445,33 +386,29 @@
 
     <div class="scroll-note">
       <span>SPECIMEN // KEYFLOWER V2</span>
-      <span>CLICK BLOOM TO REPLAY · SCROLL TO READ</span>
+      <span>CLICK BLOOM TO REPLAY</span>
     </div>
 
     <div class="hero-copy">
-      <div class="hero-kicker">Zero-Dependency Post-Quantum Keystore, Identity &amp; Agent Tunnels · MIT</div>
+      <div class="hero-kicker">Post-quantum · Zero dependencies · MIT</div>
       <h1 class="mark">KEY<span class="bud">flower</span></h1>
-      <p class="tag">One zero-dependency, <span class="term" tabindex="0" data-tip="Still safe against a future large quantum computer, which would break today's RSA, ECC, and Diffie-Hellman handshakes.">post-quantum</span>
-        CLI and ESM library on Node 24+ that replaces <span class="term" tabindex="0" data-tip="GNU Privacy Guard: the classic command-line tool for PGP file encryption and signing. Most GPG keys rely on RSA or ECC, which quantum computers can break.">GPG</span> file encryption, PGP/SSH
-        keys and <span class="term" tabindex="0" data-tip="Certificate Revocation Lists: lists of cancelled or compromised keys that peers check before trusting an identity.">CRLs</span>, complex <span class="term" tabindex="0" data-tip="Mutual TLS: two-way encrypted connections where both sides prove identity with X.509 certificates, usually requiring a certificate authority.">mTLS</span> agent tunnels, and static secrets: lock keys
-        to <span class="term" tabindex="0" data-tip="Trusted Platform Module 2.0: a dedicated security chip built into modern motherboards that seals keys to one physical machine.">TPM 2.0</span>, pair across air gaps or behind <span class="term" tabindex="0" data-tip="Network Address Translation: the router layer that hides home or cloud machines behind private IPs so they cannot easily accept inbound connections.">NAT</span> over a stateless blind
-        WebSocket relay, and run policy-gated AI agent and <span class="term" tabindex="0" data-tip="Model Context Protocol: the JSON-RPC protocol AI hosts use to talk to local or remote tool servers over stdio, sockets, or HTTP.">MCP</span> channels with zero
-        cloud or certificate authorities.</p>
-      <div class="install-bar" aria-label="Quick install commands">
-        <span><code>npm i -g keyflower</code></span>
-        <span class="sep">·</span>
-        <span><code>npx keyflower help</code></span>
-        <span class="sep">·</span>
-        <span><code>npm i keyflower</code></span>
-        <span class="sep">·</span>
-        <span>Node 24+ · MIT</span>
+      <p class="tag"><span class="term" tabindex="0" data-tip="Still safe against a future large quantum computer, which would break today's RSA, ECC, and Diffie-Hellman handshakes.">Post-quantum</span>
+        encryption, identity and AI-agent tunnels in one zero-dependency CLI for
+        Node 24+. No cloud, no certificate authority.</p>
+      <p class="tag-sub">Replaces <span class="term" tabindex="0" data-tip="GNU Privacy Guard: the classic command-line tool for PGP file encryption and signing. Most GPG keys rely on RSA or ECC, which quantum computers can break.">GPG</span>,
+        PGP/SSH keys, <span class="term" tabindex="0" data-tip="Certificate Revocation Lists: lists of cancelled or compromised keys that peers check before trusting an identity.">CRLs</span> and
+        <span class="term" tabindex="0" data-tip="Mutual TLS: two-way encrypted connections where both sides prove identity with X.509 certificates, usually requiring a certificate authority.">mTLS</span>
+        plumbing, locks keys to <span class="term" tabindex="0" data-tip="Trusted Platform Module 2.0: a dedicated security chip built into modern motherboards that seals keys to one physical machine.">TPM 2.0</span>,
+        and runs policy-gated <span class="term" tabindex="0" data-tip="Model Context Protocol: the JSON-RPC protocol AI hosts use to talk to local or remote tool servers over stdio, sockets, or HTTP.">MCP</span>
+        tunnels from behind <span class="term" tabindex="0" data-tip="Network Address Translation: the router layer that hides home or cloud machines behind private IPs so they cannot easily accept inbound connections.">NAT</span>.</p>
+      <div class="install" aria-label="Install command">
+        <code>npm i -g keyflower</code>
+        <span class="install-meta">Node 24+ · MIT</span>
+        <button type="button" class="copy" data-copy="npm i -g keyflower" aria-label="Copy install command">Copy</button>
       </div>
       <div class="cta">
-        <a class="btn primary" href="#what-it-replaces">What it replaces &rarr;</a>
-        <a class="btn" href="#agent-comms">Agent &amp; MCP tunnels &rarr;</a>
-        <a class="btn" href="#benchmarks">Benchmark scorecard &rarr;</a>
-        <a class="btn ghost" href="garden.html">Garden topology &rarr;</a>
-        <a class="btn ghost" href="pollinate.html">Pollination demo &rarr;</a>
+        <a class="btn primary" href="#quick-start">Quick start &rarr;</a>
+        <a class="btn" href="#what-it-replaces">What it replaces &rarr;</a>
       </div>
     </div>
   </header>
@@ -487,23 +424,31 @@
   </div>
 
   <main>
-    <section id="what-it-replaces">
-      <p class="kicker">In plain English</p>
-      <h2>What each feature <span class="lead">replaces (and how)</span></h2>
-      <p>KEYflower uses a botanical metaphor for key lifecycles (a "flower" is an
-        encrypted keyfile, "pollen" is a pairing bundle, a "garden" is a
-        multi-agent workspace). Underneath the theme, every feature is a
-        concrete, zero-dependency replacement for everyday security plumbing
-        built on Node 24's native <b>AES-256-GCM</b>,
-        <b><span class="term" tabindex="0" data-tip="HMAC-based Key Derivation Function on SHA-384: stretches and separates raw secret bytes into independent, full-strength keys for each purpose.">HKDF-SHA384</span></b>,
-        <b>ML-KEM-1024</b>, and <b>ML-DSA-87</b>.</p>
+    <nav class="jump" aria-label="Jump to a use case">
+      <span class="jump-lbl">I want to</span>
+      <a href="#uc-agents">secure AI agents</a>
+      <a href="#uc-files">encrypt files</a>
+      <a href="#uc-identity">sign &amp; verify peers</a>
+      <a href="#uc-pairing">pair offline devices</a>
+      <a href="#uc-garden">isolate tenants</a>
+    </nav>
 
-      <!-- FIG. 01: Precision SVG Protocol Architecture Diagram -->
+    <!-- ===================== What it replaces ===================== -->
+    <section id="what-it-replaces">
+      <p class="kicker">What it replaces</p>
+      <h2>Nine security chores, <span class="lead">one tool</span></h2>
+      <p class="intro">A <i>flower</i> is an encrypted keyfile, <i>pollen</i> is a
+        pairing bundle, a <i>garden</i> is a multi-agent workspace. Under the theme,
+        everything runs on Node 24's native AES-256-GCM,
+        <span class="term" tabindex="0" data-tip="HMAC-based Key Derivation Function on SHA-384: stretches and separates raw secret bytes into independent, full-strength keys for each purpose.">HKDF-SHA384</span>,
+        ML-KEM-1024 and ML-DSA-87. Tap a row for how it works.</p>
+
       <div class="schematic-box plate">
         <div class="schematic-head">
-          <span>FIG. 01 // Dual Bootstrap, Key Lifecycle, Channels &amp; Identity</span>
+          <span>FIG. 01 // Bootstrap, keystore, channels, identity</span>
           <span>14 Domain-Separated ML-DSA-87 Contexts</span>
         </div>
+        <div class="schematic-scroll">
         <svg viewBox="0 0 880 220" role="img" aria-label="KEYflower 4-plane cryptographic architecture diagram" fill="none">
           <defs>
             <marker id="kf-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
@@ -566,525 +511,446 @@
           <text x="692" y="160" fill="#e09346" font-family="ui-monospace, Menlo, monospace" font-size="10">Fail-closed revoked.json</text>
           <text x="692" y="176" fill="#626d61" font-family="ui-monospace, Menlo, monospace" font-size="9.5">Dual-signed key rotate</text>
         </svg>
+        </div>
+        <div class="swipe-hint" aria-hidden="true">Swipe to see all four planes &rarr;</div>
       </div>
 
-      <ul class="replace-list">
-        <li>
-          <div class="replace-head">
-            <h3><span class="replace-num">01</span> Local file &amp; secret encryption</h3>
-            <span class="replace-cmd"><code>kf plant</code> · <code>kf encrypt</code> / <code>kf decrypt</code> · <code>kf storage</code></span>
+      <div class="uc-list">
+        <details class="uc" id="uc-files">
+          <summary>
+            <span class="uc-num">01</span>
+            <span><span class="uc-title">Local file &amp; secret encryption</span>
+              <span class="uc-rep"><i>Replaces</i>gpg, age, OpenSSL <code>enc</code> scripts, plaintext <code>.env</code> and key files</span></span>
+            <span class="uc-chev" aria-hidden="true"></span>
+          </summary>
+          <div class="uc-body">
+            <p>Keys live in one passphrase-protected <code>0600</code> file
+              (<span class="term" tabindex="0" data-tip="Password-Based Key Derivation Function 2 (NIST SP 800-132): intentionally slow stretching that makes offline passphrase guessing expensive.">PBKDF2-HMAC-SHA384</span>
+              + AES-256-GCM, written atomically). Each file gets its own key from a
+              stable storage keyring on a 365-day rotation, so growing the flower
+              never locks you out of old files. Add <code>--epoch</code> for files
+              that should become unreadable after the next rotation.</p>
+            <p class="uc-cmd"><code>kf plant</code> · <code>kf encrypt</code> / <code>kf decrypt</code> · <code>kf storage</code></p>
           </div>
-          <p class="replace-row"><span class="lbl alt">Replaces</span> <code>gpg</code> symmetric/keyfile encryption, <code>age</code>, OpenSSL <code>enc</code> scripts, or unencrypted <code>.env</code> and key files on disk.</p>
-          <p class="replace-row"><span class="lbl">How</span> Locks your keys inside one passphrase-protected <code>0600</code> file (<span class="term" tabindex="0" data-tip="Password-Based Key Derivation Function 2 (NIST SP 800-132): intentionally slow stretching that makes offline passphrase guessing expensive.">PBKDF2-HMAC-SHA384</span> + AES-256-GCM, written atomically). Each file gets its own AES-256-GCM key derived from a stable storage keyring (365-day rotation schedule), so rotating session keys never locks you out of saved files. Add <code>--epoch</code> when you want a disposable file to become permanently unreadable after the next key rotation.</p>
-        </li>
+        </details>
 
-        <li>
-          <div class="replace-head">
-            <h3><span class="replace-num">02</span> Hardware device locking (TPM 2.0)</h3>
-            <span class="replace-cmd"><code>kf plant --bind</code> · <code>kf bind</code> / <code>kf unbind</code></span>
+        <details class="uc" id="uc-tpm">
+          <summary>
+            <span class="uc-num">02</span>
+            <span><span class="uc-title">Hardware device locking (TPM 2.0)</span>
+              <span class="uc-rep"><i>Replaces</i>keyfiles that work anywhere once stolen, or a smartcard just to tie a key to one host</span></span>
+            <span class="uc-chev" aria-hidden="true"></span>
+          </summary>
+          <div class="uc-body">
+            <p>Wraps the flower's secrets under a 256-bit key sealed to the
+              machine's TPM 2.0 chip, on top of the passphrase, so you don't need
+              external <span class="term" tabindex="0" data-tip="Hardware Security Modules: dedicated tamper-resistant appliances or USB security devices used to store private keys off normal disks.">HSMs</span>.
+              A stolen file plus passphrase still refuses to open on another
+              computer. <code>--recovery</code> writes an offline passphrase-only
+              backup.</p>
+            <p class="uc-cmd"><code>kf plant --bind</code> · <code>kf bind</code> / <code>kf unbind</code></p>
           </div>
-          <p class="replace-row"><span class="lbl alt">Replaces</span> Copyable private keyfiles that work on any machine if stolen, or external <span class="term" tabindex="0" data-tip="Hardware Security Modules: dedicated tamper-resistant appliances or USB security devices used to store private keys off normal disks.">HSMs</span> and smartcards just to tie a key to one Linux host.</p>
-          <p class="replace-row"><span class="lbl">How</span> Wraps your secret keys under a 256-bit key sealed directly to your Linux machine's TPM 2.0 chip on top of your passphrase. Even if someone steals both the file and passphrase, it refuses to unlock on another computer. Pass <code>--recovery</code> to save an offline passphrase-only backup.</p>
-        </li>
+        </details>
 
-        <li>
-          <div class="replace-head">
-            <h3><span class="replace-num">03</span> Post-quantum peer identity, signing, proofs &amp; local CRL (ID1-ID5)</h3>
-            <span class="replace-cmd"><code>kf id export|trust|sign|verify|prove|revoke|rotate|crl</code></span>
+        <details class="uc" id="uc-identity">
+          <summary>
+            <span class="uc-num">03</span>
+            <span><span class="uc-title">Post-quantum identity, signing &amp; revocation (ID1-ID5)</span>
+              <span class="uc-rep"><i>Replaces</i>PGP keys and GPG signatures, SSH <code>known_hosts</code>, custom challenge auth, X.509 CRLs</span></span>
+            <span class="uc-chev" aria-hidden="true"></span>
+          </summary>
+          <div class="uc-body">
+            <p>Zero-secret <b>ML-DSA-87</b> (FIPS 204) identity cards and a
+              <code>0600</code> trust store of <code>@alias</code> pins scoped to
+              <code>pollen</code>, <code>tunnel</code>, <code>sign</code> or
+              <code>auth</code>, with no silent
+              <span class="term" tabindex="0" data-tip="Trust On First Use: automatically trusting whatever key a peer presents on first contact. KEYflower refuses silent TOFU and requires explicit fingerprint pinning.">TOFU</span>.
+              Sign artifacts as detached signature files, prove key possession with
+              single-use challenges, rotate with dual-signed certificates, and revoke
+              through a fail-closed local CRL that every <code>kf</code> command
+              checks.</p>
+            <p class="uc-cmd"><code>kf id export|trust|sign|verify|prove|revoke|rotate|crl</code></p>
           </div>
-          <p class="replace-row"><span class="lbl alt">Replaces</span> PGP public keys (<code>.asc</code>), detached GPG signatures, SSH <code>known_hosts</code>, custom challenge-response auth, and self-signed X.509 CRL setups.</p>
-          <p class="replace-row"><span class="lbl">How</span> Ships the full <b>ML-DSA-87</b> (FIPS 204) peer identity stack: zero-secret public ID cards (<code>0644</code>), a <code>0600</code> local trust store (<code>trusted.json</code>) with canonical <code>@alias</code> scopes (<code>pollen</code>, <code>tunnel</code>, <code>sign</code>, <code>auth</code>) and silent-<span class="term" tabindex="0" data-tip="Trust On First Use: automatically trusting whatever key a peer presents on first contact. KEYflower refuses silent TOFU and requires explicit fingerprint pinning.">TOFU</span> refusal, streaming SHA-384 detached artifact signatures (<code>*.kfsig</code>), single-use nonce challenge-response proofs of possession, dual-signed key rotation (<code>kf id rotate</code>), and a self-authenticating fail-closed local CRL (<code>revoked.json</code>) enforced automatically across every <code>kf</code> command.</p>
-        </li>
+        </details>
 
-        <li>
-          <div class="replace-head">
-            <h3><span class="replace-num">04</span> Air-gapped &amp; online post-quantum key pairing</h3>
-            <span class="replace-cmd"><code>kf pollen</code> / <code>pollinate</code> · <code>kf pair</code> · <a href="pollinate.html">pollinate.html</a></span>
+        <details class="uc" id="uc-pairing">
+          <summary>
+            <span class="uc-num">04</span>
+            <span><span class="uc-title">Air-gapped &amp; online key pairing</span>
+              <span class="uc-rep"><i>Replaces</i>classical key-exchange handshakes, key servers, secrets pasted into chat</span></span>
+            <span class="uc-chev" aria-hidden="true"></span>
+          </summary>
+          <div class="uc-body">
+            <p>Air-gapped devices swap signed pollen bundles out of band: USB,
+              animated QR <span class="term" tabindex="0" data-tip="Rateless erasure coding (Luby Transform): streams endless mixed droplets so the receiver rebuilds the whole payload from any ~K frames, even if frames are dropped.">fountain codes</span>,
+              serverless LAN <span class="term" tabindex="0" data-tip="Web Real-Time Communication: direct peer-to-peer browser data channels that cross a local Wi-Fi or LAN without a cloud server.">WebRTC</span>,
+              or sound via <span class="term" tabindex="0" data-tip="A tiny data-over-sound audio codec that sends bytes from a speaker to a microphone so air-gapped devices can pair with no camera or network.">GGwave</span>.
+              Online agents never send pollen: they share public
+              <code>*.id.json</code> cards and run a 3-message authenticated
+              <b>ML-KEM-1024</b> handshake over a blind relay. Either way there is
+              no <span class="term" tabindex="0" data-tip="The classic way two parties agree on a shared key over an open line. A quantum computer can break it, so KEYflower avoids it.">Diffie-Hellman</span>
+              traffic to harvest.</p>
+            <p class="uc-cmd"><code>kf pollen</code> · <code>kf pollinate</code> · <code>kf pair</code> · <a href="pollinate.html">pollinate.html</a></p>
           </div>
-          <p class="replace-row"><span class="lbl alt">Replaces</span> Classical <span class="term" tabindex="0" data-tip="The classic way two parties agree on a shared key over an open line. A quantum computer can break it, so KEYflower avoids it.">Diffie-Hellman</span> handshakes, trusted key-exchange servers, or pasting shared secrets over chat or email.</p>
-          <p class="replace-row"><span class="lbl">How</span> For <b>air-gapped</b> devices, swap signed <code>0600</code> pollen bundles out of band via USB/pipes, Animated QR <span class="term" tabindex="0" data-tip="Rateless erasure coding (Luby Transform): streams endless mixed droplets so the receiver rebuilds the whole payload from any ~K frames, even if frames are dropped.">fountain codes</span>, serverless LAN <span class="term" tabindex="0" data-tip="Web Real-Time Communication: direct peer-to-peer browser data channels that cross a local Wi-Fi or LAN without a cloud server.">WebRTC</span> (paste or QR signaling), or acoustic sound (<span class="term" tabindex="0" data-tip="A tiny data-over-sound audio codec that sends bytes from a speaker to a microphone so air-gapped devices can pair with no camera or network.">GGwave</span>). For <b>online agents behind NAT</b>, never send pollen over a network: share public <code>*.id.json</code> cards and run <code>kf pair</code> (a 3-message ML-DSA-87 authenticated ephemeral <b>ML-KEM-1024</b> handshake) over a blind relay. Zero classical DH traffic to harvest in either mode.</p>
-        </li>
+        </details>
 
-        <li>
-          <div class="replace-head">
-            <h3><span class="replace-num">05</span> Self-healing encrypted messaging</h3>
-            <span class="replace-cmd"><code>kf chat start|send|recv|live</code></span>
+        <details class="uc" id="uc-chat">
+          <summary>
+            <span class="uc-num">05</span>
+            <span><span class="uc-title">Self-healing encrypted messaging</span>
+              <span class="uc-rep"><i>Replaces</i>PGP messages, manual gpg paste workflows, cloud chat relays</span></span>
+            <span class="uc-chev" aria-hidden="true"></span>
+          </summary>
+          <div class="uc-body">
+            <p>A Signal-style
+              <span class="term" tabindex="0" data-tip="A two-party protocol that advances a symmetric key on every message (forward secrecy) and runs a fresh asymmetric key exchange on every reply (self-healing after a leak).">double ratchet</span>
+              on ML-KEM-1024 and AES-256-GCM, with optional <code>--hybrid</code>
+              <span class="term" tabindex="0" data-tip="A fast classical elliptic-curve key exchange. Added only as an opt-in extra layer concatenated alongside ML-KEM-1024 so sessions survive a break of either one.">X25519</span>.
+              Every message uses a one-time key for
+              <span class="term" tabindex="0" data-tip="Stealing today's key still cannot unlock yesterday's messages because prior keys are erased after use.">forward secrecy</span>,
+              and every reply runs a fresh post-quantum encapsulation, so a leaked
+              session heals after one clean round trip. One line in, one line out:
+              pipe it over ssh, <code>nc</code> or files.</p>
+            <p class="uc-cmd"><code>kf chat start|send|recv|live</code></p>
           </div>
-          <p class="replace-row"><span class="lbl alt">Replaces</span> PGP-encrypted messages (no <span class="term" tabindex="0" data-tip="Stealing today's key still cannot unlock yesterday's messages because prior keys are erased after use.">forward secrecy</span>), manual <code>gpg</code> paste workflows, or cloud chat relays for piping encrypted text over SSH, <code>nc</code>, or files.</p>
-          <p class="replace-row"><span class="lbl">How</span> Runs a Signal-style <span class="term" tabindex="0" data-tip="A two-party protocol that advances a symmetric key on every message (forward secrecy) and runs a fresh asymmetric key exchange on every reply (self-healing after a leak).">double ratchet</span> built on <b>ML-KEM-1024</b> and <b>AES-256-GCM</b> (plus optional <code>--hybrid</code> <span class="term" tabindex="0" data-tip="A fast classical elliptic-curve key exchange. Added only as an opt-in extra layer concatenated alongside ML-KEM-1024 so sessions survive a break of either one.">X25519</span>). Every message uses a fresh one-time key, and every reply runs a new post-quantum key encapsulation so a leaked session heals itself after one clean round trip.</p>
-        </li>
+        </details>
 
-        <li>
-          <div class="replace-head">
-            <h3><span class="replace-num">06</span> Drop-in encrypted AI agent, MCP tunnels &amp; zero-trust relay</h3>
-            <span class="replace-cmd"><code>kf mcp serve|connect</code> · <code>kf tunnel</code> · <code>kf relay serve</code></span>
+        <details class="uc" id="uc-agents">
+          <summary>
+            <span class="uc-num">06</span>
+            <span><span class="uc-title">Encrypted AI agent &amp; MCP tunnels</span>
+              <span class="uc-rep"><i>Replaces</i>plaintext MCP pipes, SSH port-forwards, NAT punch servers, mTLS/CA setups</span></span>
+            <span class="uc-chev" aria-hidden="true"></span>
+          </summary>
+          <div class="uc-body">
+            <p>Wraps any <code><span class="term" tabindex="0" data-tip="Standard input and standard output: the local text pipes most MCP servers use to exchange unencrypted JSON-RPC messages with an AI host.">stdio</span></code>
+              MCP server or line-based stream over a <code>0600</code>
+              <span class="term" tabindex="0" data-tip="Unix Domain Socket: a fast local-only OS pipe exposed as a filesystem path with standard 0600 owner-only permissions.">Unix socket</span>,
+              TCP (optional outer TLS), or a
+              <span class="term" tabindex="0" data-tip="A minimal WebSocket forwarding server that holds zero cryptographic keys and only passes already-encrypted ciphertext between two paired peers behind NAT.">zero-trust WebSocket relay</span>
+              (<code>--room auto</code>; self-host via CLI, Docker or Fly.io).
+              Traffic gets ML-KEM-1024 ratchet encryption, ML-DSA-87 peer pinning,
+              and deny-by-default tool/resource/prompt allowlists
+              (<code>--policy</code>) keyed to the verified peer. No agent code
+              changes.</p>
+            <p>Dropped links reconnect and replay unacked ciphertext without key
+              reuse; a lost chain past
+              <code><span class="term" tabindex="0" data-tip="Maximum skipped-message cache cap (1,024 messages per chain): prevents a forged high sequence number from forcing unbounded memory or CPU work.">MAX_SKIP</span></code>
+              triggers an authenticated 3-way rekey.</p>
+            <p class="uc-cmd"><code>kf mcp serve|connect</code> · <code>kf tunnel</code> · <code>kf relay serve</code></p>
           </div>
-          <p class="replace-row"><span class="lbl alt">Replaces</span> Plaintext <code><span class="term" tabindex="0" data-tip="Standard input and standard output: the local text pipes most MCP servers use to exchange unencrypted JSON-RPC messages with an AI host.">stdio</span></code> MCP tool pipes, unauthenticated local sockets, SSH port-forwarding scripts, NAT punch servers, or full mTLS/CA certificate infrastructure just to let two agents talk privately.</p>
-          <p class="replace-row"><span class="lbl">How</span> Wraps any existing <code>stdio</code> MCP server or line-based agent stream over a <code>0600</code> <span class="term" tabindex="0" data-tip="Unix Domain Socket: a fast local-only OS pipe exposed as a filesystem path with standard 0600 owner-only permissions.">Unix socket</span>, TCP socket, or stateless <span class="term" tabindex="0" data-tip="A minimal WebSocket forwarding server that holds zero cryptographic keys and only passes already-encrypted ciphertext between two paired peers behind NAT.">zero-trust WebSocket relay</span> (<code>ws://</code>/<code>wss://</code> with <code>--room auto</code>, self-hostable via <code>kf relay serve</code>, Docker, or Fly.io) with ML-KEM-1024 double-ratchet encryption, ML-DSA-87 peer pinning, automatic reconnect and rekey on dropped links, and deny-by-default tool/resource/prompt allowlists (<code>--policy</code>) keyed to verified peer identity, with zero changes to agent code.</p>
-        </li>
+        </details>
 
-        <li>
-          <div class="replace-head">
-            <h3><span class="replace-num">07</span> RAM-only ephemeral key rotation</h3>
-            <span class="replace-cmd"><code>kf live</code></span>
+        <details class="uc" id="uc-live">
+          <summary>
+            <span class="uc-num">07</span>
+            <span><span class="uc-title">RAM-only ephemeral key rotation</span>
+              <span class="uc-rep"><i>Replaces</i>static API keys, secrets in config files, cron rotation scripts</span></span>
+            <span class="uc-chev" aria-hidden="true"></span>
+          </summary>
+          <div class="uc-body">
+            <p>Evolves keys only in memory on a timer from fresh OS randomness,
+              serves short-lived epoch keys to local processes over an
+              <span class="term" tabindex="0" data-tip="Newline-Delimited JSON: one self-contained JSON object per line, easy to stream and pipe between CLI tools and background services.">NDJSON</span>
+              REPL, and wipes RAM on exit. The live root never touches disk. Paired
+              machines re-key each other through <code>0600</code> file-drop
+              directories.</p>
+            <p class="uc-cmd"><code>kf live</code></p>
           </div>
-          <p class="replace-row"><span class="lbl alt">Replaces</span> Long-lived static API keys, shared secrets baked into config files, or custom cron scripts rotating symmetric keys across air-gapped machines.</p>
-          <p class="replace-row"><span class="lbl">How</span> Evolves keys strictly in memory on a timer using fresh OS randomness, hands out short-lived epoch keys to local processes over an <span class="term" tabindex="0" data-tip="Newline-Delimited JSON: one self-contained JSON object per line, easy to stream and pipe between CLI tools and background services.">NDJSON</span> REPL, and wipes RAM on exit without writing the live root to disk. Paired machines can automatically re-key each other over air-gapped <code>0600</code> file-drop directories.</p>
-        </li>
+        </details>
 
-        <li>
-          <div class="replace-head">
-            <h3><span class="replace-num">08</span> Multi-tenant agent isolation &amp; live revocation</h3>
-            <span class="replace-cmd"><code>kf garden init|plant|wire|policy|retire|live</code></span>
+        <details class="uc" id="uc-garden">
+          <summary>
+            <span class="uc-num">08</span>
+            <span><span class="uc-title">Multi-tenant agent isolation &amp; live revocation</span>
+              <span class="uc-rep"><i>Replaces</i>one master key shared across agents, loose keyfile folders, KMS/Vault for small fleets</span></span>
+            <span class="uc-chev" aria-hidden="true"></span>
+          </summary>
+          <div class="uc-body">
+            <p>A garden groups per-tenant keyfiles (each can hold its own
+              passphrase) with independent pairwise links in a <code>ring</code>,
+              <code>star</code> or <code>mesh</code>, plus per-peer MCP permissions.
+              <code>kf garden retire --scrub --emit-revocation</code> wipes one
+              agent, cuts its MCP access on open tunnels, and emits a signed CRL
+              tombstone without touching its siblings.</p>
+            <p class="uc-cmd"><code>kf garden init|plant|wire|policy|retire|live</code></p>
           </div>
-          <p class="replace-row"><span class="lbl alt">Replaces</span> One shared master key reused across every customer or agent, loose folders of unmanaged keyfiles, or heavyweight KMS/Vault clusters for small multi-agent setups.</p>
-          <p class="replace-row"><span class="lbl">How</span> Groups separate per-tenant or per-agent keyfiles into one workspace where each agent can hold its own passphrase (<code>--own-passphrase</code>), independent pairwise encrypted links (<code>ring</code>, <code>star</code>, or <code>mesh</code>), and per-peer MCP tool permissions. Running <code>kf garden retire --scrub --emit-revocation</code> wipes one agent's keys, revokes its MCP access live on open tunnels, and outputs a signed CRL tombstone without disrupting sibling agents.</p>
-        </li>
+        </details>
 
-        <li>
-          <div class="replace-head">
-            <h3><span class="replace-num">09</span> Offline key-age &amp; topology health views</h3>
-            <span class="replace-cmd"><code>kf view</code> · <a href="garden.html">garden.html</a> · <a href="bouquet.html">bouquet.html</a></span>
+        <details class="uc" id="uc-views">
+          <summary>
+            <span class="uc-num">09</span>
+            <span><span class="uc-title">Offline key-age &amp; topology views</span>
+              <span class="uc-rep"><i>Replaces</i>spreadsheets of key timestamps, dashboards that risk exposing secrets</span></span>
+            <span class="uc-chev" aria-hidden="true"></span>
+          </summary>
+          <div class="uc-body">
+            <p>Each flower derives a public 16-byte visual tag (no key bits) and
+              tracks its storage key's 365-day
+              <span class="term" tabindex="0" data-tip="The planned lifetime of a cryptographic key (365 days for KEYflower storage keys) before you should rotate to a fresh key and re-seal stored files.">cryptoperiod</span>,
+              so age meters and topology maps render fully offline without ever
+              touching a secret.</p>
+            <p class="uc-cmd"><code>kf view</code> · <a href="garden.html">garden.html</a> · <a href="bouquet.html">bouquet.html</a></p>
           </div>
-          <p class="replace-row"><span class="lbl alt">Replaces</span> Spreadsheets or raw CLI timestamps for catching expiring keys, without risking secret exposure in monitoring dashboards.</p>
-          <p class="replace-row"><span class="lbl">How</span> Derives a strictly public 16-byte visual tag (zero key bits leaked) and tracks each storage key's 365-day age so local progress bars, <span class="term" tabindex="0" data-tip="The planned lifetime of a cryptographic key (365 days for KEYflower storage keys) before you should rotate to a fresh key and re-seal stored files.">cryptoperiod</span> meters, and topology SVGs render key-age and link health 100% offline without ever touching a secret (optional decorative flower animations load PixiJS when online).</p>
-        </li>
-      </ul>
+        </details>
+      </div>
     </section>
 
-    <section>
-      <p class="kicker">The metaphor behind the name</p>
-      <h2>Plant a seed. <span class="lead">Grow a key.</span></h2>
-      <p>KEYflower takes an ever-changing artificial-life genome and turns it into
-        real encryption keys. It is a keyfile that lives on your own machine and
-        keeps changing (a software <span class="term" tabindex="0" data-tip="Physical unclonable function: the metaphor here is how the key evolves and mixes state. Because it is still a file on disk, protect it like a private key.">PUF</span>
-        key-lifecycle model). You <b>plant</b> a flower, <b>grow</b> it over time,
-        and every message pulls a fresh key from the flower's current state. Two
-        flowers can <b>pollinate</b> off the wire to end up with the same shared
-        root, with no
-        <span class="term" tabindex="0" data-tip="The classic way two parties agree on a shared key over an open line. A quantum computer can break it, so KEYflower avoids it.">Diffie-Hellman</span>
-        handshake, then run a self-healing two-way tunnel.</p>
-      <p>The genome only feeds and stirs the key. The actual encryption underneath
-        is plain, well-tested stuff: the
-        <span class="term" tabindex="0" data-tip="The NSA's Commercial National Security Algorithm Suite 2.0: the post-quantum algorithms the US government is moving to. KEYflower's default suite uses only these.">CNSA 2.0</span>
-        suite
-        (<b><span class="term" tabindex="0" data-tip="The standard symmetric cipher that actually scrambles your data, with built-in tamper detection.">AES-256-GCM</span>,
-        <span class="term" tabindex="0" data-tip="A standard key-derivation function, here on SHA-384. It turns raw secret bytes into clean, full-strength keys.">HKDF-SHA384</span>,
-        <span class="term" tabindex="0" data-tip="A post-quantum key-exchange standard from NIST (FIPS 203, also called Kyber), Category 5 strength.">ML-KEM-1024</span>,
-        <span class="term" tabindex="0" data-tip="A post-quantum signature standard from NIST (FIPS 204). KEYflower signs with it so you can tell data was not altered.">ML-DSA-87</span></b>),
-        never a homemade cipher.</p>
-    </section>
+    <!-- ===================== Quick start ===================== -->
+    <section id="quick-start">
+      <p class="kicker">Quick start</p>
+      <h2>Install, then <span class="lead">pick a task</span></h2>
+      <p class="qs-install"><code>npm i -g keyflower</code> · <code>npx keyflower help</code> · <code>npm i keyflower</code> (library, 21 ESM exports) · Node 24+</p>
 
-    <section id="agent-comms">
-      <p class="kicker">Encrypted agent-to-agent &amp; MCP communication</p>
-      <h2>Real post-quantum encryption <span class="lead">between AI agents</span></h2>
-      <p>KEYflower is not a mock or a visual metaphor around plaintext pipes. Two
-        agents, or an <b><span class="term" tabindex="0" data-tip="Model Context Protocol: the JSON-RPC protocol AI hosts use to talk to local or remote tool servers over stdio, sockets, or HTTP.">MCP</span></b>
-        host and tool server, exchange genuinely encrypted, authenticated
-        traffic over Node 24 and OpenSSL 3.5 native primitives, with zero
-        runtime dependencies, no cloud broker, and no certificate authority.</p>
-
-      <div class="lessons" style="margin-top:18px">
-        <div class="card">
-          <h3><span class="n">01 ·</span> Drop-in MCP &amp; blind WS relay</h3>
-          <p class="muted"><code>kf mcp serve</code> wraps any existing
-            <code>stdio</code> MCP server over a Unix domain socket
-            (<code>0600</code>), TCP (with optional outer TLS/mTLS), or outbound
-            <code>ws://</code>/<code>wss://</code> through a stateless zero-trust
-            rendezvous relay (<code>kf relay serve</code>, Docker, or Fly.io)
-            with <code>--room auto</code> so agents behind NAT connect with zero
-            inbound ports and zero agent code changes.</p>
-        </div>
-        <div class="card">
-          <h3><span class="n">02 ·</span> Real crypto on every frame</h3>
-          <p class="muted">Online agents pair with <code>kf pair</code> (3-message
-            ML-DSA-87 authenticated ephemeral <b>ML-KEM-1024</b>
-            <span class="term" tabindex="0" data-tip="Authenticated Key Exchange: a handshake where both peers prove their identities with ML-DSA-87 signatures while establishing a fresh shared session key.">AKE</span>, never
-            sending secret pollen over the wire). Every message is sealed with
-            <b>AES-256-GCM</b> under a one-time <b>HKDF-SHA384</b> key and nonce;
-            every direction change folds in a fresh <b>ML-KEM-1024</b> step
-            (plus optional <code>--hybrid</code> X25519) so leaked state heals
-            after one clean round trip.</p>
-        </div>
-        <div class="card">
-          <h3><span class="n">03 ·</span> Scoped pinning, CRL &amp; live policy</h3>
-          <p class="muted">Peers authenticate with <b>ML-DSA-87</b> signatures
-            pinned by fingerprint or scoped <code>@alias</code>
-            (<code>--expect @acme</code> or <code>kf garden wire</code>), checked
-            fail-closed against the local CRL (<code>revoked.json</code>). On the
-            server side, <code>--policy</code> enforces deny-by-default MCP tool,
-            resource, and prompt allowlists keyed off that verified identity. In
-            L7 gardens, <code>kf garden retire</code> revokes a retired agent live
-            on an already-open tunnel.</p>
-        </div>
-        <div class="card">
-          <h3><span class="n">04 ·</span> Reconnect &amp; chain-loss recovery</h3>
-          <p class="muted">Bounded <code>msg</code>/<code>ack</code>/<code>rekey</code>
-            framing replays unacked ciphertext across dropped sockets without
-            ever reusing keys, suppresses duplicates, and runs an
-            <b>ML-DSA-87</b> authenticated 3-way rekey if a whole chain is lost
-            past <code><span class="term" tabindex="0" data-tip="Maximum skipped-message cache cap (1,024 messages per chain): prevents a forged high sequence number from forcing unbounded memory or CPU work.">MAX_SKIP</span></code>. Fast <code>kf2ckpt:</code> AEAD
-            checkpoints sustain high-rate RPC streams without per-message PBKDF2
-            stalls.</p>
-        </div>
+      <div class="tabs" role="tablist" aria-label="Quick start examples">
+        <button type="button" class="tab" role="tab" id="tab-agents" aria-controls="qs-agents" aria-selected="true">AI agents &amp; MCP</button>
+        <button type="button" class="tab" role="tab" id="tab-files" aria-controls="qs-files" aria-selected="false" tabindex="-1">Files</button>
+        <button type="button" class="tab" role="tab" id="tab-identity" aria-controls="qs-identity" aria-selected="false" tabindex="-1">Identity</button>
+        <button type="button" class="tab" role="tab" id="tab-garden" aria-controls="qs-garden" aria-selected="false" tabindex="-1">Garden</button>
+        <button type="button" class="tab" role="tab" id="tab-chat" aria-controls="qs-chat" aria-selected="false" tabindex="-1">Chat &amp; live</button>
       </div>
 
-      <pre style="margin-top:18px"><span class="c"># A. Online agents behind NAT: pair over a blind relay &amp; tunnel MCP (zero inbound ports)</span>
-<span class="k">kf</span> relay serve --listen 127.0.0.1:8080   <span class="c"># or self-host via relay/Dockerfile or relay/fly.toml</span>
-<span class="k">kf</span> pair --relay wss://relay.example.com --room auto --role responder --expect @alice -f bob.flower -s ab.session
-<span class="k">kf</span> pair --relay wss://relay.example.com --room auto --role initiator --expect @bob   -f alice.flower -s ab.session
-<span class="k">kf</span> mcp serve   --relay wss://relay.example.com --room auto --expect @alice --policy policy.json --pad-bucket 4096 -f bob.flower -s ab.session -- node my-mcp.mjs
-<span class="k">kf</span> mcp connect --relay wss://relay.example.com --room auto --expect @bob   --pad-bucket 4096 -f alice.flower -s ab.session
+      <div class="tabpanel" role="tabpanel" id="qs-agents" aria-labelledby="tab-agents">
+        <button type="button" class="copy" data-copy-target="qs-agents">Copy</button>
+<pre><span class="c"># 1. start a blind relay (or self-host relay/Dockerfile, relay/fly.toml)</span>
+<span class="k">kf</span> relay serve --listen 127.0.0.1:8080
 
-<span class="c"># B. Local multi-tenant garden with per-plot passphrases (L7) &amp; live revocation</span>
+<span class="c"># 2. pair both agents over it, pinning each other with --expect</span>
+<span class="k">kf</span> pair --relay wss://relay.example.com --room auto \
+  --role responder --expect @alice -f bob.flower -s ab.session
+<span class="k">kf</span> pair --relay wss://relay.example.com --room auto \
+  --role initiator --expect @bob -f alice.flower -s ab.session
+
+<span class="c"># 3. expose an MCP server, deny-by-default, and connect to it</span>
+<span class="k">kf</span> mcp serve --relay wss://relay.example.com --room auto \
+  --expect @alice --policy policy.json --pad-bucket 4096 \
+  -f bob.flower -s ab.session -- node my-mcp.mjs
+<span class="k">kf</span> mcp connect --relay wss://relay.example.com --room auto \
+  --expect @bob --pad-bucket 4096 -f alice.flower -s ab.session</pre>
+      </div>
+
+      <div class="tabpanel" role="tabpanel" id="qs-files" aria-labelledby="tab-files">
+        <button type="button" class="copy" data-copy-target="qs-files">Copy</button>
+<pre><span class="c"># plant a flower locked to this machine's TPM 2.0 chip</span>
+<span class="k">kf</span> plant --label marigold --bind
+
+<span class="c"># lock and unlock a file (survives kf grow)</span>
+<span class="k">kf</span> encrypt secret.pdf            <span class="c"># -&gt; secret.pdf.kf</span>
+<span class="k">kf</span> decrypt secret.pdf.kf -o secret.pdf</pre>
+      </div>
+
+      <div class="tabpanel" role="tabpanel" id="qs-identity" aria-labelledby="tab-identity">
+        <button type="button" class="copy" data-copy-target="qs-identity">Copy</button>
+<pre><span class="c"># share a public ID card, pin a peer under an @alias</span>
+<span class="k">kf</span> id export -o hub.id.json --claim role=mcp-hub --expires-days 365
+<span class="k">kf</span> id trust hub hub.id.json --expect "&lt;hub fingerprint&gt;" \
+  --scopes tunnel,sign,auth
+
+<span class="c"># sign and verify a release artifact</span>
+<span class="k">kf</span> id sign release.bin -o release.bin.kfsig --context release-v0.3.1
+<span class="k">kf</span> id verify release.bin --sig release.bin.kfsig \
+  --expect @hub --context release-v0.3.1
+
+<span class="c"># import a peer's revocation into the fail-closed local CRL</span>
+<span class="k">kf</span> id crl import hub.revoke.json</pre>
+      </div>
+
+      <div class="tabpanel" role="tabpanel" id="qs-garden" aria-labelledby="tab-garden">
+        <button type="button" class="copy" data-copy-target="qs-garden">Copy</button>
+<pre><span class="c"># a star garden with per-plot passphrases</span>
 <span class="k">kf</span> garden init --name ops --topology star --hub hub --dir ./ops-garden
 <span class="k">kf</span> garden plant hub  --tenant core --own-passphrase --dir ./ops-garden
 <span class="k">kf</span> garden plant acme --tenant acme --own-passphrase --dir ./ops-garden
-<span class="k">kf</span> garden wire --dir ./ops-garden &amp;&amp; <span class="k">kf</span> garden policy grant acme --tools echo,add --dir ./ops-garden
-<span class="k">kf</span> mcp serve   --garden ./ops-garden --plot hub  --peer acme --listen unix:///tmp/hub.sock -- node my-mcp.mjs
-<span class="k">kf</span> mcp connect --garden ./ops-garden --plot acme --peer hub  --connect unix:///tmp/hub.sock
-<span class="k">kf</span> garden retire acme --scrub --emit-revocation ./acme.revoke.json --dir ./ops-garden</pre>
+<span class="k">kf</span> garden wire --dir ./ops-garden
+<span class="k">kf</span> garden policy grant acme --tools echo,add --dir ./ops-garden
 
-      <div class="caveats">
-        <h3>Honest boundaries &amp; caveats</h3>
-        <ul>
-          <li><b>Unaudited protocol:</b> the underlying primitives (ML-KEM-1024,
-            ML-DSA-87, AES-256-GCM, HKDF-SHA384) are OpenSSL 3.5's vetted
-            implementations, but KEYflower's double-ratchet state machine
-            (<code>ratchet.mjs</code>), online handshake (<code>handshake.mjs</code>),
-            identity formats, and reliable framing have not yet undergone an
-            independent third-party audit (Gate 1; full audit pack ships in
-            <code>CRYPTO-INVENTORY.md</code> and <code>WIRE-FORMAT.md</code>).</li>
-          <li><b>Not FIPS-certified yet:</b> stock Node 24 binaries do not link
-            an active <span class="term" tabindex="0" data-tip="Federal Information Processing Standards 140-3: the US/Canadian government benchmark for validating cryptographic software modules in regulated deployments.">FIPS 140-3</span> OpenSSL provider (Gate 2; readiness probes ship
-            via <code>npm run fips:check</code>).</li>
-          <li><b>Endpoint &amp; RAM boundary:</b> encryption protects traffic in
-            transit, not a compromised host OS or RAM where the agent runs (L4
-            Linux TPM 2.0 <code>kf bind</code> locks at-rest keyfiles to the
-            machine).</li>
-          <li><b>Wire &amp; relay metadata stays visible:</b> ratchet headers
-            (<code>pub</code>, <code>ct</code>, <code>pn</code>, <code>n</code>),
-            <code>seq</code>/<code>ack</code>/<code>epoch</code> counters,
-            timing, and packet counts travel in the clear (headers are
-            authenticated as <span class="term" tabindex="0" data-tip="Additional Authenticated Data: metadata left readable on the wire for routing, but cryptographically locked to the GCM tag so any tampering causes decryption to fail.">GCM AAD</span>, not encrypted). Ciphertext length reflects
-            plaintext length unless <code>--pad-bucket</code> is enabled. A
-            blind WebSocket relay holds zero keys and sees zero plaintext, but
-            observes room IDs (obscure peer fingerprints with
-            <code>--room auto</code>), peer IPs, and frame timing.</li>
-          <li><b>Explicit non-goals:</b> local-first and peer-pinned by design.
-            No web login/SSO, no kernel VPN replacement, no global CA/OCSP
-            server, no multi-device session fan-out, and no browser-side PQ
-            crypto.</li>
-        </ul>
+<span class="c"># serve MCP from the hub plot, then retire a tenant live</span>
+<span class="k">kf</span> mcp serve --garden ./ops-garden --plot hub --peer acme \
+  --listen unix:///tmp/hub.sock -- node my-mcp.mjs
+<span class="k">kf</span> garden retire acme --scrub --emit-revocation ./acme.revoke.json \
+  --dir ./ops-garden</pre>
       </div>
+
+      <div class="tabpanel" role="tabpanel" id="qs-chat" aria-labelledby="tab-chat">
+        <button type="button" class="copy" data-copy-target="qs-chat">Copy</button>
+<pre><span class="c"># a healing post-quantum chat between two pollinated flowers</span>
+<span class="k">kf</span> chat start --role responder   <span class="c"># prints a signed invite</span>
+<span class="k">kf</span> chat live                      <span class="c"># one long-lived session</span>
+
+<span class="c"># a living flower in RAM, served as NDJSON</span>
+<span class="k">kf</span> live --repl --json            <span class="c"># :key :view :status</span></pre>
+      </div>
+
+      <p class="qs-note muted">AI agents can read <a href="llms.txt"><code>llms.txt</code></a>
+        or the portable <a href="SKILL.md"><code>SKILL.md</code></a> skill.</p>
     </section>
 
+    <!-- ===================== Security model ===================== -->
+    <section id="security">
+      <p class="kicker">Security model</p>
+      <h2>Why it's post-quantum, <span class="lead">and where it stops</span></h2>
+
+      <div class="duo">
+        <div class="panel">
+          <h3>Why post-quantum</h3>
+          <ul class="points">
+            <li><b>256-bit symmetric keys</b>
+              <span class="term" tabindex="0" data-tip="Both sides share the same secret key (like AES-256-GCM) rather than a public/private key pair. Symmetric encryption stays strong against quantum computers.">Symmetric</span>
+              AES-256-GCM keeps about 128-bit security against
+              <span class="term" tabindex="0" data-tip="A quantum search algorithm. Against symmetric keys it only halves the strength, so a 256-bit key still gives about 128-bit security.">Grover's</span> algorithm.</li>
+            <li><b>No classical key exchange</b>Keys come from off-wire pollination
+              or an authenticated ML-KEM-1024 handshake, so
+              <span class="term" tabindex="0" data-tip="Attackers record your encrypted traffic today and wait to crack it once quantum computers arrive.">harvest now, decrypt later</span>
+              finds no <span class="term" tabindex="0" data-tip="A widely used public-key system. A quantum computer running Shor's algorithm breaks it.">RSA</span> or
+              <span class="term" tabindex="0" data-tip="Elliptic-curve cryptography: the public-key crypto used almost everywhere today. Quantum computers break it too.">ECC</span>
+              handshake to record.</li>
+            <li><b>Lattice-based public keys</b>ML-KEM-1024 and ML-DSA-87 resist
+              <span class="term" tabindex="0" data-tip="The quantum algorithm that efficiently breaks RSA, ECC, and Diffie-Hellman.">Shor's algorithm</span>;
+              X25519 is only an opt-in <code>--hybrid</code> extra.</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>How trust works</h3>
+          <ul class="points">
+            <li><b>Pinned identities (ID1-ID5)</b>Peers are pinned by ML-DSA-87
+              fingerprint or <code>@alias</code>. Signatures ship as
+              <code>*.kfsig</code> files, and a fail-closed local
+              <code>revoked.json</code> CRL overrides every pin.</li>
+            <li><b>Deny-by-default MCP</b><code>--policy</code> allowlists tools,
+              resources and prompts per verified peer; retiring a garden plot
+              revokes it live.</li>
+            <li><b>Self-healing sessions</b>
+              <span class="term" tabindex="0" data-tip="Post-compromise security: even if an attacker steals your full live session state today, the next clean ML-KEM-1024 round trip locks them back out.">Post-compromise security</span>:
+              stolen session state stops working after one clean round trip.</li>
+          </ul>
+        </div>
+      </div>
+
+      <p class="cnsa muted">Every new flower uses only
+        <span class="term" tabindex="0" data-tip="Commercial National Security Algorithm Suite 2.0: the NSA's required set of post-quantum algorithms for national-security systems.">CNSA 2.0</span>
+        algorithms (AES-256-GCM, SHA-384/HKDF-SHA384, ML-KEM-1024, ML-DSA-87,
+        PBKDF2-HMAC-SHA384), named in one file, <code>src/suite.mjs</code>,
+        which the test suite enforces across 33 modules. Legacy v1 flowers
+        (<span class="term" tabindex="0" data-tip="A memory-hard password key-derivation function used in legacy KEYflower v1 files; v2 uses PBKDF2-HMAC-SHA384 to align with CNSA 2.0 and FIPS.">scrypt</span>,
+        ML-KEM-768) still open and upgrade with <code>kf migrate</code>.</p>
+
+      <div class="caveats">
+        <h3>Honest boundaries</h3>
+        <ul>
+          <li><b>Unaudited protocol:</b> the primitives are OpenSSL 3.5's, but the
+            ratchet, handshake, identity formats and framing have not had an
+            independent audit yet.</li>
+          <li><b>Not FIPS-certified:</b> stock Node 24 has no validated
+            <span class="term" tabindex="0" data-tip="Federal Information Processing Standards 140-3: the US/Canadian government benchmark for validating cryptographic software modules in regulated deployments.">FIPS 140-3</span>
+            module, so CNSA 2.0 alignment covers the algorithms only.</li>
+          <li><b>Endpoints:</b> protects keys at rest and traffic in transit, not a
+            compromised host or its RAM.</li>
+          <li><b>Metadata:</b> ratchet headers, counters, timing and sizes are
+            authenticated as
+            <span class="term" tabindex="0" data-tip="Additional Authenticated Data: metadata left readable on the wire for routing, but cryptographically locked to the GCM tag so any tampering causes decryption to fail.">GCM AAD</span>,
+            not hidden (<code>--pad-bucket</code> masks lengths). A relay sees room
+            IDs, IPs and timing, never keys or plaintext.</li>
+          <li><b>Non-goals:</b> no SSO, VPN, global CA, multi-device fan-out or
+            browser-side PQ crypto.</li>
+        </ul>
+      </div>
+
+      <details class="more">
+        <summary>Why a flower? What the metaphor is, and isn't</summary>
+        <div class="more-body">
+          <p>A flower is a keyfile driven by an artificial-life genome that keeps
+            changing (a software
+            <span class="term" tabindex="0" data-tip="Physical unclonable function: the metaphor here is how the key evolves and mixes state. Because it is still a file on disk, protect it like a private key.">PUF</span>
+            key-lifecycle model). You plant it, grow it, and pollinate two flowers
+            off the wire to share a root.</p>
+          <p><b>The dynamics are a mixer, not a secret.</b> The growth trajectory is
+            a deterministic function of the seed, worth 0 bits of key. The secret
+            is the <span class="term" tabindex="0" data-tip="True randomness an attacker cannot guess or reproduce. Entropy taps provide 100% of the key's secrecy.">entropy</span>
+            folded in from the
+            <span class="term" tabindex="0" data-tip="Cryptographically secure random number generator: the system source of unguessable randomness.">CSPRNG</span>
+            and pollination, so a seed-replay attacker regrows the genome and still
+            can't decrypt.</p>
+          <p><b>Never slice the raw weights.</b> Keys come from an HKDF expansion
+            that measures as full entropy, not from the genome itself. The
+            encryption underneath is standard CNSA 2.0, never a homemade cipher.</p>
+        </div>
+      </details>
+    </section>
+
+    <!-- ===================== Proof ===================== -->
     <section id="benchmarks">
-      <p class="kicker">Reproducible operational proof</p>
-      <h2>4-pillar <span class="lead">efficacy &amp; benchmark scorecard</span></h2>
-      <p>Every operational claim is measured by a zero-dependency Node 24+ harness
-        under <code>bench/</code> (run <code>npm run bench:quick</code> in ~15 to
-        25 seconds, or <code>npm run bench</code> for a full JSON + Markdown
-        scorecard). Baseline below measured locally on loopback Node 24.23.0 /
-        OpenSSL 3.5.9:</p>
-      <table class="score-table" aria-label="KEYflower 4-pillar benchmark scorecard">
+      <p class="kicker">Proof</p>
+      <h2>Measured, <span class="lead">not claimed</span></h2>
+      <p class="intro">From the zero-dependency harness in <code>bench/</code>,
+        on loopback (Node 24.23.0 / OpenSSL 3.5.9). Loopback has no wide-area RTT,
+        and passing benchmarks is no substitute for an audit.</p>
+      <table class="score-table" aria-label="KEYflower benchmark scorecard">
         <thead>
-          <tr>
-            <th>Pillar</th>
-            <th>Verification / Workload</th>
-            <th>Measured Result</th>
-          </tr>
+          <tr><th>Pillar</th><th>Workload</th><th>Result</th></tr>
         </thead>
         <tbody>
           <tr>
             <td class="pillar">01 · Crypto &amp; MCP</td>
-            <td>M1 fast <code>kf2ckpt:</code> AEAD checkpoint vs. PBKDF2 <code>sealSession</code></td>
+            <td>Fast <code>kf2ckpt:</code> AEAD checkpoint vs. PBKDF2 session save</td>
             <td class="val">~3,150x faster per save</td>
           </tr>
           <tr>
             <td class="pillar">01 · Crypto &amp; MCP</td>
             <td>End-to-end encrypted MCP RPC latency (p50, 128 B to 64 KiB)</td>
-            <td class="val">~6 to 11 ms (0 plaintext leaks)</td>
+            <td class="val">~6 to 11 ms, 0 plaintext leaks</td>
           </tr>
           <tr>
-            <td class="pillar">02 · Chaos &amp; Recovery</td>
-            <td>Live two-process <code>kf mcp</code> over abrupt TCP-sever drop proxy</td>
-            <td class="val">~235 ms MTTR (0 dupes, 0 loss)</td>
+            <td class="pillar">02 · Chaos</td>
+            <td>Live <code>kf mcp</code> across an abrupt TCP drop</td>
+            <td class="val">~235 ms recovery, 0 dupes, 0 loss</td>
           </tr>
           <tr>
-            <td class="pillar">02 · Chaos &amp; Recovery</td>
-            <td>20% loss + reorder + 15% dup + ML-DSA-87 3-way authenticated rekey</td>
-            <td class="val">~6.7 ms rekey</td>
-          </tr>
-          <tr>
-            <td class="pillar">02 · Chaos &amp; Recovery</td>
-            <td>L3 <span class="term" tabindex="0" data-tip="Post-compromise security: even if an attacker steals your full live session state today, the next clean ML-KEM-1024 round trip locks them back out.">post-compromise self-healing</span> after full serialized state theft</td>
-            <td class="val">3 turns (1-msg lockout window)</td>
-          </tr>
-          <tr>
-            <td class="pillar">02 · Chaos &amp; Recovery</td>
-            <td>LT fountain codec recovery on a real ~23 KiB v2 pollen grain</td>
-            <td class="val">100% exact at up to 50% loss</td>
+            <td class="pillar">02 · Chaos</td>
+            <td>Post-compromise self-healing after full session-state theft</td>
+            <td class="val">3 turns (1-message lockout window)</td>
           </tr>
           <tr>
             <td class="pillar">03 · Adversarial</td>
-            <td>Red-team MITM, MAX_SKIP DoS flood &amp; 6 live MCP policy escapes</td>
-            <td class="val">100% blocked (0 server leaks)</td>
+            <td>Red-team MITM, MAX_SKIP flood &amp; 6 MCP policy escapes</td>
+            <td class="val">100% blocked</td>
           </tr>
           <tr>
-            <td class="pillar">03 · Adversarial</td>
-            <td>Live L7 <code>kf garden retire</code> + ID5 CRL eviction on open tunnel</td>
-            <td class="val">~433 ms eviction, 0 sibling blast</td>
-          </tr>
-          <tr>
-            <td class="pillar">04 · Multi-Agent</td>
-            <td>3-plot ring garden ticking + migrating with mid-flight plot retirement</td>
-            <td class="val">0 collateral sibling failures</td>
+            <td class="pillar">04 · Multi-agent</td>
+            <td>Live <code>kf garden retire</code> + CRL eviction on an open tunnel</td>
+            <td class="val">~433 ms, 0 sibling failures</td>
           </tr>
         </tbody>
       </table>
-      <p class="muted" style="margin-top:12px">Honest note: benchmarks run on
-        loopback without wide-area internet RTT, and passing efficacy checks does
-        not substitute for the external audit and FIPS 140-3 gates in
-        <code>tunnel/PRODUCTION-GATES.md</code>.</p>
-    </section>
 
-    <section>
-      <p class="kicker">Post-quantum by the book</p>
-      <h2>Aligned with <span class="lead">CNSA 2.0</span></h2>
-      <p>On December 2, 2026 the NSA told national-security system owners to move
-        to post-quantum cryptography now. Since that week, every new KEYflower
-        uses only the algorithms in the
-        <span class="term" tabindex="0" data-tip="Commercial National Security Algorithm Suite 2.0: the NSA's required set of post-quantum algorithms for national-security systems.">CNSA 2.0</span>
-        suite. One file (<code>src/suite.mjs</code>) names the algorithms, and
-        the test suite scans all 33 checked modules and fails if any other file reaches
-        for one, so the suite stays swappable in one place.</p>
-      <ul class="garden">
-        <li><b>AES-256-GCM</b> for encryption and <b>SHA-384 / HKDF-SHA384</b> for
-          every key and artifact digest it derives.</li>
-        <li><b>ML-KEM-1024</b> for key establishment and <b>ML-DSA-87</b> for
-          signatures (14 domain-separated signing contexts), both native to Node
-          24, with <b>no RSA, ECC, or Diffie-Hellman</b> anywhere in the default
-          suite.</li>
-        <li><b>PBKDF2-HMAC-SHA384</b> (NIST SP 800-132) to stretch your passphrase
-          when a flower is pressed to disk.</li>
-      </ul>
-      <p class="muted">Honest status: the <b>algorithms</b> are aligned with CNSA
-        2.0, but full compliance also needs a FIPS 140-3 validated module and an
-        independent review, and neither is in place yet. Older v1 flowers
-        (SHA-256, <span class="term" tabindex="0" data-tip="A memory-hard password key-derivation function used in legacy KEYflower v1 files; v2 uses PBKDF2-HMAC-SHA384 to align with CNSA 2.0 and FIPS.">scrypt</span>, ML-KEM-768) still open, and <code>kf migrate</code> plus
-        <code>kf reseal</code> upgrade them.</p>
-    </section>
-
-    <section>
-      <p class="kicker">On the command line</p>
-      <h2><code>kf</code>: <span class="lead">tend a flower, verify peers, hold a tunnel</span></h2>
-      <p>The <code>kf</code> command line is a thin wrapper over the library (install
-        globally with <code>npm install -g keyflower</code>, run directly via
-        <code>npx keyflower help</code>, or import any of the 21 ESM subpath
-        entrypoints via <code>npm install keyflower</code> on Node 24+). A
-        flower lives on disk as one passphrase-wrapped file (mode 0600,
-        optionally locked to a Linux <b>TPM 2.0</b> chip with
-        <code>kf bind</code>), and no plaintext key ever touches the disk.</p>
-      <pre><span class="c"># plant a TPM-bound flower and lock a file with it</span>
-<span class="k">kf</span> plant --label marigold --bind
-<span class="k">kf</span> encrypt secret.pdf        <span class="c"># -&gt; secret.pdf.kf (survives growth)</span>
-
-<span class="c"># ID1-ID5: export ID card, pin @alias, sign artifact, prove possession, rotate &amp; revoke</span>
-<span class="k">kf</span> id export -o hub.id.json --claim role=mcp-hub --expires-days 365
-<span class="k">kf</span> id trust hub hub.id.json --expect "&lt;hub fingerprint&gt;" --scopes tunnel,sign,auth
-<span class="k">kf</span> id sign release.bin -o release.bin.kfsig --context release-v0.3.1
-<span class="k">kf</span> id verify release.bin --sig release.bin.kfsig --expect @hub --context release-v0.3.1
-<span class="k">kf</span> id challenge --audience mcp-hub -o c.json &amp;&amp; <span class="k">kf</span> id prove c.json -o p.json
-<span class="k">kf</span> id verify-proof p.json --challenge c.json --expect @hub
-<span class="k">kf</span> id rotate --new ./marigold-v2.flower -o marigold.rotate.json
-<span class="k">kf</span> id trust hub --rotation marigold.rotate.json --scopes tunnel,sign,auth
-
-<span class="c"># run a living flower in RAM and re-key peers over air-gapped 0600 file drops</span>
-<span class="k">kf</span> live --repl --json        <span class="c"># ticks in RAM; :key/:view/:status as NDJSON</span>
-<span class="k">kf</span> live prekey -o alice.prekey --pollen alice.pollen.json
-<span class="k">kf</span> live --peer bob.pollen.json --expect @bob \
-   --prekey alice.prekey --inbox ./spool/alice-in --outbox ./spool/bob-in
-
-<span class="c"># online agents behind NAT: pair via ML-KEM-1024 over a blind relay (never sends secret pollen)</span>
-<span class="k">kf</span> relay serve --listen 127.0.0.1:8080
-<span class="k">kf</span> pair --relay wss://relay.example.com --room auto --role responder --expect @alice -s ab.session
-<span class="k">kf</span> mcp serve --relay wss://relay.example.com --room auto --expect @alice --policy policy.json -s ab.session -- node server.mjs
-
-<span class="c"># a healing, post-quantum chat between two pollinated flowers</span>
-<span class="k">kf</span> chat start --role responder    <span class="c"># prints a signed invite</span>
-<span class="k">kf</span> chat live                       <span class="c"># one long-lived session, pipe it anywhere</span></pre>
-      <p class="muted">AI agents can load machine-readable instructions directly
-        from <a href="llms.txt"><code>llms.txt</code></a> or the portable
-        <a href="SKILL.md"><code>SKILL.md</code></a> skill definition.
-        <code>kf chat</code> is channel-agnostic on purpose: it
-        prints one line per message and reads one back, so you can pipe it over
-        ssh, <code>nc</code>, or a file. Need to move pollen across devices
-        first? <a href="pollinate.html">Pollinate in the browser</a> via paste,
-        Animated QR, serverless WebRTC on a LAN (with paste or QR signaling), or
-        acoustic sound (all <span class="term" tabindex="0" data-tip="Your browser only moves the ~23 KB signed pollen grain and checks its SHA-384 fingerprint. All ML-KEM-1024 and ML-DSA-87 cryptography stays in Node 24+.">transport skins</span>
-        only; Node 24+ runs all post-quantum crypto).</p>
-    </section>
-
-    <section>
-      <p class="kicker">Engineering milestones</p>
-      <h2>Shipped architecture: <span class="lead">M0-M5, L1-L7, ID0-ID5, Benchmarks &amp; Online Relay</span></h2>
-      <p>Every transport, framing, identity, and policy boundary was built in
-        isolated, zero-dependency milestones with deterministic regression,
-        benchmark, and fuzz tests across live OS processes.</p>
-      <ul class="garden">
-        <li><b>M0-M5 · Encrypted agent &amp; MCP tunnels (done):</b> atomic keyfile
-          writes (<code>src/fs.mjs</code>), fast <code>kf2ckpt:</code> AEAD
-          session actor (<code>src/tunnel-session.mjs</code>), concurrent
-          <code>stdio</code> MCP bridge (<code>tunnel/mcp-bridge.mjs</code>),
-          reconnectable <code>msg</code>/<code>ack</code>/<code>rekey</code>
-          framing (<code>tunnel/reliable-frame.mjs</code>), zero-dep UDS/TCP/TLS
-          adapters (<code>tunnel/net-transport.mjs</code>), deny-by-default MCP
-          policy (<code>tunnel/mcp-policy.mjs</code>), fixed-bucket padding, and
-          task epoch scrub.</li>
-        <li><b>L1-L7 · Living KEYflower &amp; multi-flower gardens (done):</b>
-          RAM-only ticking roots (<code>living.mjs</code>), 365-day L2 storage
-          keyring (<code>storage.mjs</code>), timed ML-KEM migration
-          (<code>migration.mjs</code>), Linux TPM 2.0 binding
-          (<code>src/hwkey.mjs</code>), deterministic genome rendering &amp;
-          cryptoperiod wilting (<code>kf view</code>), multi-flower
-          <code>ring</code>/<code>star</code>/<code>mesh</code> gardens
-          (<code>garden.mjs</code>), per-plot operator passphrases, and live MCP
-          policy revocation on plot retirement.</li>
-        <li><b>ID0-ID5 · Quantum-resistant peer identity &amp; pinning (done):</b>
-          pure <code>identity.mjs</code> implementing ML-DSA-87 public identity
-          cards, <code>0600</code> local trust store (<code>trusted.json</code>)
-          with canonical <code>@alias</code> scopes, streaming detached
-          <code>*.kfsig</code> artifact signatures, single-use challenge-response
-          proofs of possession, revocation certificates, dual-signed key rotation,
-          and a fail-closed self-authenticating local CRL
-          (<code>revoked.json</code>) enforced across all <code>kf</code>
-          commands.</li>
-        <li><b>v0.3.x · Online ML-KEM Pairing, Blind WS Relay, Benchmarks &amp; npm (done):</b>
-          mutually authenticated 3-message ephemeral ML-KEM-1024 online handshake
-          (<code>handshake.mjs</code>, <code>kf pair</code>), zero-dependency
-          RFC 6455 blind WebSocket rendezvous relay (<code>tunnel/ws-frame.mjs</code>,
-          <code>tunnel/relay-server.mjs</code>, <code>kf relay serve</code>,
-          Docker &amp; Fly.io assets in <code>relay/</code>), 4-pillar efficacy
-          benchmark harness (<code>bench/</code>), MIT license, 21 ESM subpath
-          exports, live npm publish (<code>keyflower@0.3.1</code>), and machine-readable
-          agent discovery (<code>llms.txt</code> + <code>SKILL.md</code>).</li>
-        <li><b>Audit Prep &amp; CI Hardening (done; external Gates 1-3 open):</b>
-          complete <code>CRYPTO-INVENTORY.md</code> v2 primitive/domain registry
-          (14 ML-DSA-87 domains), unified <code>WIRE-FORMAT.md</code> specification,
-          43-check deterministic fuzz &amp; property suite
-          (<code>test/fuzz-properties.mjs</code>), pre-state-advance ratchet
-          replay &amp; skipped-key authentication guards, and CI coverage across
-          default, CNSA-only, network, online relay, fuzz, benchmarks, and FIPS
-          readiness suites. Gate 4 (ML-DSA-87 signed releases <code>v0.1.0</code>,
-          <code>v0.2.0</code>, <code>v0.3.1</code> + npm) is closed; external
-          Gates 1-3 remain tracked in <code>tunnel/PRODUCTION-GATES.md</code>.</li>
-      </ul>
-    </section>
-
-    <section>
-      <p class="kicker">Why post-quantum</p>
-      <h2>Three pillars, not magic</h2>
-      <p>The hard part of encryption was never the lock, it is agreeing on the
-        key. AI-assisted attacks and quantum computers are both closing in on the
-        classical handshakes (<span class="term" tabindex="0" data-tip="A widely used public-key system. A quantum computer running Shor's algorithm breaks it.">RSA</span>,
-        <span class="term" tabindex="0" data-tip="Elliptic-curve cryptography: the public-key crypto used almost everywhere today. Quantum computers break it too.">ECC</span>,
-        Diffie-Hellman) that almost all encryption uses to agree on keys, and
-        attackers are already saving today's scrambled traffic to crack the day
-        those handshakes fall. That is
-        <b><span class="term" tabindex="0" data-tip="Attackers record your encrypted traffic today and wait to crack it once quantum computers arrive.">harvest
-        now, decrypt later</span></b>.</p>
-      <p>KEYflower is post-quantum because of three concrete properties, not
-        because a keyfile is "physical" (it is a file and can be copied):
-        (1) <b>256-bit <span class="term" tabindex="0" data-tip="Both sides share the same secret key (like AES-256-GCM) rather than a public/private key pair. Symmetric encryption stays strong against quantum computers.">symmetric keys</span></b> keep roughly 128-bit security against
-        <span class="term" tabindex="0" data-tip="A quantum search algorithm. Against symmetric keys it only halves the strength, so a 256-bit key still gives about 128-bit security.">Grover's</span>
-        algorithm; (2) initial key agreement avoids classical DH completely,
-        using either <b>out-of-band pollination</b> (air-gapped) or an
-        authenticated ephemeral <b>ML-KEM-1024</b> handshake (<code>kf pair</code>
-        online); and (3) every public-key step defaults to standardized
-        post-quantum lattice math (<b>ML-KEM-1024</b> and <b>ML-DSA-87</b>),
-        immune to
-        <span class="term" tabindex="0" data-tip="The quantum algorithm that efficiently breaks RSA, ECC, and Diffie-Hellman.">Shor's algorithm</span>,
-        with opt-in <code>--hybrid</code> X25519 added only alongside ML-KEM.</p>
-    </section>
-
-    <section>
-      <p class="kicker">Two lessons baked in</p>
-      <h2>What the flower is, and isn't</h2>
-      <div class="lessons">
-        <div class="card">
-          <h3><span class="n">01 ·</span> The dynamics are a mixer, not a secret</h3>
-          <p class="muted">The whole chaotic growth trajectory is a deterministic
-            function of the seed, worth <b>0 bits of key</b>. The secret is the
-            <span class="term" tabindex="0" data-tip="True randomness an attacker cannot guess or reproduce. Entropy taps provide 100% of the key's secrecy.">entropy</span> taps folded in:
-            <span class="term" tabindex="0" data-tip="Cryptographically secure random number generator: the system source of unguessable randomness.">CSPRNG</span>,
-            pollination, timing. A seed-replay attacker regrows the exact genome
-            and still can't decrypt.</p>
-        </div>
-        <div class="card">
-          <h3><span class="n">02 ·</span> Never slice the raw weights</h3>
-          <p class="muted">The genome is structured and leaks across slices. Keys
-            come from an HKDF expansion that measures as full entropy, not from
-            the weights themselves.</p>
-        </div>
+      <div class="verify">
+        <h3>Verify it yourself</h3>
+<pre><span class="k">npm</span> test                  <span class="c"># full gate: 186 checks</span>
+<span class="k">npm</span> run test:cnsa-only    <span class="c"># refuses legacy v1 everywhere</span>
+<span class="k">npm</span> run test:fuzz         <span class="c"># fuzz &amp; property suite</span>
+<span class="k">npm</span> run bench:quick       <span class="c"># 4-pillar scorecard in ~20 s</span>
+<span class="k">node</span> keyflower.mjs        <span class="c"># seed-replay &amp; HKDF entropy self-test</span></pre>
+        <p class="docs muted">Audit pack:
+          <a href="https://github.com/justin-harvey/KEYflower/blob/main/CRYPTO.md"><code>CRYPTO.md</code></a> ·
+          <a href="https://github.com/justin-harvey/KEYflower/blob/main/CRYPTO-INVENTORY.md"><code>CRYPTO-INVENTORY.md</code></a> ·
+          <a href="https://github.com/justin-harvey/KEYflower/blob/main/WIRE-FORMAT.md"><code>WIRE-FORMAT.md</code></a> ·
+          <a href="https://github.com/justin-harvey/KEYflower/blob/main/tunnel/PRODUCTION-GATES.md"><code>PRODUCTION-GATES.md</code></a>.
+          Releases are signed with ML-DSA-87 and verify offline against
+          <code>keys/release.pub</code>. Full scorecard in
+          <a href="https://github.com/justin-harvey/KEYflower/blob/main/bench/README.md"><code>bench/README.md</code></a>.</p>
       </div>
     </section>
 
-    <section>
-      <p class="kicker">Verify everything locally</p>
-      <h2>Run the self-test &amp; audit gates</h2>
-      <pre><span class="c"># prove seed-replay resistance + HKDF-vs-raw-slice entropy + self-healing ratchet</span>
-<span class="k">node</span> keyflower.mjs
-<span class="k">node</span> ratchet.mjs
-
-<span class="c"># targeted milestone &amp; operational suites (all zero-dependency on Node 24+)</span>
-<span class="k">npm</span> run test:online     <span class="c"># 55 checks: online ML-KEM-1024 handshake, blind WS relay, --room auto, MCP-over-relay</span>
-<span class="k">npm</span> run test:live       <span class="c"># 46 checks: kf live REPL, L4 mock, two-process file-drop migration</span>
-<span class="k">npm</span> run test:l5         <span class="c"># 67 checks: L5 deterministic rendering, cryptoperiod wilting, kf view</span>
-<span class="k">npm</span> run test:garden     <span class="c"># 65 checks: L6 multi-flower gardens, topologies, tenant isolation</span>
-<span class="k">npm</span> run test:l7         <span class="c"># 55 checks: L7 per-plot passphrases, garden MCP/tunnel, live policy revocation</span>
-<span class="k">npm</span> run test:id         <span class="c"># 552 checks: ID1-ID5 cards, @alias store, *.kfsig, proofs, revoke/rotate/CRL</span>
-<span class="k">npm</span> run test:fuzz       <span class="c"># 43 checks: deterministic fuzz/property suite across parsers, ratchet &amp; CRL</span>
-<span class="k">npm</span> run test:net        <span class="c"># 65 checks: two-process TCP/UDS tunnels, MCP bridges &amp; reconnect replay</span>
-<span class="k">npm</span> run bench:quick     <span class="c"># 4-pillar efficacy &amp; benchmark scorecard (crypto/MCP, chaos, adversarial, workload)</span>
-
-<span class="c"># full gate: agility (33 modules), KATs, CLI, chat, tunnels, L1-L7, ID1-ID5, online relay, fuzz, transports, FIPS (186 checks)</span>
-<span class="k">npm</span> test
-<span class="k">npm</span> run test:cnsa-only  <span class="c"># CNSA-only mode under KEYFLOWER_REQUIRE_CNSA2=1 (refuses legacy v1 everywhere)</span></pre>
-      <p class="muted">MIT-licensed releases (<code>v0.1.0</code>,
-        <code>v0.2.0</code>, <code>v0.3.1</code>) are signed with the project's
-        <b>ML-DSA-87</b> key so published tarballs can be verified offline against
-        <code>keys/release.pub</code>. Install from
-        <a href="https://www.npmjs.com/package/keyflower">npm</a> or inspect the
-        full threat model, known-answer vectors, unified wire specification,
-        primitive inventory, relay deploy guides, and external production gates in
-        <a href="https://github.com/justin-harvey/KEYflower">the GitHub repository</a>
-        under <code>CRYPTO.md</code>, <code>CRYPTO-INVENTORY.md</code>,
-        <code>WIRE-FORMAT.md</code>, <code>ID-DESIGN.md</code>,
-        <code>tunnel/README.md</code>, <code>relay/README.md</code>,
-        <code>bench/README.md</code>, and
-        <code>tunnel/PRODUCTION-GATES.md</code>.</p>
-    </section>
-
-    <section>
-      <p class="kicker">Interactive companions</p>
-      <h2>One lineage, <span class="lead">four key roles</span></h2>
-      <p>The interactive tools on this site let you explore and operate KEYflower
-        without touching secrets. On the <a href="bouquet.html">mechanics explainer</a>,
-        you can walk through how deterministic seeds differ from secret entropy
-        taps, why growth is one-way while stored files stay readable under a
-        separate storage keyring, how off-wire pollination skips Diffie-Hellman,
-        how storage-key aging tracks across a 365-day cryptoperiod meter (L5),
-        and how self-healing ML-KEM-1024 sessions recover after a leak. To inspect
-        a multi-flower ring, star, or mesh topology with per-tenant plots and
-        live wilting alerts (L6-L7), open the
-        <a href="garden.html">multi-flower garden view</a>. For a live hands-on
-        air-gapped cross-device swap, open the
-        <a href="pollinate.html">pollination demo</a>.</p>
-      <p class="flower-note">Offline policy: pollination transports, progress
-        bars, cryptoperiod meters, and topology SVGs work 100% offline with zero
-        CDN calls. Optional decorative ASCII flower animations load PixiJS from
-        jsDelivr when online and are not required offline.</p>
+    <!-- ===================== Explore ===================== -->
+    <section id="explore">
+      <p class="kicker">Try it in the browser</p>
+      <h2>See the keys <span class="lead">without touching them</span></h2>
+      <div class="explore">
+        <a href="bouquet.html"><b>Mechanics &rarr;</b><span>Seeds vs. entropy, one-way growth, pollination and self-healing, step by step.</span></a>
+        <a href="garden.html"><b>Garden &rarr;</b><span>Ring, star and mesh topologies with per-tenant plots and key-age alerts.</span></a>
+        <a href="pollinate.html"><b>Pollinate &rarr;</b><span>Swap pollen between two devices by paste, animated QR, LAN or sound.</span></a>
+      </div>
+      <p class="flower-note">Transports, meters and topology maps work fully
+        offline. Only the decorative flower animations load PixiJS when online.</p>
     </section>
   </main>
 
@@ -1142,6 +1008,85 @@
     window.addEventListener('load', layout);
     if (window.ResizeObserver) new ResizeObserver(layout).observe(document.body);
     layout();
+  })();
+
+  // Quick-start tabs (WAI-ARIA tabs pattern). Without JS every panel stays visible.
+  (function () {
+    var tabs = Array.prototype.slice.call(document.querySelectorAll('.tab[role="tab"]'));
+    if (!tabs.length) return;
+    function select(tab, focus) {
+      tabs.forEach(function (t) {
+        var on = t === tab;
+        t.setAttribute('aria-selected', on ? 'true' : 'false');
+        t.tabIndex = on ? 0 : -1;
+        var panel = document.getElementById(t.getAttribute('aria-controls'));
+        if (panel) panel.hidden = !on;
+      });
+      if (focus) tab.focus();
+    }
+    tabs.forEach(function (t, i) {
+      t.addEventListener('click', function () { select(t, false); });
+      t.addEventListener('keydown', function (e) {
+        var next = null;
+        if (e.key === 'ArrowRight') next = tabs[(i + 1) % tabs.length];
+        else if (e.key === 'ArrowLeft') next = tabs[(i - 1 + tabs.length) % tabs.length];
+        else if (e.key === 'Home') next = tabs[0];
+        else if (e.key === 'End') next = tabs[tabs.length - 1];
+        if (next) { e.preventDefault(); select(next, true); }
+      });
+    });
+    select(tabs[0], false);
+  })();
+
+  // Copy buttons: data-copy="literal text" or data-copy-target="<panel id>".
+  (function () {
+    function fallbackCopy(text) {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (_) {}
+      document.body.removeChild(ta);
+      return ok;
+    }
+    document.querySelectorAll('.copy').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var text = btn.getAttribute('data-copy');
+        if (!text) {
+          var panel = document.getElementById(btn.getAttribute('data-copy-target') || '');
+          var pre = panel && panel.querySelector('pre');
+          text = pre ? pre.textContent : '';
+        }
+        if (!text) return;
+        function done(ok) {
+          btn.textContent = ok ? 'Copied' : 'Select';
+          setTimeout(function () { btn.textContent = 'Copy'; }, 1600);
+        }
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(fallbackCopy(text)); });
+        } else {
+          done(fallbackCopy(text));
+        }
+      });
+    });
+  })();
+
+  // Jump links and #uc-* deep links open the matching use-case row.
+  (function () {
+    function openTarget(id) {
+      var el = id && document.getElementById(id);
+      if (el && el.tagName === 'DETAILS') el.open = true;
+    }
+    function fromHash() {
+      try { openTarget(decodeURIComponent(location.hash.slice(1))); } catch (_) {}
+    }
+    document.addEventListener('click', function (e) {
+      var a = e.target && e.target.closest && e.target.closest('a[href^="#uc-"]');
+      if (a) openTarget(a.getAttribute('href').slice(1));
+    });
+    window.addEventListener('hashchange', fromHash);
+    fromHash();
   })();
   </script>
 
