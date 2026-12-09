@@ -1,4 +1,4 @@
-# 🌼 KEYflower
+# KEYflower
 
 **A zero-dependency, post-quantum encryption toolkit for files, peer identities, AI agents, and air-gapped or online teams.**
 
