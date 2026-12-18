@@ -58,6 +58,7 @@ The asymmetry is deliberate. **Agents can stop things on their own. Only humans 
 - **No self-approval.** Operators can't be guardians, and the proposer can't approve its own intent.
 - **No blind signing.** The reference relayer verifies the PQ document against a pinned fingerprint before the EVM key signs anything. It rebuilds the EIP-712 data from the verified document and ignores the bundle's convenience copy, so a tampered bundle can't trick the HSM.
 - **No replay.** The domain includes chain id and gateway address, nonces are sequential per operator, deadlines are enforced, and the desk's nonce state file is bound to one chain, gateway and operator.
+- **Write-once proposals.** A proposal id can never be reused. Another operator key that signs the same struct can't reset an executed or vetoed proposal to pending and inherit its approvals; the gateway reverts `ProposalExists`.
 - **Shape-checked.** Each action has one valid field shape (e.g. `FREEZE_ADDRESS` takes no amount). It is checked in JS before signing and again in Solidity.
 
 ## Use cases

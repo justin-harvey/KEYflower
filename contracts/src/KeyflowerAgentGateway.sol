@@ -195,6 +195,7 @@ contract KeyflowerAgentGateway {
     error InvalidConfig();
     error FingerprintInUse(address operator);
     error ProposalNotPending();
+    error ProposalExists(bytes32 intentId);
     error AlreadyApproved();
     error SelfApproval();
     error NotApprovedYet();
@@ -386,8 +387,13 @@ contract KeyflowerAgentGateway {
         _consumeBudget(o, it.amount);
 
         if (_policy[it.action].needsApproval) {
-            uint64 expiresAt = uint64(block.timestamp) + proposalTtl;
             Proposal storage p = _proposals[intentId];
+            // Write-once: the id is the EIP-712 digest, which does not name the
+            // signer, so another operator signing the same struct at the same
+            // nonce must not reset an existing (even executed or vetoed)
+            // proposal to Pending and inherit its guardian approvals.
+            if (p.status != Status.None) revert ProposalExists(intentId);
+            uint64 expiresAt = uint64(block.timestamp) + proposalTtl;
             p.intent = it;
             p.operator = operator;
             p.pqFingerprint = o.pqFingerprint;

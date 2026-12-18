@@ -56,7 +56,7 @@ npm run test:l5         # L5 deterministic view-tag rendering, cryptoperiod wilt
 npm run test:garden     # L6 multi-flower gardens: ring/star/mesh topologies, tenant isolation, kf garden CLI & site viewer (65 checks)
 npm run test:l7         # L7 garden-backed MCP/tunnel endpoints, per-plot passphrases & live policy revocation (55 checks)
 npm run test:erc3643    # ERC-3643 agent intents: EIP-712/calldata vectors, ML-DSA-87 docs, desk, MCP, CLI (70 checks; also in npm test)
-npm run test:erc3643-evm # gateway contract end to end on an in-process EVM (dev deps in contracts/, 48 checks)
+npm run test:erc3643-evm # gateway contract end to end on an in-process EVM (dev deps in contracts/, 53 checks)
 npm run test:id         # ID1-ID5 public ML-DSA-87 identity cards, trust store, @alias pinning, detached signing, proof of possession, rotation & local CRL (552 checks)
 npm run test:site       # headless Playwright verification of all 4 marketing site pages & SVG topology geometry (42 checks)
 npm run fips:check      # FIPS 140-3 readiness probes (provider check, ML-KEM/ML-DSA, external AES-GCM IV)
@@ -316,8 +316,8 @@ the file (it is a file — it can be copied):
 - **Post-quantum asymmetric primitives by default.** Where public-key operations
   *are* used — ML-KEM for online pairing (`handshake.mjs`) and the self-healing
   root ratchet (`ratchet.mjs`), and ML-DSA for signing pollen, prekey bundles,
-  identity/CRL artifacts, handshake phases, and releases (14 disjoint domains in
-  suite v2) — they are standardized post-quantum lattice algorithms (FIPS 203
+  identity/CRL artifacts, handshake phases, releases, and ERC-3643 agent intents
+  (15 disjoint domains in suite v2) — they are standardized post-quantum lattice algorithms (FIPS 203
   ML-KEM-1024 and FIPS 204 ML-DSA-87), never RSA or classical ECC/DH.
 
 The optional **X25519 + ML-KEM hybrid** (`kf chat start --hybrid`) concatenates

@@ -336,5 +336,58 @@ section("7. Full pipeline: MCP intent desk → outbox bundle → PQ-gated relaye
   check(/expected/.test(refused ?? ""), "relayer refuses a bundle from an identity other than the pinned one");
 }
 
+// ----------------------------------------------------------------------- 8
+section("8. Proposal ids are write-once (no cross-operator overwrite or replay)");
+{
+  // The intent id is the EIP-712 digest, which does not name the signer, so two
+  // operators that sign the same struct at the same nonce produce the same id.
+  // A second (compromised) operator key must not be able to reset an Executed
+  // or Vetoed proposal to Pending and inherit its guardian approvals.
+  const tok = await deploy("MockERC3643Token", deployer);
+  const gw = await deploy("KeyflowerAgentGateway", deployer, await gov.getAddress(),
+    [await g1.getAddress(), await g2.getAddress(), await g3.getAddress()], 2);
+  const TK = (await tok.getAddress()).toLowerCase(), GW = (await gw.getAddress()).toLowerCase();
+  await (await tok.setVerified(await alice.getAddress(), true)).wait();
+  await (await tok.addAgent(GW)).wait();
+  await (await gw.connect(gov).setTokenAllowed(TK, true)).wait();
+  const flA = plant({ label: "op-a" }), flB = plant({ label: "op-b" });
+  const wA = ethers.Wallet.createRandom(), wB = ethers.Wallet.createRandom();
+  const fpOf = (fl) => signAgentIntent(fl, { chainId, gateway: GW, token: TK, action: "PAUSE", nonce: 0, deadline: 1, operator: wA.address }).fingerprint;
+  for (const [w, fl] of [[wA, flA], [wB, flB]]) {
+    await (await gw.connect(gov).setOperator(w.address, fingerprintToBytes16(fpOf(fl)), bit("MINT"), 0, 3600, 10, 10_000n)).wait();
+  }
+  const a = signAgentIntent(flA, { chainId, gateway: GW, token: TK, action: "MINT", to: await addr(alice), amount: 100,
+    operator: wA.address.toLowerCase(), nonce: 0, deadline: (await now()) + 86_400 }, { reason: "subscription settled" });
+  const sigA = await wA.signTypedData(a.typedData.domain, a.typedData.types, a.typedData.message);
+  await (await gw.connect(relayer).submit(a.typedData.message, sigA)).wait();
+  await (await gw.connect(g1).approve(a.digest)).wait();
+  await (await gw.connect(g2).approve(a.digest)).wait();
+  await warp(3601);
+  await (await gw.connect(relayer).executeApproved(a.digest)).wait();
+  check((await tok.balanceOf(await alice.getAddress())) === 100n, "operator A's approved MINT executed once");
+
+  // Operator B signs A's exact struct (same nonce 0, same pqAttestation).
+  const sigB = await wB.signTypedData(a.typedData.domain, a.typedData.types, a.typedData.message);
+  await reverts(gw.connect(relayer).submit.staticCall(a.typedData.message, sigB), "ProposalExists",
+    "a second operator re-submitting an executed proposal's struct");
+  check((await gw.getProposal(a.digest)).status === 2n, "the executed proposal stays Executed");
+
+  // Same for a vetoed proposal: B must not resurrect it with A's approvals.
+  const a2 = signAgentIntent(flA, { chainId, gateway: GW, token: TK, action: "MINT", to: await addr(alice), amount: 7,
+    operator: wA.address.toLowerCase(), nonce: 1, deadline: (await now()) + 86_400 }, { reason: "second subscription" });
+  await (await gw.connect(relayer).submit(a2.typedData.message, await wA.signTypedData(a2.typedData.domain, a2.typedData.types, a2.typedData.message))).wait();
+  await (await gw.connect(g1).approve(a2.digest)).wait();
+  await (await gw.connect(g2).approve(a2.digest)).wait();
+  await (await gw.connect(g3).veto(a2.digest)).wait();
+  // Advance B's nonce to 1 with a throwaway proposal so it can sign A's nonce-1 struct.
+  const b0 = signAgentIntent(flB, { chainId, gateway: GW, token: TK, action: "MINT", to: await addr(alice), amount: 1,
+    operator: wB.address.toLowerCase(), nonce: 0, deadline: (await now()) + 86_400 }, { reason: "nonce bump" });
+  await (await gw.connect(relayer).submit(b0.typedData.message, await wB.signTypedData(b0.typedData.domain, b0.typedData.types, b0.typedData.message))).wait();
+  const sigB2 = await wB.signTypedData(a2.typedData.domain, a2.typedData.types, a2.typedData.message);
+  await reverts(gw.connect(relayer).submit.staticCall(a2.typedData.message, sigB2), "ProposalExists",
+    "a second operator resurrecting a vetoed proposal");
+  check((await gw.getProposal(a2.digest)).status === 3n, "the vetoed proposal stays Vetoed");
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

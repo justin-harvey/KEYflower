@@ -115,7 +115,13 @@ the canonical JSON bodies happen to contain overlapping fields.
 | **`v0.3.0`** | `${s.domain}/online-accept\n` | `canonical(body)` | Online responder (`identity.priv`) |
 | **`v0.3.0`** | `${s.domain}/online-confirm\n` | `canonical(body)` | Online initiator (`identity.priv`) |
 
-*(All 14 disjoint ML-DSA-87 domains are mirrored in `CRYPTO-INVENTORY.md` §3.1.)*
+### ERC-3643 Agent Intent Domain (unreleased, `agent/erc3643.mjs`)
+
+| Milestone | Prefix (`s.domain` = `keyflower/v2`) | Signed Payload | Signer |
+|---|---|---|---|
+| **unreleased** | `${s.domain}/erc3643-intent\n` | `canonical(body)` | ERC-3643 agent operator (`identity.priv`, `ERC3643-AGENT.md`) |
+
+*(All 15 disjoint ML-DSA-87 domains are mirrored in `CRYPTO-INVENTORY.md` §3.1.)*
 
 **Role separation on rotation:** `id-rotate-old` and `id-rotate-new` use
 distinct prefixes over the same canonical body so `oldSig` and `newSig` can
