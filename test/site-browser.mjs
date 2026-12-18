@@ -369,6 +369,23 @@ try {
     check("pollinate.html had zero JS/console errors", errors.length === 0, errors.join("; "));
     await page.close();
   }
+  // --- 5. agent-gateway.html (ERC-3643 module preview) ----------------------
+  console.log("\n5. site/agent-gateway.html (ERC-3643 preview)");
+  {
+    const { page, errors } = await openCleanPage("agent-gateway.html");
+    const g = await page.evaluate(() => ({
+      hasEmDash: document.body.innerText.includes("—") || [...document.querySelectorAll(".term[data-tip]")].some((el) => (el.getAttribute("data-tip") || "").includes("—")),
+      count: document.querySelectorAll(".term[data-tip]").length,
+      noindex: document.querySelector('meta[name="robots"]')?.content === "noindex",
+      sections: ["problem", "tiers", "how", "safety", "uses", "isnt", "honest", "try"].every((id) => document.getElementById(id)),
+    }));
+    check("agent-gateway.html has zero em dashes (body + tooltips)", !g.hasEmDash);
+    check("agent-gateway.html includes glossary tooltips", g.count >= 6, `count=${g.count}`);
+    check("agent-gateway.html is noindex while the module is a preview", g.noindex);
+    check("agent-gateway.html has all sections", g.sections);
+    check("agent-gateway.html had zero JS/console errors", errors.length === 0, errors.join("; "));
+    await page.close();
+  }
 } finally {
   await browser.close();
   server.close();

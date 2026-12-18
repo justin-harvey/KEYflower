@@ -4,8 +4,18 @@ _Last updated: 2026-12-06_
 
 ## ▶ NEXT SESSION PICKUP
 
+- **NEXT FEATURE CANDIDATE: Agent Wallet (spend-limited agents), PLAN ONLY:** `AGENT-WALLET-PLAN.md`. The owner keeps a Safe; a `KeyflowerSpendModule` gives the agent on-chain caps, payee/call allowlists, owner approval over the tunnel for anything over a limit, and instant revoke. It reuses the ERC-3643 intent pattern. Milestones:
+  - [ ] M0 decisions (Safe module vs 4337/7579, Fuji vs Base Sepolia, assets, packaging, is trading in scope) + extract `agent/intent-core.mjs` from `erc3643.mjs` (no behavior change)
+  - [ ] M1 `keyflower/agent-spend/v1` intents (PAY / TRANSFER / CALL) + policy preflight, zero-dep vectors (16th ML-DSA-87 domain)
+  - [ ] M2 `KeyflowerSpendModule.sol` on a real Safe, local-chain end-to-end tests (write-once proposals from day one)
+  - [ ] M3 `kf wallet serve` MCP desk + generalized PQ-gated relayer, full-pipeline test
+  - [ ] M4 PQ-signed owner approvals over the tunnel (also closes ERC-3643 roadmap item 1)
+  - [ ] M5 testnet pilot + reproducible runbook
+  - [ ] M6 (optional) single-venue trading adapter with calldata decoding + slippage bounds
+  - [ ] M7 fuzz/invariants, threat model, third-party audit, legal review (self-custody only)
 - **ERC-3643 Agent Gateway (2026-12-18, branch `feat/erc3643-agent-gateway`, not yet merged or pushed):** applied Justin's `erc3643/keyflower-erc3643-agent-gateway.patch` as commit `5e89b59`, then an assessment commit. That commit fixed a real gateway bug: `submit()` let a second operator key that signs the same EIP-712 struct (the id doesn't name the signer) overwrite an Executed or Vetoed proposal back to Pending with its old approvals, which allowed a double MINT/FORCED_TRANSFER or a veto bypass. The fix is a write-once `ProposalExists` guard plus regression §8. It also registered the 15th ML-DSA-87 domain (`erc3643-intent`) and Keccak-256 (EVM interop only) in `CRYPTO-INVENTORY.md`, `CRYPTO.md`, `ID-DESIGN.md` and `README.md`. Verified on Node 24.23: `npm test` 190/190, `test:erc3643` 70/70, `test:erc3643-evm` 53/53. Design and limits are in `ERC3643-AGENT.md`.
-  - [ ] Merge to `main` and push (git fetch first).
+  - [x] Merged to `main` and pushed (`3361088`, 2026-12-18).
+  - [x] **Draft site page `site/agent-gateway.html` (2026-12-18):** ERC-3643 module preview with a preview banner, `noindex`, and nothing linking to it from the nav, homepage or sitemap. Covers problem, tiers, 4 gates, safety, use cases, "what it is not" (no trading/payments) and honest limits. Added to `test/site-browser.mjs` §5 (`test:site` 52/52). To launch: drop `noindex`, add it to the nav/footer on all pages plus `llms.txt`/sitemap, and do this together with the 14→15 domains bump below.
   - [ ] Site still says "14 domains" (`site/index.html` x2 + `test/site-browser.mjs`), which is correct for the released v0.3.1. Bump to 15 when a release ships this, along with an `ERC3643-AGENT.md` link and llms.txt/SKILL.md mentions.
   - [ ] Gateway liveness nit: lowering `approvalThreshold` after every guardian has already approved, with `approvedAt` still 0, strands the proposal until TTL (it fails safe, so the operator has to re-submit). Consider setting `approvedAt` on `executeApproved` when `approvals >= threshold`.
   - [ ] The reference relayer CLI (`contracts/scripts/relay.mjs`) doesn't wire a KEYflower CRL into `isRevoked`; the library option exists.
