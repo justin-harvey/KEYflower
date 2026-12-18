@@ -1,7 +1,7 @@
 {
   "name": "keyflower",
   "version": "0.3.1",
-  "description": "Zero-dependency post-quantum keystore, ML-DSA-87 peer identity & CRL pinning, authenticated online ML-KEM-1024 agent pairing, zero-trust relay, and encrypted MCP tunnels for Node 24+.",
+  "description": "Zero-dependency post-quantum keystore, ML-DSA-87 peer identity & CRL pinning, authenticated online ML-KEM-1024 agent pairing, zero-trust relay, and encrypted MCP tunnels for Node 24+, and ERC-3643 agent intents (ML-DSA-87 + EIP-712) for AI agents operating permissioned tokens.",
   "type": "module",
   "license": "MIT",
   "author": "Justin Harvey",
@@ -26,7 +26,12 @@
     "zero-trust",
     "tunnel",
     "relay",
-    "zero-dependency"
+    "zero-dependency",
+    "erc-3643",
+    "t-rex",
+    "tokenization",
+    "eip-712",
+    "avalanche"
   ],
   "engines": {
     "node": ">=24"
@@ -56,6 +61,8 @@
     "./tunnel/policy": "./tunnel/mcp-policy.mjs",
     "./tunnel/padding": "./tunnel/padding.mjs",
     "./tunnel/lifecycle": "./tunnel/lifecycle.mjs",
+    "./agent/erc3643": "./agent/erc3643.mjs",
+    "./agent/erc3643-mcp": "./agent/erc3643-mcp.mjs",
     "./package.json": "./package.json"
   },
   "files": [
@@ -69,6 +76,12 @@
     "ratchet.mjs",
     "session.mjs",
     "storage.mjs",
+    "agent/",
+    "contracts/src/",
+    "contracts/test/",
+    "contracts/scripts/",
+    "contracts/package.json",
+    "contracts/README.md",
     "src/",
     "tunnel/",
     "relay/",
@@ -84,7 +97,8 @@
     "CRYPTO-INVENTORY.md",
     "RATCHET-DESIGN.md",
     "ID-DESIGN.md",
-    "WIRE-FORMAT.md"
+    "WIRE-FORMAT.md",
+    "ERC3643-AGENT.md"
   ],
   "scripts": {
     "test": "node test/run.mjs",
@@ -119,6 +133,8 @@
     "phone-serve": "node scripts/phone-serve.mjs",
     "fips:check": "node scripts/fips-check.mjs",
     "bench": "node bench/run.mjs",
-    "bench:quick": "node bench/run.mjs --quick --check"
+    "bench:quick": "node bench/run.mjs --quick --check",
+    "test:erc3643": "node test/erc3643-agent.mjs",
+    "test:erc3643-evm": "cd contracts && npm install --no-audit --no-fund && npm test"
   }
 }

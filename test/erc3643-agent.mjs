@@ -1,0 +1,214 @@
+// ERC-3643 agent gateway — zero-dependency tests (`npm run test:erc3643`).
+//
+// Pinned vectors below were produced by an independent implementation (ethers
+// v6 TypedDataEncoder / Interface) and are re-checked against the deployed
+// Solidity contract by contracts/test/gateway.test.mjs. This file needs no EVM.
+
+import { spawnSync, spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { plant, identityFingerprint } from "../keyflower.mjs";
+import { keccak256 } from "../src/suite.mjs";
+import { createMcpPolicy } from "../tunnel/mcp-policy.mjs";
+import {
+  ACTIONS, INTENT_TYPEHASH, domainSeparator, intentDigest, encodeSubmitCalldata, signAgentIntent,
+  verifyAgentIntent, matchExecutedEvent, preflight, attestationOf, fingerprintToBytes16, evidenceDigest,
+  normalizeIntentFields, intentTypedData, ZERO_ADDRESS,
+} from "../agent/erc3643.mjs";
+import { createIntentDesk, deskTools, handleRpc } from "../agent/erc3643-mcp.mjs";
+
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+const CLI = join(ROOT, "cli.mjs");
+let pass = 0, fail = 0;
+const check = (cond, msg) => { console.log(`  ${cond ? "✓" : "✗"} ${msg}`); if (cond) pass++; else { fail++; process.exitCode = 1; } };
+const section = (t) => console.log(`\n${t}`);
+const throws = (fn, re, msg) => {
+  try { fn(); check(false, `${msg} (did not throw)`); }
+  catch (e) { check(re.test(e.message), `${msg}${re.test(e.message) ? "" : ` (got: ${e.message})`}`); }
+};
+
+const A = (n) => `0x${String(n).repeat(40)}`;
+const base = { chainId: 43113, gateway: A(1), token: A(2), operator: A(5), nonce: 0, deadline: 4_000_000_000 };
+
+// ---------------------------------------------------------------------------
+section("1. Keccak-256 + EIP-712 + calldata vectors (independent: ethers v6)");
+{
+  check(keccak256(Buffer.alloc(0)).toString("hex") === "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470", "keccak256('') KAT");
+  check(keccak256(Buffer.from("abc")).toString("hex") === "4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45", "keccak256('abc') KAT (Ethereum Keccak, not SHA3-256)");
+  const v = { chainId: 43113, gateway: A(1), token: A(2), action: "FORCED_TRANSFER", from: A(3), to: A(4), amount: "1000000000000000000000", operator: A(5), nonce: 7, deadline: 1_800_000_000 };
+  const att = `0x${"ab".repeat(32)}`;
+  check(domainSeparator(v) === "0x528bf290276f55b545c04ae8338ea691210620947423fa7251b477956d9f9cd1", "domain separator vector");
+  check(intentDigest(v, att) === "0x4b2333876d60d18f9d146009abac8a449e66c92aa1404f228b043f9549dd7249", "EIP-712 intent digest vector");
+  const cd = encodeSubmitCalldata(v, att, `0x${"11".repeat(32)}${"22".repeat(32)}1b`);
+  check(cd === "0x0d26bb90000000000000000000000000222222222222222222222222222222222222222200000000000000000000000000000000000000000000000000000000000000060000000000000000000000003333333333333333333333333333333333333333000000000000000000000000444444444444444444444444444444444444444400000000000000000000000000000000000000000000003635c9adc5dea000000000000000000000000000000000000000000000000000000000000000000000abababababababababababababababababababababababababababababababab0000000000000000000000000000000000000000000000000000000000000007000000000000000000000000000000000000000000000000000000006b49d20000000000000000000000000000000000000000000000000000000000000001400000000000000000000000000000000000000000000000000000000000000041111111111111111111111111111111111111111111111111111111111111111122222222222222222222222222222222222222222222222222222222222222221b00000000000000000000000000000000000000000000000000000000000000",
+    "submit() calldata is byte-identical to ethers Interface.encodeFunctionData");
+  check(INTENT_TYPEHASH === `0x${keccak256(Buffer.from("AgentIntent(address token,uint8 action,address from,address to,uint256 amount,address onchainId,bytes32 pqAttestation,uint64 nonce,uint64 deadline)")).toString("hex")}`, "INTENT_TYPEHASH");
+  check(intentTypedData(v, att).message.action === 6 && ACTIONS.length === 10 && ACTIONS.every((a, i) => a.id === i), "action ids are the Solidity enum order");
+}
+
+// ---------------------------------------------------------------------------
+section("2. Intent shape rules (mirrors the contract's _checkShape)");
+{
+  for (const a of ACTIONS) {
+    const f = { ...base, action: a.name };
+    if (a.shape.from) f.from = A(3);
+    if (a.shape.to) f.to = A(4);
+    if (a.shape.amount) f.amount = "10";
+    if (a.shape.onchainId) f.onchainId = A(6);
+    let ok = true;
+    try { normalizeIntentFields(f); } catch { ok = false; }
+    check(ok, `${a.name} accepts its exact shape`);
+  }
+  throws(() => normalizeIntentFields({ ...base, action: "FREEZE_ADDRESS", from: A(3), amount: 1 }), /does not take amount/, "extra field refused");
+  throws(() => normalizeIntentFields({ ...base, action: "FORCED_TRANSFER", from: A(3), to: A(3), amount: 1 }), /must differ/, "from == to refused");
+  throws(() => normalizeIntentFields({ ...base, action: "MINT", amount: 1 }), /requires a non-zero to/, "missing field refused");
+  throws(() => normalizeIntentFields({ ...base, action: "SELFDESTRUCT" }), /unknown ERC-3643 agent action/, "unknown action refused");
+  throws(() => normalizeIntentFields({ ...base, action: "PAUSE", amount: -1 }), /non-negative/, "negative amount refused");
+  throws(() => normalizeIntentFields({ ...base, action: "PAUSE", nonce: (1n << 64n).toString() }), /out of range/, "uint64 overflow refused");
+}
+
+// ---------------------------------------------------------------------------
+section("3. ML-DSA-87 intent documents: sign, verify, tamper, pin, revoke");
+const flower = plant({ label: "agent" });
+const FP = identityFingerprint(flower);
+let signed;
+{
+  const ev = evidenceDigest("oracle: 0.91 LTV");
+  signed = signAgentIntent(flower, { ...base, action: "FREEZE_PARTIAL", from: A(3), amount: "400" }, {
+    reason: "Margin call: LTV above maintenance", evidence: [{ label: "risk", digest: ev }], now: Date.UTC(2026, 11, 18),
+  });
+  check(signed.fingerprint === FP, "fingerprint is the flower's KEYflower identity");
+  check(signed.pqAttestation === attestationOf(signed.doc) && signed.typedData.message.pqAttestation === signed.pqAttestation, "attestation commits to the full signed doc and sits in the EIP-712 struct");
+  check(fingerprintToBytes16(FP) === `0x${FP.replace(/ /g, "")}` && fingerprintToBytes16(FP).length === 34, "fingerprint → bytes16");
+  const v = verifyAgentIntent(JSON.stringify(signed.doc), { expectFingerprint: FP, expectChainId: 43113, expectGateway: A(1), expectOperator: A(5) });
+  check(v.valid && v.digest === signed.digest && v.evidence[0].digest === ev, "round-trip verifies with all pins");
+  throws(() => verifyAgentIntent({ ...signed.doc, amount: "4000" }), /signature is invalid/, "edited amount fails the ML-DSA-87 signature");
+  throws(() => verifyAgentIntent({ ...signed.doc, extra: 1 }), /unknown field/, "unknown field refused");
+  throws(() => verifyAgentIntent({ ...signed.doc, action: "freeze_partial" }), /canonical form/, "non-canonical field (lower-case action) refused, not silently fixed");
+  const mixed = signAgentIntent(flower, { ...base, token: `0x${"ab".repeat(20)}`, action: "PAUSE" });
+  throws(() => verifyAgentIntent({ ...mixed.doc, token: `0x${"AB".repeat(20)}` }), /canonical form/, "checksum-cased address refused (signed bytes are lower-case)");
+  throws(() => verifyAgentIntent(signed.doc, { expectFingerprint: identityFingerprint(plant()) }), /expected/, "wrong pinned fingerprint refused");
+  throws(() => verifyAgentIntent(signed.doc, { isRevoked: (fp) => fp === FP }), /revoked/, "CRL-revoked signer refused");
+  throws(() => verifyAgentIntent(signed.doc, { expectChainId: 43114 }), /chain/, "wrong chain refused (Fuji intent replayed to C-Chain)");
+  throws(() => verifyAgentIntent({ ...signed.doc }, { requireUnexpired: true, now: 4_000_000_001_000 }), /deadline/, "expired intent refused when required");
+  throws(() => signAgentIntent(flower, { ...base, action: "PAUSE" }, { reason: "bad\u0007bell" }), /printable ASCII/, "control characters in reason refused");
+  const big = Array.from({ length: 17 }, (_, i) => ({ label: `e${i}`, digest: evidenceDigest(String(i)) }));
+  throws(() => signAgentIntent(flower, { ...base, action: "PAUSE" }, { evidence: big }), /at most 16/, "more than 16 evidence items refused");
+}
+
+// ---------------------------------------------------------------------------
+section("4. Matching on-chain events");
+{
+  const v = verifyAgentIntent(signed.doc);
+  const ev = {
+    intentId: signed.digest, operator: A(5), pqFingerprint: fingerprintToBytes16(FP), token: A(2), action: 2n,
+    from: A(3), to: ZERO_ADDRESS, amount: 400n, onchainId: ZERO_ADDRESS, pqAttestation: signed.pqAttestation,
+  };
+  check(matchExecutedEvent(v, ev), "AgentActionExecuted args match");
+  const proposed = { intentId: ev.intentId, operator: ev.operator, pqFingerprint: ev.pqFingerprint, token: ev.token, action: 2, pqAttestation: ev.pqAttestation };
+  check(matchExecutedEvent(v, proposed), "IntentProposed args (no per-field values) match");
+  throws(() => matchExecutedEvent(v, { ...ev, amount: 401n }), /amount/, "different on-chain amount detected");
+  throws(() => matchExecutedEvent(v, { ...ev, pqFingerprint: fingerprintToBytes16(identityFingerprint(plant())) }), /pqFingerprint/, "operator bound to another PQ identity detected");
+  throws(() => matchExecutedEvent(v, { ...ev, pqAttestation: `0x${"00".repeat(31)}01` }), /pqAttestation/, "swapped attestation detected");
+}
+
+// ---------------------------------------------------------------------------
+section("5. Local desk preflight");
+{
+  const f = { ...base, action: "FORCED_TRANSFER", from: A(3), to: A(4), amount: "5000" };
+  throws(() => preflight(f, { actions: ["FREEZE_ADDRESS", "FREEZE_PARTIAL"] }), /not allowed/, "action outside the desk's allowlist");
+  throws(() => preflight(f, { tokens: [A(7)] }), /allowlist/, "token outside the desk's allowlist");
+  throws(() => preflight(f, { maxAmount: "1000" }), /local cap/, "amount above the desk's cap");
+  throws(() => preflight(f, { requireReason: true }, { reason: "  " }), /reason/, "blank reason refused");
+  check(preflight(f, { actions: ["FORCED_TRANSFER"], maxAmount: "5000", tokens: [A(2)] }).amount === "5000", "allowed intent passes");
+}
+
+// ---------------------------------------------------------------------------
+section("6. Intent desk (MCP tools) and policy scoping");
+const dir = mkdtempSync(join(tmpdir(), "kf-erc3643-"));
+{
+  const desk = createIntentDesk({
+    flower, chainId: 43113, gateway: A(1), operator: A(5), statePath: join(dir, "state.json"), outbox: join(dir, "outbox"),
+    localPolicy: { actions: ["FREEZE_ADDRESS", "FREEZE_PARTIAL", "FORCED_TRANSFER"], requireReason: true },
+  });
+  const tools = deskTools();
+  check(tools.length === ACTIONS.length + 2 && tools.every((t) => t.inputSchema?.type === "object"), "one MCP tool per action + info + verify");
+  const r1 = desk.callTool("erc3643_freeze_address", { token: A(2), from: A(3), reason: "sanctions hit, case 4411", evidence: [{ label: "screening", content: "OFAC SDN match 0.97" }] });
+  const r2 = desk.callTool("erc3643_freeze_partial", { token: A(2), from: A(3), amount: "10", reason: "margin call" });
+  check(r1.doc.nonce === "0" && r2.doc.nonce === "1" && desk.info().nextNonce === "2", "desk assigns sequential nonces and persists them");
+  check(r1.evidenceContent[0].digest === evidenceDigest("OFAC SDN match 0.97") && r1.doc.evidence[0].digest === r1.evidenceContent[0].digest, "evidence content is stored and bound by digest");
+  check(existsSync(r1.bundlePath) && JSON.parse(readFileSync(r1.bundlePath, "utf8")).intentId === r1.intentId, "bundle written to the outbox");
+  check(verifyAgentIntent(JSON.parse(readFileSync(r1.bundlePath, "utf8")).doc, { expectFingerprint: FP }).valid, "outbox bundle verifies");
+  throws(() => desk.callTool("erc3643_mint", { token: A(2), to: A(4), amount: "1", reason: "x" }), /not allowed/, "desk policy blocks MINT");
+  throws(() => desk.callTool("erc3643_freeze_address", { token: A(2), from: A(3), reason: "" }), /needs a reason/, "reason is mandatory");
+  throws(() => desk.callTool("erc3643_freeze_address", { token: A(2), from: A(3), reason: "x", amount: "5" }), /does not take "amount"/, "undeclared tool argument refused");
+  const other = createIntentDesk({ flower, chainId: 43114, gateway: A(1), operator: A(5), statePath: join(dir, "state.json"), outbox: join(dir, "outbox") });
+  throws(() => other.callTool("erc3643_freeze_address", { token: A(2), from: A(3), reason: "x" }), /refusing to reuse its nonces/, "state file bound to its chain/gateway/operator");
+  const revokedDesk = createIntentDesk({ flower, chainId: 43113, gateway: A(1), operator: A(5), statePath: join(dir, "s2.json"), outbox: join(dir, "outbox"), isRevoked: () => true });
+  throws(() => revokedDesk.callTool("erc3643_pause", { token: A(2), reason: "x" }), /revoked/, "a desk whose own identity is revoked refuses to sign");
+
+  const rpc = handleRpc(desk, { jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "erc3643_burn", arguments: { token: A(2), from: A(3), amount: "1", reason: "x" } } });
+  check(rpc.result.isError === true && /refused/.test(rpc.result.content[0].text), "refusals come back as MCP tool errors, not crashes");
+
+  // KEYflower's M5 policy decides which verified agent may request which action.
+  const monitor = identityFingerprint(plant());
+  const policy = createMcpPolicy({ v: 1, default: "deny", peers: { [monitor.replace(/ /g, "")]: { label: "monitor", methods: ["initialize", "notifications/*", "tools/list", "tools/call"], tools: ["erc3643_freeze_*", "erc3643_desk_info"] } } });
+  const ask = (tool) => policy.authorize(monitor, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: tool, arguments: {} } }).allowed;
+  check(ask("erc3643_freeze_address") && ask("erc3643_freeze_partial"), "monitoring agent: freeze tools allowed");
+  check(!ask("erc3643_forced_transfer") && !ask("erc3643_unfreeze_address") && !ask("erc3643_mint"), "monitoring agent: value and release tools denied before reaching the desk");
+}
+
+// ---------------------------------------------------------------------------
+section("7. CLI: kf erc3643 info | prepare | verify | serve (stdio MCP)");
+{
+  const env = { ...process.env, KEYFLOWER_PASSPHRASE: "erc3643 test passphrase", KEYFLOWER_HOME: dir };
+  const kf = (...args) => spawnSync(process.execPath, [CLI, ...args], { env, encoding: "utf8" });
+  const ff = join(dir, "op.flower");
+  check(kf("plant", "-f", ff, "--label", "op").status === 0, "kf plant");
+  const info = kf("erc3643", "info", "-f", ff, "--json");
+  const fpb = JSON.parse(info.stdout || "{}").pqFingerprintBytes16;
+  check(info.status === 0 && /^0x[0-9a-f]{32}$/.test(fpb), "kf erc3643 info --json prints the bytes16 fingerprint");
+  const evFile = join(dir, "risk.txt");
+  writeFileSync(evFile, "LTV 0.91");
+  const prep = kf("erc3643", "prepare", "freeze_partial", "-f", ff, "--chain-id", "43113", "--gateway", A(1), "--operator", A(5),
+    "--token", A(2), "--from", A(3), "--amount", "250", "--reason", "margin call", "--evidence", `risk=${evFile}`, "--json");
+  const bundle = JSON.parse(prep.stdout || "{}");
+  check(prep.status === 0 && bundle.doc?.action === "FREEZE_PARTIAL" && bundle.doc.evidence[0].label === "risk", "kf erc3643 prepare writes a signed bundle");
+  const fpHex = fpb.slice(2);
+  const ver = kf("erc3643", "verify", bundle.bundlePath, "--expect", fpHex, "--chain-id", "43113", "--gateway", A(1), "--sig", `0x${"11".repeat(32)}${"22".repeat(32)}1c`, "--json");
+  const vo = JSON.parse(ver.stdout || "{}");
+  check(ver.status === 0 && vo.valid && vo.intentId === bundle.intentId && vo.submitCalldata?.startsWith("0x0d26bb90"), "kf erc3643 verify (pinned) + relayer calldata");
+  const evPath = join(dir, "event.json");
+  writeFileSync(evPath, JSON.stringify({ intentId: bundle.intentId, operator: A(5), pqFingerprint: fpb, token: A(2), action: "2", from: A(3), to: ZERO_ADDRESS, amount: "250", onchainId: ZERO_ADDRESS, pqAttestation: bundle.pqAttestation }));
+  check(kf("erc3643", "verify", bundle.bundlePath, "--event", evPath, "--json").status === 0, "kf erc3643 verify --event proves the on-chain log");
+  writeFileSync(evPath, JSON.stringify({ intentId: bundle.intentId, operator: A(5), pqFingerprint: fpb, token: A(2), action: "2", from: A(3), to: ZERO_ADDRESS, amount: "999", onchainId: ZERO_ADDRESS, pqAttestation: bundle.pqAttestation }));
+  check(kf("erc3643", "verify", bundle.bundlePath, "--event", evPath).status !== 0, "a mismatched event fails");
+  const tampered = join(dir, "tampered.json");
+  writeFileSync(tampered, JSON.stringify({ ...bundle, doc: { ...bundle.doc, reason: "routine" } }));
+  check(kf("erc3643", "verify", tampered).status !== 0, "a tampered bundle fails");
+
+  // stdio MCP: initialize → tools/list → tools/call
+  const srv = spawn(process.execPath, [CLI, "erc3643", "serve", "-f", ff, "--chain-id", "43113", "--gateway", A(1), "--operator", A(5), "--outbox", join(dir, "mcp-outbox"), "--state", join(dir, "mcp.state.json")], { env, stdio: ["pipe", "pipe", "pipe"] });
+  const lines = [];
+  let buf = "";
+  srv.stdout.on("data", (d) => { buf += d; let i; while ((i = buf.indexOf("\n")) >= 0) { lines.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
+  const send = (o) => srv.stdin.write(`${JSON.stringify(o)}\n`);
+  send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "0" } } });
+  send({ jsonrpc: "2.0", method: "notifications/initialized" });
+  send({ jsonrpc: "2.0", id: 2, method: "tools/list" });
+  send({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "erc3643_pause", arguments: { token: A(2), reason: "oracle outage: no price for 20 min" } } });
+  const deadline = Date.now() + 15_000;
+  while (lines.length < 3 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
+  srv.stdin.end();
+  await new Promise((r) => srv.on("close", r));
+  const byId = Object.fromEntries(lines.map((l) => [l.id, l]));
+  check(byId[1]?.result?.serverInfo?.name === "keyflower-erc3643" && byId[1].result.capabilities.tools, "MCP initialize");
+  check(byId[2]?.result?.tools?.length === ACTIONS.length + 2, "MCP tools/list");
+  const call = byId[3]?.result;
+  check(call?.isError === false && call.structuredContent?.doc?.action === "PAUSE" && readdirSync(join(dir, "mcp-outbox")).length === 1, "MCP tools/call signs a PAUSE intent into the outbox");
+}
+
+console.log(`\n${pass} passed, ${fail} failed`);
+if (fail) process.exit(1);

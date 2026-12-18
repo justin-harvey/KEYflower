@@ -1,0 +1,340 @@
+// End-to-end: KEYflower ML-DSA-87 intents  ->  EIP-712 operator signature  ->
+// KeyflowerAgentGateway  ->  ERC-3643 token, on an in-process EVM (ganache).
+//
+//   cd contracts && npm install && npm test
+//
+// Uses the real agent/erc3643.mjs and keyflower.mjs (Node 24+ for ML-DSA-87).
+
+import { readFileSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import ganache from "ganache";
+import { ethers } from "ethers";
+import { plant } from "../../keyflower.mjs";
+import {
+  ACTIONS, INTENT_TYPEHASH, signAgentIntent, verifyAgentIntent, matchExecutedEvent, intentDigest,
+  domainSeparator, encodeSubmitCalldata, fingerprintToBytes16, evidenceDigest, attestationOf, preflight,
+} from "../../agent/erc3643.mjs";
+
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+const art = (n) => JSON.parse(readFileSync(join(ROOT, "out", `${n}.json`), "utf8"));
+
+let pass = 0, fail = 0;
+const check = (cond, msg) => { console.log(`  ${cond ? "✓" : "✗"} ${msg}`); if (cond) pass++; else { fail++; process.exitCode = 1; } };
+const section = (t) => console.log(`\n${t}`);
+// ganache reports revert data under info.error.data.result; ethers expects e.data.
+let gatewayIface = null;
+function revertName(e) {
+  if (e.revert?.name) return e.revert.name;
+  const data = e.data ?? e.info?.error?.data?.result ?? e.info?.error?.data;
+  if (typeof data === "string" && data.startsWith("0x") && data.length >= 10 && gatewayIface) {
+    try { return gatewayIface.parseError(data)?.name ?? data; } catch { return data; }
+  }
+  return e.reason ?? e.shortMessage ?? e.message;
+}
+async function reverts(p, name, msg) {
+  try { await (await p).wait?.(); check(false, `${msg} (expected ${name}, but it succeeded)`); }
+  catch (e) {
+    const got = revertName(e);
+    check(String(got).includes(name), `${msg} → reverts ${name}${String(got).includes(name) ? "" : ` (got ${got})`}`);
+  }
+}
+const throwsSync = (fn, re, msg) => {
+  try { fn(); check(false, `${msg} (did not throw)`); } catch (e) { check(re.test(e.message), `${msg} → ${e.message.slice(0, 90)}`); }
+};
+
+const bit = (...names) => names.reduce((m, n) => m | (1 << ACTIONS.find((a) => a.name === n).id), 0);
+
+// ---------------------------------------------------------------- chain setup
+const provider = new ethers.BrowserProvider(ganache.provider({
+  logging: { quiet: true },
+  chain: { chainId: 43113, hardfork: "merge" }, // Avalanche Fuji's chain id, for realism
+  wallet: { totalAccounts: 10, defaultBalance: 1000 },
+}));
+const signers = await Promise.all([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => provider.getSigner(i)));
+const [deployer, gov, g1, g2, g3, alice, bob, lender, relayer, recovered] = signers;
+const addr = async (s) => (await s.getAddress()).toLowerCase();
+const { chainId } = await provider.getNetwork();
+const now = async () => (await provider.getBlock("latest")).timestamp;
+const warp = async (sec) => { await provider.send("evm_increaseTime", [sec]); await provider.send("evm_mine", []); };
+
+const deploy = async (name, from, ...args) => {
+  const a = art(name);
+  const c = await new ethers.ContractFactory(a.abi, a.bytecode, from).deploy(...args);
+  await c.waitForDeployment();
+  return c;
+};
+
+const token = await deploy("MockERC3643Token", deployer);
+const gateway = await deploy("KeyflowerAgentGateway", deployer, await gov.getAddress(),
+  [await g1.getAddress(), await g2.getAddress(), await g3.getAddress()], 2);
+gatewayIface = gateway.interface;
+const T = (await token.getAddress()).toLowerCase();
+const G = (await gateway.getAddress()).toLowerCase();
+for (const s of [alice, bob, lender]) await (await token.setVerified(await s.getAddress(), true)).wait();
+await (await token.addAgent(await deployer.getAddress())).wait();
+await (await token.mint(await alice.getAddress(), 1000n)).wait();
+await (await token.addAgent(G)).wait();
+await (await token.removeAgent(await deployer.getAddress())).wait(); // only the gateway is an agent now
+await (await gateway.connect(gov).setTokenAllowed(T, true)).wait();
+
+// The AI operator: a KEYflower flower (ML-DSA-87 identity) + an EVM key.
+const flower = plant({ label: "collateral-agent" });
+const opWallet = ethers.Wallet.createRandom().connect(provider);
+const OP = opWallet.address.toLowerCase();
+const signed0 = signAgentIntent(flower, {
+  chainId, gateway: G, token: T, action: "PAUSE", nonce: 0, deadline: 1, operator: OP,
+});
+const FP = signed0.fingerprint;
+
+await (await gateway.connect(gov).setOperator(OP, fingerprintToBytes16(FP),
+  bit("FREEZE_ADDRESS", "FREEZE_PARTIAL", "FORCED_TRANSFER"), 0, 3600, 10, 1000n)).wait();
+
+let nonce = 0n;
+async function intent(action, f = {}, opts = {}) {
+  const fields = { chainId, gateway: G, token: T, action, operator: OP, nonce: f.nonce ?? nonce, deadline: (await now()) + 600, ...f };
+  const out = signAgentIntent(opts.flower ?? flower, fields, { reason: opts.reason ?? `test ${action}`, evidence: opts.evidence });
+  const sig = await (opts.wallet ?? opWallet).signTypedData(out.typedData.domain, out.typedData.types, out.typedData.message);
+  return { ...out, fields, sig, tuple: { ...out.typedData.message } };
+}
+const eventArgs = (rc, name) => {
+  for (const log of rc.logs) {
+    try { const p = gateway.interface.parseLog(log); if (p?.name === name) return Object.fromEntries(p.fragment.inputs.map((inp, i) => [inp.name, p.args[i]])); } catch {}
+  }
+  return null;
+};
+
+// ----------------------------------------------------------------------- 1
+section("1. Hash agreement: KEYflower JS ≡ Solidity ≡ ethers EIP-712");
+{
+  check((await gateway.INTENT_TYPEHASH()) === INTENT_TYPEHASH, "INTENT_TYPEHASH matches");
+  check((await gateway.domainSeparator()) === domainSeparator({ chainId, gateway: G }), "domain separator matches");
+  const i = await intent("FREEZE_ADDRESS", { from: await addr(bob) });
+  check((await gateway.intentDigest(i.tuple)) === i.digest, "intentDigest matches the contract");
+  check(ethers.TypedDataEncoder.hash(i.typedData.domain, i.typedData.types, i.typedData.message) === i.digest, "intentDigest matches ethers TypedDataEncoder");
+  check(ethers.recoverAddress(i.digest, i.sig).toLowerCase() === OP, "operator signature recovers to the registered operator");
+  check(attestationOf(i.doc) === i.pqAttestation && i.tuple.pqAttestation === i.pqAttestation, "pqAttestation = keccak256(canonical PQ doc) and is inside the signed struct");
+}
+
+// ----------------------------------------------------------------------- 2
+section("2. Containment executes immediately; PQ doc proves the on-chain event");
+{
+  const report = "LTV 0.91 > 0.85 maintenance threshold; oracle round 88123";
+  const i = await intent("FREEZE_PARTIAL", { from: await addr(alice), amount: 400 }, {
+    reason: "Margin call: collateral value fell below maintenance. Freezing pledged units pending top-up.",
+    evidence: [{ label: "risk-report", digest: evidenceDigest(report) }],
+  });
+  // Relayed as raw calldata by a third party with no ABI library.
+  const tx = await relayer.sendTransaction({ to: G, data: encodeSubmitCalldata(i.fields, i.pqAttestation, i.sig) });
+  const rc = await tx.wait();
+  nonce++;
+  const ev = eventArgs(rc, "AgentActionExecuted");
+  check(ev !== null, "AgentActionExecuted emitted (relayed by a third party via encodeSubmitCalldata)");
+  check((await token.getFrozenTokens(await alice.getAddress())) === 400n, "token: 400 of alice's units are frozen");
+  const v = verifyAgentIntent(JSON.stringify(i.doc), { expectFingerprint: FP, expectChainId: chainId, expectGateway: G, expectOperator: OP });
+  check(v.valid && v.reason.startsWith("Margin call"), "verifyAgentIntent: ML-DSA-87 signature, pinned fingerprint, chain & gateway OK");
+  check(matchExecutedEvent(v, ev) === true, "matchExecutedEvent: event fields, attestation and bound fingerprint all match");
+  check(v.evidence[0].digest === evidenceDigest(report), "evidence digest re-derives from the original risk report");
+
+  await reverts(gateway.connect(relayer).submit.staticCall(i.tuple, i.sig), "BadNonce", "replaying the same signed intent");
+}
+
+// ----------------------------------------------------------------------- 3
+section("3. Deny by default: scope, token, expiry, shape, unknown signer");
+{
+  const p = await intent("PAUSE");
+  await reverts(gateway.connect(relayer).submit.staticCall(p.tuple, p.sig), "ActionNotInScope", "PAUSE outside the operator's scope");
+  const other = await deploy("MockERC3643Token", deployer);
+  const t = await intent("FREEZE_ADDRESS", { from: await addr(bob), token: (await other.getAddress()).toLowerCase() });
+  await reverts(gateway.connect(relayer).submit.staticCall(t.tuple, t.sig), "TokenNotAllowed", "a token that is not allow-listed");
+  const e = await intent("FREEZE_ADDRESS", { from: await addr(bob), deadline: (await now()) - 1 });
+  await reverts(gateway.connect(relayer).submit.staticCall(e.tuple, e.sig), "IntentExpired", "an intent past its deadline");
+  // Bypass the JS shape check by hand-building the struct: the chain checks too.
+  const ok = await intent("FREEZE_ADDRESS", { from: await addr(bob) });
+  const bad = { ...ok.tuple, amount: 5n };
+  const badSig = await opWallet.signTypedData(ok.typedData.domain, ok.typedData.types, bad);
+  await reverts(gateway.connect(relayer).submit.staticCall(bad, badSig), "BadShape", "FREEZE_ADDRESS carrying an amount (hand-built)");
+  throwsSync(() => signAgentIntent(flower, { ...ok.fields, amount: 5 }), /does not take amount/, "the JS module refuses the same shape before signing");
+  const stranger = ethers.Wallet.createRandom();
+  const s = await intent("FREEZE_ADDRESS", { from: await addr(bob) }, { wallet: stranger });
+  await reverts(gateway.connect(relayer).submit.staticCall(s.tuple, s.sig), "UnknownOperator", "a signature from an unregistered key");
+  throwsSync(() => preflight({ ...ok.fields, action: "FORCED_TRANSFER", to: ok.fields.from, from: OP, amount: 5 }, { actions: ["FREEZE_ADDRESS"] }),
+    /not allowed by this desk/, "local preflight refuses an action the desk does not allow");
+}
+
+// ----------------------------------------------------------------------- 4
+section("4. Value action: proposal → 2-of-3 guardians → delay → execute");
+let ftId;
+{
+  const i = await intent("FORCED_TRANSFER", { from: await addr(alice), to: await addr(lender), amount: 500 }, {
+    reason: "Default: no top-up within the cure period. Transfer pledged collateral to the secured lender.",
+  });
+  const rc = await (await gateway.connect(relayer).submit(i.tuple, i.sig)).wait();
+  nonce++;
+  ftId = i.digest;
+  const ev = eventArgs(rc, "IntentProposed");
+  check(ev?.intentId === ftId, "IntentProposed emitted; nothing moved yet");
+  check((await token.balanceOf(await lender.getAddress())) === 0n, "lender balance still 0");
+  matchExecutedEvent(verifyAgentIntent(i.doc, { expectFingerprint: FP }), ev);
+  check(true, "proposal event matches the PQ intent");
+
+  await reverts(gateway.connect(alice).approve.staticCall(ftId), "NotGuardian", "a non-guardian approving");
+  await (await gateway.connect(g1).approve(ftId)).wait();
+  await reverts(gateway.connect(g1).approve.staticCall(ftId), "AlreadyApproved", "the same guardian approving twice");
+  await reverts(gateway.connect(relayer).executeApproved.staticCall(ftId), "NotApprovedYet", "executing with 1 of 2 approvals");
+  await (await gateway.connect(g2).approve(ftId)).wait();
+  await reverts(gateway.connect(relayer).executeApproved.staticCall(ftId), "DelayNotElapsed", "executing before the 1 h value delay");
+  await warp(3601);
+  const rc2 = await (await gateway.connect(relayer).executeApproved(ftId)).wait();
+  const ex = eventArgs(rc2, "AgentActionExecuted");
+  check((await token.balanceOf(await lender.getAddress())) === 500n, "token: 500 units force-transferred to the lender");
+  check(matchExecutedEvent(verifyAgentIntent(i.doc, { expectFingerprint: FP }), ex), "executed event matches the PQ intent");
+  await reverts(gateway.connect(relayer).executeApproved.staticCall(ftId), "ProposalNotPending", "executing twice");
+  await reverts(gateway.connect(gov).setActionPolicy.staticCall(6, false, 0), "InvalidConfig", "governance trying to make FORCED_TRANSFER immediate");
+}
+
+// ----------------------------------------------------------------------- 5
+section("5. Budgets and tamper evidence");
+{
+  // window: 10 calls / 1000 units per hour; the warp reset it, so spend 900 then try 200.
+  const a = await intent("FREEZE_PARTIAL", { from: await addr(alice), amount: 50 });
+  await (await gateway.connect(relayer).submit(a.tuple, a.sig)).wait(); nonce++;
+  const b = await intent("FORCED_TRANSFER", { from: await addr(alice), to: await addr(lender), amount: 450 });
+  await (await gateway.connect(relayer).submit(b.tuple, b.sig)).wait(); nonce++;
+  const c = await intent("FREEZE_PARTIAL", { from: await addr(alice), amount: 501 });
+  await reverts(gateway.connect(relayer).submit.staticCall(c.tuple, c.sig), "AmountBudgetExceeded", "exceeding the per-hour amount budget");
+
+  // Same on-chain fields, different (validly signed) story: the commitment differs.
+  const honest = await intent("FREEZE_ADDRESS", { from: await addr(bob) }, { reason: "sanctions screening hit, case 4411" });
+  const rc = await (await gateway.connect(relayer).submit(honest.tuple, honest.sig)).wait(); nonce++;
+  const ev = eventArgs(rc, "AgentActionExecuted");
+  const rewritten = signAgentIntent(flower, honest.fields, { reason: "routine maintenance" });
+  throwsSync(() => matchExecutedEvent(verifyAgentIntent(rewritten.doc), ev), /pqAttestation/, "a re-signed doc with a rewritten reason no longer matches the chain");
+  const edited = { ...honest.doc, reason: "routine maintenance" };
+  throwsSync(() => verifyAgentIntent(edited), /signature is invalid/, "an edited doc fails ML-DSA-87 verification");
+  const other = plant({ label: "impostor" });
+  const forged = signAgentIntent(other, honest.fields, { reason: honest.doc.reason });
+  throwsSync(() => verifyAgentIntent(forged.doc, { expectFingerprint: FP }), /expected/, "a doc signed by a different PQ identity fails the pin");
+}
+
+// ----------------------------------------------------------------------- 6
+section("6. Fail closed: suspension, PQ revocation, gateway pause");
+{
+  const i = await intent("FORCED_TRANSFER", { from: await addr(alice), to: await addr(lender), amount: 10 });
+  await (await gateway.connect(relayer).submit(i.tuple, i.sig)).wait(); nonce++;
+  await (await gateway.connect(g1).approve(i.digest)).wait();
+  await (await gateway.connect(g2).approve(i.digest)).wait();
+  await warp(3601);
+  await (await gateway.connect(g3).suspendOperator(OP)).wait();
+  await reverts(gateway.connect(relayer).executeApproved.staticCall(i.digest), "OperatorInactive", "an approved proposal after one guardian suspends the operator");
+  const n = await intent("FREEZE_ADDRESS", { from: await addr(bob) });
+  await reverts(gateway.connect(relayer).submit.staticCall(n.tuple, n.sig), "OperatorInactive", "new intents from a suspended operator");
+
+  await (await gateway.connect(g3).revokePqIdentity(fingerprintToBytes16(FP))).wait();
+  await reverts(gateway.connect(gov).setOperator.staticCall(OP, fingerprintToBytes16(FP), bit("FREEZE_ADDRESS"), 0, 3600, 10, 1000n),
+    "PqIdentityIsRevoked", "governance re-binding a revoked PQ fingerprint");
+
+  // A fresh operator identity after the incident.
+  const flower2 = plant({ label: "collateral-agent-v2" });
+  const w2 = ethers.Wallet.createRandom().connect(provider);
+  const fp2 = signAgentIntent(flower2, { chainId, gateway: G, token: T, action: "PAUSE", nonce: 0, deadline: 1, operator: w2.address }).fingerprint;
+  await (await gateway.connect(gov).setOperator(w2.address, fingerprintToBytes16(fp2), bit("PAUSE", "RECOVER"), 0, 3600, 10, 1000n)).wait();
+  await (await gateway.connect(g1).pauseGateway()).wait();
+  const fields = { chainId, gateway: G, token: T, action: "PAUSE", operator: w2.address.toLowerCase(), nonce: 0, deadline: (await now()) + 600 };
+  const p = signAgentIntent(flower2, fields, { reason: "oracle outage" });
+  const sig = await w2.signTypedData(p.typedData.domain, p.typedData.types, p.typedData.message);
+  await reverts(gateway.connect(relayer).submit.staticCall(p.typedData.message, sig), "GatewayIsPaused", "any intent while a guardian has paused the gateway");
+  await (await gateway.connect(gov).unpauseGateway()).wait();
+  await (await gateway.connect(relayer).submit(p.typedData.message, sig)).wait();
+  check(await token.paused(), "after governance unpauses the gateway, the v2 operator's PAUSE executes");
+
+  // Wallet recovery (value tier) by the v2 operator: lost wallet -> new wallet.
+  const lost = await addr(alice);
+  const r = signAgentIntent(flower2, { ...fields, action: "RECOVER", nonce: 1, from: lost, to: await addr(recovered), onchainId: "0x00000000000000000000000000000000000000aa" },
+    { reason: "Investor lost keys; KYC re-verified, ticket R-77" });
+  const rsig = await w2.signTypedData(r.typedData.domain, r.typedData.types, r.typedData.message);
+  await (await gateway.connect(relayer).submit(r.typedData.message, rsig)).wait();
+  await (await gateway.connect(g2).approve(r.digest)).wait();
+  await (await gateway.connect(g3).approve(r.digest)).wait();
+  await warp(3601);
+  const before = await token.balanceOf(lost);
+  await (await gateway.connect(relayer).executeApproved(r.digest)).wait();
+  check((await token.balanceOf(await recovered.getAddress())) === before && (await token.balanceOf(lost)) === 0n, "RECOVER moved the lost wallet's balance to the new wallet");
+}
+
+// ----------------------------------------------------------------------- 6b
+section("6b. Raising the threshold mid-flight restarts the value delay");
+{
+  const fl = plant({ label: "t" });
+  const w = ethers.Wallet.createRandom().connect(provider);
+  const fp = signAgentIntent(fl, { chainId, gateway: G, token: T, action: "PAUSE", nonce: 0, deadline: 1, operator: w.address }).fingerprint;
+  await (await gateway.connect(gov).setOperator(w.address, fingerprintToBytes16(fp), bit("MINT"), 0, 3600, 10, 1000n)).wait();
+  const m = signAgentIntent(fl, { chainId, gateway: G, token: T, action: "MINT", to: await addr(bob), amount: 1, nonce: 0, deadline: (await now()) + 600, operator: w.address }, { reason: "subscription settled" });
+  await (await gateway.connect(relayer).submit(m.typedData.message, await w.signTypedData(m.typedData.domain, m.typedData.types, m.typedData.message))).wait();
+  await (await gateway.connect(g1).approve(m.digest)).wait();
+  await (await gateway.connect(g2).approve(m.digest)).wait(); // 2-of-3 met: delay starts
+  await warp(3000);
+  await (await gateway.connect(gov).setApprovalThreshold(3)).wait();
+  await reverts(gateway.connect(relayer).executeApproved.staticCall(m.digest), "NotApprovedYet", "after the threshold rises to 3, two approvals are not enough");
+  await (await gateway.connect(g3).approve(m.digest)).wait(); // new bar met: delay restarts
+  await warp(700); // 3700 s since the 2nd approval, only 700 s since the 3rd
+  await reverts(gateway.connect(relayer).executeApproved.staticCall(m.digest), "DelayNotElapsed", "the delay counts from the approval that met the new threshold");
+  await warp(3000);
+  await (await gateway.connect(relayer).executeApproved(m.digest)).wait();
+  check((await token.balanceOf(await bob.getAddress())) === 1n, "executes once the full delay has passed under the new threshold");
+  await (await gateway.connect(gov).setApprovalThreshold(2)).wait();
+}
+
+// ----------------------------------------------------------------------- 7
+section("7. Full pipeline: MCP intent desk → outbox bundle → PQ-gated relayer → chain");
+{
+  const { createIntentDesk } = await import("../../agent/erc3643-mcp.mjs");
+  const { relayBundle, deployGateway } = await import("../scripts/relay.mjs");
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const tdir = mkdtempSync(join(tmpdir(), "kf-relay-"));
+
+  const gw = await deployGateway(deployer, { governance: await gov.getAddress(), guardians: [await g1.getAddress(), await g2.getAddress()], threshold: 1 });
+  const GW = (await gw.getAddress()).toLowerCase();
+  const tok = await deploy("MockERC3643Token", deployer);
+  const TK = (await tok.getAddress()).toLowerCase();
+  await (await tok.setVerified(await bob.getAddress(), true)).wait();
+  await (await tok.addAgent(GW)).wait();
+  await (await gw.connect(gov).setTokenAllowed(TK, true)).wait();
+
+  const deskFlower = plant({ label: "desk" });
+  const opKey = ethers.Wallet.createRandom().connect(provider);
+  // This test warps the chain clock, so the desk and relayer read time from the chain.
+  let chainNowMs = (await now()) * 1000;
+  const deskAtChainTime = createIntentDesk({
+    flower: deskFlower, chainId, gateway: GW, operator: opKey.address, statePath: join(tdir, "s.json"), outbox: join(tdir, "out"),
+    localPolicy: { actions: ["FREEZE_ADDRESS"], requireReason: true }, now: () => chainNowMs,
+  });
+  await (await gw.connect(gov).setOperator(opKey.address, fingerprintToBytes16(deskAtChainTime.fingerprint), bit("FREEZE_ADDRESS"), 0, 3600, 5, 0n)).wait();
+
+  const b = deskAtChainTime.callTool("erc3643_freeze_address", { token: TK, from: await addr(bob), reason: "Sanctions screening hit (case 4411)", evidence: [{ label: "screen", content: "SDN 0.97" }] });
+  const r = await relayBundle(JSON.parse(readFileSync(b.bundlePath, "utf8")), {
+    operatorSigner: opKey, sender: relayer, gateway: GW, chainId, expectFingerprint: deskAtChainTime.fingerprint, now: chainNowMs,
+  });
+  check(r.receipt.status === 1 && await tok.isFrozen(await bob.getAddress()), "desk-signed bundle relayed; bob is frozen on-chain");
+  const ev = (() => { for (const l of r.receipt.logs) { try { const p = gw.interface.parseLog(l); if (p?.name === "AgentActionExecuted") return Object.fromEntries(p.fragment.inputs.map((x, i) => [x.name, p.args[i]])); } catch {} } return null; })();
+  check(matchExecutedEvent(r.verified, ev), "on-chain event matches the desk's PQ document");
+
+  const b2 = deskAtChainTime.callTool("erc3643_freeze_address", { token: TK, from: await addr(lender), reason: "test" });
+  const raw = JSON.parse(readFileSync(b2.bundlePath, "utf8"));
+  const tamperedTd = { ...raw, typedData: { ...raw.typedData, message: { ...raw.typedData.message, from: await addr(alice) } } };
+  const r2 = await relayBundle(tamperedTd, { operatorSigner: opKey, sender: relayer, gateway: GW, chainId, expectFingerprint: deskAtChainTime.fingerprint, now: chainNowMs });
+  check(r2.verified.intent.from === await addr(lender) && await tok.isFrozen(await lender.getAddress()) && !(await tok.isFrozen(await alice.getAddress())),
+    "relayer ignores a tampered typedData and signs only what the PQ document says");
+  const b3 = deskAtChainTime.callTool("erc3643_freeze_address", { token: TK, from: await addr(alice), reason: "test" });
+  const raw3 = JSON.parse(readFileSync(b3.bundlePath, "utf8"));
+  let refused = null;
+  try { await relayBundle({ ...raw3, doc: { ...raw3.doc, reason: "edited" } }, { operatorSigner: opKey, sender: relayer, gateway: GW, chainId, expectFingerprint: deskAtChainTime.fingerprint, now: chainNowMs }); } catch (e) { refused = e.message; }
+  check(/signature is invalid/.test(refused ?? ""), "relayer refuses an edited PQ document (never reaches the EVM signer)");
+  refused = null;
+  try { await relayBundle(raw3, { operatorSigner: opKey, sender: relayer, gateway: GW, chainId, expectFingerprint: signed0.fingerprint, now: chainNowMs }); } catch (e) { refused = e.message; }
+  check(/expected/.test(refused ?? ""), "relayer refuses a bundle from an identity other than the pinned one");
+}
+
+console.log(`\n${pass} passed, ${fail} failed`);
+if (fail) process.exit(1);

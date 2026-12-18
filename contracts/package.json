@@ -1,0 +1,16 @@
+{
+  "name": "keyflower-erc3643-contracts",
+  "private": true,
+  "type": "module",
+  "description": "KEYflower Agent Gateway for ERC-3643 tokens. Dev-only toolchain; KEYflower itself keeps zero runtime dependencies.",
+  "license": "MIT",
+  "scripts": {
+    "build": "node scripts/compile.mjs",
+    "test": "node scripts/compile.mjs && node test/gateway.test.mjs"
+  },
+  "devDependencies": {
+    "ethers": "^6.13.0",
+    "ganache": "^7.9.2",
+    "solc": "0.8.24"
+  }
+}

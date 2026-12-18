@@ -1,0 +1,32 @@
+# KEYflower Agent Gateway contracts
+
+Solidity side of the ERC-3643 agent gateway. Design, use cases and limits: [../ERC3643-AGENT.md](../ERC3643-AGENT.md).
+
+This folder has its own **dev-only** toolchain (solc-js, ethers, ganache). KEYflower itself keeps zero runtime dependencies.
+
+```bash
+cd contracts
+npm install
+npm test          # compile + 48 end-to-end checks on an in-process EVM (chain id 43113)
+```
+
+| File | |
+|---|---|
+| `src/KeyflowerAgentGateway.sol` | The gateway: holds the ERC-3643 agent role, executes dual-signed intents |
+| `src/interfaces/IERC3643Agentable.sol` | T-REX `IToken` agent functions |
+| `test/MockERC3643Token.sol` | Test fixture with T-REX agent semantics (not a compliant T-REX token) |
+| `test/gateway.test.mjs` | Hash agreement JS ≡ Solidity ≡ ethers, all tiers, budgets, kill switches, full desk → relayer → chain pipeline |
+| `scripts/compile.mjs` | solc 0.8.24, `evmVersion: paris`, optimizer + viaIR → `out/*.json` |
+| `scripts/relay.mjs` | Reference PQ-gated EVM signer/relayer (`relayBundle`) and `deployGateway` |
+
+## Deploying (e.g. Avalanche Fuji, chain id 43113)
+
+1. `deployGateway(deployer, { governance, guardians, threshold })`. Use a multisig for `governance`.
+2. On the ERC-3643 token (owner): `addAgent(gateway)`. Remove any human hot-key agents you no longer need.
+3. On the gateway (governance):
+   - `setTokenAllowed(token, true)`
+   - `setOperator(evmOperator, pqFingerprintBytes16, scopes, expiresAt, windowSeconds, maxCallsPerWindow, maxAmountPerWindow)`. Get the bytes16 from `kf erc3643 info`. `scopes` is a bitmask of action ids: bit 0 `FREEZE_ADDRESS` … bit 9 `RECOVER`.
+   - Optionally `setActionPolicy(action, needsApproval, delay)`. Value actions (6–9) can't be made immediate.
+4. Run `kf erc3643 serve` (the desk) and `scripts/relay.mjs` (the signer).
+
+Unaudited. Don't use it with real value before an independent review.

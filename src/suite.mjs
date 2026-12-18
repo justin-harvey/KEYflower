@@ -231,6 +231,25 @@ export function fingerprint(s, pubWire) {
   return h.match(/.{4}/g).join(" ");
 }
 
+// --- EVM interop (ERC-3643 agent gateway, agent/erc3643.mjs) --------------------
+//
+// Keccak-256 is NOT a KEYflower security primitive and is NOT a CNSA 2.0
+// algorithm. It exists only so KEYflower can compute the exact identifiers an
+// EVM chain computes (EIP-712 type hashes, domain separators, intent digests and
+// the on-chain `pqAttestation` commitment). Nothing KEYflower encrypts, derives
+// or signs for its own protocols ever depends on it: the post-quantum leg of an
+// agent intent is still an ML-DSA-87 signature over SHA-384-era suite bytes.
+// It is the original Keccak padding (Ethereum), not FIPS 202 SHA3-256.
+export const EVM_HASH = "keccak-256";
+
+export function keccak256(buf) {
+  try {
+    return nc.createHash(EVM_HASH).update(buf).digest();
+  } catch (err) {
+    throw new Error(`EVM interop needs ${EVM_HASH} from OpenSSL 3.2+ (unavailable here, e.g. under a FIPS-only provider): ${err.message}`);
+  }
+}
+
 // Deterministic JSON for anything that gets hashed or signed (sorted keys), so
 // signer and verifier always see identical bytes. Because the output drives
 // ML-DSA signatures and shared-root derivation, it must be well-defined and

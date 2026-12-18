@@ -1,0 +1,466 @@
+// KEYflower — ERC-3643 agent intents (dual-signed: ML-DSA-87 + EIP-712).
+//
+// An AI agent never holds the ERC-3643 "agent" role itself. The role belongs to
+// the on-chain KeyflowerAgentGateway (contracts/src/KeyflowerAgentGateway.sol),
+// which only acts on an AgentIntent that is:
+//
+//   1. signed by a registered operator's EVM key (EIP-712, secp256k1) — the leg
+//      the chain can check today, and
+//   2. committed to a KEYflower post-quantum intent document through the
+//      `pqAttestation` field: keccak256(canonical(intentDoc)), where intentDoc
+//      is the full intent plus the agent's reason and evidence digests, signed
+//      with the operator's ML-DSA-87 (FIPS 204) identity.
+//
+// The gateway also stores each operator's 16-byte KEYflower fingerprint, so an
+// auditor holding only the chain's event log and the intent documents can prove,
+// offline, that every action was authorised by a specific pinned post-quantum
+// identity, for a stated reason, at a stated time — and that nobody swapped the
+// document afterwards (verifyAgentIntent + matchExecutedEvent).
+//
+// Honest scope (see ERC3643-AGENT.md):
+//   - The EVM cannot verify ML-DSA-87 at a sane gas cost, so on-chain
+//     authorisation still rests on classical ECDSA. The PQ leg is an audit-grade,
+//     harvest-now-forge-later-resistant record and an off-chain gate (MCP policy,
+//     relayers, guardians refuse intents whose PQ document does not verify). It
+//     is not on-chain post-quantum security.
+//   - This module never signs with secp256k1. Bring your own EVM signer (KMS,
+//     HSM, hardware wallet, ethers/viem account) via `typedData`/`digest`.
+//
+// Zero runtime dependencies; imports no `node:crypto` and names no algorithm
+// (every primitive comes from src/suite.mjs — test/run.mjs §0).
+
+import {
+  suite as getSuite,
+  CURRENT,
+  canonical,
+  signWire,
+  verifyWire,
+  fingerprint,
+  keccak256,
+  digest as suiteDigest,
+} from "../src/suite.mjs";
+import {
+  isPlainObject,
+  parseBoundedJson,
+  assertNoForbiddenSecrets,
+  assertNoProtoPollution,
+  normalizeFingerprint,
+  parseUtcIso,
+} from "../identity.mjs";
+
+export const INTENT_KIND = "keyflower/erc3643-intent/v1";
+export const INTENT_PURPOSE = "erc3643-intent";
+export const INTENT_MAX_BYTES = 32 * 1024;
+export const MAX_REASON_LEN = 1024;
+export const MAX_EVIDENCE = 16;
+export const MAX_EVIDENCE_LABEL_LEN = 128;
+
+export const GATEWAY_NAME = "KEYflower Agent Gateway";
+export const GATEWAY_VERSION = "1";
+
+// Must match `enum Action` in KeyflowerAgentGateway.sol, in order.
+//   containment — restricts movement; may run immediately (still capped & logged)
+//   release     — lifts a restriction; guardian approval by default
+//   value       — moves, creates or destroys value; guardian approval ALWAYS
+//                 (the contract refuses to configure these as immediate)
+export const ACTIONS = Object.freeze([
+  Object.freeze({ id: 0, name: "FREEZE_ADDRESS", tier: "containment", tool: "erc3643_freeze_address", shape: { from: 1, to: 0, amount: 0, onchainId: 0 }, call: "setAddressFrozen(from, true)" }),
+  Object.freeze({ id: 1, name: "UNFREEZE_ADDRESS", tier: "release", tool: "erc3643_unfreeze_address", shape: { from: 1, to: 0, amount: 0, onchainId: 0 }, call: "setAddressFrozen(from, false)" }),
+  Object.freeze({ id: 2, name: "FREEZE_PARTIAL", tier: "containment", tool: "erc3643_freeze_partial", shape: { from: 1, to: 0, amount: 1, onchainId: 0 }, call: "freezePartialTokens(from, amount)" }),
+  Object.freeze({ id: 3, name: "UNFREEZE_PARTIAL", tier: "release", tool: "erc3643_unfreeze_partial", shape: { from: 1, to: 0, amount: 1, onchainId: 0 }, call: "unfreezePartialTokens(from, amount)" }),
+  Object.freeze({ id: 4, name: "PAUSE", tier: "containment", tool: "erc3643_pause", shape: { from: 0, to: 0, amount: 0, onchainId: 0 }, call: "pause()" }),
+  Object.freeze({ id: 5, name: "UNPAUSE", tier: "release", tool: "erc3643_unpause", shape: { from: 0, to: 0, amount: 0, onchainId: 0 }, call: "unpause()" }),
+  Object.freeze({ id: 6, name: "FORCED_TRANSFER", tier: "value", tool: "erc3643_forced_transfer", shape: { from: 1, to: 1, amount: 1, onchainId: 0 }, call: "forcedTransfer(from, to, amount)" }),
+  Object.freeze({ id: 7, name: "MINT", tier: "value", tool: "erc3643_mint", shape: { from: 0, to: 1, amount: 1, onchainId: 0 }, call: "mint(to, amount)" }),
+  Object.freeze({ id: 8, name: "BURN", tier: "value", tool: "erc3643_burn", shape: { from: 1, to: 0, amount: 1, onchainId: 0 }, call: "burn(from, amount)" }),
+  Object.freeze({ id: 9, name: "RECOVER", tier: "value", tool: "erc3643_recover_wallet", shape: { from: 1, to: 1, amount: 0, onchainId: 1 }, call: "recoveryAddress(from, to, onchainId)" }),
+]);
+const ACTION_BY_NAME = new Map(ACTIONS.map((a) => [a.name, a]));
+
+export const INTENT_TYPE_STRING =
+  "AgentIntent(address token,uint8 action,address from,address to,uint256 amount,address onchainId,bytes32 pqAttestation,uint64 nonce,uint64 deadline)";
+const DOMAIN_TYPE_STRING = "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)";
+export const SUBMIT_SIGNATURE = "submit((address,uint8,address,address,uint256,address,bytes32,uint64,uint64),bytes)";
+
+export const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
+const UINT_RE = /^(0|[1-9][0-9]*)$/;
+const HEX32_RE = /^0x[0-9a-f]{64}$/;
+const SIG65_RE = /^0x[0-9a-fA-F]{130}$/;
+const ASCII_REASON_RE = /^[\x20-\x7e\n]*$/;
+const ASCII_LABEL_RE = /^[\x20-\x7e]{1,128}$/;
+const UINT64_MAX = (1n << 64n) - 1n;
+const UINT256_MAX = (1n << 256n) - 1n;
+
+const BODY_KEYS = new Set([
+  "v", "kind", "chainId", "gateway", "token", "action", "from", "to", "amount", "onchainId",
+  "nonce", "deadline", "operator", "identity", "issuedAt", "reason", "evidence",
+]);
+
+// ---------------------------------------------------------------------------
+// small validators
+// ---------------------------------------------------------------------------
+
+export function actionByName(name) {
+  const a = typeof name === "string" ? ACTION_BY_NAME.get(name.toUpperCase()) : (Number.isInteger(name) ? ACTIONS[name] : undefined);
+  if (!a) throw new Error(`unknown ERC-3643 agent action "${name}" (allowed: ${ACTIONS.map((x) => x.name).join(", ")})`);
+  return a;
+}
+
+export function normalizeAddress(addr, field = "address") {
+  if (typeof addr !== "string" || !ADDRESS_RE.test(addr)) throw new Error(`${field} must be a 0x-prefixed 20-byte hex address`);
+  return addr.toLowerCase();
+}
+
+function normalizeUint(v, field, max) {
+  let n;
+  if (typeof v === "bigint") n = v;
+  else if (typeof v === "number" && Number.isSafeInteger(v) && v >= 0) n = BigInt(v);
+  else if (typeof v === "string" && UINT_RE.test(v)) n = BigInt(v);
+  else throw new Error(`${field} must be a non-negative integer (decimal string, safe integer or bigint)`);
+  if (n < 0n || n > max) throw new Error(`${field} is out of range`);
+  return n.toString();
+}
+
+function validateReason(reason) {
+  if (reason === undefined || reason === null) return "";
+  if (typeof reason !== "string" || reason.length > MAX_REASON_LEN || !ASCII_REASON_RE.test(reason)) {
+    throw new Error(`reason must be printable ASCII (newlines allowed), at most ${MAX_REASON_LEN} chars`);
+  }
+  return reason;
+}
+
+function validateEvidence(s, evidence) {
+  if (evidence === undefined || evidence === null) return [];
+  if (!Array.isArray(evidence) || evidence.length > MAX_EVIDENCE) throw new Error(`evidence must be an array of at most ${MAX_EVIDENCE} items`);
+  const hexLen = suiteDigest(s, Buffer.alloc(0)).length * 2;
+  const re = new RegExp(`^[0-9a-f]{${hexLen}}$`);
+  return evidence.map((e, i) => {
+    if (!isPlainObject(e) || Object.keys(e).some((k) => k !== "label" && k !== "digest")) {
+      throw new Error(`evidence[${i}] must be { label, digest }`);
+    }
+    if (typeof e.label !== "string" || !ASCII_LABEL_RE.test(e.label)) throw new Error(`evidence[${i}].label must be 1..${MAX_EVIDENCE_LABEL_LEN} printable ASCII chars`);
+    if (typeof e.digest !== "string" || !re.test(e.digest)) throw new Error(`evidence[${i}].digest must be ${hexLen} lowercase hex chars (suite v${s.id} digest)`);
+    return { label: e.label, digest: e.digest };
+  });
+}
+
+// Suite digest of an evidence payload (a risk report, price snapshot, ticket…),
+// so the intent can commit to it without carrying it.
+export function evidenceDigest(payload, { suiteId = CURRENT } = {}) {
+  const s = getSuite(suiteId);
+  const buf = typeof payload === "string" ? Buffer.from(payload, "utf8") : payload;
+  if (!(Buffer.isBuffer(buf) || buf instanceof Uint8Array)) throw new TypeError("evidence payload must be a string, Buffer or Uint8Array");
+  return suiteDigest(s, buf).toString("hex");
+}
+
+// Check an intent's fields against the action's shape. The contract runs the
+// identical check (`_checkShape`), so a malformed intent fails before signing.
+export function normalizeIntentFields(fields) {
+  if (!isPlainObject(fields)) throw new TypeError("intent fields must be a plain object");
+  const action = actionByName(fields.action);
+  const out = {
+    chainId: normalizeUint(fields.chainId, "chainId", UINT256_MAX),
+    gateway: normalizeAddress(fields.gateway, "gateway"),
+    token: normalizeAddress(fields.token, "token"),
+    action: action.name,
+    from: normalizeAddress(fields.from ?? ZERO_ADDRESS, "from"),
+    to: normalizeAddress(fields.to ?? ZERO_ADDRESS, "to"),
+    amount: normalizeUint(fields.amount ?? "0", "amount", UINT256_MAX),
+    onchainId: normalizeAddress(fields.onchainId ?? ZERO_ADDRESS, "onchainId"),
+    nonce: normalizeUint(fields.nonce, "nonce", UINT64_MAX),
+    deadline: normalizeUint(fields.deadline, "deadline", UINT64_MAX),
+    operator: normalizeAddress(fields.operator, "operator"),
+  };
+  if (out.chainId === "0") throw new Error("chainId must be non-zero");
+  if (out.token === ZERO_ADDRESS || out.gateway === ZERO_ADDRESS || out.operator === ZERO_ADDRESS) {
+    throw new Error("token, gateway and operator must be non-zero addresses");
+  }
+  for (const [field, need] of Object.entries(action.shape)) {
+    const isZero = field === "amount" ? out.amount === "0" : out[field] === ZERO_ADDRESS;
+    if (need && isZero) throw new Error(`${action.name} requires a non-zero ${field}`);
+    if (!need && !isZero) throw new Error(`${action.name} does not take ${field} (must be zero)`);
+  }
+  if (out.from !== ZERO_ADDRESS && out.from === out.to) throw new Error("from and to must differ");
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// EIP-712 (computed byte-for-byte as the gateway does; pinned in tests)
+// ---------------------------------------------------------------------------
+
+const word = (hexNo0x) => hexNo0x.padStart(64, "0");
+const uintWord = (dec) => word(BigInt(dec).toString(16));
+const addrWord = (a) => word(a.slice(2).toLowerCase());
+const hex = (buf) => `0x${Buffer.from(buf).toString("hex")}`;
+const kHex = (str) => keccak256(Buffer.from(str, "utf8")).toString("hex");
+
+export const INTENT_TYPEHASH = `0x${kHex(INTENT_TYPE_STRING)}`;
+const DOMAIN_TYPEHASH = kHex(DOMAIN_TYPE_STRING);
+
+export function domainSeparator({ chainId, gateway }) {
+  const enc = DOMAIN_TYPEHASH + kHex(GATEWAY_NAME) + kHex(GATEWAY_VERSION) +
+    uintWord(normalizeUint(chainId, "chainId", UINT256_MAX)) + addrWord(normalizeAddress(gateway, "gateway"));
+  return hex(keccak256(Buffer.from(enc, "hex")));
+}
+
+function assertAttestation(pqAttestation) {
+  if (typeof pqAttestation !== "string" || !HEX32_RE.test(pqAttestation) || /^0x0{64}$/.test(pqAttestation)) {
+    throw new Error("pqAttestation must be a non-zero 0x-prefixed 32-byte lowercase hex string");
+  }
+  return pqAttestation;
+}
+
+export function intentStructHash(intent, pqAttestation) {
+  const it = normalizeIntentFields(intent);
+  const enc = INTENT_TYPEHASH.slice(2) + addrWord(it.token) + uintWord(actionByName(it.action).id) +
+    addrWord(it.from) + addrWord(it.to) + uintWord(it.amount) + addrWord(it.onchainId) +
+    assertAttestation(pqAttestation).slice(2) + uintWord(it.nonce) + uintWord(it.deadline);
+  return hex(keccak256(Buffer.from(enc, "hex")));
+}
+
+// The digest the operator's EVM key signs, and the gateway's intent id.
+export function intentDigest(intent, pqAttestation) {
+  const it = normalizeIntentFields(intent);
+  const enc = `1901${domainSeparator(it).slice(2)}${intentStructHash(it, pqAttestation).slice(2)}`;
+  return hex(keccak256(Buffer.from(enc, "hex")));
+}
+
+// EIP-712 typed data for any standard signer:
+//   ethers: wallet.signTypedData(td.domain, td.types, td.message)
+//   viem:   account.signTypedData(td)        (domain/types/primaryType/message)
+export function intentTypedData(intent, pqAttestation) {
+  const it = normalizeIntentFields(intent);
+  return {
+    domain: { name: GATEWAY_NAME, version: GATEWAY_VERSION, chainId: it.chainId, verifyingContract: it.gateway },
+    types: {
+      AgentIntent: [
+        { name: "token", type: "address" },
+        { name: "action", type: "uint8" },
+        { name: "from", type: "address" },
+        { name: "to", type: "address" },
+        { name: "amount", type: "uint256" },
+        { name: "onchainId", type: "address" },
+        { name: "pqAttestation", type: "bytes32" },
+        { name: "nonce", type: "uint64" },
+        { name: "deadline", type: "uint64" },
+      ],
+    },
+    primaryType: "AgentIntent",
+    message: {
+      token: it.token, action: actionByName(it.action).id, from: it.from, to: it.to, amount: it.amount,
+      onchainId: it.onchainId, pqAttestation: assertAttestation(pqAttestation), nonce: it.nonce, deadline: it.deadline,
+    },
+  };
+}
+
+// Raw calldata for KeyflowerAgentGateway.submit(intent, sig): lets a relayer
+// with nothing but eth_sendTransaction broadcast an intent (no ABI library).
+export function encodeSubmitCalldata(intent, pqAttestation, ecdsaSig) {
+  const it = normalizeIntentFields(intent);
+  if (typeof ecdsaSig !== "string" || !SIG65_RE.test(ecdsaSig)) throw new Error("ecdsaSig must be a 0x-prefixed 65-byte hex signature");
+  const selector = kHex(SUBMIT_SIGNATURE).slice(0, 8);
+  const tuple = addrWord(it.token) + uintWord(actionByName(it.action).id) + addrWord(it.from) + addrWord(it.to) +
+    uintWord(it.amount) + addrWord(it.onchainId) + assertAttestation(pqAttestation).slice(2) +
+    uintWord(it.nonce) + uintWord(it.deadline);
+  const sigBytes = ecdsaSig.slice(2).toLowerCase();
+  const offset = uintWord(10 * 32); // 9 static tuple words + this offset word
+  const bytesPart = uintWord(65) + sigBytes.padEnd(Math.ceil(sigBytes.length / 64) * 64, "0");
+  return `0x${selector}${tuple}${offset}${bytesPart}`;
+}
+
+// A KEYflower fingerprint ("abcd ef01 …", 16 bytes) as the gateway's bytes16.
+export function fingerprintToBytes16(fp) {
+  return `0x${normalizeFingerprint(fp)}`;
+}
+
+// ---------------------------------------------------------------------------
+// ML-DSA-87 intent documents
+// ---------------------------------------------------------------------------
+
+const intentMessage = (s, body) => Buffer.from(`${s.domain}/${INTENT_PURPOSE}\n${canonical(body)}`, "utf8");
+
+function requireSigningFlower(flower) {
+  if (!flower || typeof flower !== "object") throw new TypeError("intent signing requires a flower object");
+  const s = getSuite(flower.suite);
+  if (!s.sig) throw new Error(`suite v${s.id} has no identity signature algorithm (run kf migrate)`);
+  if (!flower.identity || typeof flower.identity.pub !== "string" || typeof flower.identity.priv !== "string") {
+    throw new Error("this flower has no identity keypair (run kf migrate)");
+  }
+  return s;
+}
+
+// keccak256 of the canonical signed document: the value carried on-chain.
+export function attestationOf(doc) {
+  return hex(keccak256(Buffer.from(canonical(doc), "utf8")));
+}
+
+// Sign an intent with the operator's flower. Returns the PQ document, its
+// on-chain commitment, the EIP-712 digest and typed data for the EVM signer.
+export function signAgentIntent(flower, fields, { reason, evidence, now = Date.now() } = {}) {
+  const s = requireSigningFlower(flower);
+  const it = normalizeIntentFields(fields);
+  const nowMs = now instanceof Date ? now.getTime() : now;
+  if (!Number.isFinite(nowMs)) throw new TypeError("now must be a finite timestamp");
+  const body = {
+    v: s.id,
+    kind: INTENT_KIND,
+    ...it,
+    identity: flower.identity.pub,
+    issuedAt: new Date(nowMs).toISOString(),
+    reason: validateReason(reason),
+    evidence: validateEvidence(s, evidence),
+  };
+  assertNoForbiddenSecrets(body, { label: "agent intent" });
+  const doc = { ...body, sig: signWire(s, flower.identity.priv, intentMessage(s, body)) };
+  const bytes = Buffer.byteLength(JSON.stringify(doc), "utf8");
+  if (bytes > INTENT_MAX_BYTES) throw new RangeError(`agent intent exceeds ${INTENT_MAX_BYTES} bytes (got ${bytes})`);
+  const pqAttestation = attestationOf(doc);
+  return {
+    doc,
+    pqAttestation,
+    digest: intentDigest(it, pqAttestation),
+    typedData: intentTypedData(it, pqAttestation),
+    fingerprint: fingerprint(s, flower.identity.pub),
+  };
+}
+
+function coerceIntentDoc(input) {
+  if (typeof input === "string" || Buffer.isBuffer(input) || input instanceof Uint8Array) {
+    return parseBoundedJson(input, { maxBytes: INTENT_MAX_BYTES, label: "agent intent" });
+  }
+  if (!isPlainObject(input)) throw new TypeError("agent intent must be a JSON string, Buffer or plain object");
+  assertNoProtoPollution(input, { label: "agent intent" });
+  return JSON.parse(JSON.stringify(input));
+}
+
+// Strictly verify an intent document. Fails closed on any unknown field, bad
+// signature, revoked or unexpected signer, wrong chain/gateway, or (optionally)
+// an expired deadline.
+export function verifyAgentIntent(
+  input,
+  {
+    expectFingerprint = null,
+    expectIdentity = null,
+    isRevoked = null,
+    expectChainId = null,
+    expectGateway = null,
+    expectOperator = null,
+    requireUnexpired = false,
+    now = Date.now(),
+  } = {},
+) {
+  const doc = coerceIntentDoc(input);
+  for (const k of Object.keys(doc)) {
+    if (k !== "sig" && !BODY_KEYS.has(k)) throw new Error(`agent intent has unknown field "${k}"`);
+  }
+  for (const k of BODY_KEYS) if (!Object.hasOwn(doc, k)) throw new Error(`agent intent is missing "${k}"`);
+  if (doc.kind !== INTENT_KIND) throw new Error(`unexpected agent intent kind "${doc.kind}"`);
+  if (!Number.isInteger(doc.v)) throw new Error("agent intent suite must be an integer");
+  const s = getSuite(doc.v);
+  if (!s.sig) throw new Error(`suite v${s.id} cannot sign agent intents`);
+  const { sig, ...body } = doc;
+  // Normalise and compare: a field that only differs in case or encoding is a
+  // different document, so it must be rejected, not silently fixed.
+  const it = normalizeIntentFields(body);
+  for (const k of Object.keys(it)) if (it[k] !== body[k]) throw new Error(`agent intent field "${k}" is not in canonical form`);
+  if (validateReason(body.reason) !== body.reason) throw new Error("agent intent reason is not canonical");
+  validateEvidence(s, body.evidence);
+  parseUtcIso(body.issuedAt, "issuedAt");
+  assertNoForbiddenSecrets(body, { label: "agent intent" });
+
+  if (!verifyWire(s, body.identity, intentMessage(s, body), sig)) {
+    throw new Error("agent intent signature is invalid (tampered, corrupt, or wrong key type)");
+  }
+  const fp = fingerprint(s, body.identity);
+  if (typeof isRevoked === "function" && isRevoked(fp)) throw new Error(`agent intent signer ${fp} is revoked`);
+  if (expectFingerprint != null && normalizeFingerprint(expectFingerprint) !== normalizeFingerprint(fp)) {
+    throw new Error(`agent intent signer is ${fp}, expected ${expectFingerprint}`);
+  }
+  if (expectIdentity != null && body.identity !== expectIdentity) throw new Error("agent intent signer does not match the pinned identity");
+  if (expectChainId != null && normalizeUint(expectChainId, "expectChainId", UINT256_MAX) !== it.chainId) {
+    throw new Error(`agent intent is for chain ${it.chainId}, expected ${expectChainId}`);
+  }
+  if (expectGateway != null && normalizeAddress(expectGateway, "expectGateway") !== it.gateway) {
+    throw new Error(`agent intent is for gateway ${it.gateway}, expected ${expectGateway}`);
+  }
+  if (expectOperator != null && normalizeAddress(expectOperator, "expectOperator") !== it.operator) {
+    throw new Error(`agent intent names operator ${it.operator}, expected ${expectOperator}`);
+  }
+  const nowSec = BigInt(Math.floor((now instanceof Date ? now.getTime() : now) / 1000));
+  if (requireUnexpired && nowSec > BigInt(it.deadline)) throw new Error(`agent intent deadline ${it.deadline} has passed`);
+
+  const pqAttestation = attestationOf(doc);
+  return {
+    valid: true,
+    suite: s.id,
+    intent: it,
+    action: actionByName(it.action),
+    fingerprint: fp,
+    identity: body.identity,
+    issuedAt: body.issuedAt,
+    reason: body.reason,
+    evidence: body.evidence,
+    pqAttestation,
+    digest: intentDigest(it, pqAttestation),
+  };
+}
+
+// Prove that an on-chain AgentActionExecuted / IntentProposed event is exactly
+// the verified PQ intent: same fields, same commitment, same bound fingerprint.
+// `event` uses the gateway's argument names (decoded by any ABI library).
+export function matchExecutedEvent(verified, event) {
+  if (!verified || verified.valid !== true) throw new Error("pass the result of verifyAgentIntent");
+  if (!isPlainObject(event)) throw new TypeError("event must be a plain object of decoded arguments");
+  const it = verified.intent;
+  const eq = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+  // pqAttestation first: a rewritten document changes it (and therefore the
+  // intent id), and "the attestation differs" is the error a reviewer needs.
+  const checks = [
+    ["pqAttestation", verified.pqAttestation],
+    ["intentId", verified.digest],
+    ["operator", it.operator],
+    ["pqFingerprint", fingerprintToBytes16(verified.fingerprint)],
+    ["token", it.token],
+    ["action", String(actionByName(it.action).id)],
+  ];
+  for (const [k, want] of [...checks, ["from", it.from], ["to", it.to], ["amount", it.amount], ["onchainId", it.onchainId]]) {
+    if (!Object.hasOwn(event, k)) {
+      if (checks.some(([c]) => c === k)) throw new Error(`event is missing "${k}"`);
+      continue; // IntentProposed omits the per-field values
+    }
+    if (!eq(typeof event[k] === "bigint" ? event[k].toString() : event[k], want)) {
+      throw new Error(`on-chain ${k} (${event[k]}) does not match the signed intent (${want})`);
+    }
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// agent-side preflight (defense in depth; the chain enforces its own copy)
+// ---------------------------------------------------------------------------
+//
+// A local policy the intent desk checks BEFORE it signs anything, e.g.
+//   { tokens: ["0x…"], actions: ["FREEZE_ADDRESS", "FREEZE_PARTIAL"],
+//     maxAmount: "1000000", requireReason: true }
+// Missing keys mean "no extra local restriction"; an empty list denies all.
+
+export function preflight(fields, policy = {}, { reason } = {}) {
+  const it = normalizeIntentFields(fields);
+  if (!isPlainObject(policy)) throw new TypeError("policy must be a plain object");
+  if (policy.tokens !== undefined) {
+    const allowed = new Set(policy.tokens.map((t) => normalizeAddress(t, "policy.tokens[]")));
+    if (!allowed.has(it.token)) throw new Error(`token ${it.token} is not in this desk's local allowlist`);
+  }
+  if (policy.actions !== undefined) {
+    const allowed = new Set(policy.actions.map((a) => actionByName(a).name));
+    if (!allowed.has(it.action)) throw new Error(`action ${it.action} is not allowed by this desk's local policy`);
+  }
+  if (policy.maxAmount !== undefined && BigInt(it.amount) > BigInt(normalizeUint(policy.maxAmount, "policy.maxAmount", UINT256_MAX))) {
+    throw new Error(`amount ${it.amount} exceeds this desk's local cap ${policy.maxAmount}`);
+  }
+  if (policy.requireReason && !(typeof reason === "string" && reason.trim().length > 0)) {
+    throw new Error("this desk requires a reason on every intent");
+  }
+  return it;
+}
