@@ -43,7 +43,7 @@ Each milestone is one PR with its own tests, kept green alongside `npm test`, `t
 ### M0: Decisions + shared intent core (refactor, no new behavior)
 - Decide the open questions below (account base, first chain, first assets).
 - Extract the generic parts of `agent/erc3643.mjs` into `agent/intent-core.mjs`: EIP-712 encoder, PQ intent doc sign/verify parameterized by kind and purpose, attestation, event matching, relayer verify. `erc3643.mjs` becomes a thin profile on top.
-- **Done when:** all existing ERC-3643 suites pass unchanged (70 / 53) and the shared core has its own vectors.
+- **Done when:** all existing ERC-3643 suites pass unchanged (113 / 133) and the shared core has its own vectors.
 
 ### M1: Spend intents + local policy (JS only, zero-dep)
 - New intent kind `keyflower/agent-spend/v1` (17th ML-DSA-87 domain, registered in `CRYPTO-INVENTORY.md`).
