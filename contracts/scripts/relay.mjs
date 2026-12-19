@@ -10,25 +10,48 @@
 //   3. signs with the operator's EVM key (swap in a KMS/HSM signer in prod)
 //      and submits raw submit() calldata.
 //
-// Library:  relayBundle(bundle, { operatorSigner, sender, gateway, chainId, expectFingerprint, isRevoked })
+// Library:  relayBundle(bundle, { operatorSigner, sender, gateway, chainId, expectFingerprint, isRevoked, crlPath })
+//           createLiveCrlChecker(crlPath)
 // CLI:      OPERATOR_KEY=0x… [RELAYER_KEY=0x…] node scripts/relay.mjs \
 //             --rpc https://api.avax-test.network/ext/bc/C/rpc --gateway 0x… \
-//             --expect "<kf fingerprint>" --outbox ~/.keyflower/erc3643-outbox [--watch]
+//             --expect "<kf fingerprint>" --outbox ~/.keyflower/erc3643-outbox \
+//             [--crl ~/.keyflower/revoked.json] [--watch]
 
 import { readFileSync, readdirSync, renameSync, mkdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ethers } from "ethers";
+import { loadCrl, isFingerprintRevoked } from "../../identity.mjs";
 import { verifyAgentIntent, intentTypedData, encodeSubmitCalldata } from "../../agent/erc3643.mjs";
 import { BUNDLE_KIND } from "../../agent/erc3643-mcp.mjs";
 
-export async function relayBundle(bundle, { operatorSigner, sender, gateway, chainId, expectFingerprint, isRevoked = null, now = Date.now() }) {
+export function defaultCrlPath() {
+  const home = process.env.KEYFLOWER_HOME || join(homedir(), ".keyflower");
+  return join(home, "revoked.json");
+}
+
+// Fail-closed live CRL checker: validates the CRL immediately on creation and
+// re-reads + re-verifies every tombstone on each check so revocations imported
+// via `kf id crl import` while `--watch` is running take effect on the next pass.
+export function createLiveCrlChecker(crlPath = defaultCrlPath()) {
+  const p = resolve(crlPath);
+  loadCrl(p);
+  return (fp) => isFingerprintRevoked(loadCrl(p), fp);
+}
+
+export async function relayBundle(bundle, { operatorSigner, sender, gateway, chainId, expectFingerprint, isRevoked = null, crlPath = null, now = Date.now() }) {
   if (!bundle || bundle.kind !== BUNDLE_KIND) throw new Error("not a KEYflower ERC-3643 intent bundle");
   if (!expectFingerprint) throw new Error("refusing to relay without a pinned operator fingerprint");
+  let checkRevoked = isRevoked;
+  if (crlPath) {
+    const crlCheck = createLiveCrlChecker(crlPath);
+    checkRevoked = checkRevoked ? (fp) => Boolean(checkRevoked(fp)) || crlCheck(fp) : crlCheck;
+  }
   const operator = (await operatorSigner.getAddress()).toLowerCase();
   const v = verifyAgentIntent(bundle.doc, {
     expectFingerprint, expectChainId: chainId, expectGateway: gateway, expectOperator: operator,
-    requireUnexpired: true, isRevoked, now,
+    requireUnexpired: true, isRevoked: checkRevoked, now,
   });
   if (v.digest !== bundle.intentId || v.pqAttestation !== bundle.pqAttestation) {
     throw new Error("bundle header does not match its signed document");
@@ -41,6 +64,32 @@ export async function relayBundle(bundle, { operatorSigner, sender, gateway, cha
   return { verified: v, sig, txHash: tx.hash, receipt };
 }
 
+export async function processOutbox({ outbox, operatorSigner, sender, gateway, chainId, expectFingerprint, isRevoked = null, crlPath = null, now = () => Date.now(), log = console.log, error = console.error }) {
+  const dir = resolve(outbox);
+  for (const d of ["sent", "rejected"]) mkdirSync(join(dir, d), { recursive: true });
+  const results = [];
+  for (const f of readdirSync(dir).filter((n) => n.endsWith(".intent.json")).sort()) {
+    const p = join(dir, f);
+    try {
+      const r = await relayBundle(JSON.parse(readFileSync(p, "utf8")), {
+        operatorSigner, sender, gateway, chainId, expectFingerprint, isRevoked, crlPath,
+        now: typeof now === "function" ? now() : now,
+      });
+      renameSync(p, join(dir, "sent", f));
+      writeFileSync(join(dir, "sent", `${f}.tx`), `${r.txHash}\n`);
+      log(`sent ${f} → ${r.txHash}`);
+      results.push({ file: f, status: "sent", txHash: r.txHash });
+    } catch (e) {
+      const reason = e.shortMessage ?? e.message;
+      renameSync(p, join(dir, "rejected", f));
+      writeFileSync(join(dir, "rejected", `${f}.why`), `${reason}\n`);
+      error(`rejected ${f}: ${reason}`);
+      results.push({ file: f, status: "rejected", reason });
+    }
+  }
+  return results;
+}
+
 export async function deployGateway(deployer, { governance, guardians, threshold, artifactsDir = resolve(fileURLToPath(new URL("../out", import.meta.url))) }) {
   const a = JSON.parse(readFileSync(join(artifactsDir, "KeyflowerAgentGateway.json"), "utf8"));
   const c = await new ethers.ContractFactory(a.abi, a.bytecode, deployer).deploy(governance, guardians, threshold);
@@ -51,30 +100,41 @@ export async function deployGateway(deployer, { governance, guardians, threshold
 // ---------------------------------------------------------------- CLI
 async function cli() {
   const args = process.argv.slice(2);
-  const opt = (k) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : undefined; };
+  const opt = (k) => {
+    const i = args.indexOf(`--${k}`);
+    if (i < 0) return undefined;
+    const v = args[i + 1];
+    if (v === undefined || v.startsWith("--")) {
+      console.error(`--${k} requires a value`);
+      process.exit(2);
+    }
+    return v;
+  };
   const rpc = opt("rpc"), gateway = opt("gateway"), expect = opt("expect"), outbox = resolve(opt("outbox") ?? ".");
+  const crlPath = resolve(opt("crl") ?? defaultCrlPath());
   if (!rpc || !gateway || !expect || !process.env.OPERATOR_KEY) {
-    console.error("usage: OPERATOR_KEY=0x… [RELAYER_KEY=0x…] node scripts/relay.mjs --rpc URL --gateway 0x… --expect FPR --outbox DIR [--watch]");
+    console.error("usage: OPERATOR_KEY=0x… [RELAYER_KEY=0x…] node scripts/relay.mjs --rpc URL --gateway 0x… --expect FPR --outbox DIR [--crl FILE] [--watch]");
     process.exit(2);
+  }
+  let isRevoked;
+  try {
+    isRevoked = createLiveCrlChecker(crlPath);
+  } catch (e) {
+    console.error(`invalid CRL at ${crlPath}: ${e.message}`);
+    process.exit(1);
   }
   const provider = new ethers.JsonRpcProvider(rpc);
   const { chainId } = await provider.getNetwork();
   const operatorSigner = new ethers.Wallet(process.env.OPERATOR_KEY, provider);
   const sender = process.env.RELAYER_KEY ? new ethers.Wallet(process.env.RELAYER_KEY, provider) : operatorSigner;
-  for (const d of ["sent", "rejected"]) mkdirSync(join(outbox, d), { recursive: true });
+  let running = false;
   const pass = async () => {
-    for (const f of readdirSync(outbox).filter((n) => n.endsWith(".intent.json")).sort()) {
-      const p = join(outbox, f);
-      try {
-        const r = await relayBundle(JSON.parse(readFileSync(p, "utf8")), { operatorSigner, sender, gateway, chainId, expectFingerprint: expect });
-        renameSync(p, join(outbox, "sent", f));
-        writeFileSync(join(outbox, "sent", `${f}.tx`), `${r.txHash}\n`);
-        console.log(`sent ${f} → ${r.txHash}`);
-      } catch (e) {
-        renameSync(p, join(outbox, "rejected", f));
-        writeFileSync(join(outbox, "rejected", `${f}.why`), `${e.shortMessage ?? e.message}\n`);
-        console.error(`rejected ${f}: ${e.shortMessage ?? e.message}`);
-      }
+    if (running) return;
+    running = true;
+    try {
+      await processOutbox({ outbox, operatorSigner, sender, gateway, chainId, expectFingerprint: expect, isRevoked });
+    } finally {
+      running = false;
     }
   };
   await pass();

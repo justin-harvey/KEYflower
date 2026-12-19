@@ -285,6 +285,66 @@ section("6b. Raising the threshold mid-flight restarts the value delay");
   await (await gateway.connect(gov).setApprovalThreshold(2)).wait();
 }
 
+// ----------------------------------------------------------------------- 6c
+section("6c. Lowering the threshold mid-flight unstrands proposals without skipping delay");
+{
+  const tok = await deploy("MockERC3643Token", deployer);
+  const gw = await deploy("KeyflowerAgentGateway", deployer, await gov.getAddress(),
+    [await g1.getAddress(), await g2.getAddress(), await g3.getAddress()], 3);
+  const TK = (await tok.getAddress()).toLowerCase(), GW = (await gw.getAddress()).toLowerCase();
+  await (await tok.setVerified(await bob.getAddress(), true)).wait();
+  await (await tok.addAgent(GW)).wait();
+  await (await gw.connect(gov).setTokenAllowed(TK, true)).wait();
+  const fl = plant({ label: "lower-thresh" });
+  const w = ethers.Wallet.createRandom().connect(provider);
+  const fp = signAgentIntent(fl, { chainId, gateway: GW, token: TK, action: "PAUSE", nonce: 0, deadline: 1, operator: w.address }).fingerprint;
+  await (await gw.connect(gov).setOperator(w.address, fingerprintToBytes16(fp),
+    bit("MINT", "FREEZE_ADDRESS", "UNFREEZE_ADDRESS"), 0, 3600, 10, 1000n)).wait();
+
+  // Value action (1h delay): 2 of 3 approve, then g3 is lost and threshold drops 3 -> 2.
+  const m = signAgentIntent(fl, { chainId, gateway: GW, token: TK, action: "MINT", to: await addr(bob), amount: 25,
+    nonce: 0, deadline: (await now()) + 600, operator: w.address }, { reason: "subscription settled" });
+  await (await gw.connect(relayer).submit(m.typedData.message, await w.signTypedData(m.typedData.domain, m.typedData.types, m.typedData.message))).wait();
+  await (await gw.connect(g1).approve(m.digest)).wait();
+  await (await gw.connect(g2).approve(m.digest)).wait();
+  check((await gw.getProposal(m.digest)).approvedAt === 0n, "approvedAt stays 0 while below threshold 3");
+  await (await gw.connect(gov).setApprovalThreshold(2)).wait();
+  const loweredAt = await gw.thresholdLoweredAt();
+  check(loweredAt > 0n, "lowering threshold records thresholdLoweredAt");
+  await reverts(gw.connect(relayer).executeApproved.staticCall(m.digest), "DelayNotElapsed",
+    "lowering threshold does not bypass the 1 h value delay");
+  await warp(3601);
+  await (await gw.connect(relayer).executeApproved(m.digest)).wait();
+  check((await tok.balanceOf(await bob.getAddress())) === 25n, "previously-stranded value proposal executes after delay");
+  check((await gw.getProposal(m.digest)).approvedAt === loweredAt, "executed proposal records effective approvedAt");
+
+  // Release action (0 delay): raise back to 3, freeze bob, propose unfreeze, 2 approve, lower to 2 -> executes immediately.
+  await (await gw.connect(gov).setApprovalThreshold(3)).wait();
+  const fr = signAgentIntent(fl, { chainId, gateway: GW, token: TK, action: "FREEZE_ADDRESS", from: await addr(bob),
+    nonce: 1, deadline: (await now()) + 600, operator: w.address }, { reason: "hold" });
+  await (await gw.connect(relayer).submit(fr.typedData.message, await w.signTypedData(fr.typedData.domain, fr.typedData.types, fr.typedData.message))).wait();
+  const uf = signAgentIntent(fl, { chainId, gateway: GW, token: TK, action: "UNFREEZE_ADDRESS", from: await addr(bob),
+    nonce: 2, deadline: (await now()) + 600, operator: w.address }, { reason: "cleared" });
+  await (await gw.connect(relayer).submit(uf.typedData.message, await w.signTypedData(uf.typedData.domain, uf.typedData.types, uf.typedData.message))).wait();
+  await (await gw.connect(g1).approve(uf.digest)).wait();
+  await (await gw.connect(g2).approve(uf.digest)).wait();
+  await (await gw.connect(gov).setApprovalThreshold(2)).wait();
+  await (await gw.connect(relayer).executeApproved(uf.digest)).wait();
+  check(!(await tok.isFrozen(await bob.getAddress())), "0-delay release proposal executes immediately after threshold lowers");
+
+  // Adversarial check: an old thresholdLoweredAt cannot shorten the delay on a newer proposal.
+  await warp(4000);
+  const m2 = signAgentIntent(fl, { chainId, gateway: GW, token: TK, action: "MINT", to: await addr(bob), amount: 5,
+    nonce: 3, deadline: (await now()) + 600, operator: w.address }, { reason: "second sub" });
+  await (await gw.connect(relayer).submit(m2.typedData.message, await w.signTypedData(m2.typedData.domain, m2.typedData.types, m2.typedData.message))).wait();
+  await (await gw.connect(g1).approve(m2.digest)).wait();
+  await reverts(gw.connect(relayer).executeApproved.staticCall(m2.digest), "NotApprovedYet",
+    "1 of 2 approvals is still rejected even with non-zero thresholdLoweredAt");
+  await (await gw.connect(g2).approve(m2.digest)).wait();
+  await reverts(gw.connect(relayer).executeApproved.staticCall(m2.digest), "DelayNotElapsed",
+    "stale thresholdLoweredAt cannot shorten a new proposal's delay");
+}
+
 // ----------------------------------------------------------------------- 7
 section("7. Full pipeline: MCP intent desk → outbox bundle → PQ-gated relayer → chain");
 {
@@ -387,6 +447,82 @@ section("8. Proposal ids are write-once (no cross-operator overwrite or replay)"
   await reverts(gw.connect(relayer).submit.staticCall(a2.typedData.message, sigB2), "ProposalExists",
     "a second operator resurrecting a vetoed proposal");
   check((await gw.getProposal(a2.digest)).status === 3n, "the vetoed proposal stays Vetoed");
+}
+
+// ----------------------------------------------------------------------- 9
+section("9. Relayer CRL enforcement (live reload, fail-closed corrupt CRL, CLI)");
+{
+  const { createIntentDesk } = await import("../../agent/erc3643-mcp.mjs");
+  const { relayBundle, processOutbox, createLiveCrlChecker, deployGateway } = await import("../scripts/relay.mjs");
+  const { createRevocationCert, createCrl, importRevocation, saveCrl } = await import("../../identity.mjs");
+  const { mkdtempSync, writeFileSync, existsSync } = await import("node:fs");
+  const { spawnSync } = await import("node:child_process");
+  const { tmpdir } = await import("node:os");
+  const tdir = mkdtempSync(join(tmpdir(), "kf-relay-crl-"));
+  const outbox = join(tdir, "out");
+  const crlPath = join(tdir, "revoked.json");
+
+  const gw = await deployGateway(deployer, { governance: await gov.getAddress(), guardians: [await g1.getAddress(), await g2.getAddress()], threshold: 1 });
+  const GW = (await gw.getAddress()).toLowerCase();
+  const tok = await deploy("MockERC3643Token", deployer);
+  const TK = (await tok.getAddress()).toLowerCase();
+  await (await tok.setVerified(await bob.getAddress(), true)).wait();
+  await (await tok.setVerified(await alice.getAddress(), true)).wait();
+  await (await tok.addAgent(GW)).wait();
+  await (await gw.connect(gov).setTokenAllowed(TK, true)).wait();
+
+  const deskFlower = plant({ label: "crl-desk" });
+  const opKey = ethers.Wallet.createRandom().connect(provider);
+  const chainNowMs = () => now().then((t) => t * 1000);
+  let nowMs = await chainNowMs();
+  const desk = createIntentDesk({
+    flower: deskFlower, chainId, gateway: GW, operator: opKey.address, statePath: join(tdir, "s.json"), outbox,
+    localPolicy: { actions: ["FREEZE_ADDRESS"], requireReason: true }, now: () => nowMs,
+  });
+  await (await gw.connect(gov).setOperator(opKey.address, fingerprintToBytes16(desk.fingerprint), bit("FREEZE_ADDRESS"), 0, 3600, 5, 0n)).wait();
+
+  // Create one live checker BEFORE any revocation exists (missing CRL = empty).
+  const isRevoked = createLiveCrlChecker(crlPath);
+  const b1 = desk.callTool("erc3643_freeze_address", { token: TK, from: await addr(bob), reason: "screening hit 1" });
+  const res1 = await processOutbox({
+    outbox, operatorSigner: opKey, sender: relayer, gateway: GW, chainId, expectFingerprint: desk.fingerprint, isRevoked, now: () => nowMs,
+    log: () => {}, error: () => {},
+  });
+  check(res1.length === 1 && res1[0].status === "sent" && await tok.isFrozen(await bob.getAddress()),
+    "processOutbox relays valid bundle when operator is not in the CRL");
+
+  // Prepare a second bundle, then revoke the operator in the CRL file on disk.
+  const b2 = desk.callTool("erc3643_freeze_address", { token: TK, from: await addr(alice), reason: "screening hit 2" });
+  const cert = createRevocationCert(deskFlower, { reason: "compromised" });
+  saveCrl(crlPath, importRevocation(createCrl(), cert).crl);
+
+  // Same live checker picks up the revocation without restarting the relayer.
+  const res2 = await processOutbox({
+    outbox, operatorSigner: opKey, sender: relayer, gateway: GW, chainId, expectFingerprint: desk.fingerprint, isRevoked, now: () => nowMs,
+    log: () => {}, error: () => {},
+  });
+  check(res2.length === 1 && res2[0].status === "rejected" && /revoked/i.test(res2[0].reason) && !(await tok.isFrozen(await alice.getAddress())),
+    "live CRL reload rejects newly revoked operator before EVM signing");
+  check(existsSync(join(outbox, "rejected", `${res2[0].file}.why`)), "rejected bundle and .why note written to outbox/rejected");
+
+  // Direct relayBundle({ crlPath }) also enforces the CRL.
+  let crlErr = null;
+  try {
+    await relayBundle(JSON.parse(readFileSync(join(outbox, "rejected", res2[0].file), "utf8")), {
+      operatorSigner: opKey, sender: relayer, gateway: GW, chainId, expectFingerprint: desk.fingerprint, crlPath, now: nowMs,
+    });
+  } catch (e) { crlErr = e.message; }
+  check(/revoked/i.test(crlErr ?? ""), "relayBundle({ crlPath }) refuses revoked signer");
+
+  // Corrupt CRL fails closed both in library and on CLI startup.
+  const badCrl = join(tdir, "bad-revoked.json");
+  writeFileSync(badCrl, "{not json");
+  throwsSync(() => createLiveCrlChecker(badCrl), /JSON|parse|revocation/i, "createLiveCrlChecker fails closed on corrupt CRL");
+  const cliRun = spawnSync(process.execPath, [
+    join(ROOT, "scripts", "relay.mjs"),
+    "--rpc", "http://127.0.0.1:1", "--gateway", GW, "--expect", desk.fingerprint, "--outbox", outbox, "--crl", badCrl,
+  ], { env: { ...process.env, OPERATOR_KEY: opKey.privateKey }, encoding: "utf8" });
+  check(cliRun.status !== 0 && /invalid CRL/i.test(cliRun.stderr), "relay.mjs CLI fails fast on corrupt --crl");
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

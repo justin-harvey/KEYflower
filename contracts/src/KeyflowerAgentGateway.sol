@@ -113,6 +113,7 @@ contract KeyflowerAgentGateway {
     mapping(address => bool) public isGuardian;
     uint8 public guardianCount;
     uint8 public approvalThreshold;
+    uint64 public thresholdLoweredAt;
     bool public gatewayPaused;
     uint64 public proposalTtl = 3 days;
 
@@ -412,12 +413,16 @@ contract KeyflowerAgentGateway {
         Proposal storage p = _proposals[intentId];
         if (p.status != Status.Pending) revert ProposalNotPending();
         if (block.timestamp > p.expiresAt) revert ProposalExpired();
-        if (p.approvedAt == 0 || p.approvals < approvalThreshold) revert NotApprovedYet();
-        if (block.timestamp < uint256(p.approvedAt) + _policy[p.intent.action].delay) revert DelayNotElapsed();
+        uint64 effectiveApprovedAt = p.approvedAt != 0 ? p.approvedAt : thresholdLoweredAt;
+        if (p.approvals < approvalThreshold || effectiveApprovedAt == 0 || effectiveApprovedAt < p.createdAt) {
+            revert NotApprovedYet();
+        }
+        if (block.timestamp < uint256(effectiveApprovedAt) + _policy[p.intent.action].delay) revert DelayNotElapsed();
         Operator storage o = _operators[p.operator];
         _checkOperator(o); // suspension/revocation after proposing still blocks execution
         if (o.pqFingerprint != p.pqFingerprint) revert PqIdentityIsRevoked();
         if (!tokenAllowed[p.intent.token]) revert TokenNotAllowed(p.intent.token);
+        if (p.approvedAt == 0) p.approvedAt = effectiveApprovedAt;
         p.status = Status.Executed;
         AgentIntent memory it = p.intent;
         _execute(intentId, p.operator, p.pqFingerprint, it);
@@ -478,6 +483,7 @@ contract KeyflowerAgentGateway {
 
     function _setThreshold(uint8 threshold) private {
         if (threshold == 0 || threshold > guardianCount) revert InvalidConfig();
+        if (threshold < approvalThreshold) thresholdLoweredAt = uint64(block.timestamp);
         approvalThreshold = threshold;
         emit ApprovalThresholdSet(threshold);
     }

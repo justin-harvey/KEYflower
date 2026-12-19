@@ -1,40 +1,37 @@
 # 🌼 KEYflower — Backlog & Handoff
 
-_Last updated: 2026-12-06_
+_Last updated: 2026-12-18_
 
 ## ▶ NEXT SESSION PICKUP
 
-- **NEXT FEATURE CANDIDATE: Agent Wallet (spend-limited agents), PLAN ONLY:** `AGENT-WALLET-PLAN.md`. The owner keeps a Safe; a `KeyflowerSpendModule` gives the agent on-chain caps, payee/call allowlists, owner approval over the tunnel for anything over a limit, and instant revoke. It reuses the ERC-3643 intent pattern. Milestones:
-  - [ ] M0 decisions (Safe module vs 4337/7579, Fuji vs Base Sepolia, assets, packaging, is trading in scope) + extract `agent/intent-core.mjs` from `erc3643.mjs` (no behavior change)
+- **State (2026-12-18):** Branch **`main`** @ `085cfb9` (synced with `origin/main`). **Uncommitted working-tree changes** (verified, ready to commit): `contracts/src/KeyflowerAgentGateway.sol`, `contracts/scripts/relay.mjs`, `contracts/test/gateway.test.mjs`, `ERC3643-AGENT.md`, `contracts/README.md`, `BACKLOG.md`; plus untracked `erc3643/` (original patch already applied in `5e89b59`, safe to remove after review). Public repo `https://github.com/justin-harvey/KEYflower`; live Netlify site **`https://keyf1ower.netlify.app/`**; npm **`keyflower@0.3.1`**.
+- **Verified this session (Node `v24.23.0`; always `nvm use 24`, Node 22 fails guard):**
+  `npm test` **190/190** (all §0 crypto-agility checks clean), `npm run test:erc3643` **70/70**, `npm run test:erc3643-evm` **67/67** (+14 new checks in §6c and §9).
+- **Completed this session (uncommitted on `main` @ `085cfb9`):**
+  - [x] **Gateway threshold-lowering liveness fix (`contracts/src/KeyflowerAgentGateway.sol`, `gateway.test.mjs` §6c +8 checks):** tracks `thresholdLoweredAt` when governance lowers `approvalThreshold`; in `executeApproved()`, proposals with `approvedAt == 0` and `approvals >= approvalThreshold` fall back to `thresholdLoweredAt` (guarded by `>= createdAt`), unstranding already-approved proposals without bypassing value delays, and recording effective `approvedAt` on execution.
+  - [x] **Relayer CLI live CRL wiring (`contracts/scripts/relay.mjs`, `gateway.test.mjs` §9 +6 checks):** added fail-closed `createLiveCrlChecker()`, `--crl <FILE>` (default `$KEYFLOWER_HOME/revoked.json` / `~/.keyflower/revoked.json`), live reload on every `--watch` pass, `--watch` re-entrancy guard, and exported `processOutbox()`.
+- **Next concrete step:** Review & commit the uncommitted ERC-3643 follow-up changes (and optionally delete untracked `erc3643/`), then pick the next track:
+  1. **ERC-3643 Roadmap #1** — PQ-signed guardian approvals (`kf id sign` / ML-DSA-87 attestation committed on-chain; also closes Agent Wallet M4).
+  2. **ERC-3643 Roadmap #4** — ERC-1271 Safe multisig guardian support in `KeyflowerAgentGateway.sol`.
+  3. **Agent Wallet M0→M1 (`AGENT-WALLET-PLAN.md`)** — resolve M0 decisions (Safe module vs 4337/7579, Fuji vs Base Sepolia, assets, packaging, trading scope) and extract `agent/intent-core.mjs` from `agent/erc3643.mjs`.
+  4. **Site / release bump** — launch `site/agent-gateway.html` (drop `noindex`, link from nav/footer/sitemap/`llms.txt`/`SKILL.md`) together with the 14→15 ML-DSA-87 domains bump when shipping a release.
+- **Open blockers / human-only gates:** third-party audit of `KeyflowerAgentGateway.sol` + Tokeny T-REX / Avalanche Fuji integration before any real value; `tunnel/PRODUCTION-GATES.md` (independent crypto audit Gate 1, real FIPS 140-3 host `npm run test:fips` Gate 2, operational key/RAM hygiene Gate 3, real-device GGwave test via `npm run phone-serve`, eyeball live `https://keyf1ower.netlify.app/`).
+
+### ERC-3643 Agent Gateway & Agent Wallet Roadmap
+
+- **ERC-3643 Agent Gateway (merged to `main` `5e89b59`..`085cfb9`, 2026-12-18):** dual-signed (ML-DSA-87 + EIP-712) intents (`agent/erc3643*.mjs`), `KeyflowerAgentGateway.sol` with write-once `ProposalExists` guard (§8), 15th ML-DSA-87 domain (`erc3643-intent`) + Keccak-256 (EVM interop only) registered in `CRYPTO-INVENTORY.md`/`CRYPTO.md`/`ID-DESIGN.md`/`README.md`, and draft `site/agent-gateway.html` (`noindex`, `test:site` 52/52). Design & roadmap (items 1–5): `ERC3643-AGENT.md`.
+  - [ ] Site still says "14 domains" (`site/index.html` x2 + `test/site-browser.mjs`), accurate for released v0.3.1; bump to 15 and launch `site/agent-gateway.html` when shipping a release.
+- **Agent Wallet (PLAN ONLY — `AGENT-WALLET-PLAN.md`):** Safe + `KeyflowerSpendModule` reusing the ERC-3643 intent pattern.
+  - [ ] M0 decisions + extract `agent/intent-core.mjs` from `erc3643.mjs` (no behavior change)
   - [ ] M1 `keyflower/agent-spend/v1` intents (PAY / TRANSFER / CALL) + policy preflight, zero-dep vectors (16th ML-DSA-87 domain)
-  - [ ] M2 `KeyflowerSpendModule.sol` on a real Safe, local-chain end-to-end tests (write-once proposals from day one)
+  - [ ] M2 `KeyflowerSpendModule.sol` on a real Safe, local-chain E2E tests
   - [ ] M3 `kf wallet serve` MCP desk + generalized PQ-gated relayer, full-pipeline test
   - [ ] M4 PQ-signed owner approvals over the tunnel (also closes ERC-3643 roadmap item 1)
-  - [ ] M5 testnet pilot + reproducible runbook
-  - [ ] M6 (optional) single-venue trading adapter with calldata decoding + slippage bounds
-  - [ ] M7 fuzz/invariants, threat model, third-party audit, legal review (self-custody only)
-- **ERC-3643 Agent Gateway (2026-12-18, branch `feat/erc3643-agent-gateway`, not yet merged or pushed):** applied Justin's `erc3643/keyflower-erc3643-agent-gateway.patch` as commit `5e89b59`, then an assessment commit. That commit fixed a real gateway bug: `submit()` let a second operator key that signs the same EIP-712 struct (the id doesn't name the signer) overwrite an Executed or Vetoed proposal back to Pending with its old approvals, which allowed a double MINT/FORCED_TRANSFER or a veto bypass. The fix is a write-once `ProposalExists` guard plus regression §8. It also registered the 15th ML-DSA-87 domain (`erc3643-intent`) and Keccak-256 (EVM interop only) in `CRYPTO-INVENTORY.md`, `CRYPTO.md`, `ID-DESIGN.md` and `README.md`. Verified on Node 24.23: `npm test` 190/190, `test:erc3643` 70/70, `test:erc3643-evm` 53/53. Design and limits are in `ERC3643-AGENT.md`.
-  - [x] Merged to `main` and pushed (`3361088`, 2026-12-18).
-  - [x] **Draft site page `site/agent-gateway.html` (2026-12-18):** ERC-3643 module preview with a preview banner, `noindex`, and nothing linking to it from the nav, homepage or sitemap. Covers problem, tiers, 4 gates, safety, use cases, "what it is not" (no trading/payments) and honest limits. Added to `test/site-browser.mjs` §5 (`test:site` 52/52). To launch: drop `noindex`, add it to the nav/footer on all pages plus `llms.txt`/sitemap, and do this together with the 14→15 domains bump below.
-  - [ ] Site still says "14 domains" (`site/index.html` x2 + `test/site-browser.mjs`), which is correct for the released v0.3.1. Bump to 15 when a release ships this, along with an `ERC3643-AGENT.md` link and llms.txt/SKILL.md mentions.
-  - [ ] Gateway liveness nit: lowering `approvalThreshold` after every guardian has already approved, with `approvedAt` still 0, strands the proposal until TTL (it fails safe, so the operator has to re-submit). Consider setting `approvedAt` on `executeApproved` when `approvals >= threshold`.
-  - [ ] The reference relayer CLI (`contracts/scripts/relay.mjs`) doesn't wire a KEYflower CRL into `isRevoked`; the library option exists.
-  - [ ] Human/external: third-party audit of `KeyflowerAgentGateway.sol` before any real value; run against Tokeny T-REX + Avalanche Fuji; then roadmap items 1-5 in `ERC3643-AGENT.md` (PQ-signed guardian approvals, ML-DSA precompile on an Avalanche L1, ERC-1271 guardians, event indexer).
+  - [ ] M5 testnet pilot + reproducible runbook · M6 (optional) single-venue trading adapter · M7 fuzz/invariants, threat model, audit, legal review
 
-- **State (2026-12-06):** Branch **`main`** @ `6ad05d1` (+ this handoff commit, **pushed to `origin/main`**, working tree clean). Public repo `https://github.com/justin-harvey/KEYflower`; live Netlify site **`https://keyf1ower.netlify.app/`** (auto-deploys `site/` on push to `main`); signed GitHub Release `v0.3.1` @ `9c3b183`; **`keyflower@0.3.1` LIVE on npm** (`bin: { kf, keyflower }`, 21 ESM subpath exports on `main`).
-- **Verified this session (Node `v24.23.0`; always `nvm use 24`, Node 22 fails guard):**
-  `npm test` **186/186** (all 33 §0 agility checks clean); `npm run test:site` **47/47** (0 em dashes across body text and `data-tip` tooltips on all 4 `site/*.html` pages, `BRAND-GUIDE.md`, and `tooltips.js`; balanced `<span>` tags); plus `test:online` **55/55**, `test:net` **65/65**, `test:garden` **65/65**, and `bench:quick` **37/37**.
-- **Landed this session on `main` (`c23e04c`..`6ad05d1` — Final Narrative/Docs Pass + Glossary Tooltips):**
-  - **Repo hygiene & audit/spec sync (`ca915ee`, `50a2176`, `708c5f5`):** Removed tracked scratch docs (`improvements/`, `hydrogen notes.md`, `HANDOFF-L4.md`); updated `CRYPTO-INVENTORY.md`, `WIRE-FORMAT.md`, `CRYPTO.md`, `ID-DESIGN.md`, `RATCHET-DESIGN.md`, `tunnel/{README,PRODUCTION-GATES}.md`, `relay/README.md`, `bench/README.md`, `site/lib/{VENDOR,TRANSPORTS}.md`, and `site/BRAND-GUIDE.md` to `v0.3.1` truth (14 ML-DSA-87 domains, `handshake.mjs`, pure-JS RFC 3174 SHA-1 WS framing, `KF2SDP:`, Gate 1/3/4).
-  - **CLI, exports & CI (`645a243`):** Synced `cli.mjs` `USAGE` flags, added `./hwkey` and `./tunnel/lifecycle` exports in `package.json` (21 total), and added `npm run bench:quick` to `.github/workflows/test.yml`.
-  - **Unified narrative across GitHub & agent discovery (`474881e`):** Refreshed `README.md`, `SKILL.md`, `site/SKILL.md` (byte-identical), and `site/llms.txt` with Air-Gapped vs. Online Behind NAT guide, `kf` CLI cheat sheet, `https://keyf1ower.netlify.app/`, 4-pillar benchmark scorecard, 21-export ESM map, and Doc Map.
-  - **Marketing site refresh, flake fix & glossary tooltips (`1aebc7c`, `8674f0d`, `6ad05d1`):** Upgraded `site/index.html`, `site/pollinate.html`, `site/bouquet.html`, `site/garden.html`, and `site/flowers/bundle.html`; fixed `test/l6-garden.mjs` `waitFor`/SIGTERM race; restored & expanded glossary tooltips across all 4 site pages (`index.html` 51, `bouquet.html` 19, `garden.html` 6, `pollinate.html` 11) with warm-gold dotted underlines in `site/brand.css`, zero-dep viewport clamping + touch toggle in `site/tooltips.js`, and Playwright tooltip assertions in `test/site-browser.mjs`.
-- **Next concrete step:** Eyeball the live Netlify deploy at `https://keyf1ower.netlify.app/` (hover/tap tooltips across desktop & mobile); optionally cut & publish `v0.3.2` on npm (+ signed GitHub Release) to ship the updated README, `SKILL.md`, `cli.mjs` help, and `./hwkey` + `./tunnel/lifecycle` exports, or deploy a live public relay via `relay/fly.toml`.
-- **Human-only / external gates (`tunnel/PRODUCTION-GATES.md`):** independent crypto audit (Gate 1), real FIPS 140-3 host `npm run test:fips` (Gate 2), operational key/RAM hygiene review (Gate 3), real-device GGwave test (`npm run phone-serve`), and eyeballing the live Netlify deploy of `https://keyf1ower.netlify.app/`. *(Gate 4 closed via `v0.1.0`, `v0.2.0`, and `v0.3.1`.)*
+### Recently landed on `main` (2026-12-06 — v0.3.1 Final Narrative & Docs Pass, `c23e04c`..`6ad05d1`)
 
-### Recently landed on `main` (2026-12-06 — v0.3.1 Final Narrative & Docs Pass, `c23e04c`..`8674f0d`)
-
-Canonical live site URL: **`https://keyf1ower.netlify.app/`**.
+Canonical live site URL: **`https://keyf1ower.netlify.app/`** (v0.3.1 release @ `9c3b183`, `keyflower@0.3.1` live on npm with `bin: { kf, keyflower }` and 21 ESM subpath exports; `test:site` 47/47, `test:online` 55/55, `test:net` 65/65, `test:garden` 65/65, `bench:quick` 37/37).
 Offline visual policy: **flower animations are decorative and online-only (PixiJS CDN)** — only progress bars, topology SVGs, and measurement visualizations (`pollinate.html`, `garden.html` metrics/graph, `bouquet.html` cryptoperiod bars/lineage) are guaranteed 100% offline / 0-CDN.
 
 - [x] **Item 1 — Public repo hygiene (`ca915ee`):** Removed tracked internal scratch files (`improvements/`, `hydrogen notes.md`, `HANDOFF-L4.md`) from `main` (retained in git history) and cleaned up stale `Repo: ... PRIVATE` text in `BACKLOG.md`.

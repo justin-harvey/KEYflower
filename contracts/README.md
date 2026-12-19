@@ -7,7 +7,7 @@ This folder has its own **dev-only** toolchain (solc-js, ethers, ganache). KEYfl
 ```bash
 cd contracts
 npm install
-npm test          # compile + 53 end-to-end checks on an in-process EVM (chain id 43113)
+npm test          # compile + 67 end-to-end checks on an in-process EVM (chain id 43113)
 ```
 
 | File | |

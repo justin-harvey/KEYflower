@@ -117,9 +117,10 @@ KEYFLOWER_PASSPHRASE=… kf mcp serve --relay wss://relay.example --room auto --
   --policy desk-policy.json -f hub.flower -s hub.session -- \
   kf erc3643 serve -f op.flower --chain-id 43113 --gateway 0x… --operator 0x… --desk-policy desk-local.json
 
-# 4. Relay (PQ-gated EVM signer)
+# 4. Relay (PQ-gated EVM signer; enforces local CRL live on every pass)
 OPERATOR_KEY=… node contracts/scripts/relay.mjs --rpc https://api.avax-test.network/ext/bc/C/rpc \
-  --gateway 0x… --expect "<op fingerprint>" --outbox ~/.keyflower/erc3643-outbox --watch
+  --gateway 0x… --expect "<op fingerprint>" --outbox ~/.keyflower/erc3643-outbox \
+  [--crl ~/.keyflower/revoked.json] --watch
 
 # 5. Audit any action
 kf erc3643 verify bundle.json --expect @collateral-agent --event event.json
