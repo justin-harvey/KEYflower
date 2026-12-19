@@ -28,6 +28,7 @@ import {
   verifyAgentIntent, intentTypedData, encodeSubmitCalldata,
   APPROVAL_BUNDLE_KIND, verifyGuardianApproval, approvalTypedData,
   encodeApprovePqCalldata, encodeVetoPqCalldata, encodeApproveBySigCalldata,
+  safeMessageTypedData, safeMessageHash, packSafeSignatures, normalizeAddress,
 } from "../../agent/erc3643.mjs";
 import { BUNDLE_KIND } from "../../agent/erc3643-mcp.mjs";
 
@@ -73,13 +74,18 @@ export async function relayBundle(bundle, { operatorSigner, sender, gateway, cha
 //   1. verifies the guardian's ML-DSA-87 approval doc against the pinned
 //      guardian fingerprint, chain, gateway, guardian EVM address, deadline,
 //      and live CRL;
-//   2. rebuilds EIP-712 typed data (mode "sig" -> approveBySig) or direct
-//      calldata (mode "direct" -> approveWithPq/vetoWithPq) from the verified
-//      doc — never trusting the bundle's unauthenticated convenience copies.
+//   2. rebuilds EIP-712 typed data (mode "sig" -> EOA approveBySig, or mode
+//      "erc1271" -> Safe/contract ERC-1271 approveBySig via pre-collected
+//      `signature` or `safeOwnerSigners`) or direct calldata (mode "direct"
+//      -> approveWithPq/vetoWithPq) from the verified doc — never trusting the
+//      bundle's unauthenticated convenience copies.
 export async function relayApprovalBundle(
   bundle,
   {
-    guardianSigner,
+    guardianSigner = null,
+    guardian: guardianAddress = null,
+    safeOwnerSigners = null,
+    signature = null,
     sender = guardianSigner,
     gateway,
     chainId,
@@ -94,13 +100,23 @@ export async function relayApprovalBundle(
 ) {
   if (!bundle || bundle.kind !== APPROVAL_BUNDLE_KIND) throw new Error("not a KEYflower ERC-3643 guardian approval bundle");
   if (!expectFingerprint) throw new Error("refusing to relay approval without a pinned guardian fingerprint");
-  if (mode !== "sig" && mode !== "direct") throw new Error(`unknown approval relay mode "${mode}" (expected "sig" or "direct")`);
+  if (mode !== "sig" && mode !== "direct" && mode !== "erc1271") {
+    throw new Error(`unknown approval relay mode "${mode}" (expected "sig", "direct", or "erc1271")`);
+  }
   let checkRevoked = isRevoked;
   if (crlPath) {
     const crlCheck = createLiveCrlChecker(crlPath);
     checkRevoked = checkRevoked ? (fp) => Boolean(checkRevoked(fp)) || crlCheck(fp) : crlCheck;
   }
-  const guardian = (await guardianSigner.getAddress()).toLowerCase();
+  let guardian;
+  if (mode === "erc1271") {
+    if (!guardianAddress) throw new Error('mode "erc1271" requires guardian (the ERC-1271 / Safe contract address)');
+    if (!sender) throw new Error('mode "erc1271" requires sender (an EVM account to broadcast the tx)');
+    guardian = normalizeAddress(guardianAddress, "guardian");
+  } else {
+    if (!guardianSigner) throw new Error(`mode "${mode}" requires guardianSigner`);
+    guardian = (await guardianSigner.getAddress()).toLowerCase();
+  }
   const v = verifyGuardianApproval(bundle.doc, {
     expectFingerprint,
     expectChainId: chainId,
@@ -127,6 +143,33 @@ export async function relayApprovalBundle(
     const tx = await guardianSigner.sendTransaction({ to: v.approval.gateway, data });
     const receipt = await tx.wait();
     return { verified: v, sig: null, txHash: tx.hash, receipt };
+  }
+  if (mode === "erc1271") {
+    let sig = signature;
+    if (sig == null) {
+      if (!Array.isArray(safeOwnerSigners) || safeOwnerSigners.length === 0) {
+        throw new Error('mode "erc1271" requires either signature (0x… hex bytes) or safeOwnerSigners');
+      }
+      // Rebuild SafeMessage EIP-712 typed data from the verified PQ approval digest.
+      const safeTd = safeMessageTypedData({ chainId: v.approval.chainId, safe: guardian, digest: v.digest });
+      const msgHash = safeMessageHash({ chainId: v.approval.chainId, safe: guardian, digest: v.digest });
+      const entries = [];
+      for (const ownerSigner of safeOwnerSigners) {
+        const signerAddr = (await ownerSigner.getAddress()).toLowerCase();
+        const ownerSig = await ownerSigner.signTypedData(safeTd.domain, safeTd.types, safeTd.message);
+        if (ethers.recoverAddress(msgHash, ownerSig).toLowerCase() !== signerAddr) {
+          throw new Error(`Safe owner signer ${signerAddr} produced a signature for a different SafeMessage hash`);
+        }
+        entries.push({ signer: signerAddr, signature: ownerSig });
+      }
+      sig = packSafeSignatures(entries);
+    }
+    const tx = await sender.sendTransaction({
+      to: v.approval.gateway,
+      data: encodeApproveBySigCalldata(v.approval, v.pqApprovalAttestation, sig),
+    });
+    const receipt = await tx.wait();
+    return { verified: v, sig, txHash: tx.hash, receipt };
   }
   const td = approvalTypedData(v.approval, v.pqApprovalAttestation); // rebuilt from verified doc
   const sig = await guardianSigner.signTypedData(td.domain, td.types, td.message);

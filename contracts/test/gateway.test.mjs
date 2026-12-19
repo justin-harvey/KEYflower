@@ -12,11 +12,12 @@ import ganache from "ganache";
 import { ethers } from "ethers";
 import { plant } from "../../keyflower.mjs";
 import {
-  ACTIONS, INTENT_TYPEHASH, APPROVAL_TYPEHASH, APPROVAL_BUNDLE_KIND,
+  ACTIONS, INTENT_TYPEHASH, APPROVAL_TYPEHASH, APPROVAL_BUNDLE_KIND, ERC1271_MAGIC,
   signAgentIntent, verifyAgentIntent, matchExecutedEvent, intentDigest,
   domainSeparator, encodeSubmitCalldata, fingerprintToBytes16, evidenceDigest, attestationOf, preflight,
   signGuardianApproval, verifyGuardianApproval, matchApprovalEvent,
   encodeApprovePqCalldata, encodeVetoPqCalldata, encodeApproveBySigCalldata,
+  safeDomainSeparator, safeMessageTypedData, safeMessageHash, packSafeSignatures,
 } from "../../agent/erc3643.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -53,7 +54,7 @@ const provider = new ethers.BrowserProvider(ganache.provider({
   logging: { quiet: true },
   chain: { chainId: 43113, hardfork: "merge" }, // Avalanche Fuji's chain id, for realism
   wallet: { totalAccounts: 10, defaultBalance: 1000 },
-}));
+}), undefined, { cacheTimeout: -1 });
 const signers = await Promise.all([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => provider.getSigner(i)));
 const [deployer, gov, g1, g2, g3, alice, bob, lender, relayer, recovered] = signers;
 const addr = async (s) => (await s.getAddress()).toLowerCase();
@@ -760,6 +761,319 @@ section("10. PQ-signed guardian approvals & vetoes (direct + EIP-712 relay + fai
   await (await gw.connect(gov).setGuardianPqIdentity(gw4.address, fingerprintToBytes16(gFp2))).wait();
   check((await gw.guardianOfFingerprint(fingerprintToBytes16(gFp2))).toLowerCase() === gw4.address.toLowerCase(),
     "uncompromised guardian PQ fingerprint can be re-bound to rotated guardian wallet");
+}
+
+// ----------------------------------------------------------------------- 11
+section("11. ERC-1271 Safe multisig guardians (off-chain threshold, SignMessageLib, direct exec, fail-closed)");
+{
+  const { relayApprovalBundle, deployGateway } = await import("../scripts/relay.mjs");
+  const { createRevocationCert, createCrl, importRevocation, saveCrl } = await import("../../identity.mjs");
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const tdir = mkdtempSync(join(tmpdir(), "kf-erc1271-"));
+  const crlPath = join(tdir, "revoked.json");
+
+  check((await gateway.ERC1271_MAGIC()) === ERC1271_MAGIC, "gateway.ERC1271_MAGIC === 0x1626ba7e");
+
+  // Create owners for two 2-of-3 Safe multisigs + one unbound Safe + one EOA guardian.
+  const mkWallet = async () => {
+    const w = ethers.Wallet.createRandom().connect(provider);
+    await (await deployer.sendTransaction({ to: w.address, value: ethers.parseEther("2") })).wait();
+    return w;
+  };
+  const wallets = [];
+  for (let i = 0; i < 9; i++) wallets.push(await mkWallet());
+  const [o1, o2, o3, o4, o5, o6, o7, o8, eoaG] = wallets;
+  const safe1 = await deploy("MockSafe", deployer, [o1.address, o2.address, o3.address], 2);
+  const safe2 = await deploy("MockSafe", deployer, [o4.address, o5.address, o6.address], 2);
+  const safe3 = await deploy("MockSafe", deployer, [o7.address, o8.address], 2);
+  const unregisteredSafe = await deploy("MockSafe", deployer, [o1.address, o2.address], 2);
+  const badContract = await deploy("MockBadERC1271", deployer);
+  const S1 = (await safe1.getAddress()).toLowerCase();
+  const S2 = (await safe2.getAddress()).toLowerCase();
+  const S3 = (await safe3.getAddress()).toLowerCase();
+  const UNREG = (await unregisteredSafe.getAddress()).toLowerCase();
+  const BAD = (await badContract.getAddress()).toLowerCase();
+
+  const gw = await deployGateway(deployer, {
+    governance: await gov.getAddress(),
+    guardians: [S1, S2, eoaG.address],
+    threshold: 2,
+  });
+  const GW = (await gw.getAddress()).toLowerCase();
+  const tok = await deploy("MockERC3643Token", deployer);
+  const TK = (await tok.getAddress()).toLowerCase();
+  await (await tok.setVerified(await alice.getAddress(), true)).wait();
+  await (await tok.setVerified(await lender.getAddress(), true)).wait();
+  await (await tok.addAgent(await deployer.getAddress())).wait();
+  await (await tok.mint(await alice.getAddress(), 2000n)).wait();
+  await (await tok.addAgent(GW)).wait();
+  await (await tok.removeAgent(await deployer.getAddress())).wait();
+  await (await gw.connect(gov).setTokenAllowed(TK, true)).wait();
+
+  const opFl = plant({ label: "safe-gw-op" });
+  const opW = await mkWallet();
+  const opInit = signAgentIntent(opFl, { chainId, gateway: GW, token: TK, action: "PAUSE", nonce: 0, deadline: 1, operator: opW.address });
+  await (await gw.connect(gov).setOperator(opW.address, fingerprintToBytes16(opInit.fingerprint),
+    bit("FORCED_TRANSFER", "MINT", "FREEZE_ADDRESS"), 0, 3600, 20, 10_000n)).wait();
+
+  const s1Fl = plant({ label: "safe-guardian-1" });
+  const s2Fl = plant({ label: "safe-guardian-2" });
+  const eoaFl = plant({ label: "eoa-guardian" });
+  const fpOf = (fl, gAddr) => signGuardianApproval(fl, {
+    chainId, gateway: GW, guardian: gAddr, intentId: opInit.digest, decision: "APPROVE", deadline: 1,
+  }).fingerprint;
+  const s1Fp = fpOf(s1Fl, S1);
+  const s2Fp = fpOf(s2Fl, S2);
+  const eoaFp = fpOf(eoaFl, eoaG.address);
+  await (await gw.connect(gov).setGuardianPqIdentity(S1, fingerprintToBytes16(s1Fp))).wait();
+  await (await gw.connect(gov).setGuardianPqIdentity(S2, fingerprintToBytes16(s2Fp))).wait();
+  await (await gw.connect(gov).setGuardianPqIdentity(eoaG.address, fingerprintToBytes16(eoaFp))).wait();
+  await (await gw.connect(gov).setRequirePqApprovals(true)).wait();
+
+  // Safe hash agreement: JS ≡ MockSafe ≡ ethers TypedDataEncoder
+  check((await safe1.domainSeparator()) === safeDomainSeparator({ chainId, safe: S1 }), "Safe domainSeparator: JS ≡ MockSafe");
+  const sampleAp = signGuardianApproval(s1Fl, {
+    chainId, gateway: GW, guardian: S1, intentId: opInit.digest, decision: "APPROVE", deadline: (await now()) + 600,
+  }, { reason: "hash check" });
+  check((await safe1.getMessageHash(sampleAp.digest)) === sampleAp.safeMessageHash, "Safe getMessageHash(approvalDigest): JS ≡ MockSafe");
+  check(ethers.TypedDataEncoder.hash(
+    sampleAp.safeMessageTypedData.domain, sampleAp.safeMessageTypedData.types, sampleAp.safeMessageTypedData.message,
+  ) === sampleAp.safeMessageHash, "SafeMessage hash: JS ≡ ethers TypedDataEncoder");
+
+  let opNonce = 0n;
+  const propose = async (action, extra) => {
+    const f = { chainId, gateway: GW, token: TK, action, operator: opW.address, nonce: opNonce++, deadline: (await now()) + 600, ...extra };
+    const s = signAgentIntent(opFl, f, { reason: `safe-test ${action}` });
+    const sig = await opW.signTypedData(s.typedData.domain, s.typedData.types, s.typedData.message);
+    await (await gw.connect(relayer).submit(s.typedData.message, sig)).wait();
+    return s;
+  };
+  const makeApBundle = async (fl, gAddr, intentId, decision = "APPROVE", reason = "committee approved", ttl = 600) => {
+    const s = signGuardianApproval(fl, {
+      chainId, gateway: GW, guardian: gAddr, intentId, decision, deadline: (await now()) + ttl,
+    }, { reason });
+    return {
+      signed: s,
+      bundle: {
+        kind: APPROVAL_BUNDLE_KIND,
+        intentId: s.doc.intentId,
+        decision,
+        pqApprovalAttestation: s.pqApprovalAttestation,
+        approvalDigest: s.digest,
+        safeMessageHash: s.safeMessageHash,
+        pqFingerprint: s.fingerprint,
+        doc: s.doc,
+        typedData: s.typedData,
+        safeMessageTypedData: s.safeMessageTypedData,
+        directCalldata: s.directCalldata,
+      },
+    };
+  };
+  const signSafeOwners = async (safeAddr, digest, ownerWallets) => {
+    const td = safeMessageTypedData({ chainId, safe: safeAddr, digest });
+    const entries = await Promise.all(ownerWallets.map(async (w) => ({
+      signer: w.address,
+      signature: await w.signTypedData(td.domain, td.types, td.message),
+    })));
+    return packSafeSignatures(entries);
+  };
+  const gwEvent = (rc, name) => {
+    for (const log of rc.logs) {
+      try { const p = gw.interface.parseLog(log); if (p?.name === name) return Object.fromEntries(p.fragment.inputs.map((inp, i) => [inp.name, p.args[i]])); } catch {}
+    }
+    return null;
+  };
+
+  // --- A. 2-of-3 Safe #1 (off-chain threshold ERC-1271) + 2-of-3 Safe #2 (SignMessageLib empty sig) ---
+  const ft = await propose("FORCED_TRANSFER", { from: await addr(alice), to: await addr(lender), amount: 300 });
+  const ap1 = await makeApBundle(s1Fl, S1, ft.digest, "APPROVE", "credit committee Safe #1 sign-off");
+
+  // Tamper convenience typedData/safeMessageTypedData and pass out-of-order signers [o3, o1]:
+  // relayer must rebuild SafeMessage from the verified PQ doc and sort owners ascending.
+  const tamperedBundle = {
+    ...ap1.bundle,
+    typedData: { ...ap1.bundle.typedData, message: { ...ap1.bundle.typedData.message, decision: 1 } },
+    safeMessageTypedData: { ...ap1.bundle.safeMessageTypedData, message: { message: `0x${"ff".repeat(32)}` } },
+  };
+  const r1 = await relayApprovalBundle(tamperedBundle, {
+    guardian: S1, safeOwnerSigners: [o3, o1], sender: relayer, gateway: GW, chainId, expectFingerprint: s1Fp,
+    mode: "erc1271", now: (await now()) * 1000,
+  });
+  const ev1 = gwEvent(r1.receipt, "IntentApproved");
+  check(ev1 !== null && ev1.guardian.toLowerCase() === S1 && matchApprovalEvent(r1.verified, ev1) === true,
+    "Safe #1 2-of-3 off-chain ERC-1271 approveBySig succeeds (rebuilt from PQ doc, out-of-order owners sorted)");
+
+  // Replay of Safe #1's ERC-1271 approval reverts AlreadyApproved.
+  await reverts(gw.connect(relayer).approveBySig.staticCall(ap1.signed.typedData.message, r1.sig), "AlreadyApproved",
+    "replaying Safe #1 ERC-1271 approval");
+
+  // Under-threshold (1-of-2), wrong owners, and cross-guardian replay all revert BadSignature.
+  const ap2 = await makeApBundle(s2Fl, S2, ft.digest, "APPROVE", "custodian Safe #2 sign-off");
+  const underSig = await signSafeOwners(S2, ap2.signed.digest, [o4]);
+  await reverts(gw.connect(relayer).approveBySig.staticCall(ap2.signed.typedData.message, underSig), "BadSignature",
+    "1-of-2 under-threshold Safe signature");
+  const wrongOwnersSig = await signSafeOwners(S2, ap2.signed.digest, [o1, o2]);
+  await reverts(gw.connect(relayer).approveBySig.staticCall(ap2.signed.typedData.message, wrongOwnersSig), "BadSignature",
+    "non-owner Safe signatures");
+  await reverts(gw.connect(relayer).approveBySig.staticCall(ap2.signed.typedData.message, r1.sig), "BadSignature",
+    "cross-guardian replay of Safe #1 signature against Safe #2");
+
+  // Safe #2 on-chain SignMessageLib path: empty 0x sig fails before signMessageHash, succeeds after.
+  await reverts(gw.connect(relayer).approveBySig.staticCall(ap2.signed.typedData.message, "0x"), "BadSignature",
+    "Safe empty 0x signature before SignMessageLib pre-approval");
+  await (await safe2.connect(o4).signMessageHash(ap2.signed.digest)).wait();
+  const r2 = await relayApprovalBundle(ap2.bundle, {
+    guardian: S2, signature: "0x", sender: relayer, gateway: GW, chainId, expectFingerprint: s2Fp,
+    mode: "erc1271", now: (await now()) * 1000,
+  });
+  const ev2 = gwEvent(r2.receipt, "IntentApproved");
+  check(ev2 !== null && ev2.guardian.toLowerCase() === S2 && ev2.approvals === 2n && matchApprovalEvent(r2.verified, ev2) === true,
+    "Safe #2 SignMessageLib (empty 0x sig) ERC-1271 approveBySig succeeds and matches PQ doc");
+
+  await warp(3601);
+  await (await gw.connect(relayer).executeApproved(ft.digest)).wait();
+  check((await tok.balanceOf(await lender.getAddress())) === 300n,
+    "2-of-3 Safe-multisig PQ-approved FORCED_TRANSFER executes after delay");
+
+  // --- B. Mixed Safe v=1 approvedHash + off-chain ECDSA signature ---
+  const mMix = await propose("MINT", { to: await addr(alice), amount: 111 });
+  const apMix = await makeApBundle(s1Fl, S1, mMix.digest, "APPROVE", "hybrid v=1 + ECDSA Safe approval");
+  await (await safe1.connect(o1).approveHash(apMix.signed.safeMessageHash)).wait();
+  const v1Sig = `0x${o1.address.slice(2).toLowerCase().padStart(64, "0")}${"00".repeat(32)}01`;
+  const o2Td = safeMessageTypedData({ chainId, safe: S1, digest: apMix.signed.digest });
+  const o2Sig = await o2.signTypedData(o2Td.domain, o2Td.types, o2Td.message);
+  const mixPacked = packSafeSignatures([{ signer: o1.address, signature: v1Sig }, { signer: o2.address, signature: o2Sig }]);
+  const rMix = await relayApprovalBundle(apMix.bundle, {
+    guardian: S1, signature: mixPacked, sender: relayer, gateway: GW, chainId, expectFingerprint: s1Fp,
+    mode: "erc1271", now: (await now()) * 1000,
+  });
+  check(gwEvent(rMix.receipt, "IntentApproved")?.guardian.toLowerCase() === S1,
+    "Safe mixed v=1 approvedHash + off-chain ECDSA signature accepted");
+
+  // --- C. Relayed ERC-1271 PQ veto & emergency classical ERC-1271 veto ---
+  const vSafe = await makeApBundle(s2Fl, S2, mMix.digest, "VETO", "duplicate mint order");
+  const rVeto = await relayApprovalBundle(vSafe.bundle, {
+    guardian: S2, safeOwnerSigners: [o4, o6], sender: relayer, gateway: GW, chainId, expectFingerprint: s2Fp,
+    mode: "erc1271", now: (await now()) * 1000,
+  });
+  const evVeto = gwEvent(rVeto.receipt, "IntentVetoed");
+  check(evVeto !== null && evVeto.guardian.toLowerCase() === S2 && matchApprovalEvent(rVeto.verified, evVeto) === true
+    && (await gw.getProposal(mMix.digest)).status === 3n,
+    "Safe #2 relayed ERC-1271 PQ veto vetoes proposal and matches ML-DSA-87 doc");
+
+  // Emergency classical ERC-1271 veto (pqApprovalAttestation == 0) works even with requirePqApprovals == true.
+  const mEmerg = await propose("MINT", { to: await addr(alice), amount: 50 });
+  const emergTuple = {
+    guardian: S2, intentId: mEmerg.digest, decision: 1, pqApprovalAttestation: `0x${"00".repeat(32)}`, deadline: (await now()) + 600,
+  };
+  const emergDigest = await gw.approvalDigest(emergTuple);
+  const emergSig = await signSafeOwners(S2, emergDigest, [o5, o6]);
+  await (await gw.connect(relayer).approveBySig(emergTuple, emergSig)).wait();
+  check((await gw.getProposal(mEmerg.digest)).status === 3n,
+    "Safe #2 emergency classical ERC-1271 veto (zero attestation) works even when requirePqApprovals is true");
+
+  // --- D. Unbound Safe in mandatory-PQ vs classical mode ---
+  await (await gw.connect(gov).setGuardian(S3, true)).wait();
+  const mClass = await propose("MINT", { to: await addr(alice), amount: 40 });
+  const s3Classical = {
+    guardian: S3, intentId: mClass.digest, decision: 0, pqApprovalAttestation: `0x${"00".repeat(32)}`, deadline: (await now()) + 600,
+  };
+  const s3Digest = await gw.approvalDigest(s3Classical);
+  const s3Sig = await signSafeOwners(S3, s3Digest, [o7, o8]);
+  await reverts(gw.connect(relayer).approveBySig.staticCall(s3Classical, s3Sig), "PqApprovalRequired",
+    "unbound Safe classical ERC-1271 approveBySig refused while requirePqApprovals is true");
+  const s3FakePq = { ...s3Classical, pqApprovalAttestation: `0x${"aa".repeat(32)}` };
+  await reverts(gw.connect(relayer).approveBySig.staticCall(s3FakePq, await signSafeOwners(S3, await gw.approvalDigest(s3FakePq), [o7, o8])),
+    "GuardianPqNotBound", "unbound Safe non-zero attestation approveBySig reverts GuardianPqNotBound");
+  await (await gw.connect(gov).setRequirePqApprovals(false)).wait();
+  await (await gw.connect(relayer).approveBySig(s3Classical, s3Sig)).wait();
+  check(await gw.hasApproved(mClass.digest, S3),
+    "unbound Safe classical ERC-1271 approveBySig succeeds when requirePqApprovals is false");
+
+  // --- E. Direct Safe execTransaction calls (approveWithPq + pauseGateway) ---
+  const apDirect = await makeApBundle(s1Fl, S1, mClass.digest, "APPROVE", "direct Safe exec approval");
+  const rcDirect = await (await safe1.connect(o1).exec(GW, apDirect.signed.directCalldata)).wait();
+  check(gwEvent(rcDirect, "IntentApproved")?.guardian.toLowerCase() === S1 && (await gw.hasApproved(mClass.digest, S1)),
+    "Safe #1 direct exec(approveWithPq) records PQ approval");
+  const pauseData = gw.interface.encodeFunctionData("pauseGateway", []);
+  await (await safe1.connect(o1).exec(GW, pauseData)).wait();
+  check(await gw.gatewayPaused(), "Safe #1 direct exec(pauseGateway) pauses gateway");
+  await (await gw.connect(gov).unpauseGateway()).wait();
+
+  // --- F. Safe owner rotation & PQ/CRL revocation fail closed ---
+  const mRot = await propose("MINT", { to: await addr(alice), amount: 25 });
+  const apRot = await makeApBundle(s1Fl, S1, mRot.digest, "APPROVE", "pre-rotation sig");
+  const preRotSig = await signSafeOwners(S1, apRot.signed.digest, [o1, o2]);
+  await (await safe1.connect(o1).removeOwner(o2.address, 2)).wait(); // o2 removed before relay!
+  await reverts(gw.connect(relayer).approveBySig.staticCall(apRot.signed.typedData.message, preRotSig), "BadSignature",
+    "removing a Safe owner immediately invalidates previously signed ERC-1271 approval");
+  const postRotSig = await signSafeOwners(S1, apRot.signed.digest, [o1, o3]);
+  await (await gw.connect(relayer).approveBySig(apRot.signed.typedData.message, postRotSig)).wait();
+  check(await gw.hasApproved(mRot.digest, S1), "remaining active Safe owners [o1, o3] still pass ERC-1271");
+
+  // Safe CRL revocation in relayApprovalBundle + on-chain revokePqIdentity
+  saveCrl(crlPath, importRevocation(createCrl(), createRevocationCert(s2Fl, { reason: "compromised" })).crl);
+  const apRev = await makeApBundle(s2Fl, S2, mRot.digest, "APPROVE", "post-compromise");
+  let safeCrlErr = null;
+  try {
+    await relayApprovalBundle(apRev.bundle, {
+      guardian: S2, safeOwnerSigners: [o4, o5], sender: relayer, gateway: GW, chainId, expectFingerprint: s2Fp,
+      mode: "erc1271", crlPath, now: (await now()) * 1000,
+    });
+  } catch (e) { safeCrlErr = e.message; }
+  check(/revoked/i.test(safeCrlErr ?? ""), "relayApprovalBundle(mode: erc1271, crlPath) blocks CRL-revoked Safe before signing");
+  await (await gw.connect(eoaG).revokePqIdentity(fingerprintToBytes16(s2Fp))).wait();
+  const revSig = await signSafeOwners(S2, apRev.signed.digest, [o4, o5]);
+  await reverts(gw.connect(relayer).approveBySig.staticCall(apRev.signed.typedData.message, revSig), "PqIdentityIsRevoked",
+    "on-chain revokePqIdentity blocks Safe #2 ERC-1271 PQ approval");
+  const s2RevClassical = {
+    guardian: S2, intentId: mRot.digest, decision: 0, pqApprovalAttestation: `0x${"00".repeat(32)}`, deadline: (await now()) + 600,
+  };
+  await reverts(gw.connect(relayer).approveBySig.staticCall(s2RevClassical, await signSafeOwners(S2, await gw.approvalDigest(s2RevClassical), [o4, o5])),
+    "PqIdentityIsRevoked", "on-chain revokePqIdentity also blocks Safe #2 classical ERC-1271 approval");
+
+  // --- G. Adversarial ERC-1271 contracts, non-guardian short-circuit, EOA mismatch ---
+  const unregTuple = {
+    guardian: UNREG, intentId: mRot.digest, decision: 0, pqApprovalAttestation: `0x${"00".repeat(32)}`, deadline: (await now()) + 600,
+  };
+  await reverts(gw.connect(relayer).approveBySig.staticCall(unregTuple, "0x"), "NotGuardian",
+    "unregistered Safe contract reverts NotGuardian before any ERC-1271 staticcall");
+
+  // EOA guardian with wrong EOA signer or empty sig reverts BadSignature.
+  const eoaTuple = {
+    guardian: eoaG.address, intentId: mRot.digest, decision: 0, pqApprovalAttestation: `0x${"00".repeat(32)}`, deadline: (await now()) + 600,
+  };
+  const eoaWrongSig = await o1.signTypedData(
+    { name: "KEYflower Agent Gateway", version: "1", chainId, verifyingContract: GW },
+    { GuardianApproval: [{ name: "guardian", type: "address" }, { name: "intentId", type: "bytes32" }, { name: "decision", type: "uint8" }, { name: "pqApprovalAttestation", type: "bytes32" }, { name: "deadline", type: "uint64" }] },
+    eoaTuple,
+  );
+  await reverts(gw.connect(relayer).approveBySig.staticCall(eoaTuple, eoaWrongSig), "BadSignature",
+    "EOA guardian with a different EOA's signature");
+  await reverts(gw.connect(relayer).approveBySig.staticCall(eoaTuple, "0x"), "BadSignature",
+    "EOA guardian with empty 0x signature");
+
+  await (await gw.connect(gov).setGuardian(BAD, true)).wait();
+  const badTuple = {
+    guardian: BAD, intentId: mRot.digest, decision: 0, pqApprovalAttestation: `0x${"00".repeat(32)}`, deadline: (await now()) + 600,
+  };
+  for (const [m, desc] of [
+    [1, "invalid magic 0xffffffff"],
+    [2, "dirty trailing bits in bytes4 word"],
+    [3, "empty 0-byte returndata"],
+    [4, "reverting isValidSignature"],
+    [6, "state-mutating isValidSignature (blocked by STATICCALL)"],
+  ]) {
+    await (await badContract.setMode(m)).wait();
+    await reverts(gw.connect(relayer).approveBySig.staticCall(badTuple, "0x1234"), "BadSignature",
+      `adversarial ERC-1271: ${desc}`);
+  }
+  check((await badContract.counter()) === 0n, "STATICCALL prevented adversarial ERC-1271 state mutation");
+  await (await badContract.setMode(5)).wait(); // 64 KB return-bomb starting with valid magic
+  await (await gw.connect(relayer).approveBySig(badTuple, "0x1234")).wait();
+  check(await gw.hasApproved(mRot.digest, BAD),
+    "bounded 32-byte returndata copy survives 64 KB ERC-1271 return-bomb without OOG");
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

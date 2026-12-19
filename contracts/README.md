@@ -7,17 +7,19 @@ This folder has its own **dev-only** toolchain (solc-js, ethers, ganache). KEYfl
 ```bash
 cd contracts
 npm install
-npm test          # compile + 98 end-to-end checks on an in-process EVM (chain id 43113)
+npm test          # compile + 133 end-to-end checks on an in-process EVM (chain id 43113)
 ```
 
 | File | |
 |---|---|
-| `src/KeyflowerAgentGateway.sol` | The gateway: holds the ERC-3643 agent role, executes dual-signed intents |
+| `src/KeyflowerAgentGateway.sol` | The gateway: holds the ERC-3643 agent role, executes dual-signed intents, authenticates EOA & ERC-1271 Safe multisig guardians |
 | `src/interfaces/IERC3643Agentable.sol` | T-REX `IToken` agent functions |
+| `src/interfaces/IERC1271.sol` | Minimal ERC-1271 contract-signature validation interface for smart-contract guardians |
 | `test/MockERC3643Token.sol` | Test fixture with T-REX agent semantics (not a compliant T-REX token) |
-| `test/gateway.test.mjs` | Hash agreement JS ≡ Solidity ≡ ethers, all tiers, budgets, kill switches, full desk → relayer → chain pipeline |
+| `test/MockSafe.sol` | Test fixtures reproducing Safe v1.3/v1.4 `CompatibilityFallbackHandler` ERC-1271 + adversarial verifier edge cases |
+| `test/gateway.test.mjs` | Hash agreement JS ≡ Solidity ≡ ethers, all tiers, budgets, kill switches, PQ approvals, Safe ERC-1271 guardians, full desk → relayer → chain pipeline |
 | `scripts/compile.mjs` | solc 0.8.24, `evmVersion: paris`, optimizer + viaIR → `out/*.json` |
-| `scripts/relay.mjs` | Reference PQ-gated EVM signer/relayer (`relayBundle`, `relayApprovalBundle`) and `deployGateway` |
+| `scripts/relay.mjs` | Reference PQ-gated EVM signer/relayer (`relayBundle`, `relayApprovalBundle` for EOA `sig`/`direct` & Safe `erc1271`) and `deployGateway` |
 
 ## Deploying (e.g. Avalanche Fuji, chain id 43113)
 

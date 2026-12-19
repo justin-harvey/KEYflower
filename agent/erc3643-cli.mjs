@@ -8,7 +8,7 @@ import {
   ACTIONS, actionByName, verifyAgentIntent, matchExecutedEvent, fingerprintToBytes16, INTENT_TYPEHASH,
   APPROVAL_TYPEHASH, APPROVAL_BUNDLE_KIND, signGuardianApproval, verifyGuardianApproval, matchApprovalEvent,
   evidenceDigest, encodeSubmitCalldata, encodeApprovePqCalldata, encodeVetoPqCalldata, encodeApproveBySigCalldata,
-  ZERO_ADDRESS,
+  safeMessageHash, ZERO_ADDRESS,
 } from "./erc3643.mjs";
 import { createIntentDesk, serveStdio, DEFAULT_TTL_SEC, BUNDLE_KIND } from "./erc3643-mcp.mjs";
 
@@ -29,15 +29,17 @@ ERC-3643 agent gateway (AI agents act on permissioned tokens through dual-signed
         [--intent-id 0x.. --chain-id N --gateway 0x..] [--veto] [--reason TEXT]
         [--evidence label=FILE ...] [--ttl SEC] [--expect FPR|@alias] [-o OUT.json]
         [--outbox DIR] [-f FLOWER] [--crl FILE] [--json]
-                                                            guardian signs an ML-DSA-87 approval (or --veto)
-                                                            document; outputs pqApprovalAttestation, EIP-712
-                                                            typed data (approveBySig) & direct calldata
+                                                            guardian (EOA or Safe multisig) signs an ML-DSA-87
+                                                            approval (or --veto) document; outputs
+                                                            pqApprovalAttestation, EIP-712 typed data (EOA & Safe
+                                                            ERC-1271 approveBySig) & direct calldata
   kf erc3643 verify-approval <approval.json> [--expect FPR|@alias] [--chain-id N] [--gateway 0x..]
         [--guardian 0x..] [--intent-id 0x..] [--decision APPROVE|VETO] [--event event.json]
         [--sig 0x..] [--crl FILE] [--json]
                                                             verify a guardian PQ approval/veto; with --event
                                                             prove it matches on-chain IntentApproved/IntentVetoed;
-                                                            with --sig print approveBySig() calldata
+                                                            with --sig (EOA, Safe ERC-1271, or 0x) print
+                                                            approveBySig() calldata
   kf erc3643 serve --chain-id N --gateway 0x.. --operator 0x.. [--state FILE] [--outbox DIR]
         [--desk-policy FILE] [--ttl SEC] [-f FLOWER] [--crl FILE]
                                                             stdio MCP "intent desk" (one tool per action); run it
@@ -204,9 +206,11 @@ export async function runErc3643(sub, { opts, pos, file, home, loadFlower, promp
         decision,
         pqApprovalAttestation: signed.pqApprovalAttestation,
         approvalDigest: signed.digest,
+        safeMessageHash: signed.safeMessageHash,
         pqFingerprint: signed.fingerprint,
         doc: signed.doc,
         typedData: signed.typedData,
+        safeMessageTypedData: signed.safeMessageTypedData,
         directCalldata: signed.directCalldata,
       };
       const outPath = opts.out
@@ -259,7 +263,7 @@ export async function runErc3643(sub, { opts, pos, file, home, loadFlower, promp
       const directCalldata = v.approval.decision === "VETO"
         ? encodeVetoPqCalldata(v.approval.intentId, v.pqApprovalAttestation)
         : encodeApprovePqCalldata(v.approval.intentId, v.pqApprovalAttestation);
-      const approveBySigCalldata = opts.sig
+      const approveBySigCalldata = opts.sig != null
         ? guard(() => encodeApproveBySigCalldata(v.approval, v.pqApprovalAttestation, opts.sig))
         : null;
       const out = {
@@ -276,6 +280,7 @@ export async function runErc3643(sub, { opts, pos, file, home, loadFlower, promp
         evidence: v.evidence,
         pqApprovalAttestation: v.pqApprovalAttestation,
         approvalDigest: v.digest,
+        safeMessageHash: safeMessageHash({ chainId: v.approval.chainId, safe: v.approval.guardian, digest: v.digest }),
         eventMatched: matched,
         directCalldata,
         approveBySigCalldata,

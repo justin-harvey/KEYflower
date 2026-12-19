@@ -14,11 +14,13 @@ import { keccak256 } from "../src/suite.mjs";
 import { createMcpPolicy } from "../tunnel/mcp-policy.mjs";
 import {
   ACTIONS, GUARDIAN_DECISIONS, INTENT_TYPEHASH, APPROVAL_TYPEHASH, APPROVAL_BUNDLE_KIND,
+  SAFE_MSG_TYPEHASH, ERC1271_MAGIC,
   domainSeparator, intentDigest, encodeSubmitCalldata, signAgentIntent, verifyAgentIntent,
   matchExecutedEvent, preflight, attestationOf, fingerprintToBytes16, evidenceDigest,
   normalizeIntentFields, intentTypedData, ZERO_ADDRESS,
   approvalDigest, approvalTypedData, encodeApprovePqCalldata, encodeVetoPqCalldata,
   encodeApproveBySigCalldata, signGuardianApproval, verifyGuardianApproval, matchApprovalEvent,
+  safeDomainSeparator, safeMessageTypedData, safeMessageHash, packSafeSignatures,
 } from "../agent/erc3643.mjs";
 import { createIntentDesk, deskTools, handleRpc } from "../agent/erc3643-mcp.mjs";
 
@@ -50,7 +52,7 @@ section("1. Keccak-256 + EIP-712 + calldata vectors (independent: ethers v6)");
   check(INTENT_TYPEHASH === `0x${keccak256(Buffer.from("AgentIntent(address token,uint8 action,address from,address to,uint256 amount,address onchainId,bytes32 pqAttestation,uint64 nonce,uint64 deadline)")).toString("hex")}`, "INTENT_TYPEHASH");
   check(intentTypedData(v, att).message.action === 6 && ACTIONS.length === 10 && ACTIONS.every((a, i) => a.id === i), "action ids are the Solidity enum order");
 
-  // GuardianApproval EIP-712 + calldata vectors (independent: ethers v6)
+  // GuardianApproval EIP-712 + calldata + Safe ERC-1271 vectors (independent: ethers v6)
   const ap = {
     chainId: 43113, gateway: A(1), guardian: A(8),
     intentId: "0x4b2333876d60d18f9d146009abac8a449e66c92aa1404f228b043f9549dd7249",
@@ -58,12 +60,20 @@ section("1. Keccak-256 + EIP-712 + calldata vectors (independent: ethers v6)");
   };
   const apAtt = `0x${"cd".repeat(32)}`;
   const apSig = `0x${"33".repeat(32)}${"44".repeat(32)}1c`;
-  check(APPROVAL_TYPEHASH === `0x${keccak256(Buffer.from("GuardianApproval(bytes32 intentId,uint8 decision,bytes32 pqApprovalAttestation,uint64 deadline)")).toString("hex")}`, "APPROVAL_TYPEHASH");
-  check(approvalDigest(ap, apAtt) === "0x14b07949ee6c2ca0405e461f183f667fe9c0b7aa3c9f11fbfe72cb7b5be2aa2a", "EIP-712 GuardianApproval digest vector");
+  const apSig130 = `${apSig}${"55".repeat(32)}${"66".repeat(32)}1b`;
+  check(APPROVAL_TYPEHASH === `0x${keccak256(Buffer.from("GuardianApproval(address guardian,bytes32 intentId,uint8 decision,bytes32 pqApprovalAttestation,uint64 deadline)")).toString("hex")}`, "APPROVAL_TYPEHASH");
+  check(ERC1271_MAGIC === "0x1626ba7e" && SAFE_MSG_TYPEHASH === `0x${keccak256(Buffer.from("SafeMessage(bytes message)")).toString("hex")}`, "ERC-1271 magic & SafeMessage typehash");
+  check(approvalDigest(ap, apAtt) === "0x7f5a863c402e4f96492bdc1617e3c7055470000e055b02bc6fc35be3135e2e2b", "EIP-712 GuardianApproval digest vector");
   check(encodeApprovePqCalldata(ap.intentId, apAtt) === "0x5399e00d4b2333876d60d18f9d146009abac8a449e66c92aa1404f228b043f9549dd7249cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd", "approveWithPq() calldata matches ethers");
   check(encodeVetoPqCalldata(ap.intentId, apAtt) === "0xf6837c754b2333876d60d18f9d146009abac8a449e66c92aa1404f228b043f9549dd7249cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd", "vetoWithPq() calldata matches ethers");
-  check(encodeApproveBySigCalldata(ap, apAtt, apSig) === "0x22a266c24b2333876d60d18f9d146009abac8a449e66c92aa1404f228b043f9549dd72490000000000000000000000000000000000000000000000000000000000000000cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd000000000000000000000000000000000000000000000000000000006b49d20000000000000000000000000000000000000000000000000000000000000000a00000000000000000000000000000000000000000000000000000000000000041333333333333333333333333333333333333333333333333333333333333333344444444444444444444444444444444444444444444444444444444444444441c00000000000000000000000000000000000000000000000000000000000000", "approveBySig() calldata matches ethers");
-  check(approvalTypedData(ap, apAtt).message.decision === 0 && GUARDIAN_DECISIONS.length === 2 && GUARDIAN_DECISIONS.every((d, i) => d.id === i), "guardian decision ids match Solidity enum order");
+  check(encodeApproveBySigCalldata(ap, apAtt, apSig) === "0x77ce84f000000000000000000000000088888888888888888888888888888888888888884b2333876d60d18f9d146009abac8a449e66c92aa1404f228b043f9549dd72490000000000000000000000000000000000000000000000000000000000000000cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd000000000000000000000000000000000000000000000000000000006b49d20000000000000000000000000000000000000000000000000000000000000000c00000000000000000000000000000000000000000000000000000000000000041333333333333333333333333333333333333333333333333333333333333333344444444444444444444444444444444444444444444444444444444444444441c00000000000000000000000000000000000000000000000000000000000000", "approveBySig() 65-byte EOA calldata matches ethers");
+  check(encodeApproveBySigCalldata(ap, apAtt, apSig130) === "0x77ce84f000000000000000000000000088888888888888888888888888888888888888884b2333876d60d18f9d146009abac8a449e66c92aa1404f228b043f9549dd72490000000000000000000000000000000000000000000000000000000000000000cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd000000000000000000000000000000000000000000000000000000006b49d20000000000000000000000000000000000000000000000000000000000000000c00000000000000000000000000000000000000000000000000000000000000082333333333333333333333333333333333333333333333333333333333333333344444444444444444444444444444444444444444444444444444444444444441c555555555555555555555555555555555555555555555555555555555555555566666666666666666666666666666666666666666666666666666666666666661b000000000000000000000000000000000000000000000000000000000000", "approveBySig() 130-byte Safe multisig calldata matches ethers");
+  check(encodeApproveBySigCalldata(ap, apAtt, "0x") === "0x77ce84f000000000000000000000000088888888888888888888888888888888888888884b2333876d60d18f9d146009abac8a449e66c92aa1404f228b043f9549dd72490000000000000000000000000000000000000000000000000000000000000000cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd000000000000000000000000000000000000000000000000000000006b49d20000000000000000000000000000000000000000000000000000000000000000c00000000000000000000000000000000000000000000000000000000000000000", "approveBySig() empty-sig (Safe SignMessageLib) calldata matches ethers");
+  check(safeDomainSeparator({ chainId: 43113, safe: A(8) }) === "0xb3af05bdffff818f29c949b47c52d228f44a92193e1bd85bcdede827d07e66a0", "Safe domainSeparator vector matches ethers");
+  check(safeMessageHash({ chainId: 43113, safe: A(8), digest: approvalDigest(ap, apAtt) }) === "0x6fabc057e5c5ad9c5ce62032ea70b6183726f63006aa4dcf35a893a5bbdaf494", "Safe SafeMessage hash vector matches ethers");
+  check(packSafeSignatures([{ signer: A(9), signature: `0x${"55".repeat(32)}${"66".repeat(32)}1b` }, { signer: A(2), signature: apSig }]) === apSig130, "packSafeSignatures sorts owners strictly ascending");
+  throws(() => packSafeSignatures([{ signer: A(2), signature: apSig }, { signer: A(2).toUpperCase().replace("0X", "0x"), signature: apSig }]), /duplicate/, "packSafeSignatures rejects duplicate Safe owners");
+  check(approvalTypedData(ap, apAtt).message.decision === 0 && approvalTypedData(ap, apAtt).message.guardian === A(8) && GUARDIAN_DECISIONS.length === 2 && GUARDIAN_DECISIONS.every((d, i) => d.id === i), "guardian decision ids and guardian address match Solidity");
 }
 
 // ---------------------------------------------------------------------------
@@ -305,8 +315,12 @@ section("9. CLI: kf erc3643 approve | verify-approval");
     "--guardian", A(8), "--intent-id", intentBundle.intentId, "--decision", "APPROVE",
     "--sig", `0x${"33".repeat(32)}${"44".repeat(32)}1c`, "--json");
   const vao = JSON.parse(verAp.stdout || "{}");
-  check(verAp.status === 0 && vao.valid && vao.directCalldata?.startsWith("0x5399e00d") && vao.approveBySigCalldata?.startsWith("0x22a266c2"),
-    "kf erc3643 verify-approval (pinned) + direct & approveBySig calldata");
+  check(verAp.status === 0 && vao.valid && vao.directCalldata?.startsWith("0x5399e00d") && vao.approveBySigCalldata?.startsWith("0x77ce84f0") && /^0x[0-9a-f]{64}$/.test(vao.safeMessageHash),
+    "kf erc3643 verify-approval (pinned) + direct & approveBySig calldata + safeMessageHash");
+  const verSafeEmpty = kf("erc3643", "verify-approval", apPath, "--sig", "0x", "--json");
+  const vso = JSON.parse(verSafeEmpty.stdout || "{}");
+  check(verSafeEmpty.status === 0 && vso.approveBySigCalldata?.startsWith("0x77ce84f0") && vso.approveBySigCalldata.endsWith("0".repeat(64)),
+    "kf erc3643 verify-approval --sig 0x encodes Safe SignMessageLib empty signature");
 
   const evApPath = join(dir, "ap-event.json");
   writeFileSync(evApPath, JSON.stringify({

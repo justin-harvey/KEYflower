@@ -2,6 +2,7 @@
 pragma solidity ^0.8.24;
 
 import {IERC3643Agentable} from "./interfaces/IERC3643Agentable.sol";
+import {IERC1271} from "./interfaces/IERC1271.sol";
 
 /// @title KEYflower Agent Gateway for ERC-3643 tokens
 /// @notice Holds the ERC-3643 agent role on behalf of AI agents ("operators").
@@ -89,6 +90,7 @@ contract KeyflowerAgentGateway {
     }
 
     struct GuardianApproval {
+        address guardian;
         bytes32 intentId;
         uint8 decision;
         bytes32 pqApprovalAttestation;
@@ -113,8 +115,9 @@ contract KeyflowerAgentGateway {
         "AgentIntent(address token,uint8 action,address from,address to,uint256 amount,address onchainId,bytes32 pqAttestation,uint64 nonce,uint64 deadline)"
     );
     bytes32 public constant APPROVAL_TYPEHASH = keccak256(
-        "GuardianApproval(bytes32 intentId,uint8 decision,bytes32 pqApprovalAttestation,uint64 deadline)"
+        "GuardianApproval(address guardian,bytes32 intentId,uint8 decision,bytes32 pqApprovalAttestation,uint64 deadline)"
     );
+    bytes4 public constant ERC1271_MAGIC = IERC1271.isValidSignature.selector;
     bytes32 private constant DOMAIN_TYPEHASH =
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
     bytes32 private constant NAME_HASH = keccak256("KEYflower Agent Gateway");
@@ -440,18 +443,28 @@ contract KeyflowerAgentGateway {
         _approve(intentId, msg.sender, pqApprovalAttestation, gFp);
     }
 
-    /// @notice Relay an EIP-712 guardian approval or veto carrying a PQ document commitment.
-    function approveBySig(GuardianApproval calldata ap, bytes calldata sig) external {
+    /// @notice Relay an EIP-712 guardian approval or veto. Supports both EOA
+    /// guardians (65-byte ECDSA) and smart-contract guardians such as Safe
+    /// multisigs (ERC-1271 `isValidSignature`). When `pqApprovalAttestation` is
+    /// zero, classical mode applies (refused for Approve if `requirePqApprovals`
+    /// is enabled; emergency Veto remains unconditional).
+    function approveBySig(GuardianApproval calldata ap, bytes calldata sig) external nonReentrant {
         if (ap.decision > uint8(GuardianDecision.Veto)) revert InvalidDecision(ap.decision);
         if (block.timestamp > ap.deadline) revert ApprovalExpired();
-        if (ap.pqApprovalAttestation == bytes32(0)) revert MissingPqAttestation();
-        address guardian = _recover(approvalDigest(ap), sig);
-        if (!isGuardian[guardian]) revert NotGuardian();
-        bytes16 gFp = _requireActiveGuardianPq(guardian);
+        if (!isGuardian[ap.guardian]) revert NotGuardian();
+        bytes16 gFp;
+        if (ap.pqApprovalAttestation != bytes32(0)) {
+            gFp = _requireActiveGuardianPq(ap.guardian);
+        } else if (ap.decision == uint8(GuardianDecision.Approve)) {
+            if (requirePqApprovals) revert PqApprovalRequired();
+            bytes16 bound = guardianPqFingerprint[ap.guardian];
+            if (bound != bytes16(0) && pqRevoked[bound]) revert PqIdentityIsRevoked();
+        }
+        if (!_isValidGuardianSignature(ap.guardian, approvalDigest(ap), sig)) revert BadSignature();
         if (ap.decision == uint8(GuardianDecision.Approve)) {
-            _approve(ap.intentId, guardian, ap.pqApprovalAttestation, gFp);
+            _approve(ap.intentId, ap.guardian, ap.pqApprovalAttestation, gFp);
         } else {
-            _veto(ap.intentId, guardian, ap.pqApprovalAttestation, gFp);
+            _veto(ap.intentId, ap.guardian, ap.pqApprovalAttestation, gFp);
         }
     }
 
@@ -544,7 +557,7 @@ contract KeyflowerAgentGateway {
 
     function approvalDigest(GuardianApproval calldata ap) public view returns (bytes32) {
         bytes32 structHash = keccak256(
-            abi.encode(APPROVAL_TYPEHASH, ap.intentId, ap.decision, ap.pqApprovalAttestation, ap.deadline)
+            abi.encode(APPROVAL_TYPEHASH, ap.guardian, ap.intentId, ap.decision, ap.pqApprovalAttestation, ap.deadline)
         );
         return keccak256(abi.encodePacked("\x19\x01", domainSeparator(), structHash));
     }
@@ -690,14 +703,39 @@ contract KeyflowerAgentGateway {
         );
     }
 
-    function _recover(bytes32 digest, bytes calldata sig) private pure returns (address signer) {
-        if (sig.length != 65) revert BadSignature();
+    function _isValidGuardianSignature(address signer, bytes32 digest, bytes calldata sig) private view returns (bool) {
+        if (signer.code.length == 0) {
+            return _tryRecover(digest, sig) == signer;
+        }
+        return _isValidERC1271(signer, digest, sig);
+    }
+
+    /// @dev Bounded-returndata ERC-1271 staticcall: immune to state mutation
+    /// (STATICCALL), return-bombs (copies at most 32 bytes), short returns,
+    /// dirty trailing bits, and reverting verifiers (e.g. Safe checkSignatures).
+    function _isValidERC1271(address signer, bytes32 digest, bytes calldata sig) private view returns (bool ok) {
+        bytes memory payload = abi.encodeCall(IERC1271.isValidSignature, (digest, sig));
+        bytes32 expected = bytes32(ERC1271_MAGIC);
+        assembly {
+            let success := staticcall(gas(), signer, add(payload, 0x20), mload(payload), 0x00, 0x20)
+            if and(success, iszero(lt(returndatasize(), 0x20))) {
+                ok := eq(mload(0x00), expected)
+            }
+        }
+    }
+
+    function _tryRecover(bytes32 digest, bytes calldata sig) private pure returns (address) {
+        if (sig.length != 65) return address(0);
         bytes32 r = bytes32(sig[0:32]);
         bytes32 s = bytes32(sig[32:64]);
         uint8 v = uint8(sig[64]);
         if (v < 27) v += 27;
-        if ((v != 27 && v != 28) || uint256(s) > HALF_N) revert BadSignature();
-        signer = ecrecover(digest, v, r, s);
+        if ((v != 27 && v != 28) || uint256(s) > HALF_N) return address(0);
+        return ecrecover(digest, v, r, s);
+    }
+
+    function _recover(bytes32 digest, bytes calldata sig) private pure returns (address signer) {
+        signer = _tryRecover(digest, sig);
         if (signer == address(0)) revert BadSignature();
     }
 }

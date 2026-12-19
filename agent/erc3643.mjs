@@ -84,12 +84,16 @@ const ACTION_BY_NAME = new Map(ACTIONS.map((a) => [a.name, a]));
 export const INTENT_TYPE_STRING =
   "AgentIntent(address token,uint8 action,address from,address to,uint256 amount,address onchainId,bytes32 pqAttestation,uint64 nonce,uint64 deadline)";
 export const APPROVAL_TYPE_STRING =
-  "GuardianApproval(bytes32 intentId,uint8 decision,bytes32 pqApprovalAttestation,uint64 deadline)";
+  "GuardianApproval(address guardian,bytes32 intentId,uint8 decision,bytes32 pqApprovalAttestation,uint64 deadline)";
 const DOMAIN_TYPE_STRING = "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)";
+const SAFE_DOMAIN_TYPE_STRING = "EIP712Domain(uint256 chainId,address verifyingContract)";
+export const SAFE_MSG_TYPE_STRING = "SafeMessage(bytes message)";
+export const ERC1271_MAGIC = "0x1626ba7e";
+export const MAX_SIG_BYTES = 16 * 1024;
 export const SUBMIT_SIGNATURE = "submit((address,uint8,address,address,uint256,address,bytes32,uint64,uint64),bytes)";
 export const APPROVE_PQ_SIGNATURE = "approveWithPq(bytes32,bytes32)";
 export const VETO_PQ_SIGNATURE = "vetoWithPq(bytes32,bytes32)";
-export const APPROVE_BY_SIG_SIGNATURE = "approveBySig((bytes32,uint8,bytes32,uint64),bytes)";
+export const APPROVE_BY_SIG_SIGNATURE = "approveBySig((address,bytes32,uint8,bytes32,uint64),bytes)";
 
 // Must match `enum GuardianDecision` in KeyflowerAgentGateway.sol, in order.
 export const GUARDIAN_DECISIONS = Object.freeze([
@@ -103,6 +107,7 @@ const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const UINT_RE = /^(0|[1-9][0-9]*)$/;
 const HEX32_RE = /^0x[0-9a-f]{64}$/;
 const SIG65_RE = /^0x[0-9a-fA-F]{130}$/;
+const HEX_BYTES_RE = /^0x([0-9a-fA-F]{2})*$/;
 const ASCII_REASON_RE = /^[\x20-\x7e\n]*$/;
 const ASCII_LABEL_RE = /^[\x20-\x7e]{1,128}$/;
 const UINT64_MAX = (1n << 64n) - 1n;
@@ -223,7 +228,9 @@ const kHex = (str) => keccak256(Buffer.from(str, "utf8")).toString("hex");
 
 export const INTENT_TYPEHASH = `0x${kHex(INTENT_TYPE_STRING)}`;
 export const APPROVAL_TYPEHASH = `0x${kHex(APPROVAL_TYPE_STRING)}`;
+export const SAFE_MSG_TYPEHASH = `0x${kHex(SAFE_MSG_TYPE_STRING)}`;
 const DOMAIN_TYPEHASH = kHex(DOMAIN_TYPE_STRING);
+const SAFE_DOMAIN_TYPEHASH = kHex(SAFE_DOMAIN_TYPE_STRING);
 
 export function domainSeparator({ chainId, gateway }) {
   const enc = DOMAIN_TYPEHASH + kHex(GATEWAY_NAME) + kHex(GATEWAY_VERSION) +
@@ -330,7 +337,7 @@ export function normalizeApprovalFields(fields) {
 
 export function approvalStructHash(approval, pqApprovalAttestation) {
   const ap = normalizeApprovalFields(approval);
-  const enc = APPROVAL_TYPEHASH.slice(2) + ap.intentId.slice(2) + uintWord(decisionByName(ap.decision).id) +
+  const enc = APPROVAL_TYPEHASH.slice(2) + addrWord(ap.guardian) + ap.intentId.slice(2) + uintWord(decisionByName(ap.decision).id) +
     assertBytes32(pqApprovalAttestation, "pqApprovalAttestation").slice(2) + uintWord(ap.deadline);
   return hex(keccak256(Buffer.from(enc, "hex")));
 }
@@ -347,6 +354,7 @@ export function approvalTypedData(approval, pqApprovalAttestation) {
     domain: { name: GATEWAY_NAME, version: GATEWAY_VERSION, chainId: ap.chainId, verifyingContract: ap.gateway },
     types: {
       GuardianApproval: [
+        { name: "guardian", type: "address" },
         { name: "intentId", type: "bytes32" },
         { name: "decision", type: "uint8" },
         { name: "pqApprovalAttestation", type: "bytes32" },
@@ -355,6 +363,7 @@ export function approvalTypedData(approval, pqApprovalAttestation) {
     },
     primaryType: "GuardianApproval",
     message: {
+      guardian: ap.guardian,
       intentId: ap.intentId,
       decision: decisionByName(ap.decision).id,
       pqApprovalAttestation: assertBytes32(pqApprovalAttestation, "pqApprovalAttestation"),
@@ -377,16 +386,83 @@ export function encodeVetoPqCalldata(intentId, pqVetoAttestation) {
   return `0x${selector}${id.slice(2)}${att.slice(2)}`;
 }
 
-export function encodeApproveBySigCalldata(approval, pqApprovalAttestation, ecdsaSig) {
+// Encodes approveBySig(GuardianApproval, bytes) for both EOA ECDSA signatures
+// (65 bytes) and ERC-1271 / Safe multisig signatures (arbitrary byte length,
+// including empty 0x for Safe SignMessageLib pre-approved hashes).
+export function encodeApproveBySigCalldata(approval, pqApprovalAttestation, sig) {
   const ap = normalizeApprovalFields(approval);
-  if (typeof ecdsaSig !== "string" || !SIG65_RE.test(ecdsaSig)) throw new Error("ecdsaSig must be a 0x-prefixed 65-byte hex signature");
+  if (typeof sig !== "string" || !HEX_BYTES_RE.test(sig)) {
+    throw new Error("sig must be a 0x-prefixed even-length hex byte string");
+  }
+  const sigBytes = sig.slice(2).toLowerCase();
+  const sigLen = sigBytes.length / 2;
+  if (sigLen > MAX_SIG_BYTES) throw new Error(`sig exceeds ${MAX_SIG_BYTES} bytes (got ${sigLen})`);
   const selector = kHex(APPROVE_BY_SIG_SIGNATURE).slice(0, 8);
-  const tuple = ap.intentId.slice(2) + uintWord(decisionByName(ap.decision).id) +
+  const tuple = addrWord(ap.guardian) + ap.intentId.slice(2) + uintWord(decisionByName(ap.decision).id) +
     assertBytes32(pqApprovalAttestation, "pqApprovalAttestation").slice(2) + uintWord(ap.deadline);
-  const sigBytes = ecdsaSig.slice(2).toLowerCase();
-  const offset = uintWord(5 * 32); // 4 static tuple words + this offset word
-  const bytesPart = uintWord(65) + sigBytes.padEnd(Math.ceil(sigBytes.length / 64) * 64, "0");
+  const offset = uintWord(6 * 32); // 5 static tuple words + this offset word
+  const padded = sigLen === 0 ? "" : sigBytes.padEnd(Math.ceil(sigBytes.length / 64) * 64, "0");
+  const bytesPart = uintWord(sigLen) + padded;
   return `0x${selector}${tuple}${offset}${bytesPart}`;
+}
+
+// Safe v1.3/v1.4 CompatibilityFallbackHandler EIP-712 helpers for ERC-1271
+// multisig guardians. Safe owners sign `safeMessageTypedData(...)` over the
+// gateway's `approvalDigest`, then pack their 65-byte signatures in ascending
+// owner-address order via `packSafeSignatures(...)`.
+export function safeDomainSeparator({ chainId, safe }) {
+  const cid = normalizeUint(chainId, "chainId", UINT256_MAX);
+  if (cid === "0") throw new Error("chainId must be non-zero");
+  const safeAddr = normalizeAddress(safe, "safe");
+  if (safeAddr === ZERO_ADDRESS) throw new Error("safe must be a non-zero address");
+  const enc = SAFE_DOMAIN_TYPEHASH + uintWord(cid) + addrWord(safeAddr);
+  return hex(keccak256(Buffer.from(enc, "hex")));
+}
+
+export function safeMessageTypedData({ chainId, safe, digest }) {
+  const cid = normalizeUint(chainId, "chainId", UINT256_MAX);
+  if (cid === "0") throw new Error("chainId must be non-zero");
+  const safeAddr = normalizeAddress(safe, "safe");
+  if (safeAddr === ZERO_ADDRESS) throw new Error("safe must be a non-zero address");
+  const msg = assertBytes32(typeof digest === "string" ? digest.toLowerCase() : digest, "digest");
+  return {
+    domain: { chainId: cid, verifyingContract: safeAddr },
+    types: { SafeMessage: [{ name: "message", type: "bytes" }] },
+    primaryType: "SafeMessage",
+    message: { message: msg },
+  };
+}
+
+export function safeMessageHash({ chainId, safe, digest }) {
+  const td = safeMessageTypedData({ chainId, safe, digest });
+  const msgHash = keccak256(Buffer.from(td.message.message.slice(2), "hex")).toString("hex");
+  const structHash = keccak256(Buffer.from(SAFE_MSG_TYPEHASH.slice(2) + msgHash, "hex")).toString("hex");
+  const dom = safeDomainSeparator({ chainId: td.domain.chainId, safe: td.domain.verifyingContract }).slice(2);
+  return hex(keccak256(Buffer.from(`1901${dom}${structHash}`, "hex")));
+}
+
+// Pack Safe owner ECDSA signatures in strictly ascending owner-address order
+// (required by Safe.checkNSignatures).
+export function packSafeSignatures(entries) {
+  if (!Array.isArray(entries) || entries.length === 0) {
+    throw new Error("packSafeSignatures requires a non-empty array of { signer, signature }");
+  }
+  const normalized = entries.map((e, i) => {
+    if (!isPlainObject(e)) throw new TypeError(`entries[${i}] must be { signer, signature }`);
+    const signer = normalizeAddress(e.signer, `entries[${i}].signer`);
+    if (signer === ZERO_ADDRESS) throw new Error(`entries[${i}].signer must be non-zero`);
+    if (typeof e.signature !== "string" || !SIG65_RE.test(e.signature)) {
+      throw new Error(`entries[${i}].signature must be a 0x-prefixed 65-byte hex signature`);
+    }
+    return { signer, sortKey: BigInt(signer), sig: e.signature.slice(2).toLowerCase() };
+  });
+  normalized.sort((a, b) => (a.sortKey < b.sortKey ? -1 : a.sortKey > b.sortKey ? 1 : 0));
+  for (let i = 1; i < normalized.length; i++) {
+    if (normalized[i].signer === normalized[i - 1].signer) {
+      throw new Error(`duplicate Safe owner signer ${normalized[i].signer}`);
+    }
+  }
+  return `0x${normalized.map((x) => x.sig).join("")}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -575,14 +651,17 @@ export function signGuardianApproval(flower, fields, { reason, evidence, now = D
   const bytes = Buffer.byteLength(JSON.stringify(doc), "utf8");
   if (bytes > APPROVAL_MAX_BYTES) throw new RangeError(`guardian approval exceeds ${APPROVAL_MAX_BYTES} bytes (got ${bytes})`);
   const pqApprovalAttestation = attestationOf(doc);
+  const digest = approvalDigest(ap, pqApprovalAttestation);
   const directCalldata = ap.decision === "VETO"
     ? encodeVetoPqCalldata(ap.intentId, pqApprovalAttestation)
     : encodeApprovePqCalldata(ap.intentId, pqApprovalAttestation);
   return {
     doc,
     pqApprovalAttestation,
-    digest: approvalDigest(ap, pqApprovalAttestation),
+    digest,
     typedData: approvalTypedData(ap, pqApprovalAttestation),
+    safeMessageTypedData: safeMessageTypedData({ chainId: ap.chainId, safe: ap.guardian, digest }),
+    safeMessageHash: safeMessageHash({ chainId: ap.chainId, safe: ap.guardian, digest }),
     directCalldata,
     fingerprint: fingerprint(s, flower.identity.pub),
   };

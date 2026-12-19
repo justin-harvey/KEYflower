@@ -47,9 +47,10 @@ Guardians follow the same dual-signed pattern so human sign-off carries the same
 
 - Governance binds each guardian's 16-byte KEYflower PQ fingerprint with `setGuardianPqIdentity(guardian, bytes16)` (disjoint from operator fingerprints — one PQ identity can never be both an operator and a guardian) and can require PQ-attested approvals on-chain via `setRequirePqApprovals(true)`.
 - A guardian signs a `keyflower/erc3643-approval/v1` document (`keyflower/v2/erc3643-approval\n`, ML-DSA-87) with `kf erc3643 approve` (or `--veto`), committing `chainId`, `gateway`, `guardian`, `intentId`, `decision`, `deadline`, `reason`, and `evidence`.
-- The commitment `pqApprovalAttestation = keccak256(canonical(signedApprovalDoc))` is recorded on-chain either directly via `approveWithPq(intentId, pqApprovalAttestation)` / `vetoWithPq(intentId, pqVetoAttestation)` or gaslessly via EIP-712 `approveBySig(GuardianApproval, sig)` through `relayApprovalBundle()` (which verifies the PQ document and live CRL before signing).
+- The commitment `pqApprovalAttestation = keccak256(canonical(signedApprovalDoc))` is recorded on-chain either directly via `approveWithPq(intentId, pqApprovalAttestation)` / `vetoWithPq(intentId, pqVetoAttestation)` (EOA tx or Safe `execTransaction`) or gaslessly via EIP-712 `approveBySig(GuardianApproval, sig)` through `relayApprovalBundle()` (which verifies the PQ document and live CRL before signing).
+- **ERC-1271 Safe multisig guardians:** `GuardianApproval` binds `address guardian` inside the EIP-712 struct, and `approveBySig` authenticates contract guardians via bounded-returndata ERC-1271 `staticcall` (`IERC1271.isValidSignature(digest, sig) == 0x1626ba7e`). Safe v1.3/v1.4 `CompatibilityFallbackHandler` off-chain threshold signatures (`safeMessageTypedData` / `safeMessageHash` / `packSafeSignatures`), mixed `v=1` `approvedHashes`, and `SignMessageLib` empty (`0x`) signatures all work in both classical and mandatory-PQ modes (`relayApprovalBundle(..., { mode: "erc1271" })`).
 - Anyone can prove an on-chain `IntentApproved` or `IntentVetoed` event matches the guardian's signed reasoning offline with `kf erc3643 verify-approval --event` (`verifyGuardianApproval` + `matchApprovalEvent`).
-- Plain `veto(intentId)` remains unconditionally available as an emergency stop switch even when `requirePqApprovals` is enabled. Revoking a guardian's PQ identity via `revokePqIdentity(fp)` immediately blocks that guardian's approvals on-chain and prevents re-binding.
+- Plain `veto(intentId)` (and classical `approveBySig` with `decision = VETO`, zero attestation) remains unconditionally available as an emergency stop switch even when `requirePqApprovals` is enabled. Revoking a guardian's PQ identity via `revokePqIdentity(fp)` immediately blocks that guardian's approvals (EOA or Safe, PQ or classical) on-chain and prevents re-binding.
 
 ## Action tiers
 
@@ -163,18 +164,19 @@ An MCP policy that lets a monitoring agent contain but never release or move val
 1. ~~**PQ-signed guardian approvals:**~~ **Shipped.** Guardians sign `keyflower/erc3643-approval/v1` (`keyflower/v2/erc3643-approval\n`, ML-DSA-87) via `kf erc3643 approve [--veto]`, committed on-chain via `approveWithPq` / `vetoWithPq` / EIP-712 `approveBySig`, optionally enforced by `setRequirePqApprovals(true)`, and verified offline against `IntentApproved` / `IntentVetoed` events via `kf erc3643 verify-approval`.
 2. **On-chain ML-DSA verification on a permissioned Avalanche L1.** EVM-based L1s can add custom precompiles, so an ML-DSA-87 verify precompile would let the gateway check the post-quantum leg itself and turn the audit commitment into enforcement.
 3. Integration tests against Tokeny's T-REX contracts and the Fuji testnet.
-4. ERC-1271 support so guardians can be Safe multisigs.
+4. ~~**ERC-1271 support so guardians can be Safe multisigs:**~~ **Shipped.** `GuardianApproval` binds `guardian` in the EIP-712 struct; `approveBySig` verifies contract guardians via bounded-returndata `STATICCALL` to `IERC1271.isValidSignature` (supporting Safe v1.3/v1.4 off-chain threshold signatures, mixed `v=1` `approvedHashes`, and `SignMessageLib` empty `0x` signatures in both classical and mandatory-PQ modes, plus direct Safe `execTransaction`), with zero-dep Safe EIP-712 helpers (`safeDomainSeparator`, `safeMessageTypedData`, `safeMessageHash`, `packSafeSignatures`) and `relayApprovalBundle(..., { mode: "erc1271" })`.
 5. Event indexer that files every intent, approval and execution into an audit store (e.g. zgres) for "why was this frozen?" queries with citations.
 
 ## Files
 
 | File | What it is |
 |---|---|
-| `agent/erc3643.mjs` | Intents & guardian approvals: shapes, EIP-712, ML-DSA-87 sign/verify, attestations, event matching, preflight, calldata |
+| `agent/erc3643.mjs` | Intents, guardian approvals & Safe ERC-1271 helpers: shapes, EIP-712, ML-DSA-87 sign/verify, attestations, event matching, preflight, calldata |
 | `agent/erc3643-mcp.mjs` | The intent desk and its stdio MCP server |
 | `agent/erc3643-cli.mjs` | `kf erc3643 info\|prepare\|verify\|approve\|verify-approval\|serve` |
 | `src/suite.mjs` | `keccak256` (EVM interop; the only new primitive) |
-| `contracts/src/KeyflowerAgentGateway.sol` | The gateway |
-| `contracts/scripts/relay.mjs` | Reference PQ-gated signer/relayer and deploy helper |
+| `contracts/src/KeyflowerAgentGateway.sol` | The gateway (EOA + ERC-1271 Safe multisig guardians) |
+| `contracts/src/interfaces/IERC1271.sol` | Minimal ERC-1271 contract-signature validation interface |
+| `contracts/scripts/relay.mjs` | Reference PQ-gated signer/relayer (`relayBundle`, `relayApprovalBundle` incl. `erc1271`) and deploy helper |
 | `test/erc3643-agent.mjs` | Zero-dependency tests (vectors pinned from ethers), part of `npm test` |
-| `contracts/test/gateway.test.mjs` | End-to-end EVM tests (`npm run test:erc3643-evm`) |
+| `contracts/test/gateway.test.mjs` | End-to-end EVM tests incl. `MockSafe` / adversarial ERC-1271 (`npm run test:erc3643-evm`) |
