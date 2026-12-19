@@ -11,6 +11,7 @@
 //      and submits raw submit() calldata.
 //
 // Library:  relayBundle(bundle, { operatorSigner, sender, gateway, chainId, expectFingerprint, isRevoked, crlPath })
+//           relayApprovalBundle(bundle, { guardianSigner, sender, gateway, chainId, expectFingerprint, isRevoked, crlPath, mode })
 //           createLiveCrlChecker(crlPath)
 // CLI:      OPERATOR_KEY=0x… [RELAYER_KEY=0x…] node scripts/relay.mjs \
 //             --rpc https://api.avax-test.network/ext/bc/C/rpc --gateway 0x… \
@@ -23,7 +24,11 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ethers } from "ethers";
 import { loadCrl, isFingerprintRevoked } from "../../identity.mjs";
-import { verifyAgentIntent, intentTypedData, encodeSubmitCalldata } from "../../agent/erc3643.mjs";
+import {
+  verifyAgentIntent, intentTypedData, encodeSubmitCalldata,
+  APPROVAL_BUNDLE_KIND, verifyGuardianApproval, approvalTypedData,
+  encodeApprovePqCalldata, encodeVetoPqCalldata, encodeApproveBySigCalldata,
+} from "../../agent/erc3643.mjs";
 import { BUNDLE_KIND } from "../../agent/erc3643-mcp.mjs";
 
 export function defaultCrlPath() {
@@ -60,6 +65,78 @@ export async function relayBundle(bundle, { operatorSigner, sender, gateway, cha
   const sig = await operatorSigner.signTypedData(td.domain, td.types, td.message);
   if (ethers.recoverAddress(v.digest, sig).toLowerCase() !== operator) throw new Error("EVM signer produced a signature for a different digest");
   const tx = await sender.sendTransaction({ to: v.intent.gateway, data: encodeSubmitCalldata(v.intent, v.pqAttestation, sig) });
+  const receipt = await tx.wait();
+  return { verified: v, sig, txHash: tx.hash, receipt };
+}
+
+// PQ-gated guardian approval/veto relayer:
+//   1. verifies the guardian's ML-DSA-87 approval doc against the pinned
+//      guardian fingerprint, chain, gateway, guardian EVM address, deadline,
+//      and live CRL;
+//   2. rebuilds EIP-712 typed data (mode "sig" -> approveBySig) or direct
+//      calldata (mode "direct" -> approveWithPq/vetoWithPq) from the verified
+//      doc — never trusting the bundle's unauthenticated convenience copies.
+export async function relayApprovalBundle(
+  bundle,
+  {
+    guardianSigner,
+    sender = guardianSigner,
+    gateway,
+    chainId,
+    expectFingerprint,
+    expectIntentId = null,
+    expectDecision = null,
+    isRevoked = null,
+    crlPath = null,
+    mode = "sig",
+    now = Date.now(),
+  },
+) {
+  if (!bundle || bundle.kind !== APPROVAL_BUNDLE_KIND) throw new Error("not a KEYflower ERC-3643 guardian approval bundle");
+  if (!expectFingerprint) throw new Error("refusing to relay approval without a pinned guardian fingerprint");
+  if (mode !== "sig" && mode !== "direct") throw new Error(`unknown approval relay mode "${mode}" (expected "sig" or "direct")`);
+  let checkRevoked = isRevoked;
+  if (crlPath) {
+    const crlCheck = createLiveCrlChecker(crlPath);
+    checkRevoked = checkRevoked ? (fp) => Boolean(checkRevoked(fp)) || crlCheck(fp) : crlCheck;
+  }
+  const guardian = (await guardianSigner.getAddress()).toLowerCase();
+  const v = verifyGuardianApproval(bundle.doc, {
+    expectFingerprint,
+    expectChainId: chainId,
+    expectGateway: gateway,
+    expectGuardian: guardian,
+    expectIntentId,
+    expectDecision,
+    requireUnexpired: true,
+    isRevoked: checkRevoked,
+    now,
+  });
+  if (
+    v.pqApprovalAttestation !== bundle.pqApprovalAttestation
+    || v.digest !== bundle.approvalDigest
+    || v.approval.intentId !== bundle.intentId
+    || v.approval.decision !== bundle.decision
+  ) {
+    throw new Error("approval bundle header does not match its signed document");
+  }
+  if (mode === "direct") {
+    const data = v.approval.decision === "VETO"
+      ? encodeVetoPqCalldata(v.approval.intentId, v.pqApprovalAttestation)
+      : encodeApprovePqCalldata(v.approval.intentId, v.pqApprovalAttestation);
+    const tx = await guardianSigner.sendTransaction({ to: v.approval.gateway, data });
+    const receipt = await tx.wait();
+    return { verified: v, sig: null, txHash: tx.hash, receipt };
+  }
+  const td = approvalTypedData(v.approval, v.pqApprovalAttestation); // rebuilt from verified doc
+  const sig = await guardianSigner.signTypedData(td.domain, td.types, td.message);
+  if (ethers.recoverAddress(v.digest, sig).toLowerCase() !== guardian) {
+    throw new Error("guardian EVM signer produced a signature for a different approval digest");
+  }
+  const tx = await sender.sendTransaction({
+    to: v.approval.gateway,
+    data: encodeApproveBySigCalldata(v.approval, v.pqApprovalAttestation, sig),
+  });
   const receipt = await tx.wait();
   return { verified: v, sig, txHash: tx.hash, receipt };
 }

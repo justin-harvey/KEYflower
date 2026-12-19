@@ -41,6 +41,16 @@ The two are bound by `pqAttestation = keccak256(canonical(signedDoc))`, which is
 - the reason and evidence shown today are the ones that were committed at the time;
 - nobody swapped, edited or back-filled the paperwork afterwards.
 
+## PQ-signed guardian approvals & vetoes
+
+Guardians follow the same dual-signed pattern so human sign-off carries the same post-quantum audit trail:
+
+- Governance binds each guardian's 16-byte KEYflower PQ fingerprint with `setGuardianPqIdentity(guardian, bytes16)` (disjoint from operator fingerprints — one PQ identity can never be both an operator and a guardian) and can require PQ-attested approvals on-chain via `setRequirePqApprovals(true)`.
+- A guardian signs a `keyflower/erc3643-approval/v1` document (`keyflower/v2/erc3643-approval\n`, ML-DSA-87) with `kf erc3643 approve` (or `--veto`), committing `chainId`, `gateway`, `guardian`, `intentId`, `decision`, `deadline`, `reason`, and `evidence`.
+- The commitment `pqApprovalAttestation = keccak256(canonical(signedApprovalDoc))` is recorded on-chain either directly via `approveWithPq(intentId, pqApprovalAttestation)` / `vetoWithPq(intentId, pqVetoAttestation)` or gaslessly via EIP-712 `approveBySig(GuardianApproval, sig)` through `relayApprovalBundle()` (which verifies the PQ document and live CRL before signing).
+- Anyone can prove an on-chain `IntentApproved` or `IntentVetoed` event matches the guardian's signed reasoning offline with `kf erc3643 verify-approval --event` (`verifyGuardianApproval` + `matchApprovalEvent`).
+- Plain `veto(intentId)` remains unconditionally available as an emergency stop switch even when `requirePqApprovals` is enabled. Revoking a guardian's PQ identity via `revokePqIdentity(fp)` immediately blocks that guardian's approvals on-chain and prevents re-binding.
+
 ## Action tiers
 
 | Tier | Actions | On-chain behaviour |
@@ -104,12 +114,16 @@ Agents decide. Policy and people authorise. Contracts execute. Each layer can ch
 ## Using it
 
 ```bash
-# 1. The operator's identity (once). Prints the bytes16 to register on-chain.
+# 1. Operator & guardian identities (once). Prints the bytes16 to register on-chain.
 kf plant -f op.flower --label collateral-agent
 kf erc3643 info -f op.flower
+kf plant -f guardian1.flower --label ops-lead
+kf erc3643 info -f guardian1.flower
 
 # 2. Deploy & configure (governance): contracts/README.md
-#    setTokenAllowed(token), setOperator(evmOperator, <bytes16>, scopes, expiry, window, calls, amount)
+#    setTokenAllowed(token, true)
+#    setOperator(evmOperator, <op bytes16>, scopes, expiry, window, calls, amount)
+#    setGuardianPqIdentity(evmGuardian, <guardian bytes16>); setRequirePqApprovals(true)
 #    token.addAgent(gateway)
 
 # 3. Run the desk behind an encrypted, policy-scoped MCP tunnel
@@ -122,8 +136,10 @@ OPERATOR_KEY=… node contracts/scripts/relay.mjs --rpc https://api.avax-test.ne
   --gateway 0x… --expect "<op fingerprint>" --outbox ~/.keyflower/erc3643-outbox \
   [--crl ~/.keyflower/revoked.json] --watch
 
-# 5. Audit any action
-kf erc3643 verify bundle.json --expect @collateral-agent --event event.json
+# 5. Guardian PQ-signed approval (or --veto) & audit verification
+kf erc3643 approve bundle.json -f guardian1.flower --guardian 0x… --reason "cure elapsed" -o g1-approve.json
+kf erc3643 verify bundle.json --expect @collateral-agent --event executed.json
+kf erc3643 verify-approval g1-approve.json --expect @ops-lead --event approved.json
 ```
 
 An MCP policy that lets a monitoring agent contain but never release or move value:
@@ -140,12 +156,11 @@ An MCP policy that lets a monitoring agent contain but never release or move val
 - **On-chain authorisation is still classical.** The EVM can't verify ML-DSA-87 at a sane gas cost, so the gateway checks ECDSA. The PQ leg is an audit-grade commitment and an off-chain gate (MCP policy, desk, relayer), not on-chain post-quantum security. Keccak-256 is an interop hash here, not a KEYflower security primitive and not CNSA 2.0.
 - **Unaudited.** The gateway contract and this module have not had a third-party review. Don't put real value behind them before one.
 - **Tested against a mock token.** `contracts/test/MockERC3643Token.sol` reproduces T-REX's agent semantics, and the interface matches T-REX `IToken` signatures. It has not yet been run against Tokeny's T-REX suite or on a live Avalanche network.
-- **Guardian approvals are not PQ-signed yet.** They are ordinary EVM transactions.
-- **Operational notes.** An intent that is signed but never relayed leaves a nonce gap, so re-sync the desk from `getOperator(op).nonce`. Budgets are consumed when a proposal is submitted, even if it is later vetoed. One PQ identity binds to exactly one operator key. An intent's `deadline` bounds *submission*. A proposal then has its own expiry (`proposalTtl`, default 3 days). Approvals from a guardian who is later removed still count toward pending proposals, so veto them if that matters.
+- **Operational notes.** An intent that is signed but never relayed leaves a nonce gap, so re-sync the desk from `getOperator(op).nonce`. Budgets are consumed when a proposal is submitted, even if it is later vetoed. One PQ identity binds to at most one operator or guardian key (never both). An intent's `deadline` bounds *submission*. A proposal then has its own expiry (`proposalTtl`, default 3 days). Approvals from a guardian who is later removed still count toward pending proposals, so veto them if that matters.
 
 ## Roadmap
 
-1. **PQ-signed guardian approvals:** `kf id sign` over the intent id, committed with the approval.
+1. ~~**PQ-signed guardian approvals:**~~ **Shipped.** Guardians sign `keyflower/erc3643-approval/v1` (`keyflower/v2/erc3643-approval\n`, ML-DSA-87) via `kf erc3643 approve [--veto]`, committed on-chain via `approveWithPq` / `vetoWithPq` / EIP-712 `approveBySig`, optionally enforced by `setRequirePqApprovals(true)`, and verified offline against `IntentApproved` / `IntentVetoed` events via `kf erc3643 verify-approval`.
 2. **On-chain ML-DSA verification on a permissioned Avalanche L1.** EVM-based L1s can add custom precompiles, so an ML-DSA-87 verify precompile would let the gateway check the post-quantum leg itself and turn the audit commitment into enforcement.
 3. Integration tests against Tokeny's T-REX contracts and the Fuji testnet.
 4. ERC-1271 support so guardians can be Safe multisigs.
@@ -155,9 +170,9 @@ An MCP policy that lets a monitoring agent contain but never release or move val
 
 | File | What it is |
 |---|---|
-| `agent/erc3643.mjs` | Intents: shapes, EIP-712, ML-DSA-87 sign/verify, attestation, event matching, preflight, calldata |
+| `agent/erc3643.mjs` | Intents & guardian approvals: shapes, EIP-712, ML-DSA-87 sign/verify, attestations, event matching, preflight, calldata |
 | `agent/erc3643-mcp.mjs` | The intent desk and its stdio MCP server |
-| `agent/erc3643-cli.mjs` | `kf erc3643 info\|prepare\|verify\|serve` |
+| `agent/erc3643-cli.mjs` | `kf erc3643 info\|prepare\|verify\|approve\|verify-approval\|serve` |
 | `src/suite.mjs` | `keccak256` (EVM interop; the only new primitive) |
 | `contracts/src/KeyflowerAgentGateway.sol` | The gateway |
 | `contracts/scripts/relay.mjs` | Reference PQ-gated signer/relayer and deploy helper |

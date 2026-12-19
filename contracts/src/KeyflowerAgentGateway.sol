@@ -83,6 +83,18 @@ contract KeyflowerAgentGateway {
         Vetoed
     }
 
+    enum GuardianDecision {
+        Approve, // 0
+        Veto // 1
+    }
+
+    struct GuardianApproval {
+        bytes32 intentId;
+        uint8 decision;
+        bytes32 pqApprovalAttestation;
+        uint64 deadline;
+    }
+
     struct Proposal {
         AgentIntent intent;
         address operator;
@@ -91,6 +103,7 @@ contract KeyflowerAgentGateway {
         uint64 approvedAt;
         uint64 expiresAt;
         uint8 approvals;
+        uint8 pqApprovals;
         Status status;
     }
 
@@ -98,6 +111,9 @@ contract KeyflowerAgentGateway {
 
     bytes32 public constant INTENT_TYPEHASH = keccak256(
         "AgentIntent(address token,uint8 action,address from,address to,uint256 amount,address onchainId,bytes32 pqAttestation,uint64 nonce,uint64 deadline)"
+    );
+    bytes32 public constant APPROVAL_TYPEHASH = keccak256(
+        "GuardianApproval(bytes32 intentId,uint8 decision,bytes32 pqApprovalAttestation,uint64 deadline)"
     );
     bytes32 private constant DOMAIN_TYPEHASH =
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
@@ -111,9 +127,12 @@ contract KeyflowerAgentGateway {
     address public governance;
     address public pendingGovernance;
     mapping(address => bool) public isGuardian;
+    mapping(address => bytes16) public guardianPqFingerprint;
+    mapping(bytes16 => address) public guardianOfFingerprint;
     uint8 public guardianCount;
     uint8 public approvalThreshold;
     uint64 public thresholdLoweredAt;
+    bool public requirePqApprovals;
     bool public gatewayPaused;
     uint64 public proposalTtl = 3 days;
 
@@ -124,6 +143,10 @@ contract KeyflowerAgentGateway {
     ActionPolicy[10] private _policy;
     mapping(bytes32 => Proposal) private _proposals;
     mapping(bytes32 => mapping(address => bool)) public hasApproved;
+    mapping(bytes32 => mapping(address => bytes32)) public approvalPqAttestation;
+    mapping(bytes32 => mapping(address => bytes16)) public approvalPqFingerprint;
+    mapping(bytes32 => bytes32) public vetoPqAttestation;
+    mapping(bytes32 => bytes16) public vetoPqFingerprint;
     uint256 private _lock = 1;
 
     // ----------------------------------------------------------------- events
@@ -131,6 +154,8 @@ contract KeyflowerAgentGateway {
     event GovernanceTransferStarted(address indexed current, address indexed pending);
     event GovernanceTransferred(address indexed previous, address indexed current);
     event GuardianSet(address indexed guardian, bool enabled);
+    event GuardianPqIdentitySet(address indexed guardian, bytes16 indexed pqFingerprint);
+    event RequirePqApprovalsSet(bool required);
     event ApprovalThresholdSet(uint8 threshold);
     event TokenAllowed(address indexed token, bool allowed);
     event ActionPolicySet(uint8 indexed action, bool needsApproval, uint64 delay);
@@ -158,8 +183,19 @@ contract KeyflowerAgentGateway {
         bytes32 pqAttestation,
         uint64 expiresAt
     );
-    event IntentApproved(bytes32 indexed intentId, address indexed guardian, uint8 approvals);
-    event IntentVetoed(bytes32 indexed intentId, address indexed guardian);
+    event IntentApproved(
+        bytes32 indexed intentId,
+        address indexed guardian,
+        bytes16 indexed pqFingerprint,
+        bytes32 pqApprovalAttestation,
+        uint8 approvals
+    );
+    event IntentVetoed(
+        bytes32 indexed intentId,
+        address indexed guardian,
+        bytes16 indexed pqFingerprint,
+        bytes32 pqVetoAttestation
+    );
     event AgentActionExecuted(
         bytes32 indexed intentId,
         address indexed operator,
@@ -202,6 +238,10 @@ contract KeyflowerAgentGateway {
     error NotApprovedYet();
     error DelayNotElapsed();
     error ProposalExpired();
+    error GuardianPqNotBound();
+    error PqApprovalRequired();
+    error ApprovalExpired();
+    error InvalidDecision(uint8 decision);
     error TokenCallFailed();
 
     // -------------------------------------------------------------- modifiers
@@ -259,6 +299,34 @@ contract KeyflowerAgentGateway {
         if (approvalThreshold > guardianCount) revert InvalidConfig();
     }
 
+    /// @notice Bind or clear a guardian's 16-byte KEYflower PQ fingerprint.
+    /// Mirror of operator binding: one PQ identity cannot belong to both an
+    /// operator and a guardian, and revoked fingerprints can never be bound.
+    function setGuardianPqIdentity(address guardian, bytes16 pqFingerprint) external onlyGovernance {
+        if (!isGuardian[guardian]) revert NotGuardian();
+        bytes16 oldFp = guardianPqFingerprint[guardian];
+        if (pqFingerprint != bytes16(0)) {
+            if (pqRevoked[pqFingerprint]) revert PqIdentityIsRevoked();
+            address boundG = guardianOfFingerprint[pqFingerprint];
+            if (boundG != address(0) && boundG != guardian) revert FingerprintInUse(boundG);
+            address boundOp = operatorOfFingerprint[pqFingerprint];
+            if (boundOp != address(0)) revert FingerprintInUse(boundOp);
+        }
+        if (oldFp != bytes16(0) && oldFp != pqFingerprint) {
+            delete guardianOfFingerprint[oldFp];
+        }
+        guardianPqFingerprint[guardian] = pqFingerprint;
+        if (pqFingerprint != bytes16(0)) guardianOfFingerprint[pqFingerprint] = guardian;
+        emit GuardianPqIdentitySet(guardian, pqFingerprint);
+    }
+
+    /// @notice Require guardians to commit a PQ-signed approval attestation
+    /// (`approveWithPq` / `approveBySig`) before proposals can execute.
+    function setRequirePqApprovals(bool required) external onlyGovernance {
+        requirePqApprovals = required;
+        emit RequirePqApprovalsSet(required);
+    }
+
     function setApprovalThreshold(uint8 threshold) external onlyGovernance {
         _setThreshold(threshold);
     }
@@ -301,6 +369,8 @@ contract KeyflowerAgentGateway {
         if (pqRevoked[pqFingerprint]) revert PqIdentityIsRevoked();
         address bound = operatorOfFingerprint[pqFingerprint];
         if (bound != address(0) && bound != operator) revert FingerprintInUse(bound);
+        address boundG = guardianOfFingerprint[pqFingerprint];
+        if (boundG != address(0)) revert FingerprintInUse(boundG);
         Operator storage o = _operators[operator];
         if (o.pqFingerprint != bytes16(0) && o.pqFingerprint != pqFingerprint) {
             delete operatorOfFingerprint[o.pqFingerprint];
@@ -336,7 +406,8 @@ contract KeyflowerAgentGateway {
         pqRevoked[pqFingerprint] = true;
         address operator = operatorOfFingerprint[pqFingerprint];
         if (operator != address(0)) _operators[operator].active = false;
-        emit PqIdentityRevoked(pqFingerprint, operator, msg.sender);
+        address subject = operator != address(0) ? operator : guardianOfFingerprint[pqFingerprint];
+        emit PqIdentityRevoked(pqFingerprint, subject, msg.sender);
     }
 
     function pauseGateway() external onlyGuardian {
@@ -345,26 +416,43 @@ contract KeyflowerAgentGateway {
     }
 
     function veto(bytes32 intentId) external onlyGuardian {
-        Proposal storage p = _proposals[intentId];
-        if (p.status != Status.Pending) revert ProposalNotPending();
-        p.status = Status.Vetoed;
-        emit IntentVetoed(intentId, msg.sender);
+        _veto(intentId, msg.sender, bytes32(0), bytes16(0));
+    }
+
+    /// @notice Veto a pending proposal and commit the guardian's ML-DSA-87 veto document hash.
+    function vetoWithPq(bytes32 intentId, bytes32 pqVetoAttestation) external onlyGuardian {
+        if (pqVetoAttestation == bytes32(0)) revert MissingPqAttestation();
+        bytes16 gFp = _requireActiveGuardianPq(msg.sender);
+        _veto(intentId, msg.sender, pqVetoAttestation, gFp);
     }
 
     function approve(bytes32 intentId) external onlyGuardian {
-        Proposal storage p = _proposals[intentId];
-        if (p.status != Status.Pending) revert ProposalNotPending();
-        if (block.timestamp > p.expiresAt) revert ProposalExpired();
-        if (msg.sender == p.operator) revert SelfApproval();
-        if (hasApproved[intentId][msg.sender]) revert AlreadyApproved();
-        hasApproved[intentId][msg.sender] = true;
-        p.approvals += 1;
-        // The delay runs from when the CURRENT threshold was met: if governance
-        // raised it mid-flight, the approval that meets the new bar restarts it.
-        if (p.approvals >= approvalThreshold && (p.approvedAt == 0 || p.approvals == approvalThreshold)) {
-            p.approvedAt = uint64(block.timestamp);
+        if (requirePqApprovals) revert PqApprovalRequired();
+        bytes16 gFp = guardianPqFingerprint[msg.sender];
+        if (gFp != bytes16(0) && pqRevoked[gFp]) revert PqIdentityIsRevoked();
+        _approve(intentId, msg.sender, bytes32(0), bytes16(0));
+    }
+
+    /// @notice Approve a pending proposal and commit the guardian's ML-DSA-87 approval document hash.
+    function approveWithPq(bytes32 intentId, bytes32 pqApprovalAttestation) external onlyGuardian {
+        if (pqApprovalAttestation == bytes32(0)) revert MissingPqAttestation();
+        bytes16 gFp = _requireActiveGuardianPq(msg.sender);
+        _approve(intentId, msg.sender, pqApprovalAttestation, gFp);
+    }
+
+    /// @notice Relay an EIP-712 guardian approval or veto carrying a PQ document commitment.
+    function approveBySig(GuardianApproval calldata ap, bytes calldata sig) external {
+        if (ap.decision > uint8(GuardianDecision.Veto)) revert InvalidDecision(ap.decision);
+        if (block.timestamp > ap.deadline) revert ApprovalExpired();
+        if (ap.pqApprovalAttestation == bytes32(0)) revert MissingPqAttestation();
+        address guardian = _recover(approvalDigest(ap), sig);
+        if (!isGuardian[guardian]) revert NotGuardian();
+        bytes16 gFp = _requireActiveGuardianPq(guardian);
+        if (ap.decision == uint8(GuardianDecision.Approve)) {
+            _approve(ap.intentId, guardian, ap.pqApprovalAttestation, gFp);
+        } else {
+            _veto(ap.intentId, guardian, ap.pqApprovalAttestation, gFp);
         }
-        emit IntentApproved(intentId, msg.sender, p.approvals);
     }
 
     // ---------------------------------------------------------- operator path
@@ -413,8 +501,10 @@ contract KeyflowerAgentGateway {
         Proposal storage p = _proposals[intentId];
         if (p.status != Status.Pending) revert ProposalNotPending();
         if (block.timestamp > p.expiresAt) revert ProposalExpired();
+        if (requirePqApprovals && p.pqApprovals < approvalThreshold) revert PqApprovalRequired();
+        uint8 effectiveCount = requirePqApprovals ? p.pqApprovals : p.approvals;
         uint64 effectiveApprovedAt = p.approvedAt != 0 ? p.approvedAt : thresholdLoweredAt;
-        if (p.approvals < approvalThreshold || effectiveApprovedAt == 0 || effectiveApprovedAt < p.createdAt) {
+        if (effectiveCount < approvalThreshold || effectiveApprovedAt == 0 || effectiveApprovedAt < p.createdAt) {
             revert NotApprovedYet();
         }
         if (block.timestamp < uint256(effectiveApprovedAt) + _policy[p.intent.action].delay) revert DelayNotElapsed();
@@ -452,6 +542,13 @@ contract KeyflowerAgentGateway {
         return keccak256(abi.encodePacked("\x19\x01", domainSeparator(), structHash));
     }
 
+    function approvalDigest(GuardianApproval calldata ap) public view returns (bytes32) {
+        bytes32 structHash = keccak256(
+            abi.encode(APPROVAL_TYPEHASH, ap.intentId, ap.decision, ap.pqApprovalAttestation, ap.deadline)
+        );
+        return keccak256(abi.encodePacked("\x19\x01", domainSeparator(), structHash));
+    }
+
     function getOperator(address operator) external view returns (Operator memory) {
         return _operators[operator];
     }
@@ -477,8 +574,56 @@ contract KeyflowerAgentGateway {
         if (isGuardian[guardian] == enabled) return;
         isGuardian[guardian] = enabled;
         if (enabled) guardianCount += 1;
-        else guardianCount -= 1;
+        else {
+            guardianCount -= 1;
+            bytes16 oldFp = guardianPqFingerprint[guardian];
+            if (oldFp != bytes16(0)) {
+                delete guardianOfFingerprint[oldFp];
+                delete guardianPqFingerprint[guardian];
+                emit GuardianPqIdentitySet(guardian, bytes16(0));
+            }
+        }
         emit GuardianSet(guardian, enabled);
+    }
+
+    function _requireActiveGuardianPq(address guardian) private view returns (bytes16 gFp) {
+        gFp = guardianPqFingerprint[guardian];
+        if (gFp == bytes16(0)) revert GuardianPqNotBound();
+        if (pqRevoked[gFp]) revert PqIdentityIsRevoked();
+    }
+
+    function _approve(bytes32 intentId, address guardian, bytes32 pqAttestation, bytes16 gFp) private {
+        Proposal storage p = _proposals[intentId];
+        if (p.status != Status.Pending) revert ProposalNotPending();
+        if (block.timestamp > p.expiresAt) revert ProposalExpired();
+        if (guardian == p.operator || (gFp != bytes16(0) && gFp == p.pqFingerprint)) revert SelfApproval();
+        if (hasApproved[intentId][guardian]) revert AlreadyApproved();
+        hasApproved[intentId][guardian] = true;
+        p.approvals += 1;
+        if (pqAttestation != bytes32(0)) {
+            p.pqApprovals += 1;
+            approvalPqAttestation[intentId][guardian] = pqAttestation;
+            approvalPqFingerprint[intentId][guardian] = gFp;
+        }
+        // The delay runs from when the CURRENT threshold was met: if governance
+        // raised it mid-flight, or switched to requirePqApprovals, the approval
+        // that meets the new bar restarts it.
+        uint8 effectiveCount = requirePqApprovals ? p.pqApprovals : p.approvals;
+        if (effectiveCount >= approvalThreshold && (p.approvedAt == 0 || effectiveCount == approvalThreshold)) {
+            p.approvedAt = uint64(block.timestamp);
+        }
+        emit IntentApproved(intentId, guardian, gFp, pqAttestation, p.approvals);
+    }
+
+    function _veto(bytes32 intentId, address guardian, bytes32 pqAttestation, bytes16 gFp) private {
+        Proposal storage p = _proposals[intentId];
+        if (p.status != Status.Pending) revert ProposalNotPending();
+        p.status = Status.Vetoed;
+        if (pqAttestation != bytes32(0)) {
+            vetoPqAttestation[intentId] = pqAttestation;
+            vetoPqFingerprint[intentId] = gFp;
+        }
+        emit IntentVetoed(intentId, guardian, gFp, pqAttestation);
     }
 
     function _setThreshold(uint8 threshold) private {

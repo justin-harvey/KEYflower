@@ -7,7 +7,7 @@ This folder has its own **dev-only** toolchain (solc-js, ethers, ganache). KEYfl
 ```bash
 cd contracts
 npm install
-npm test          # compile + 67 end-to-end checks on an in-process EVM (chain id 43113)
+npm test          # compile + 98 end-to-end checks on an in-process EVM (chain id 43113)
 ```
 
 | File | |
@@ -17,7 +17,7 @@ npm test          # compile + 67 end-to-end checks on an in-process EVM (chain i
 | `test/MockERC3643Token.sol` | Test fixture with T-REX agent semantics (not a compliant T-REX token) |
 | `test/gateway.test.mjs` | Hash agreement JS ≡ Solidity ≡ ethers, all tiers, budgets, kill switches, full desk → relayer → chain pipeline |
 | `scripts/compile.mjs` | solc 0.8.24, `evmVersion: paris`, optimizer + viaIR → `out/*.json` |
-| `scripts/relay.mjs` | Reference PQ-gated EVM signer/relayer (`relayBundle`) and `deployGateway` |
+| `scripts/relay.mjs` | Reference PQ-gated EVM signer/relayer (`relayBundle`, `relayApprovalBundle`) and `deployGateway` |
 
 ## Deploying (e.g. Avalanche Fuji, chain id 43113)
 
@@ -26,6 +26,7 @@ npm test          # compile + 67 end-to-end checks on an in-process EVM (chain i
 3. On the gateway (governance):
    - `setTokenAllowed(token, true)`
    - `setOperator(evmOperator, pqFingerprintBytes16, scopes, expiresAt, windowSeconds, maxCallsPerWindow, maxAmountPerWindow)`. Get the bytes16 from `kf erc3643 info`. `scopes` is a bitmask of action ids: bit 0 `FREEZE_ADDRESS` … bit 9 `RECOVER`.
+   - `setGuardianPqIdentity(evmGuardian, pqFingerprintBytes16)` for each guardian, then `setRequirePqApprovals(true)` to enforce ML-DSA-87-attested approvals on-chain.
    - Optionally `setActionPolicy(action, needsApproval, delay)`. Value actions (6–9) can't be made immediate.
 4. Run `kf erc3643 serve` (the desk) and `scripts/relay.mjs` (the signer).
 

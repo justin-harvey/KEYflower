@@ -4,29 +4,33 @@ _Last updated: 2026-12-18_
 
 ## ▶ NEXT SESSION PICKUP
 
-- **State (2026-12-18):** Branch **`main`** @ `085cfb9` (synced with `origin/main`). **Uncommitted working-tree changes** (verified, ready to commit): `contracts/src/KeyflowerAgentGateway.sol`, `contracts/scripts/relay.mjs`, `contracts/test/gateway.test.mjs`, `ERC3643-AGENT.md`, `contracts/README.md`, `BACKLOG.md`; plus untracked `erc3643/` (original patch already applied in `5e89b59`, safe to remove after review). Public repo `https://github.com/justin-harvey/KEYflower`; live Netlify site **`https://keyf1ower.netlify.app/`**; npm **`keyflower@0.3.1`**.
+- **State (2026-12-18):** Branch **`main`** (local ahead of `origin/main` with `5d7303a` + Roadmap #1 PQ-signed guardian approvals commit; working tree clean after commit). Public repo `https://github.com/justin-harvey/KEYflower`; live Netlify site **`https://keyf1ower.netlify.app/`**; npm **`keyflower@0.3.1`**.
 - **Verified this session (Node `v24.23.0`; always `nvm use 24`, Node 22 fails guard):**
-  `npm test` **190/190** (all §0 crypto-agility checks clean), `npm run test:erc3643` **70/70**, `npm run test:erc3643-evm` **67/67** (+14 new checks in §6c and §9).
-- **Completed this session (uncommitted on `main` @ `085cfb9`):**
-  - [x] **Gateway threshold-lowering liveness fix (`contracts/src/KeyflowerAgentGateway.sol`, `gateway.test.mjs` §6c +8 checks):** tracks `thresholdLoweredAt` when governance lowers `approvalThreshold`; in `executeApproved()`, proposals with `approvedAt == 0` and `approvals >= approvalThreshold` fall back to `thresholdLoweredAt` (guarded by `>= createdAt`), unstranding already-approved proposals without bypassing value delays, and recording effective `approvedAt` on execution.
-  - [x] **Relayer CLI live CRL wiring (`contracts/scripts/relay.mjs`, `gateway.test.mjs` §9 +6 checks):** added fail-closed `createLiveCrlChecker()`, `--crl <FILE>` (default `$KEYFLOWER_HOME/revoked.json` / `~/.keyflower/revoked.json`), live reload on every `--watch` pass, `--watch` re-entrancy guard, and exported `processOutbox()`.
-- **Next concrete step:** Review & commit the uncommitted ERC-3643 follow-up changes (and optionally delete untracked `erc3643/`), then pick the next track:
-  1. **ERC-3643 Roadmap #1** — PQ-signed guardian approvals (`kf id sign` / ML-DSA-87 attestation committed on-chain; also closes Agent Wallet M4).
-  2. **ERC-3643 Roadmap #4** — ERC-1271 Safe multisig guardian support in `KeyflowerAgentGateway.sol`.
-  3. **Agent Wallet M0→M1 (`AGENT-WALLET-PLAN.md`)** — resolve M0 decisions (Safe module vs 4337/7579, Fuji vs Base Sepolia, assets, packaging, trading scope) and extract `agent/intent-core.mjs` from `agent/erc3643.mjs`.
-  4. **Site / release bump** — launch `site/agent-gateway.html` (drop `noindex`, link from nav/footer/sitemap/`llms.txt`/`SKILL.md`) together with the 14→15 ML-DSA-87 domains bump when shipping a release.
+  `npm test` **190/190** (all 36 §0 crypto-agility checks clean), `npm run test:cnsa-only` **180/180**, `npm run test:erc3643` **105/105** (+35 checks), `npm run test:erc3643-evm` **98/98** (+31 checks).
+- **Completed this session:**
+  - [x] **Committed prior ERC-3643 fixes (`5d7303a`) & removed superseded untracked `erc3643/` patch directory:** gateway threshold-lowering liveness fix (`thresholdLoweredAt`) + relayer live CRL enforcement (`createLiveCrlChecker`, `--crl`, `processOutbox`).
+  - [x] **ERC-3643 Roadmap #1 — PQ-signed guardian approvals & vetoes (also delivers the PQ approval pattern for Agent Wallet M4):**
+    - `agent/erc3643.mjs`: added 16th ML-DSA-87 domain `keyflower/v2/erc3643-approval\n` (`keyflower/erc3643-approval/v1`, `APPROVAL_BUNDLE_KIND`), `GUARDIAN_DECISIONS` (`APPROVE`/`VETO`), EIP-712 `GuardianApproval` (`APPROVAL_TYPEHASH`, `approvalStructHash`, `approvalDigest`, `approvalTypedData`), raw calldata encoders (`encodeApprovePqCalldata`, `encodeVetoPqCalldata`, `encodeApproveBySigCalldata`), `signGuardianApproval`, `verifyGuardianApproval`, and `matchApprovalEvent`.
+    - `contracts/src/KeyflowerAgentGateway.sol`: added guardian ↔ PQ fingerprint binding (`setGuardianPqIdentity`, strictly disjoint from operator fingerprints), `setRequirePqApprovals`, `approveWithPq`, `vetoWithPq`, gasless EIP-712 `approveBySig`, extended `IntentApproved` / `IntentVetoed` events with `pqFingerprint` & attestation commitment, fail-closed `revokePqIdentity` for guardians (plus cleanup on guardian removal), and mid-flight `requirePqApprovals` enforcement (`p.pqApprovals`). Plain `veto()` stays unconditional as an emergency stop.
+    - `agent/erc3643-cli.mjs`, `cli.mjs`, `contracts/scripts/relay.mjs`: added `kf erc3643 approve [--veto]` & `kf erc3643 verify-approval`, `--veto` flag, updated `kf erc3643 info` for guardians, and added PQ-gated `relayApprovalBundle()` (`mode: "sig" | "direct"` with live CRL enforcement and EIP-712/calldata rebuild).
+    - Tests & specs: pinned independent ethers v6 vectors & CLI/event tests in `test/erc3643-agent.mjs` (§1, §8, §9 -> 105/105), full EVM suite in `contracts/test/gateway.test.mjs` (§1, §10 -> 98/98), synced `CRYPTO-INVENTORY.md`, `CRYPTO.md`, `ID-DESIGN.md`, `ERC3643-AGENT.md`, `contracts/README.md`, `README.md`, `AGENT-WALLET-PLAN.md`, and `site/agent-gateway.html`.
+- **Next concrete step:** Pick the next ERC-3643 / Agent Wallet track (and optionally `git push origin main` when ready):
+  1. **ERC-3643 Roadmap #4** — ERC-1271 Safe multisig guardian support in `KeyflowerAgentGateway.sol`.
+  2. **Agent Wallet M0→M1 (`AGENT-WALLET-PLAN.md`)** — resolve M0 decisions (Safe module vs 4337/7579, Fuji vs Base Sepolia, assets, packaging, trading scope) and extract `agent/intent-core.mjs` from `agent/erc3643.mjs`.
+  3. **ERC-3643 Roadmap #3 / #5** — Tokeny T-REX / Avalanche Fuji integration tests, or audit event indexer (e.g. `zgres`).
+  4. **Site / release bump** — launch `site/agent-gateway.html` (drop `noindex`, link from nav/footer/sitemap/`llms.txt`/`SKILL.md`) together with the 14→16 ML-DSA-87 domains bump when shipping a release.
 - **Open blockers / human-only gates:** third-party audit of `KeyflowerAgentGateway.sol` + Tokeny T-REX / Avalanche Fuji integration before any real value; `tunnel/PRODUCTION-GATES.md` (independent crypto audit Gate 1, real FIPS 140-3 host `npm run test:fips` Gate 2, operational key/RAM hygiene Gate 3, real-device GGwave test via `npm run phone-serve`, eyeball live `https://keyf1ower.netlify.app/`).
 
 ### ERC-3643 Agent Gateway & Agent Wallet Roadmap
 
-- **ERC-3643 Agent Gateway (merged to `main` `5e89b59`..`085cfb9`, 2026-12-18):** dual-signed (ML-DSA-87 + EIP-712) intents (`agent/erc3643*.mjs`), `KeyflowerAgentGateway.sol` with write-once `ProposalExists` guard (§8), 15th ML-DSA-87 domain (`erc3643-intent`) + Keccak-256 (EVM interop only) registered in `CRYPTO-INVENTORY.md`/`CRYPTO.md`/`ID-DESIGN.md`/`README.md`, and draft `site/agent-gateway.html` (`noindex`, `test:site` 52/52). Design & roadmap (items 1–5): `ERC3643-AGENT.md`.
-  - [ ] Site still says "14 domains" (`site/index.html` x2 + `test/site-browser.mjs`), accurate for released v0.3.1; bump to 15 and launch `site/agent-gateway.html` when shipping a release.
+- **ERC-3643 Agent Gateway (merged to `main` `5e89b59`..`5d7303a` + Roadmap #1, 2026-12-18):** dual-signed (ML-DSA-87 + EIP-712) intents and PQ-signed guardian approvals/vetoes (`agent/erc3643*.mjs`), `KeyflowerAgentGateway.sol` with write-once `ProposalExists` guard (§8), threshold-lowering liveness (§6c), live relayer CRL (§9), and PQ guardian binding/approvals (`approveWithPq`/`vetoWithPq`/`approveBySig`, §10), 15th & 16th ML-DSA-87 domains (`erc3643-intent`, `erc3643-approval`) + Keccak-256 (EVM interop only) registered in `CRYPTO-INVENTORY.md`/`CRYPTO.md`/`ID-DESIGN.md`/`README.md`, and draft `site/agent-gateway.html` (`noindex`). Design & roadmap (item 1 shipped; items 2–5 open): `ERC3643-AGENT.md`.
+  - [ ] Site still says "14 domains" (`site/index.html` x2 + `test/site-browser.mjs`), accurate for released v0.3.1; bump to 16 and launch `site/agent-gateway.html` when shipping a release.
 - **Agent Wallet (PLAN ONLY — `AGENT-WALLET-PLAN.md`):** Safe + `KeyflowerSpendModule` reusing the ERC-3643 intent pattern.
   - [ ] M0 decisions + extract `agent/intent-core.mjs` from `erc3643.mjs` (no behavior change)
-  - [ ] M1 `keyflower/agent-spend/v1` intents (PAY / TRANSFER / CALL) + policy preflight, zero-dep vectors (16th ML-DSA-87 domain)
+  - [ ] M1 `keyflower/agent-spend/v1` intents (PAY / TRANSFER / CALL) + policy preflight, zero-dep vectors (17th ML-DSA-87 domain)
   - [ ] M2 `KeyflowerSpendModule.sol` on a real Safe, local-chain E2E tests
   - [ ] M3 `kf wallet serve` MCP desk + generalized PQ-gated relayer, full-pipeline test
-  - [ ] M4 PQ-signed owner approvals over the tunnel (also closes ERC-3643 roadmap item 1)
+  - [ ] M4 PQ-signed owner approvals over the tunnel (reuses shipped ERC-3643 Roadmap #1 approval pattern)
   - [ ] M5 testnet pilot + reproducible runbook · M6 (optional) single-venue trading adapter · M7 fuzz/invariants, threat model, audit, legal review
 
 ### Recently landed on `main` (2026-12-06 — v0.3.1 Final Narrative & Docs Pass, `c23e04c`..`6ad05d1`)

@@ -520,7 +520,7 @@ pinning store, detached artifact signing, nonce-bound challenge-response proof
 of possession, and signed revocation/rotation layer on top of suite v2's
 existing ML-DSA-87 identity keypair (`ID-DESIGN.md`).
 
-**Signature domain-separation registry (all 15 ML-DSA-87 signatures sign
+**Signature domain-separation registry (all 16 ML-DSA-87 signatures sign
 `UTF-8("<prefix>\n" + <payload>)`; canonical mirror in `CRYPTO-INVENTORY.md` §3.1):**
 
 | Prefix | Payload | Status | Module |
@@ -540,6 +540,7 @@ existing ML-DSA-87 identity keypair (`ID-DESIGN.md`).
 | `keyflower/v2/online-accept\n` | `canonical(body)` | Shipped (`v0.3.0`) | `handshake.mjs` |
 | `keyflower/v2/online-confirm\n` | `canonical(body)` | Shipped (`v0.3.0`) | `handshake.mjs` |
 | `keyflower/v2/erc3643-intent\n` | `canonical(body)` | On `main` (unreleased) | `agent/erc3643.mjs` |
+| `keyflower/v2/erc3643-approval\n` | `canonical(body)` | On `main` (unreleased) | `agent/erc3643.mjs` |
 
 **Invariants locked by ID0 (`ID-DESIGN.md`):**
 - **Suite v2+ only:** Requires `s.sig` (`ML-DSA-87` + `SHA-384`); legacy suite

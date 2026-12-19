@@ -41,7 +41,7 @@ suite **v2**. Requirements column references the
 |---|---|---|---|---|
 | **X25519** *(opt-in `--hybrid` only)* | RFC 7748, SPKI/PKCS#8 DER wire | Optional classical defense-in-depth leg in online handshake (`handshake.mjs`) and ratchet root steps (`ikm = ml_kem_1024_ss \|\| x25519_ss`, negotiated inside ML-DSA-87-signed envelopes) | `src/suite.mjs` (`HYBRID_DH`, `dhKeypair`, `dhDerive`) | **Not a CNSA 2.0 algorithm.** Off by default; pure ML-KEM-1024 is the default. Adding X25519 via concatenation never weakens PQ security. |
 | **TPM 2.0 Parent Profiles** *(L4 `kf bind` only)* | Ordered preference: `sha384` + `ecc384:aes256cfb`, `rsa2048:aes256cfb`, `ecc256:aes256cfb`; fallback `sha256` (`ecc256` / `rsa2048`) when not in CNSA-only mode | Local TPM 2.0 storage primary parent for sealing a random 256-bit KEK (`TPM2_Create`/`TPM2_Load`/`TPM2_Unseal` via `tpm2-tools`) | `src/suite.mjs` (`TPM_PARENT_PROFILES`), orchestrated in `src/hwkey.mjs` | Child private blobs are symmetrically wrapped by the TPM parent's internal `seedValue` (AES-256-CFB + HMAC), not asymmetric encryption. CNSA-only mode restricts parent hashes to `sha384`. |
-| **Keccak-256** *(EVM interop only)* | Original Keccak padding (Ethereum), not FIPS 202 SHA3-256; OpenSSL 3.2+ `keccak-256` | EIP-712 type hashes, domain separator and intent digest, and the on-chain `pqAttestation = keccak256(canonical(signed ML-DSA-87 doc))` for the ERC-3643 agent gateway (`agent/erc3643.mjs`) | `src/suite.mjs` (`EVM_HASH`, `keccak256`) | **Not a CNSA 2.0 algorithm and not a KEYflower security primitive.** Nothing KEYflower encrypts, derives or signs for its own protocols depends on it; the PQ leg of an agent intent is the ML-DSA-87 signature. Unavailable under a FIPS-only OpenSSL provider, where `kf erc3643` fails closed with a clear error. |
+| **Keccak-256** *(EVM interop only)* | Original Keccak padding (Ethereum), not FIPS 202 SHA3-256; OpenSSL 3.2+ `keccak-256` | EIP-712 type hashes (`AgentIntent`, `GuardianApproval`), domain separator and digests, and the on-chain `pqAttestation` / `pqApprovalAttestation` = `keccak256(canonical(signed ML-DSA-87 doc))` for the ERC-3643 agent gateway (`agent/erc3643.mjs`) | `src/suite.mjs` (`EVM_HASH`, `keccak256`) | **Not a CNSA 2.0 algorithm and not a KEYflower security primitive.** Nothing KEYflower encrypts, derives or signs for its own protocols depends on it; the PQ leg of an agent intent or guardian approval is the ML-DSA-87 signature. Unavailable under a FIPS-only OpenSSL provider, where `kf erc3643` fails closed with a clear error. |
 | **CRC-32 (IEEE 802.3)** *(non-cryptographic)* | 32-bit polynomial `0xedb88320` | Browser pollination LT fountain codec reassembly/stop guard (`site/lib/fountain.mjs`) | `site/lib/fountain.mjs` | Not used for security. End-to-end authenticity of pollen grains is enforced by ML-DSA-87 signatures + out-of-band SHA-384 fingerprint confirmation. |
 | **RFC 3174 SHA-1 (pure JS)** *(non-cryptographic transport framing)* | Pure-JS SHA-1 mandated by RFC 6455 §1.3 | Computing `Sec-WebSocket-Accept` during WebSocket Upgrade framing (`computeWsAccept`) | `tunnel/ws-frame.mjs` | **Not used for confidentiality, integrity, or authentication.** Implemented in pure JS so `tunnel/ws-frame.mjs` never imports `node:crypto` and stays operational under OpenSSL FIPS providers that block SHA-1. All end-to-end security comes from ML-DSA-87 + ML-KEM-1024 + AES-256-GCM. |
 
@@ -65,7 +65,7 @@ mode or with `KEYFLOWER_REQUIRE_CNSA2=1`, suite **v1** is **refused everywhere**
 
 ## 3. Complete Domain-Separation Registry
 
-### 3.1 Signature Domains (ML-DSA-87, Suite v2 — 15 Disjoint Contexts)
+### 3.1 Signature Domains (ML-DSA-87, Suite v2 — 16 Disjoint Contexts)
 
 Every ML-DSA-87 signature signs `UTF-8("<prefix>\n" + <payload>)`. No prefix can
 collide with another.
@@ -87,6 +87,7 @@ collide with another.
 | `keyflower/v2/online-accept\n` | `canonical(body)` | `handshake.mjs` | Online PQ-AKE Phase 2 responder accept (`kf pair`) |
 | `keyflower/v2/online-confirm\n` | `canonical(body)` | `handshake.mjs` | Online PQ-AKE Phase 3 initiator confirm (`kf pair`) |
 | `keyflower/v2/erc3643-intent\n` | `canonical(body)` | `agent/erc3643.mjs` | ERC-3643 agent intent document (`kf erc3643`, `ERC3643-AGENT.md`) |
+| `keyflower/v2/erc3643-approval\n` | `canonical(body)` | `agent/erc3643.mjs` | ERC-3643 guardian PQ approval / veto document (`kf erc3643 approve`, `ERC3643-AGENT.md`) |
 
 ### 3.2 HKDF Info & Salt Domains
 

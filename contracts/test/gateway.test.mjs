@@ -12,8 +12,11 @@ import ganache from "ganache";
 import { ethers } from "ethers";
 import { plant } from "../../keyflower.mjs";
 import {
-  ACTIONS, INTENT_TYPEHASH, signAgentIntent, verifyAgentIntent, matchExecutedEvent, intentDigest,
+  ACTIONS, INTENT_TYPEHASH, APPROVAL_TYPEHASH, APPROVAL_BUNDLE_KIND,
+  signAgentIntent, verifyAgentIntent, matchExecutedEvent, intentDigest,
   domainSeparator, encodeSubmitCalldata, fingerprintToBytes16, evidenceDigest, attestationOf, preflight,
+  signGuardianApproval, verifyGuardianApproval, matchApprovalEvent,
+  encodeApprovePqCalldata, encodeVetoPqCalldata, encodeApproveBySigCalldata,
 } from "../../agent/erc3643.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -108,12 +111,19 @@ const eventArgs = (rc, name) => {
 section("1. Hash agreement: KEYflower JS ≡ Solidity ≡ ethers EIP-712");
 {
   check((await gateway.INTENT_TYPEHASH()) === INTENT_TYPEHASH, "INTENT_TYPEHASH matches");
+  check((await gateway.APPROVAL_TYPEHASH()) === APPROVAL_TYPEHASH, "APPROVAL_TYPEHASH matches");
   check((await gateway.domainSeparator()) === domainSeparator({ chainId, gateway: G }), "domain separator matches");
   const i = await intent("FREEZE_ADDRESS", { from: await addr(bob) });
   check((await gateway.intentDigest(i.tuple)) === i.digest, "intentDigest matches the contract");
   check(ethers.TypedDataEncoder.hash(i.typedData.domain, i.typedData.types, i.typedData.message) === i.digest, "intentDigest matches ethers TypedDataEncoder");
   check(ethers.recoverAddress(i.digest, i.sig).toLowerCase() === OP, "operator signature recovers to the registered operator");
   check(attestationOf(i.doc) === i.pqAttestation && i.tuple.pqAttestation === i.pqAttestation, "pqAttestation = keccak256(canonical PQ doc) and is inside the signed struct");
+  const gTmp = plant({ label: "g-hash-check" });
+  const ap0 = signGuardianApproval(gTmp, {
+    chainId, gateway: G, guardian: await addr(g1), intentId: i.digest, decision: "APPROVE", deadline: (await now()) + 600,
+  }, { reason: "hash vector check" });
+  check((await gateway.approvalDigest(ap0.typedData.message)) === ap0.digest, "approvalDigest matches the contract");
+  check(ethers.TypedDataEncoder.hash(ap0.typedData.domain, ap0.typedData.types, ap0.typedData.message) === ap0.digest, "approvalDigest matches ethers TypedDataEncoder");
 }
 
 // ----------------------------------------------------------------------- 2
@@ -523,6 +533,233 @@ section("9. Relayer CRL enforcement (live reload, fail-closed corrupt CRL, CLI)"
     "--rpc", "http://127.0.0.1:1", "--gateway", GW, "--expect", desk.fingerprint, "--outbox", outbox, "--crl", badCrl,
   ], { env: { ...process.env, OPERATOR_KEY: opKey.privateKey }, encoding: "utf8" });
   check(cliRun.status !== 0 && /invalid CRL/i.test(cliRun.stderr), "relay.mjs CLI fails fast on corrupt --crl");
+}
+
+// ----------------------------------------------------------------------- 10
+section("10. PQ-signed guardian approvals & vetoes (direct + EIP-712 relay + fail-closed)");
+{
+  const { relayApprovalBundle, deployGateway } = await import("../scripts/relay.mjs");
+  const { createRevocationCert, createCrl, importRevocation, saveCrl } = await import("../../identity.mjs");
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const tdir = mkdtempSync(join(tmpdir(), "kf-pq-guardian-"));
+  const crlPath = join(tdir, "revoked.json");
+
+  // Use dedicated wallets for guardians so they can also sign EIP-712 GuardianApproval.
+  const gw1 = ethers.Wallet.createRandom().connect(provider);
+  const gw2 = ethers.Wallet.createRandom().connect(provider);
+  const gw3 = ethers.Wallet.createRandom().connect(provider);
+  const gw4 = ethers.Wallet.createRandom().connect(provider);
+  for (const w of [gw1, gw2, gw3, gw4]) {
+    await (await deployer.sendTransaction({ to: w.address, value: ethers.parseEther("5") })).wait();
+  }
+  const gw = await deployGateway(deployer, {
+    governance: await gov.getAddress(),
+    guardians: [gw1.address, gw2.address, gw3.address],
+    threshold: 2,
+  });
+  const GW = (await gw.getAddress()).toLowerCase();
+  const tok = await deploy("MockERC3643Token", deployer);
+  const TK = (await tok.getAddress()).toLowerCase();
+  await (await tok.setVerified(await alice.getAddress(), true)).wait();
+  await (await tok.setVerified(await lender.getAddress(), true)).wait();
+  await (await tok.addAgent(await deployer.getAddress())).wait();
+  await (await tok.mint(await alice.getAddress(), 1000n)).wait();
+  await (await tok.addAgent(GW)).wait();
+  await (await tok.removeAgent(await deployer.getAddress())).wait();
+  await (await gw.connect(gov).setTokenAllowed(TK, true)).wait();
+
+  const opFl = plant({ label: "pq-ap-op" });
+  const opW = ethers.Wallet.createRandom().connect(provider);
+  const opSigned = signAgentIntent(opFl, { chainId, gateway: GW, token: TK, action: "PAUSE", nonce: 0, deadline: 1, operator: opW.address });
+  const opFpB16 = fingerprintToBytes16(opSigned.fingerprint);
+  await (await gw.connect(gov).setOperator(opW.address, opFpB16, bit("FORCED_TRANSFER", "MINT"), 0, 3600, 10, 5000n)).wait();
+
+  const gFl1 = plant({ label: "guardian-1" });
+  const gFl2 = plant({ label: "guardian-2" });
+  const gFl3 = plant({ label: "guardian-3" });
+  const gFp1 = signGuardianApproval(gFl1, { chainId, gateway: GW, guardian: gw1.address, intentId: opSigned.digest, decision: "APPROVE", deadline: 1 }).fingerprint;
+  const gFp2 = signGuardianApproval(gFl2, { chainId, gateway: GW, guardian: gw2.address, intentId: opSigned.digest, decision: "APPROVE", deadline: 1 }).fingerprint;
+  const gFp3 = signGuardianApproval(gFl3, { chainId, gateway: GW, guardian: gw3.address, intentId: opSigned.digest, decision: "APPROVE", deadline: 1 }).fingerprint;
+
+  // Disjointness between operator and guardian PQ fingerprints.
+  await reverts(gw.connect(gov).setGuardianPqIdentity.staticCall(gw1.address, opFpB16), "FingerprintInUse",
+    "binding an operator's PQ fingerprint to a guardian");
+  await (await gw.connect(gov).setGuardianPqIdentity(gw1.address, fingerprintToBytes16(gFp1))).wait();
+  await (await gw.connect(gov).setGuardianPqIdentity(gw2.address, fingerprintToBytes16(gFp2))).wait();
+  // Leave gw3 unbound temporarily to test GuardianPqNotBound.
+  await reverts(gw.connect(gov).setGuardianPqIdentity.staticCall(gw3.address, fingerprintToBytes16(gFp1)), "FingerprintInUse",
+    "binding one guardian's PQ fingerprint to a second guardian");
+  const opW2 = ethers.Wallet.createRandom().connect(provider);
+  await reverts(gw.connect(gov).setOperator.staticCall(opW2.address, fingerprintToBytes16(gFp1), bit("PAUSE"), 0, 3600, 5, 0n), "FingerprintInUse",
+    "binding a guardian's PQ fingerprint to an operator");
+
+  let opNonce = 0n;
+  const propose = async (action, extra) => {
+    const f = { chainId, gateway: GW, token: TK, action, operator: opW.address, nonce: opNonce++, deadline: (await now()) + 600, ...extra };
+    const s = signAgentIntent(opFl, f, { reason: `pq-approval ${action}` });
+    const sig = await opW.signTypedData(s.typedData.domain, s.typedData.types, s.typedData.message);
+    await (await gw.connect(relayer).submit(s.typedData.message, sig)).wait();
+    return s;
+  };
+  const makeApBundle = (fl, gWallet, intentId, decision = "APPROVE", reason = "approved after review", deadlineOffset = 600) =>
+    now().then((t) => {
+      const s = signGuardianApproval(fl, {
+        chainId, gateway: GW, guardian: gWallet.address, intentId, decision, deadline: t + deadlineOffset,
+      }, { reason });
+      return {
+        signed: s,
+        bundle: {
+          kind: APPROVAL_BUNDLE_KIND,
+          intentId: s.doc.intentId,
+          decision,
+          pqApprovalAttestation: s.pqApprovalAttestation,
+          approvalDigest: s.digest,
+          pqFingerprint: s.fingerprint,
+          doc: s.doc,
+          typedData: s.typedData,
+          directCalldata: s.directCalldata,
+        },
+      };
+    });
+  const gwEvent = (rc, name) => {
+    for (const log of rc.logs) {
+      try { const p = gw.interface.parseLog(log); if (p?.name === name) return Object.fromEntries(p.fragment.inputs.map((inp, i) => [inp.name, p.args[i]])); } catch {}
+    }
+    return null;
+  };
+
+  // Turn on mandatory PQ approvals.
+  await (await gw.connect(gov).setRequirePqApprovals(true)).wait();
+  const ft = await propose("FORCED_TRANSFER", { from: await addr(alice), to: await addr(lender), amount: 250 });
+
+  await reverts(gw.connect(gw1).approve.staticCall(ft.digest), "PqApprovalRequired",
+    "classical approve() when requirePqApprovals is enabled");
+  await reverts(gw.connect(gw3).approveWithPq.staticCall(ft.digest, `0x${"aa".repeat(32)}`), "GuardianPqNotBound",
+    "approveWithPq() from guardian with no bound PQ fingerprint");
+  await reverts(gw.connect(gw1).approveWithPq.staticCall(ft.digest, `0x${"00".repeat(32)}`), "MissingPqAttestation",
+    "approveWithPq() with zero attestation");
+
+  // Approval #1: direct PQ approval via relayApprovalBundle (mode: "direct"), tampering convenience calldata to prove it is ignored.
+  const ap1 = await makeApBundle(gFl1, gw1, ft.digest, "APPROVE", "credit desk verified shortfall");
+  const r1 = await relayApprovalBundle({ ...ap1.bundle, directCalldata: "0xdeadbeef" }, {
+    guardianSigner: gw1, gateway: GW, chainId, expectFingerprint: gFp1, mode: "direct", now: (await now()) * 1000,
+  });
+  const ev1 = gwEvent(r1.receipt, "IntentApproved");
+  check(ev1 !== null && matchApprovalEvent(r1.verified, ev1) === true,
+    "direct approveWithPq emits IntentApproved matching the ML-DSA-87 guardian doc (ignoring tampered directCalldata)");
+  check((await gw.approvalPqAttestation(ft.digest, gw1.address)) === ap1.signed.pqApprovalAttestation
+    && (await gw.approvalPqFingerprint(ft.digest, gw1.address)) === fingerprintToBytes16(gFp1),
+    "gateway stores guardian pqApprovalAttestation and pqFingerprint on-chain");
+
+  // Approval #2: gasless relayed EIP-712 approval via relayApprovalBundle (mode: "sig"), tampering typedData to prove rebuild.
+  const ap2 = await makeApBundle(gFl2, gw2, ft.digest, "APPROVE", "custodian confirmed cure elapsed");
+  const badTyped = { ...ap2.bundle.typedData, message: { ...ap2.bundle.typedData.message, decision: 1 } };
+  const r2 = await relayApprovalBundle({ ...ap2.bundle, typedData: badTyped }, {
+    guardianSigner: gw2, sender: relayer, gateway: GW, chainId, expectFingerprint: gFp2, mode: "sig", now: (await now()) * 1000,
+  });
+  const ev2 = gwEvent(r2.receipt, "IntentApproved");
+  check(ev2 !== null && matchApprovalEvent(r2.verified, ev2) === true && ev2.approvals === 2n,
+    "relayed approveBySig emits IntentApproved matching the ML-DSA-87 guardian doc (rebuilt EIP-712)");
+  check((await gw.getProposal(ft.digest)).pqApprovals === 2n, "proposal records 2 PQ approvals");
+
+  await reverts(gw.executeApproved.staticCall(ft.digest), "DelayNotElapsed", "PQ-approved value proposal still respects 1 h delay");
+  await warp(3601);
+  await (await gw.connect(relayer).executeApproved(ft.digest)).wait();
+  check((await tok.balanceOf(await lender.getAddress())) === 250n, "2-of-3 PQ-approved FORCED_TRANSFER executed after delay");
+
+  // Relayer refuses tampered guardian doc and wrong pinned fingerprint.
+  let errMsg = null;
+  try {
+    await relayApprovalBundle({ ...ap2.bundle, doc: { ...ap2.bundle.doc, reason: "altered" } }, {
+      guardianSigner: gw2, sender: relayer, gateway: GW, chainId, expectFingerprint: gFp2, now: (await now()) * 1000,
+    });
+  } catch (e) { errMsg = e.message; }
+  check(/signature is invalid/.test(errMsg ?? ""), "relayApprovalBundle refuses tampered guardian PQ doc");
+  errMsg = null;
+  try {
+    await relayApprovalBundle(ap2.bundle, {
+      guardianSigner: gw2, sender: relayer, gateway: GW, chainId, expectFingerprint: gFp1, now: (await now()) * 1000,
+    });
+  } catch (e) { errMsg = e.message; }
+  check(/expected/.test(errMsg ?? ""), "relayApprovalBundle refuses wrong pinned guardian fingerprint");
+
+  // Relayed PQ veto via approveBySig (decision = VETO) + plain emergency veto still works when requirePqApprovals is true.
+  const m1 = await propose("MINT", { to: await addr(alice), amount: 100 });
+  const v1 = await makeApBundle(gFl1, gw1, m1.digest, "VETO", "duplicate subscription order");
+  const rv1 = await relayApprovalBundle(v1.bundle, {
+    guardianSigner: gw1, sender: relayer, gateway: GW, chainId, expectFingerprint: gFp1, mode: "sig", now: (await now()) * 1000,
+  });
+  const evVeto = gwEvent(rv1.receipt, "IntentVetoed");
+  check(evVeto !== null && matchApprovalEvent(rv1.verified, evVeto) === true
+    && (await gw.vetoPqAttestation(m1.digest)) === v1.signed.pqApprovalAttestation
+    && (await gw.vetoPqFingerprint(m1.digest)) === fingerprintToBytes16(gFp1),
+    "relayed approveBySig(VETO) vetoes proposal and commits PQ veto attestation + fingerprint");
+
+  const m2 = await propose("MINT", { to: await addr(alice), amount: 50 });
+  await (await gw.connect(gw3).veto(m2.digest)).wait();
+  check((await gw.getProposal(m2.digest)).status === 3n, "emergency plain veto() still works without PQ binding even when requirePqApprovals is true");
+
+  // Expired approveBySig and invalid decision revert cleanly.
+  const m3 = await propose("MINT", { to: await addr(alice), amount: 75 });
+  const expiredAp = await makeApBundle(gFl1, gw1, m3.digest, "APPROVE", "stale", -10);
+  const expiredSig = await gw1.signTypedData(expiredAp.signed.typedData.domain, expiredAp.signed.typedData.types, expiredAp.signed.typedData.message);
+  await reverts(gw.connect(relayer).approveBySig.staticCall(expiredAp.signed.typedData.message, expiredSig), "ApprovalExpired",
+    "expired approveBySig");
+  await reverts(gw.connect(relayer).approveBySig.staticCall({ ...expiredAp.signed.typedData.message, decision: 2, deadline: (await now()) + 600 }, expiredSig), "InvalidDecision",
+    "out-of-range GuardianDecision in approveBySig");
+
+  // Switching requirePqApprovals ON mid-flight refuses proposals that only have classical approvals.
+  await (await gw.connect(gov).setGuardianPqIdentity(gw3.address, fingerprintToBytes16(gFp3))).wait();
+  await (await gw.connect(gov).setRequirePqApprovals(false)).wait();
+  const m4 = await propose("MINT", { to: await addr(alice), amount: 60 });
+  await (await gw.connect(gw1).approve(m4.digest)).wait(); // classical
+  const ap4_2 = await makeApBundle(gFl2, gw2, m4.digest, "APPROVE", "pq #1");
+  await (await gw.connect(gw2).approveWithPq(m4.digest, ap4_2.signed.pqApprovalAttestation)).wait(); // PQ #1 (total=2, pq=1)
+  await (await gw.connect(gov).setRequirePqApprovals(true)).wait();
+  await warp(3601);
+  await reverts(gw.executeApproved.staticCall(m4.digest), "PqApprovalRequired",
+    "enabling requirePqApprovals mid-flight blocks execution when pqApprovals < threshold");
+  const ap4_3 = await makeApBundle(gFl3, gw3, m4.digest, "APPROVE", "pq #2");
+  await (await gw.connect(gw3).approveWithPq(m4.digest, ap4_3.signed.pqApprovalAttestation)).wait(); // PQ #2 restarts delay
+  await reverts(gw.executeApproved.staticCall(m4.digest), "DelayNotElapsed",
+    "reaching PQ threshold restarts the value delay");
+  await warp(3601);
+  await (await gw.connect(relayer).executeApproved(m4.digest)).wait();
+  check((await tok.balanceOf(await alice.getAddress())) === 810n, "proposal executes once PQ approval threshold and delay are both met");
+
+  // Revoking a guardian's PQ identity fails closed both off-chain (CRL) and on-chain (revokePqIdentity).
+  const g1RevCert = createRevocationCert(gFl1, { reason: "compromised" });
+  saveCrl(crlPath, importRevocation(createCrl(), g1RevCert).crl);
+  const m5 = await propose("MINT", { to: await addr(alice), amount: 25 });
+  const ap5_1 = await makeApBundle(gFl1, gw1, m5.digest, "APPROVE", "post-compromise");
+  let gCrlErr = null;
+  try {
+    await relayApprovalBundle(ap5_1.bundle, {
+      guardianSigner: gw1, sender: relayer, gateway: GW, chainId, expectFingerprint: gFp1, crlPath, now: (await now()) * 1000,
+    });
+  } catch (e) { gCrlErr = e.message; }
+  check(/revoked/i.test(gCrlErr ?? ""), "relayApprovalBundle({ crlPath }) blocks CRL-revoked guardian before EVM signing");
+
+  await (await gw.connect(gw2).revokePqIdentity(fingerprintToBytes16(gFp1))).wait();
+  await reverts(gw.connect(gw1).approveWithPq.staticCall(m5.digest, ap5_1.signed.pqApprovalAttestation), "PqIdentityIsRevoked",
+    "revoked guardian calling approveWithPq");
+  const ap5Sig = await gw1.signTypedData(ap5_1.signed.typedData.domain, ap5_1.signed.typedData.types, ap5_1.signed.typedData.message);
+  await reverts(gw.connect(relayer).approveBySig.staticCall(ap5_1.signed.typedData.message, ap5Sig), "PqIdentityIsRevoked",
+    "revoked guardian relayed via approveBySig");
+  await (await gw.connect(gov).setRequirePqApprovals(false)).wait();
+  await reverts(gw.connect(gw1).approve.staticCall(m5.digest), "PqIdentityIsRevoked",
+    "revoked guardian calling classical approve()");
+  await reverts(gw.connect(gov).setGuardianPqIdentity.staticCall(gw3.address, fingerprintToBytes16(gFp1)), "PqIdentityIsRevoked",
+    "governance re-binding a revoked guardian PQ fingerprint");
+
+  // Removing an uncompromised guardian frees its PQ fingerprint for rotation to a new guardian EVM key.
+  await (await gw.connect(gov).setGuardian(gw4.address, true)).wait();
+  await (await gw.connect(gov).setGuardian(gw2.address, false)).wait();
+  check((await gw.guardianPqFingerprint(gw2.address)) === `0x${"00".repeat(16)}`, "removing a guardian clears its PQ binding");
+  await (await gw.connect(gov).setGuardianPqIdentity(gw4.address, fingerprintToBytes16(gFp2))).wait();
+  check((await gw.guardianOfFingerprint(fingerprintToBytes16(gFp2))).toLowerCase() === gw4.address.toLowerCase(),
+    "uncompromised guardian PQ fingerprint can be re-bound to rotated guardian wallet");
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -51,6 +51,10 @@ import {
 export const INTENT_KIND = "keyflower/erc3643-intent/v1";
 export const INTENT_PURPOSE = "erc3643-intent";
 export const INTENT_MAX_BYTES = 32 * 1024;
+export const APPROVAL_KIND = "keyflower/erc3643-approval/v1";
+export const APPROVAL_PURPOSE = "erc3643-approval";
+export const APPROVAL_MAX_BYTES = 32 * 1024;
+export const APPROVAL_BUNDLE_KIND = "keyflower/erc3643-approval-bundle/v1";
 export const MAX_REASON_LEN = 1024;
 export const MAX_EVIDENCE = 16;
 export const MAX_EVIDENCE_LABEL_LEN = 128;
@@ -79,8 +83,20 @@ const ACTION_BY_NAME = new Map(ACTIONS.map((a) => [a.name, a]));
 
 export const INTENT_TYPE_STRING =
   "AgentIntent(address token,uint8 action,address from,address to,uint256 amount,address onchainId,bytes32 pqAttestation,uint64 nonce,uint64 deadline)";
+export const APPROVAL_TYPE_STRING =
+  "GuardianApproval(bytes32 intentId,uint8 decision,bytes32 pqApprovalAttestation,uint64 deadline)";
 const DOMAIN_TYPE_STRING = "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)";
 export const SUBMIT_SIGNATURE = "submit((address,uint8,address,address,uint256,address,bytes32,uint64,uint64),bytes)";
+export const APPROVE_PQ_SIGNATURE = "approveWithPq(bytes32,bytes32)";
+export const VETO_PQ_SIGNATURE = "vetoWithPq(bytes32,bytes32)";
+export const APPROVE_BY_SIG_SIGNATURE = "approveBySig((bytes32,uint8,bytes32,uint64),bytes)";
+
+// Must match `enum GuardianDecision` in KeyflowerAgentGateway.sol, in order.
+export const GUARDIAN_DECISIONS = Object.freeze([
+  Object.freeze({ id: 0, name: "APPROVE" }),
+  Object.freeze({ id: 1, name: "VETO" }),
+]);
+const DECISION_BY_NAME = new Map(GUARDIAN_DECISIONS.map((d) => [d.name, d]));
 
 export const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
@@ -96,6 +112,10 @@ const BODY_KEYS = new Set([
   "v", "kind", "chainId", "gateway", "token", "action", "from", "to", "amount", "onchainId",
   "nonce", "deadline", "operator", "identity", "issuedAt", "reason", "evidence",
 ]);
+const APPROVAL_BODY_KEYS = new Set([
+  "v", "kind", "chainId", "gateway", "guardian", "intentId", "decision",
+  "deadline", "identity", "issuedAt", "reason", "evidence",
+]);
 
 // ---------------------------------------------------------------------------
 // small validators
@@ -105,6 +125,12 @@ export function actionByName(name) {
   const a = typeof name === "string" ? ACTION_BY_NAME.get(name.toUpperCase()) : (Number.isInteger(name) ? ACTIONS[name] : undefined);
   if (!a) throw new Error(`unknown ERC-3643 agent action "${name}" (allowed: ${ACTIONS.map((x) => x.name).join(", ")})`);
   return a;
+}
+
+export function decisionByName(name) {
+  const d = typeof name === "string" ? DECISION_BY_NAME.get(name.toUpperCase()) : (Number.isInteger(name) ? GUARDIAN_DECISIONS[name] : undefined);
+  if (!d) throw new Error(`unknown guardian decision "${name}" (allowed: ${GUARDIAN_DECISIONS.map((x) => x.name).join(", ")})`);
+  return d;
 }
 
 export function normalizeAddress(addr, field = "address") {
@@ -196,6 +222,7 @@ const hex = (buf) => `0x${Buffer.from(buf).toString("hex")}`;
 const kHex = (str) => keccak256(Buffer.from(str, "utf8")).toString("hex");
 
 export const INTENT_TYPEHASH = `0x${kHex(INTENT_TYPE_STRING)}`;
+export const APPROVAL_TYPEHASH = `0x${kHex(APPROVAL_TYPE_STRING)}`;
 const DOMAIN_TYPEHASH = kHex(DOMAIN_TYPE_STRING);
 
 export function domainSeparator({ chainId, gateway }) {
@@ -204,11 +231,15 @@ export function domainSeparator({ chainId, gateway }) {
   return hex(keccak256(Buffer.from(enc, "hex")));
 }
 
-function assertAttestation(pqAttestation) {
-  if (typeof pqAttestation !== "string" || !HEX32_RE.test(pqAttestation) || /^0x0{64}$/.test(pqAttestation)) {
-    throw new Error("pqAttestation must be a non-zero 0x-prefixed 32-byte lowercase hex string");
+function assertBytes32(val, field) {
+  if (typeof val !== "string" || !HEX32_RE.test(val) || /^0x0{64}$/.test(val)) {
+    throw new Error(`${field} must be a non-zero 0x-prefixed 32-byte lowercase hex string`);
   }
-  return pqAttestation;
+  return val;
+}
+
+function assertAttestation(pqAttestation) {
+  return assertBytes32(pqAttestation, "pqAttestation");
 }
 
 export function intentStructHash(intent, pqAttestation) {
@@ -275,10 +306,95 @@ export function fingerprintToBytes16(fp) {
 }
 
 // ---------------------------------------------------------------------------
+// PQ-signed guardian approvals (ML-DSA-87 + optional EIP-712 relay)
+// ---------------------------------------------------------------------------
+
+export function normalizeApprovalFields(fields) {
+  if (!isPlainObject(fields)) throw new TypeError("approval fields must be a plain object");
+  const decision = decisionByName(fields.decision ?? "APPROVE");
+  const out = {
+    chainId: normalizeUint(fields.chainId, "chainId", UINT256_MAX),
+    gateway: normalizeAddress(fields.gateway, "gateway"),
+    guardian: normalizeAddress(fields.guardian, "guardian"),
+    intentId: typeof fields.intentId === "string" ? fields.intentId.toLowerCase() : fields.intentId,
+    decision: decision.name,
+    deadline: normalizeUint(fields.deadline, "deadline", UINT64_MAX),
+  };
+  if (out.chainId === "0") throw new Error("chainId must be non-zero");
+  if (out.gateway === ZERO_ADDRESS || out.guardian === ZERO_ADDRESS) {
+    throw new Error("gateway and guardian must be non-zero addresses");
+  }
+  assertBytes32(out.intentId, "intentId");
+  return out;
+}
+
+export function approvalStructHash(approval, pqApprovalAttestation) {
+  const ap = normalizeApprovalFields(approval);
+  const enc = APPROVAL_TYPEHASH.slice(2) + ap.intentId.slice(2) + uintWord(decisionByName(ap.decision).id) +
+    assertBytes32(pqApprovalAttestation, "pqApprovalAttestation").slice(2) + uintWord(ap.deadline);
+  return hex(keccak256(Buffer.from(enc, "hex")));
+}
+
+export function approvalDigest(approval, pqApprovalAttestation) {
+  const ap = normalizeApprovalFields(approval);
+  const enc = `1901${domainSeparator(ap).slice(2)}${approvalStructHash(ap, pqApprovalAttestation).slice(2)}`;
+  return hex(keccak256(Buffer.from(enc, "hex")));
+}
+
+export function approvalTypedData(approval, pqApprovalAttestation) {
+  const ap = normalizeApprovalFields(approval);
+  return {
+    domain: { name: GATEWAY_NAME, version: GATEWAY_VERSION, chainId: ap.chainId, verifyingContract: ap.gateway },
+    types: {
+      GuardianApproval: [
+        { name: "intentId", type: "bytes32" },
+        { name: "decision", type: "uint8" },
+        { name: "pqApprovalAttestation", type: "bytes32" },
+        { name: "deadline", type: "uint64" },
+      ],
+    },
+    primaryType: "GuardianApproval",
+    message: {
+      intentId: ap.intentId,
+      decision: decisionByName(ap.decision).id,
+      pqApprovalAttestation: assertBytes32(pqApprovalAttestation, "pqApprovalAttestation"),
+      deadline: ap.deadline,
+    },
+  };
+}
+
+export function encodeApprovePqCalldata(intentId, pqApprovalAttestation) {
+  const id = assertBytes32(typeof intentId === "string" ? intentId.toLowerCase() : intentId, "intentId");
+  const att = assertBytes32(pqApprovalAttestation, "pqApprovalAttestation");
+  const selector = kHex(APPROVE_PQ_SIGNATURE).slice(0, 8);
+  return `0x${selector}${id.slice(2)}${att.slice(2)}`;
+}
+
+export function encodeVetoPqCalldata(intentId, pqVetoAttestation) {
+  const id = assertBytes32(typeof intentId === "string" ? intentId.toLowerCase() : intentId, "intentId");
+  const att = assertBytes32(pqVetoAttestation, "pqVetoAttestation");
+  const selector = kHex(VETO_PQ_SIGNATURE).slice(0, 8);
+  return `0x${selector}${id.slice(2)}${att.slice(2)}`;
+}
+
+export function encodeApproveBySigCalldata(approval, pqApprovalAttestation, ecdsaSig) {
+  const ap = normalizeApprovalFields(approval);
+  if (typeof ecdsaSig !== "string" || !SIG65_RE.test(ecdsaSig)) throw new Error("ecdsaSig must be a 0x-prefixed 65-byte hex signature");
+  const selector = kHex(APPROVE_BY_SIG_SIGNATURE).slice(0, 8);
+  const tuple = ap.intentId.slice(2) + uintWord(decisionByName(ap.decision).id) +
+    assertBytes32(pqApprovalAttestation, "pqApprovalAttestation").slice(2) + uintWord(ap.deadline);
+  const sigBytes = ecdsaSig.slice(2).toLowerCase();
+  const offset = uintWord(5 * 32); // 4 static tuple words + this offset word
+  const bytesPart = uintWord(65) + sigBytes.padEnd(Math.ceil(sigBytes.length / 64) * 64, "0");
+  return `0x${selector}${tuple}${offset}${bytesPart}`;
+}
+
+// ---------------------------------------------------------------------------
 // ML-DSA-87 intent documents
 // ---------------------------------------------------------------------------
 
 const intentMessage = (s, body) => Buffer.from(`${s.domain}/${INTENT_PURPOSE}\n${canonical(body)}`, "utf8");
+const approvalMessage = (s, body) => Buffer.from(`${s.domain}/${APPROVAL_PURPOSE}\n${canonical(body)}`, "utf8");
 
 function requireSigningFlower(flower) {
   if (!flower || typeof flower !== "object") throw new TypeError("intent signing requires a flower object");
@@ -431,6 +547,162 @@ export function matchExecutedEvent(verified, event) {
     }
     if (!eq(typeof event[k] === "bigint" ? event[k].toString() : event[k], want)) {
       throw new Error(`on-chain ${k} (${event[k]}) does not match the signed intent (${want})`);
+    }
+  }
+  return true;
+}
+
+// Sign a guardian approval or veto document with the guardian's ML-DSA-87 flower.
+// Returns the PQ document, its on-chain commitment (`pqApprovalAttestation`),
+// EIP-712 digest/typedData (for relayed `approveBySig`), and direct calldata
+// (for direct `approveWithPq` / `vetoWithPq`).
+export function signGuardianApproval(flower, fields, { reason, evidence, now = Date.now() } = {}) {
+  const s = requireSigningFlower(flower);
+  const ap = normalizeApprovalFields(fields);
+  const nowMs = now instanceof Date ? now.getTime() : now;
+  if (!Number.isFinite(nowMs)) throw new TypeError("now must be a finite timestamp");
+  const body = {
+    v: s.id,
+    kind: APPROVAL_KIND,
+    ...ap,
+    identity: flower.identity.pub,
+    issuedAt: new Date(nowMs).toISOString(),
+    reason: validateReason(reason),
+    evidence: validateEvidence(s, evidence),
+  };
+  assertNoForbiddenSecrets(body, { label: "guardian approval" });
+  const doc = { ...body, sig: signWire(s, flower.identity.priv, approvalMessage(s, body)) };
+  const bytes = Buffer.byteLength(JSON.stringify(doc), "utf8");
+  if (bytes > APPROVAL_MAX_BYTES) throw new RangeError(`guardian approval exceeds ${APPROVAL_MAX_BYTES} bytes (got ${bytes})`);
+  const pqApprovalAttestation = attestationOf(doc);
+  const directCalldata = ap.decision === "VETO"
+    ? encodeVetoPqCalldata(ap.intentId, pqApprovalAttestation)
+    : encodeApprovePqCalldata(ap.intentId, pqApprovalAttestation);
+  return {
+    doc,
+    pqApprovalAttestation,
+    digest: approvalDigest(ap, pqApprovalAttestation),
+    typedData: approvalTypedData(ap, pqApprovalAttestation),
+    directCalldata,
+    fingerprint: fingerprint(s, flower.identity.pub),
+  };
+}
+
+function coerceApprovalDoc(input) {
+  if (typeof input === "string" || Buffer.isBuffer(input) || input instanceof Uint8Array) {
+    return parseBoundedJson(input, { maxBytes: APPROVAL_MAX_BYTES, label: "guardian approval" });
+  }
+  if (!isPlainObject(input)) throw new TypeError("guardian approval must be a JSON string, Buffer or plain object");
+  assertNoProtoPollution(input, { label: "guardian approval" });
+  return JSON.parse(JSON.stringify(input));
+}
+
+// Strictly verify a PQ-signed guardian approval/veto document. Fails closed on
+// any unknown field, non-canonical value, invalid ML-DSA-87 signature, revoked
+// or unexpected signer, mismatched chain/gateway/guardian/intent/decision, or
+// expired deadline.
+export function verifyGuardianApproval(
+  input,
+  {
+    expectFingerprint = null,
+    expectIdentity = null,
+    isRevoked = null,
+    expectChainId = null,
+    expectGateway = null,
+    expectGuardian = null,
+    expectIntentId = null,
+    expectDecision = null,
+    requireUnexpired = false,
+    now = Date.now(),
+  } = {},
+) {
+  const doc = coerceApprovalDoc(input);
+  for (const k of Object.keys(doc)) {
+    if (k !== "sig" && !APPROVAL_BODY_KEYS.has(k)) throw new Error(`guardian approval has unknown field "${k}"`);
+  }
+  for (const k of APPROVAL_BODY_KEYS) if (!Object.hasOwn(doc, k)) throw new Error(`guardian approval is missing "${k}"`);
+  if (doc.kind !== APPROVAL_KIND) throw new Error(`unexpected guardian approval kind "${doc.kind}"`);
+  if (!Number.isInteger(doc.v)) throw new Error("guardian approval suite must be an integer");
+  const s = getSuite(doc.v);
+  if (!s.sig) throw new Error(`suite v${s.id} cannot sign guardian approvals`);
+  const { sig, ...body } = doc;
+  const ap = normalizeApprovalFields(body);
+  for (const k of Object.keys(ap)) if (ap[k] !== body[k]) throw new Error(`guardian approval field "${k}" is not in canonical form`);
+  if (validateReason(body.reason) !== body.reason) throw new Error("guardian approval reason is not canonical");
+  validateEvidence(s, body.evidence);
+  parseUtcIso(body.issuedAt, "issuedAt");
+  assertNoForbiddenSecrets(body, { label: "guardian approval" });
+
+  if (!verifyWire(s, body.identity, approvalMessage(s, body), sig)) {
+    throw new Error("guardian approval signature is invalid (tampered, corrupt, or wrong key type)");
+  }
+  const fp = fingerprint(s, body.identity);
+  if (typeof isRevoked === "function" && isRevoked(fp)) throw new Error(`guardian approval signer ${fp} is revoked`);
+  if (expectFingerprint != null && normalizeFingerprint(expectFingerprint) !== normalizeFingerprint(fp)) {
+    throw new Error(`guardian approval signer is ${fp}, expected ${expectFingerprint}`);
+  }
+  if (expectIdentity != null && body.identity !== expectIdentity) throw new Error("guardian approval signer does not match the pinned identity");
+  if (expectChainId != null && normalizeUint(expectChainId, "expectChainId", UINT256_MAX) !== ap.chainId) {
+    throw new Error(`guardian approval is for chain ${ap.chainId}, expected ${expectChainId}`);
+  }
+  if (expectGateway != null && normalizeAddress(expectGateway, "expectGateway") !== ap.gateway) {
+    throw new Error(`guardian approval is for gateway ${ap.gateway}, expected ${expectGateway}`);
+  }
+  if (expectGuardian != null && normalizeAddress(expectGuardian, "expectGuardian") !== ap.guardian) {
+    throw new Error(`guardian approval names guardian ${ap.guardian}, expected ${expectGuardian}`);
+  }
+  if (expectIntentId != null) {
+    const wantId = assertBytes32(typeof expectIntentId === "string" ? expectIntentId.toLowerCase() : expectIntentId, "expectIntentId");
+    if (wantId !== ap.intentId) throw new Error(`guardian approval is for intent ${ap.intentId}, expected ${wantId}`);
+  }
+  if (expectDecision != null && decisionByName(expectDecision).name !== ap.decision) {
+    throw new Error(`guardian approval decision is ${ap.decision}, expected ${decisionByName(expectDecision).name}`);
+  }
+  const nowSec = BigInt(Math.floor((now instanceof Date ? now.getTime() : now) / 1000));
+  if (requireUnexpired && nowSec > BigInt(ap.deadline)) throw new Error(`guardian approval deadline ${ap.deadline} has passed`);
+
+  const pqApprovalAttestation = attestationOf(doc);
+  return {
+    valid: true,
+    suite: s.id,
+    approval: ap,
+    decision: decisionByName(ap.decision),
+    fingerprint: fp,
+    identity: body.identity,
+    issuedAt: body.issuedAt,
+    reason: body.reason,
+    evidence: body.evidence,
+    pqApprovalAttestation,
+    digest: approvalDigest(ap, pqApprovalAttestation),
+  };
+}
+
+// Prove that an on-chain IntentApproved or IntentVetoed event matches a
+// verified PQ guardian approval document: same intentId, guardian, bound
+// PQ fingerprint, decision kind, and attestation hash.
+export function matchApprovalEvent(verified, event) {
+  if (!verified || verified.valid !== true || !verified.approval) throw new Error("pass the result of verifyGuardianApproval");
+  if (!isPlainObject(event)) throw new TypeError("event must be a plain object of decoded arguments");
+  const ap = verified.approval;
+  const eq = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+  const isVeto = ap.decision === "VETO";
+  if (isVeto && Object.hasOwn(event, "approvals")) {
+    throw new Error("cannot match a VETO document against an IntentApproved event");
+  }
+  if (!isVeto && Object.hasOwn(event, "pqVetoAttestation") && !Object.hasOwn(event, "pqApprovalAttestation")) {
+    throw new Error("cannot match an APPROVE document against an IntentVetoed event");
+  }
+  const attField = isVeto ? "pqVetoAttestation" : "pqApprovalAttestation";
+  const checks = [
+    [attField, verified.pqApprovalAttestation],
+    ["intentId", ap.intentId],
+    ["guardian", ap.guardian],
+    ["pqFingerprint", fingerprintToBytes16(verified.fingerprint)],
+  ];
+  for (const [k, want] of checks) {
+    if (!Object.hasOwn(event, k)) throw new Error(`event is missing "${k}"`);
+    if (!eq(typeof event[k] === "bigint" ? event[k].toString() : event[k], want)) {
+      throw new Error(`on-chain ${k} (${event[k]}) does not match the signed guardian approval (${want})`);
     }
   }
   return true;

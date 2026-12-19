@@ -46,7 +46,7 @@ Each milestone is one PR with its own tests, kept green alongside `npm test`, `t
 - **Done when:** all existing ERC-3643 suites pass unchanged (70 / 53) and the shared core has its own vectors.
 
 ### M1: Spend intents + local policy (JS only, zero-dep)
-- New intent kind `keyflower/agent-spend/v1` (16th ML-DSA-87 domain, registered in `CRYPTO-INVENTORY.md`).
+- New intent kind `keyflower/agent-spend/v1` (17th ML-DSA-87 domain, registered in `CRYPTO-INVENTORY.md`).
 - Actions: `PAY` (native coin), `TRANSFER` (ERC-20, e.g. a stablecoin), `CALL` (allowlisted contract + function selector, with a calldata hash).
 - Policy schema: per-asset per-tx cap, per-window cap, payee allowlist, call allowlist, expiry, mandatory reason.
 - **Done when:** vectors are pinned from ethers, preflight refuses every out-of-policy case, and the tests are in `npm test`.
@@ -63,8 +63,7 @@ Each milestone is one PR with its own tests, kept green alongside `npm test`, `t
 - **Done when:** a full-pipeline test (agent → tunnel → desk → relayer → module → balance change) passes.
 
 ### M4: Owner approvals over the tunnel (PQ-signed)
-- Over-limit proposals reach the owner as KEYflower messages; the owner approves with a PQ signature over the intent id (`kf id sign`), committed with the approval.
-- This also delivers ERC-3643 roadmap item 1 (PQ-signed guardian approvals), so build it once for both.
+- Over-limit proposals reach the owner as KEYflower messages; the owner approves with a PQ signature over the intent id (reusing the `erc3643-approval` PQ approval pattern shipped for ERC-3643 roadmap item 1).
 - **Done when:** an approval without a valid PQ signature from a pinned owner is rejected, and the CLI approve/deny flow works end to end.
 
 ### M5: Testnet pilot

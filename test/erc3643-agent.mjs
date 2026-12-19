@@ -13,9 +13,12 @@ import { plant, identityFingerprint } from "../keyflower.mjs";
 import { keccak256 } from "../src/suite.mjs";
 import { createMcpPolicy } from "../tunnel/mcp-policy.mjs";
 import {
-  ACTIONS, INTENT_TYPEHASH, domainSeparator, intentDigest, encodeSubmitCalldata, signAgentIntent,
-  verifyAgentIntent, matchExecutedEvent, preflight, attestationOf, fingerprintToBytes16, evidenceDigest,
+  ACTIONS, GUARDIAN_DECISIONS, INTENT_TYPEHASH, APPROVAL_TYPEHASH, APPROVAL_BUNDLE_KIND,
+  domainSeparator, intentDigest, encodeSubmitCalldata, signAgentIntent, verifyAgentIntent,
+  matchExecutedEvent, preflight, attestationOf, fingerprintToBytes16, evidenceDigest,
   normalizeIntentFields, intentTypedData, ZERO_ADDRESS,
+  approvalDigest, approvalTypedData, encodeApprovePqCalldata, encodeVetoPqCalldata,
+  encodeApproveBySigCalldata, signGuardianApproval, verifyGuardianApproval, matchApprovalEvent,
 } from "../agent/erc3643.mjs";
 import { createIntentDesk, deskTools, handleRpc } from "../agent/erc3643-mcp.mjs";
 
@@ -46,6 +49,21 @@ section("1. Keccak-256 + EIP-712 + calldata vectors (independent: ethers v6)");
     "submit() calldata is byte-identical to ethers Interface.encodeFunctionData");
   check(INTENT_TYPEHASH === `0x${keccak256(Buffer.from("AgentIntent(address token,uint8 action,address from,address to,uint256 amount,address onchainId,bytes32 pqAttestation,uint64 nonce,uint64 deadline)")).toString("hex")}`, "INTENT_TYPEHASH");
   check(intentTypedData(v, att).message.action === 6 && ACTIONS.length === 10 && ACTIONS.every((a, i) => a.id === i), "action ids are the Solidity enum order");
+
+  // GuardianApproval EIP-712 + calldata vectors (independent: ethers v6)
+  const ap = {
+    chainId: 43113, gateway: A(1), guardian: A(8),
+    intentId: "0x4b2333876d60d18f9d146009abac8a449e66c92aa1404f228b043f9549dd7249",
+    decision: "APPROVE", deadline: 1_800_000_000,
+  };
+  const apAtt = `0x${"cd".repeat(32)}`;
+  const apSig = `0x${"33".repeat(32)}${"44".repeat(32)}1c`;
+  check(APPROVAL_TYPEHASH === `0x${keccak256(Buffer.from("GuardianApproval(bytes32 intentId,uint8 decision,bytes32 pqApprovalAttestation,uint64 deadline)")).toString("hex")}`, "APPROVAL_TYPEHASH");
+  check(approvalDigest(ap, apAtt) === "0x14b07949ee6c2ca0405e461f183f667fe9c0b7aa3c9f11fbfe72cb7b5be2aa2a", "EIP-712 GuardianApproval digest vector");
+  check(encodeApprovePqCalldata(ap.intentId, apAtt) === "0x5399e00d4b2333876d60d18f9d146009abac8a449e66c92aa1404f228b043f9549dd7249cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd", "approveWithPq() calldata matches ethers");
+  check(encodeVetoPqCalldata(ap.intentId, apAtt) === "0xf6837c754b2333876d60d18f9d146009abac8a449e66c92aa1404f228b043f9549dd7249cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd", "vetoWithPq() calldata matches ethers");
+  check(encodeApproveBySigCalldata(ap, apAtt, apSig) === "0x22a266c24b2333876d60d18f9d146009abac8a449e66c92aa1404f228b043f9549dd72490000000000000000000000000000000000000000000000000000000000000000cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd000000000000000000000000000000000000000000000000000000006b49d20000000000000000000000000000000000000000000000000000000000000000a00000000000000000000000000000000000000000000000000000000000000041333333333333333333333333333333333333333333333333333333333333333344444444444444444444444444444444444444444444444444444444444444441c00000000000000000000000000000000000000000000000000000000000000", "approveBySig() calldata matches ethers");
+  check(approvalTypedData(ap, apAtt).message.decision === 0 && GUARDIAN_DECISIONS.length === 2 && GUARDIAN_DECISIONS.every((d, i) => d.id === i), "guardian decision ids match Solidity enum order");
 }
 
 // ---------------------------------------------------------------------------
@@ -208,6 +226,119 @@ section("7. CLI: kf erc3643 info | prepare | verify | serve (stdio MCP)");
   check(byId[2]?.result?.tools?.length === ACTIONS.length + 2, "MCP tools/list");
   const call = byId[3]?.result;
   check(call?.isError === false && call.structuredContent?.doc?.action === "PAUSE" && readdirSync(join(dir, "mcp-outbox")).length === 1, "MCP tools/call signs a PAUSE intent into the outbox");
+}
+
+// ---------------------------------------------------------------------------
+section("8. PQ-signed guardian approvals & vetoes (ML-DSA-87 + event matching)");
+{
+  const gFlower = plant({ label: "guardian-1" });
+  const gFp = identityFingerprint(gFlower);
+  const ev = evidenceDigest("compliance review ticket #901");
+  const signedAp = signGuardianApproval(
+    gFlower,
+    { chainId: 43113, gateway: A(1), guardian: A(8), intentId: signed.digest, decision: "APPROVE", deadline: 4_000_000_000 },
+    { reason: "Verified margin call cure elapsed", evidence: [{ label: "ticket", digest: ev }], now: Date.UTC(2026, 11, 18) },
+  );
+  check(signedAp.fingerprint === gFp && signedAp.pqApprovalAttestation === attestationOf(signedAp.doc), "guardian approval attestation commits to canonical signed doc");
+  check(signedAp.directCalldata.startsWith("0x5399e00d"), "directCalldata encodes approveWithPq for APPROVE");
+  const va = verifyGuardianApproval(JSON.stringify(signedAp.doc), {
+    expectFingerprint: gFp, expectChainId: 43113, expectGateway: A(1), expectGuardian: A(8), expectIntentId: signed.digest, expectDecision: "APPROVE",
+  });
+  check(va.valid && va.digest === signedAp.digest && va.evidence[0].digest === ev, "guardian approval verifies with all pins");
+  throws(() => verifyGuardianApproval({ ...signedAp.doc, decision: "VETO" }), /signature is invalid/, "flipping APPROVE to VETO breaks ML-DSA-87 signature");
+  throws(() => verifyGuardianApproval({ ...signedAp.doc, decision: "approve" }), /canonical form/, "non-canonical decision casing refused");
+  throws(() => verifyGuardianApproval({ ...signedAp.doc, extra: 1 }), /unknown field/, "unknown field in approval refused");
+  throws(() => verifyGuardianApproval(signedAp.doc, { isRevoked: (fp) => fp === gFp }), /revoked/, "CRL-revoked guardian signer refused");
+  throws(() => verifyGuardianApproval(signedAp.doc, { requireUnexpired: true, now: 4_000_000_001_000 }), /deadline/, "expired guardian approval refused");
+  throws(() => verifyGuardianApproval(signed.doc), /unknown field|missing|kind/, "operator intent doc cannot verify as guardian approval");
+  throws(() => verifyAgentIntent(signedAp.doc), /unknown field|missing|kind/, "guardian approval doc cannot verify as operator intent");
+
+  const apEv = {
+    intentId: signed.digest, guardian: A(8), pqFingerprint: fingerprintToBytes16(gFp),
+    pqApprovalAttestation: signedAp.pqApprovalAttestation, approvals: 1n,
+  };
+  check(matchApprovalEvent(va, apEv) === true, "IntentApproved event matches verified PQ guardian approval");
+  throws(() => matchApprovalEvent(va, { ...apEv, pqApprovalAttestation: `0x${"00".repeat(31)}01` }), /pqApprovalAttestation/, "swapped approval attestation detected");
+  throws(() => matchApprovalEvent(va, { ...apEv, pqFingerprint: fingerprintToBytes16(FP) }), /pqFingerprint/, "mismatched guardian PQ fingerprint detected");
+
+  const signedVeto = signGuardianApproval(
+    gFlower,
+    { chainId: 43113, gateway: A(1), guardian: A(8), intentId: signed.digest, decision: "VETO", deadline: 4_000_000_000 },
+    { reason: "False positive screening hit confirmed", now: Date.UTC(2026, 11, 18) },
+  );
+  check(signedVeto.directCalldata.startsWith("0xf6837c75"), "directCalldata encodes vetoWithPq for VETO");
+  const vv = verifyGuardianApproval(signedVeto.doc, { expectFingerprint: gFp, expectDecision: "VETO" });
+  const vetoEv = {
+    intentId: signed.digest, guardian: A(8), pqFingerprint: fingerprintToBytes16(gFp),
+    pqVetoAttestation: signedVeto.pqApprovalAttestation,
+  };
+  check(matchApprovalEvent(vv, vetoEv) === true, "IntentVetoed event matches verified PQ guardian veto");
+  throws(() => matchApprovalEvent(vv, apEv), /VETO.*IntentApproved/, "VETO doc cannot match an IntentApproved event");
+  throws(() => matchApprovalEvent(va, vetoEv), /APPROVE.*IntentVetoed/, "APPROVE doc cannot match an IntentVetoed event");
+}
+
+// ---------------------------------------------------------------------------
+section("9. CLI: kf erc3643 approve | verify-approval");
+{
+  const env = { ...process.env, KEYFLOWER_PASSPHRASE: "erc3643 test passphrase", KEYFLOWER_HOME: dir };
+  const kf = (...args) => spawnSync(process.execPath, [CLI, ...args], { env, encoding: "utf8" });
+  const opFile = join(dir, "op.flower");
+  const gFile = join(dir, "guardian.flower");
+  check(kf("plant", "-f", gFile, "--label", "guardian").status === 0, "kf plant guardian flower");
+  const gInfo = JSON.parse(kf("erc3643", "info", "-f", gFile, "--json").stdout || "{}");
+  check(/^0x[0-9a-f]{32}$/.test(gInfo.pqFingerprintBytes16) && gInfo.approvalTypehash === APPROVAL_TYPEHASH, "kf erc3643 info outputs guardian bytes16 + approvalTypehash");
+
+  const prep = kf("erc3643", "prepare", "forced_transfer", "-f", opFile, "--chain-id", "43113", "--gateway", A(1), "--operator", A(5),
+    "--token", A(2), "--from", A(3), "--to", A(4), "--amount", "500", "--reason", "margin shortfall", "--json");
+  const intentBundle = JSON.parse(prep.stdout || "{}");
+  const apPath = join(dir, "g1-approve.json");
+  const evFile = join(dir, "ticket.txt");
+  writeFileSync(evFile, "credit committee sign-off");
+  const app = kf("erc3643", "approve", intentBundle.bundlePath, "-f", gFile, "--guardian", A(8),
+    "--reason", "committee approved", "--evidence", `ticket=${evFile}`, "-o", apPath, "--json");
+  const apBundle = JSON.parse(app.stdout || "{}");
+  check(app.status === 0 && apBundle.kind === APPROVAL_BUNDLE_KIND && apBundle.intentId === intentBundle.intentId && apBundle.decision === "APPROVE",
+    "kf erc3643 approve verifies intent bundle and writes PQ approval bundle");
+
+  const gFpHex = gInfo.pqFingerprintBytes16.slice(2);
+  const verAp = kf("erc3643", "verify-approval", apPath, "--expect", gFpHex, "--chain-id", "43113", "--gateway", A(1),
+    "--guardian", A(8), "--intent-id", intentBundle.intentId, "--decision", "APPROVE",
+    "--sig", `0x${"33".repeat(32)}${"44".repeat(32)}1c`, "--json");
+  const vao = JSON.parse(verAp.stdout || "{}");
+  check(verAp.status === 0 && vao.valid && vao.directCalldata?.startsWith("0x5399e00d") && vao.approveBySigCalldata?.startsWith("0x22a266c2"),
+    "kf erc3643 verify-approval (pinned) + direct & approveBySig calldata");
+
+  const evApPath = join(dir, "ap-event.json");
+  writeFileSync(evApPath, JSON.stringify({
+    intentId: intentBundle.intentId, guardian: A(8), pqFingerprint: gInfo.pqFingerprintBytes16,
+    pqApprovalAttestation: apBundle.pqApprovalAttestation, approvals: "1",
+  }));
+  check(kf("erc3643", "verify-approval", apPath, "--event", evApPath, "--json").status === 0,
+    "kf erc3643 verify-approval --event proves on-chain IntentApproved log");
+
+  const vetoPath = join(dir, "g1-veto.json");
+  const vetoRun = kf("erc3643", "approve", intentBundle.bundlePath, "-f", gFile, "--guardian", A(8),
+    "--veto", "--reason", "borrower cured shortfall", "-o", vetoPath, "--json");
+  const vetoBundle = JSON.parse(vetoRun.stdout || "{}");
+  check(vetoRun.status === 0 && vetoBundle.decision === "VETO" && vetoBundle.directCalldata?.startsWith("0xf6837c75"),
+    "kf erc3643 approve --veto signs PQ veto bundle");
+  check(kf("erc3643", "verify-approval", vetoPath, "--event", evApPath).status !== 0,
+    "kf erc3643 verify-approval refuses VETO against IntentApproved event");
+
+  const badIntent = join(dir, "bad-intent.json");
+  writeFileSync(badIntent, JSON.stringify({ ...intentBundle, doc: { ...intentBundle.doc, amount: "999999" } }));
+  check(kf("erc3643", "approve", badIntent, "-f", gFile, "--guardian", A(8), "--reason", "blind?").status !== 0,
+    "kf erc3643 approve refuses tampered intent bundle before signing");
+
+  // Revoking guardian in local CRL blocks kf erc3643 approve and verify-approval
+  const gRevCrl = join(dir, "guardian-revoked.json");
+  const revCert = join(dir, "g-revoke.json");
+  check(kf("id", "revoke", "-f", gFile, "--reason", "compromised", "-o", revCert).status === 0, "kf id revoke guardian");
+  check(kf("id", "crl", "import", revCert, "--crl", gRevCrl).status === 0, "kf id crl import guardian revocation");
+  check(kf("erc3643", "approve", intentBundle.bundlePath, "-f", gFile, "--guardian", A(8), "--crl", gRevCrl).status !== 0,
+    "kf erc3643 approve refuses when guardian is revoked in CRL");
+  check(kf("erc3643", "verify-approval", apPath, "--crl", gRevCrl).status !== 0,
+    "kf erc3643 verify-approval refuses revoked guardian signer");
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
