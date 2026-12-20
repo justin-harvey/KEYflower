@@ -231,7 +231,7 @@ try {
   console.log("\n1c. Phone layout (390px): no sideways scroll, one-row masthead");
   {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    for (const file of ["index.html", "agents.html", "identity.html", "files.html", "bouquet.html", "garden.html", "pollinate.html", "agent-gateway.html"]) {
+    for (const file of ["index.html", "agents.html", "identity.html", "files.html", "bouquet.html", "garden.html", "pollinate.html", "agent-gateway.html", "agent-wallet.html"]) {
       const page = await ctx.newPage();
       await page.route(/cdn\.jsdelivr\.net/, (r) => r.abort());
       await page.goto(`http://localhost:${PORT}/${file}`, { waitUntil: "domcontentloaded" });
@@ -458,6 +458,23 @@ try {
     check("agent-gateway.html is noindex while the module is a preview", g.noindex);
     check("agent-gateway.html has all sections", g.sections);
     check("agent-gateway.html had zero JS/console errors", errors.length === 0, errors.join("; "));
+    await page.close();
+  }
+  // --- 6. agent-wallet.html (Agent Wallet planned module) -------------------
+  console.log("\n6. site/agent-wallet.html (Agent Wallet planned module)");
+  {
+    const { page, errors } = await openCleanPage("agent-wallet.html");
+    const w = await page.evaluate(() => ({
+      hasEmDash: document.body.innerText.includes("—") || [...document.querySelectorAll(".term[data-tip]")].some((el) => (el.getAttribute("data-tip") || "").includes("—")),
+      count: document.querySelectorAll(".term[data-tip]").length,
+      noindex: document.querySelector('meta[name="robots"]')?.content === "noindex",
+      sections: ["problem", "tiers", "how", "safety", "uses", "isnt", "honest", "roadmap"].every((id) => document.getElementById(id)),
+    }));
+    check("agent-wallet.html has zero em dashes (body + tooltips)", !w.hasEmDash);
+    check("agent-wallet.html includes glossary tooltips", w.count >= 6, `count=${w.count}`);
+    check("agent-wallet.html is noindex while the module is planned", w.noindex);
+    check("agent-wallet.html has all sections", w.sections);
+    check("agent-wallet.html had zero JS/console errors", errors.length === 0, errors.join("; "));
     await page.close();
   }
 } finally {
