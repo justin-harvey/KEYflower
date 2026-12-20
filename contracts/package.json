@@ -6,9 +6,13 @@
   "license": "MIT",
   "scripts": {
     "build": "node scripts/compile.mjs",
-    "test": "node scripts/compile.mjs && node test/gateway.test.mjs"
+    "test:gateway": "node scripts/compile.mjs && node test/gateway.test.mjs",
+    "test:trex": "node scripts/compile.mjs && node test/trex-integration.test.mjs",
+    "test": "node scripts/compile.mjs && node test/gateway.test.mjs && node test/trex-integration.test.mjs"
   },
   "devDependencies": {
+    "@onchain-id/solidity": "^2.2.1",
+    "@tokenysolutions/t-rex": "^4.1.6",
     "ethers": "^6.13.0",
     "ganache": "^7.9.2",
     "solc": "0.8.24"

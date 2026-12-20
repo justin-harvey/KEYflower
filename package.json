@@ -83,6 +83,7 @@
     "contracts/scripts/",
     "contracts/package.json",
     "contracts/README.md",
+    "contracts/FUJI-RUNBOOK.md",
     "src/",
     "tunnel/",
     "relay/",
@@ -136,6 +137,7 @@
     "bench": "node bench/run.mjs",
     "bench:quick": "node bench/run.mjs --quick --check",
     "test:erc3643": "node test/erc3643-agent.mjs",
-    "test:erc3643-evm": "cd contracts && npm install --no-audit --no-fund && npm test"
+    "test:erc3643-evm": "cd contracts && npm install --no-audit --no-fund && npm test",
+    "test:erc3643-trex": "cd contracts && npm install --no-audit --no-fund && npm run test:trex"
   }
 }

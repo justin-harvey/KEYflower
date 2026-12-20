@@ -203,7 +203,7 @@
         <ul>
           <li><b>On-chain authorization is still classical.</b> The blockchain checks an ordinary ECDSA signature. The post-quantum part is an audit-grade commitment and an off-chain gate, not on-chain post-quantum security.</li>
           <li><b>Unaudited.</b> The gateway contract has not had a third-party review. Don't put real value behind it before one.</li>
-          <li><b>Tested against a mock token</b> on a local chain. It has not yet run against Tokeny's T-REX contracts or a live Avalanche network.</li>
+          <li><b>Tested against real Tokeny T-REX v4.1.6 + ONCHAINID v2.2.1</b> (including <code>SupplyLimitModule</code>, <code>CountryAllowModule</code>, signed KYC claims, and wallet recovery) on a local EVM configured for Avalanche Fuji (<code>chainId 43113</code>), with reproducible Fuji deployment &amp; verification tooling (<code>contracts/FUJI-RUNBOOK.md</code>). Live mainnet deployment still requires an independent audit.</li>
           <li><b>Post-quantum guardian approvals are opt-in by default.</b> Governance binds each guardian's KEYflower fingerprint with <code>setGuardianPqIdentity</code> and turns on <code>setRequirePqApprovals(true)</code> to require ML-DSA-87-attested approvals on-chain (<code>approveWithPq</code> / <code>approveBySig</code>, supporting both EOA guardians and ERC-1271 Safe multisigs).</li>
         </ul>
       </div>
