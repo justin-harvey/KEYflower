@@ -1,12 +1,20 @@
 # KEYflower Agent Wallet: spend-limited agents (milestone plan)
 
-_Status: PLAN, nothing built. Drafted 2026-12-18._
+_Status: M0 complete (2026-12-20); ready for M1._
 
 ## The idea in one line
 
-**You keep the wallet. Your agent gets a leash.** An AI agent you talk to over a KEYflower tunnel can pay, transfer and (optionally) trade from a smart account you own. It can only do that within limits the account itself enforces, and it never holds a key that can exceed them.
+**You keep the wallet. Your agent gets a leash.** An AI agent you talk to over a KEYflower tunnel can pay and transfer from an ERC-4337 / ERC-7579 smart account you own. It can only do that within limits the account's session-key module enforces on-chain, and it never holds a key that can exceed them.
 
-This is the "trade or pay for me" feature that the ERC-3643 gateway is deliberately *not* (see `ERC3643-AGENT.md`). The gateway lets agents perform admin and compliance actions on someone else's regulated token. The wallet lets an agent spend **your own** funds under **your own** rules.
+This is the "pay or transfer for me" feature that the ERC-3643 gateway is deliberately *not* (see `ERC3643-AGENT.md`). The gateway lets agents perform admin and compliance actions on someone else's regulated token. The wallet lets an agent spend **your own** funds under **your own** rules.
+
+## Locked M0 decisions (2026-12-20)
+
+1. **Account base:** **ERC-4337 / ERC-7579 session-key module** (`KeyflowerSpendModule`) — portable across ERC-7579 smart accounts (Safe7579, Kernel, Nexus, etc.) via standard validator/executor module interfaces (`IERC7579Module`, `IERC7579Validator`, `IERC7579Executor`) and ERC-4337 `EntryPoint` v0.7 `UserOperation` validation.
+2. **First testnet:** **Avalanche Fuji** (`chainId: 43113`), matching the ERC-3643 gateway and `contracts/FUJI-RUNBOOK.md`.
+3. **First assets:** Native coin (AVAX) + one testnet ERC-20 stablecoin only.
+4. **Packaging:** Ship inside `keyflower` under `agent/` (zero-dependency JS core + `kf wallet` CLI; dev-only Solidity/EVM tooling under `contracts/`).
+5. **M6 (trading adapter):** **Deferred out of v1.** Payments (`PAY` / `TRANSFER` / `CALL`) are the complete v1 scope.
 
 ## What already exists (reuse, don't rebuild)
 
@@ -15,9 +23,9 @@ This is the "trade or pay for me" feature that the ERC-3643 gateway is deliberat
 | Talk to the agent securely, from anywhere | Tunnels + MCP over tunnel: ML-KEM-1024 ratchet, pinned ML-DSA-87 peers, blind relay |
 | Limit which tools the agent may call | `tunnel/mcp-policy.mjs` deny-by-default allowlist |
 | Agent identity with rotation and revocation | ID1 to ID5 (`identity.mjs`) |
-| "Agent signs an intent with a reason, policy checks it, chain enforces it" | `agent/erc3643.mjs`: EIP-712 encoder, ML-DSA-87 intent docs, `pqAttestation`, preflight, intent desk, PQ-gated relayer |
+| "Agent signs an intent with a reason, policy checks it, chain enforces it" | `agent/intent-core.mjs` + `agent/erc3643.mjs`: generic EIP-712 encoder, ML-DSA-87 doc sign/verify, `pqAttestation`, event matching, PQ-gated relayer |
 
-What's missing is the wallet side: a smart-account module that enforces spending limits on-chain, plus an approval flow for anything over the limit.
+What's missing is the wallet side: spend-intent schemas, an ERC-4337 / ERC-7579 spend module enforcing limits on-chain, and an owner approval flow for anything over the limit.
 
 ## Design sketch
 
@@ -26,24 +34,25 @@ What's missing is the wallet side: a smart-account module that enforces spending
     │                                                                         │
     │ owns                                                                    │ signs ML-DSA-87 spend intent
     ▼                                                                         ▼
- Safe smart account ── module ──►  KeyflowerSpendModule  ◄── relayer (PQ gate, rebuilds EIP-712)
-                                     per agent: PQ fingerprint, assets, caps per tx / per window,
-                                     payee allowlist, call allowlist (target + selector), expiry,
-                                     nonces; over-limit → owner approval; owner revokes instantly
+ ERC-7579 smart account ◄── validator/executor ──  KeyflowerSpendModule  ◄── relayer / bundler (PQ gate, rebuilds EIP-712)
+   (via ERC-4337 EntryPoint v0.7)                    per agent: PQ fingerprint, session key, assets,
+                                                     caps per tx / per window, payee allowlist,
+                                                     call allowlist (target + selector), expiry,
+                                                     nonces; over-limit → owner approval; instant revoke
 ```
 
-- **Within limits:** executes immediately (that's the point of an agent paying for you).
-- **Over a limit or to a new payee:** becomes a proposal that the owner approves, ideally with a PQ-signed approval sent back over the tunnel.
-- **Kill switches:** the owner (or any listed guardian) can suspend the agent, revoke its PQ fingerprint, or remove the module. The Safe's own owners always stay in full control.
+- **Within limits:** validates as an ERC-7579 session key and executes immediately (that's the point of an agent paying for you).
+- **Over a limit or to a new payee:** becomes a write-once proposal that the owner approves, with a PQ-signed approval sent back over the KEYflower tunnel.
+- **Kill switches:** the account owner (or any listed guardian) can suspend the agent, revoke its PQ fingerprint, pause the module, or uninstall the module from the smart account. The account's own owner always stays in full control.
 
 ## Milestones
 
-Each milestone is one PR with its own tests, kept green alongside `npm test`, `test:erc3643` and `test:erc3643-evm`.
+Each milestone is one PR with its own tests, kept green alongside `npm test`, `test:intent-core`, `test:erc3643`, and `test:erc3643-evm`.
 
 ### M0: Decisions + shared intent core (refactor, no new behavior)
-- Decide the open questions below (account base, first chain, first assets).
-- Extract the generic parts of `agent/erc3643.mjs` into `agent/intent-core.mjs`: EIP-712 encoder, PQ intent doc sign/verify parameterized by kind and purpose, attestation, event matching, relayer verify. `erc3643.mjs` becomes a thin profile on top.
-- **Done when:** all existing ERC-3643 suites pass unchanged (113 / 133) and the shared core has its own vectors.
+- Lock the M0 decisions above (ERC-4337 / ERC-7579 module, Avalanche Fuji, native + 1 stablecoin, `agent/` packaging, M6 deferred).
+- Extract the generic parts of `agent/erc3643.mjs` into `agent/intent-core.mjs`: EIP-712 encoder, PQ intent doc sign/verify parameterized by kind and purpose, attestation, event matching, L1 PQ helpers, and relayer bundle verification. `erc3643.mjs` becomes a thin profile on top.
+- **Done when:** all existing ERC-3643 suites pass unchanged and `agent/intent-core.mjs` has its own pinned vectors in `test/intent-core.mjs` wired into `npm test`.
 
 ### M1: Spend intents + local policy (JS only, zero-dep)
 - New intent kind `keyflower/agent-spend/v1` (19th ML-DSA-87 domain, registered in `CRYPTO-INVENTORY.md`).
@@ -51,46 +60,37 @@ Each milestone is one PR with its own tests, kept green alongside `npm test`, `t
 - Policy schema: per-asset per-tx cap, per-window cap, payee allowlist, call allowlist, expiry, mandatory reason.
 - **Done when:** vectors are pinned from ethers, preflight refuses every out-of-policy case, and the tests are in `npm test`.
 
-### M2: `KeyflowerSpendModule.sol` (on-chain enforcement)
-- A Safe module that enforces the M1 policy on-chain: fingerprint binding, caps, allowlists, sequential nonces, deadlines, and write-once proposals (lesson from the gateway).
-- Over-limit → proposal → owner approval (Safe owner threshold) → execute.
-- Fail closed: suspend, revoke PQ fingerprint, pause.
-- **Done when:** end-to-end tests against a real Safe deployment on a local chain, covering budget exhaustion, replay, cross-agent collision, revocation mid-flight and tampered bundles.
+### M2: `KeyflowerSpendModule.sol` (ERC-4337 / ERC-7579 on-chain enforcement)
+- An ERC-7579 validator + executor module (compatible with ERC-4337 `EntryPoint` v0.7) that enforces the M1 policy per smart account and per agent session: PQ fingerprint binding, caps, rolling windows, allowlists, sequential nonces, deadlines, and write-once proposals (lesson from the gateway).
+- Over-limit → proposal → owner approval (direct owner tx or ERC-1271 / EIP-712 owner signature) → execute via the smart account.
+- Fail closed: suspend agent, revoke PQ fingerprint, pause account policy, or uninstall module (`onUninstall`).
+- **Done when:** end-to-end tests against a real ERC-4337 `EntryPoint` + ERC-7579 smart account on a local chain cover in-limit UserOp execution, budget exhaustion, replay, cross-account/cross-agent isolation, revocation mid-flight, uninstall cleanup, and tampered bundles.
 
 ### M3: Wallet desk + MCP tools
-- `kf wallet serve` exposes `wallet_pay`, `wallet_transfer`, `wallet_call` and `wallet_status` (remaining budget, pending approvals) as MCP tools, behind `kf mcp serve` tunnel policy.
-- Outbox bundles + the PQ-gated relayer, generalized from the ERC-3643 relayer.
-- **Done when:** a full-pipeline test (agent → tunnel → desk → relayer → module → balance change) passes.
+- `kf wallet serve` exposes `wallet_pay`, `wallet_transfer`, `wallet_call`, and `wallet_status` (remaining budget, pending approvals) as MCP tools, behind `kf mcp serve` tunnel policy.
+- Outbox bundles + the PQ-gated relayer/bundler helper, generalized from the ERC-3643 relayer.
+- **Done when:** a full-pipeline test (agent → tunnel → desk → relayer → module → smart-account balance change) passes.
 
 ### M4: Owner approvals over the tunnel (PQ-signed)
-- Over-limit proposals reach the owner as KEYflower messages; the owner approves with a PQ signature over the intent id (reusing the `erc3643-approval` PQ approval pattern shipped for ERC-3643 roadmap item 1).
+- Over-limit proposals reach the owner as KEYflower messages; the owner approves with a PQ signature over the spend intent id (reusing the `erc3643-approval` PQ approval pattern shipped for ERC-3643 roadmap item 1).
 - **Done when:** an approval without a valid PQ signature from a pinned owner is rejected, and the CLI approve/deny flow works end to end.
 
-### M5: Testnet pilot
-- Deploy on a public testnet (Avalanche Fuji or Base Sepolia) with a real Safe and a testnet stablecoin.
-- Runbook: create a Safe, enable the module, register the agent, run the desk + relayer, make a payment within limits and one over-limit approval.
+### M5: Testnet pilot (Avalanche Fuji)
+- Deploy on **Avalanche Fuji** (`chainId: 43113`) with an ERC-7579 smart account, `EntryPoint` v0.7, and a testnet stablecoin.
+- Runbook: deploy/configure the smart account, install `KeyflowerSpendModule`, register the agent session, run the desk + relayer, make a payment within limits and one over-limit approval.
 - **Done when:** the runbook is reproduced from scratch by following the doc only.
 
-### M6 (optional, gated): Trading adapter
-- One venue only (e.g. a single DEX router function), with the module **decoding** the call to enforce token-in, token-out, max amount and minimum-out (slippage). A selector allowlist alone is not enough.
-- Optional oracle sanity check against a price feed.
-- **Done when:** the module rejects any swap outside the configured pair, size or slippage, including crafted calldata.
+### M6 (deferred past v1): Trading adapter
+- Single-venue DEX adapter with on-chain calldata decoding to enforce token-in, token-out, max amount, and minimum-out (slippage) plus optional oracle sanity check. Explicitly deferred out of v1 so v1 ships cleanly for payments.
 
 ### M7: Hardening and gates (before any real money)
-- Fuzz / invariant tests on the module (budgets never exceeded, no execution after revoke).
+- Fuzz / invariant tests on the module (budgets never exceeded, no execution after revoke or uninstall, strict multi-account storage isolation).
 - Threat-model doc.
 - **Third-party audit.**
-- **Legal review.** Owner-operated self-custody of your own funds is the target. Spending other people's money, or trading on their behalf, can trigger money-transmission, custody or investment-adviser rules.
+- **Legal review.** Owner-operated self-custody of your own funds is the target. Spending other people's money, or trading on their behalf, can trigger money-transmission, custody, or investment-adviser rules.
 
 ## Non-goals
 - Custody of anyone else's funds.
 - Fiat payment rails (a later adapter could call a payments API from the desk, same intent pattern).
-- Trading strategies. The agent decides what to do; this only bounds what it *can* do.
+- Trading strategies or DEX swaps in v1 (deferred to M6). The agent decides what to pay; this only bounds what it *can* spend.
 - Making KEYflower core depend on any of this. It stays an optional module with dev-only EVM tooling, like `contracts/`.
-
-## Open decisions (for Justin, at M0)
-1. **Account base:** Safe module (recommended: widely used, and the owners/threshold model maps onto approvals) vs. an ERC-4337 / ERC-7579 session-key module (more portable, more moving parts).
-2. **First chain:** Avalanche Fuji (matches the ERC-3643 story) vs. Base Sepolia (where most stablecoin payment demos live).
-3. **First assets:** native coin + one testnet stablecoin only.
-4. **Packaging:** ship inside `keyflower` under `agent/`, or split both agent modules into a separate package (e.g. `@keyflower/agents`) now.
-5. **Is M6 (trading) in scope at all,** or are payments enough for v1?

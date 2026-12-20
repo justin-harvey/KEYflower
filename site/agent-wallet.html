@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>KEYflower: Agent Wallet (Planned Module)</title>
-<meta name="description" content="You keep the wallet. Your agent gets a leash. Spend-limited AI agents backed by a Safe smart account, post-quantum KEYflower tunnels, and owner approvals for anything over the cap." />
+<meta name="description" content="You keep the wallet. Your agent gets a leash. Spend-limited AI agents backed by an ERC-4337 / ERC-7579 smart account, post-quantum KEYflower tunnels, and owner approvals for anything over the cap." />
 <!-- DRAFT: planned module on main (design only, nothing built yet). Not linked from the nav, kept out of search until shipped. -->
 <meta name="robots" content="noindex" />
 <link rel="icon" type="image/svg+xml" href="favicon.svg" />
@@ -95,8 +95,8 @@
     <header class="gw-hero">
       <p class="kicker">Planned module · KEYflower Agent Wallet</p>
       <h1>You keep the wallet. <span class="bud">Your agent gets a leash.</span></h1>
-      <p class="lede">Let an AI agent you talk to over a KEYflower tunnel pay, transfer, and optionally trade from a smart account you own.
-        It can only spend within limits the account itself enforces on-chain, never holds a key that can exceed them, and every request carries a
+      <p class="lede">Let an AI agent you talk to over a KEYflower tunnel pay and transfer from an ERC-4337 / ERC-7579 smart account you own.
+        It can only spend within limits the account's session-key module enforces on-chain, never holds a key that can exceed them, and every request carries a
         <span class="term" tabindex="0" data-tip="Still safe against a future large quantum computer, which would break today's RSA, ECC, and Diffie-Hellman signatures.">post-quantum</span>
         signed reason.</p>
       <div class="cta">
@@ -110,10 +110,10 @@
     <section id="problem">
       <p class="kicker">The problem</p>
       <h2>Handing an agent a private key gives it everything</h2>
-      <p>If you want an AI agent to pay for APIs, settle a vendor invoice, top up gas, or execute a swap, you usually face two bad choices:
+      <p>If you want an AI agent to pay for APIs, settle a vendor invoice, top up gas, or call an allowlisted contract, you usually face two bad choices:
         drop a hot private key into its environment and hope a prompt injection never drains the account, or click approve on every tiny payment by hand.
-        KEYflower Agent Wallet keeps custody in a
-        <span class="term" tabindex="0" data-tip="Safe (formerly Gnosis Safe): a widely audited smart-contract wallet owned by one or more keys, which can attach scoped modules with custom rules.">Safe</span>
+        KEYflower Agent Wallet keeps custody in an
+        <span class="term" tabindex="0" data-tip="ERC-4337 account abstraction paired with ERC-7579 modular smart accounts (such as Safe7579, Kernel, or Nexus): lets owners install portable validator and executor modules with scoped session-key rules.">ERC-4337 / ERC-7579</span>
         smart account you own and gives each agent an on-chain spend policy it cannot bypass.</p>
     </section>
 
@@ -136,10 +136,10 @@
         <div class="card plate">
           <div class="tier-tag bad">Kill switches · instant</div>
           <h3>Suspend, revoke, remove</h3>
-          <p>You, or any guardian you list, can suspend an agent, revoke its post-quantum fingerprint permanently, pause the spend module, or remove the module from your Safe.</p>
+          <p>You, or any guardian you list, can suspend an agent, revoke its post-quantum fingerprint permanently, pause the spend policy, or uninstall the module from your smart account.</p>
         </div>
       </div>
-      <p style="margin-top:16px">The worst a misbehaving or prompt-injected agent can do is spend up to its remaining rolling budget at payees you already approved, and you stay in full control of the Safe.</p>
+      <p style="margin-top:16px">The worst a misbehaving or prompt-injected agent can do is spend up to its remaining rolling budget at payees you already approved, and you stay in full control of the smart account.</p>
     </section>
 
     <section id="how">
@@ -159,7 +159,7 @@
             then rebuilds the
             <span class="term" tabindex="0" data-tip="EIP-712: Ethereum's standard for signing structured data, so wallets and contracts agree on exactly what was signed.">EIP-712</span>
             spend struct directly from it.</span></div></li>
-          <li><div><b>On-chain Safe module (<code>KeyflowerSpendModule</code>)</b><span>Enabled on your Safe smart account, the module enforces per-agent caps, rolling windows, allowlists, sequential nonces, expiry, write-once proposals, and revocation. Over-limit proposals wait for your ML-DSA-87 approval sent back over the KEYflower tunnel.</span></div></li>
+          <li><div><b>On-chain ERC-7579 module (<code>KeyflowerSpendModule</code>)</b><span>Installed on your ERC-4337 / ERC-7579 smart account, the module enforces per-agent caps, rolling windows, allowlists, sequential nonces, expiry, write-once proposals, and revocation. Over-limit proposals wait for your ML-DSA-87 approval sent back over the KEYflower tunnel.</span></div></li>
         </ol>
       </div>
       <p style="margin-top:16px">Every execution commits the hash of the post-quantum intent document on-chain inside the signed EIP-712 struct, so you can always match each transfer back to the exact agent request and reason.</p>
@@ -167,12 +167,12 @@
 
     <section id="safety">
       <p class="kicker">Safety model</p>
-      <h2>Your Safe stays yours</h2>
+      <h2>Your smart account stays yours</h2>
       <table>
         <thead><tr><th>Property</th><th>What it means</th></tr></thead>
         <tbody>
           <tr><td><b>Three independent gates</b></td><td>The tunnel tool policy, desk preflight, and on-chain <code>KeyflowerSpendModule</code> each enforce bounds independently.</td></tr>
-          <tr><td><b>Self-custody by design</b></td><td>Your Safe's own owners keep full authority over the account. Enabling, pausing, or removing the module is always an owner action.</td></tr>
+          <tr><td><b>Self-custody by design</b></td><td>Your smart account's own owner keeps full authority over the account. Installing, pausing, or uninstalling the module is always an owner action.</td></tr>
           <tr><td><b>Fail closed</b></td><td>Suspending an agent, revoking its post-quantum fingerprint, or pausing the module blocks both new intents and pending proposals immediately.</td></tr>
           <tr><td><b>No blind signing</b></td><td>The relayer refuses tampered bundles and rebuilds the EIP-712 struct from the verified post-quantum intent document.</td></tr>
           <tr><td><b>No replay or overwrites</b></td><td>Chain id and module address are signed in, nonces are strictly sequential, deadlines are enforced, and proposals are write-once.</td></tr>
@@ -199,7 +199,7 @@
       <h2>What it is not</h2>
       <div class="isnt plate">
         <ul>
-          <li><b>Not custody of anyone else's funds.</b> Targeted at owner-operated self-custody of your own Safe, not pooled customer deposits or third-party asset management.</li>
+          <li><b>Not custody of anyone else's funds.</b> Targeted at owner-operated self-custody of your own smart account, not pooled customer deposits or third-party asset management.</li>
           <li><b>Not the ERC-3643 Agent Gateway.</b> The <a href="agent-gateway.html">ERC-3643 Agent Gateway</a> lets agents perform issuer compliance and admin actions on someone else's regulated token. Agent Wallet lets an agent spend your own funds under your own rules.</li>
           <li><b>Not a trading strategy or fiat payment rail.</b> The agent decides what to pay or buy; this module only bounds what it is allowed to spend. Fiat APIs are out of scope for v1.</li>
           <li><b>Not on by default.</b> KEYflower core stays zero-dependency. The wallet remains an optional module with dev-only EVM tooling.</li>
@@ -212,8 +212,7 @@
       <h2>Read this before you plan around it</h2>
       <div class="honest plate">
         <ul>
-          <li><b>Design only, nothing built yet.</b> This page describes the planned architecture in <code>AGENT-WALLET-PLAN.md</code>. No spend module contract, relayer profile, or <code>kf wallet</code> CLI commands have been implemented yet.</li>
-          <li><b>Open M0 decisions before coding starts.</b> Account base (Safe module recommended vs. ERC-4337 or ERC-7579 session keys), first testnet (Avalanche Fuji vs. Base Sepolia), package boundary (<code>agent/</code> vs. separate package), and whether optional M6 swaps belong in v1 are still open.</li>
+          <li><b>M0 underway; spend module not shipped yet.</b> M0 decisions are locked (ERC-4337 / ERC-7579 session-key module, Avalanche Fuji testnet, native coin plus one testnet stablecoin, packaged under <code>agent/</code>, payments-only v1 with M6 swaps deferred). No spend module contract, relayer profile, or <code>kf wallet</code> CLI commands have been implemented yet.</li>
           <li><b>Third-party audit required before real funds.</b> M7 gates any mainnet use behind fuzz and invariant tests (budgets never exceeded, no execution after revoke), a threat-model doc, and an independent audit.</li>
           <li><b>Legal review for non-personal use.</b> Owner-operated self-custody of your own funds is the target. Spending other people's money, or trading on their behalf, can trigger money-transmission, custody, or investment-adviser rules.</li>
         </ul>
@@ -230,11 +229,11 @@
         <tbody>
           <tr><td class="ms-id">M0</td><td><b>Decisions and shared intent core:</b> lock open design choices and extract generic EIP-712 + ML-DSA-87 intent helpers from <code>agent/erc3643.mjs</code> into <code>agent/intent-core.mjs</code> with zero behavior change.</td></tr>
           <tr><td class="ms-id">M1</td><td><b>Spend intents and local policy:</b> zero-dep <code>keyflower/agent-spend/v1</code> (19th ML-DSA-87 domain) covering <code>PAY</code>, <code>TRANSFER</code>, and <code>CALL</code>, with pinned vectors and local policy preflight.</td></tr>
-          <tr><td class="ms-id">M2</td><td><b><code>KeyflowerSpendModule.sol</code>:</b> on-chain Safe module enforcing caps, windows, allowlists, nonces, deadlines, write-once proposals, and revocation, tested against a real local Safe.</td></tr>
+          <tr><td class="ms-id">M2</td><td><b><code>KeyflowerSpendModule.sol</code>:</b> on-chain ERC-4337 / ERC-7579 validator and executor module enforcing caps, windows, allowlists, nonces, deadlines, write-once proposals, and revocation, tested against a real local EntryPoint and smart account.</td></tr>
           <tr><td class="ms-id">M3</td><td><b>Wallet desk and MCP tools:</b> <code>kf wallet serve</code> exposing <code>wallet_pay</code>, <code>wallet_transfer</code>, <code>wallet_call</code>, and <code>wallet_status</code> behind a KEYflower MCP tunnel and PQ-gated relayer.</td></tr>
           <tr><td class="ms-id">M4</td><td><b>PQ-signed owner approvals over tunnel:</b> over-limit proposals arrive as KEYflower messages and execute only after a pinned ML-DSA-87 owner approval.</td></tr>
-          <tr><td class="ms-id">M5</td><td><b>Testnet pilot and runbook:</b> reproducible deployment on Avalanche Fuji or Base Sepolia with a real Safe and testnet stablecoin, covering in-limit and over-limit spends.</td></tr>
-          <tr><td class="ms-id">M6</td><td><b>Optional trading adapter:</b> single DEX venue with on-chain calldata decoding for token pair, max input, minimum output (slippage), and optional oracle sanity check.</td></tr>
+          <tr><td class="ms-id">M5</td><td><b>Testnet pilot and runbook:</b> reproducible deployment on Avalanche Fuji with an ERC-7579 smart account, EntryPoint v0.7, and a testnet stablecoin, covering in-limit and over-limit spends.</td></tr>
+          <tr><td class="ms-id">M6</td><td><b>Deferred trading adapter (post-v1):</b> single DEX venue with on-chain calldata decoding for token pair, max input, minimum output (slippage), and optional oracle sanity check.</td></tr>
           <tr><td class="ms-id">M7</td><td><b>Hardening and pre-value gates:</b> fuzz and invariant suites, threat-model doc, independent third-party audit, and legal review before any real money.</td></tr>
         </tbody>
       </table>

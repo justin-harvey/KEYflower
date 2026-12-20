@@ -24,6 +24,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ethers } from "ethers";
 import { loadCrl, isFingerprintRevoked } from "../../identity.mjs";
+import { verifyRelayerBundle } from "../../agent/intent-core.mjs";
 import {
   verifyAgentIntent, intentTypedData, encodeSubmitCalldata,
   encodeSubmitPqCalldata, encodeSubmitWithPqCalldata, verifyL1IntentAuth,
@@ -85,13 +86,20 @@ export async function relayBundle(
     if (!sender) sender = operatorSigner;
     operator = (await operatorSigner.getAddress()).toLowerCase();
   }
-  const v = verifyAgentIntent(bundle.doc, {
-    expectFingerprint, expectChainId: chainId, expectGateway: gateway, expectOperator: operator,
-    requireUnexpired: true, isRevoked: checkRevoked, now,
+  const v = verifyRelayerBundle(bundle, {
+    expectedKind: BUNDLE_KIND,
+    expectFingerprint,
+    label: "KEYflower ERC-3643 intent bundle",
+    signerRole: "operator",
+    verifyDoc: (doc) => verifyAgentIntent(doc, {
+      expectFingerprint, expectChainId: chainId, expectGateway: gateway, expectOperator: operator,
+      requireUnexpired: true, isRevoked: checkRevoked, now,
+    }),
+    headerMatches: (ver) => [
+      [bundle.intentId, ver.digest],
+      [bundle.pqAttestation, ver.pqAttestation],
+    ],
   });
-  if (v.digest !== bundle.intentId || v.pqAttestation !== bundle.pqAttestation) {
-    throw new Error("bundle header does not match its signed document");
-  }
   if (mode === "pq" || mode === "dual") {
     if (!bundle.l1Auth || typeof bundle.l1Auth !== "object") {
       throw new Error(`mode "${mode}" requires bundle.l1Auth (sign with --l1 or { l1Auth: true })`);
@@ -185,25 +193,29 @@ export async function relayApprovalBundle(
     if (!sender) sender = guardianSigner;
     guardian = (await guardianSigner.getAddress()).toLowerCase();
   }
-  const v = verifyGuardianApproval(bundle.doc, {
+  const v = verifyRelayerBundle(bundle, {
+    expectedKind: APPROVAL_BUNDLE_KIND,
     expectFingerprint,
-    expectChainId: chainId,
-    expectGateway: gateway,
-    expectGuardian: guardian,
-    expectIntentId,
-    expectDecision,
-    requireUnexpired: true,
-    isRevoked: checkRevoked,
-    now,
+    label: "KEYflower ERC-3643 guardian approval bundle",
+    signerRole: "guardian",
+    verifyDoc: (doc) => verifyGuardianApproval(doc, {
+      expectFingerprint,
+      expectChainId: chainId,
+      expectGateway: gateway,
+      expectGuardian: guardian,
+      expectIntentId,
+      expectDecision,
+      requireUnexpired: true,
+      isRevoked: checkRevoked,
+      now,
+    }),
+    headerMatches: (ver) => [
+      [bundle.pqApprovalAttestation, ver.pqApprovalAttestation],
+      [bundle.approvalDigest, ver.digest],
+      [bundle.intentId, ver.approval.intentId],
+      [bundle.decision, ver.approval.decision],
+    ],
   });
-  if (
-    v.pqApprovalAttestation !== bundle.pqApprovalAttestation
-    || v.digest !== bundle.approvalDigest
-    || v.approval.intentId !== bundle.intentId
-    || v.approval.decision !== bundle.decision
-  ) {
-    throw new Error("approval bundle header does not match its signed document");
-  }
   if (mode === "direct") {
     const data = v.approval.decision === "VETO"
       ? encodeVetoPqCalldata(v.approval.intentId, v.pqApprovalAttestation)
