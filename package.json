@@ -63,6 +63,7 @@
     "./tunnel/lifecycle": "./tunnel/lifecycle.mjs",
     "./agent/erc3643": "./agent/erc3643.mjs",
     "./agent/erc3643-mcp": "./agent/erc3643-mcp.mjs",
+    "./agent/erc3643-audit": "./agent/erc3643-audit.mjs",
     "./package.json": "./package.json"
   },
   "files": [

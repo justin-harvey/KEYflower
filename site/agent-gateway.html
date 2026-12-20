@@ -222,7 +222,11 @@
 <span class="c"># guardian signs a post-quantum approval and auditors verify both logs</span>
 <span class="k">kf</span> erc3643 approve bundle.json -f guardian.flower --guardian 0x... --reason "cure elapsed" -o g1-approve.json
 <span class="k">kf</span> erc3643 verify bundle.json --expect @collateral-agent --event event.json
-<span class="k">kf</span> erc3643 verify-approval g1-approve.json --expect @ops-lead --event approved.json</pre>
+<span class="k">kf</span> erc3643 verify-approval g1-approve.json --expect @ops-lead --event approved.json
+
+<span class="c"># index on-chain events + verified PQ docs into JSONL (or zgres) and query with citations</span>
+<span class="k">kf</span> erc3643 index --rpc https://api.avax-test.network/ext/bc/C/rpc --gateway 0x... --docs ~/.keyflower/erc3643-outbox
+<span class="k">kf</span> erc3643 audit "why was 0x... frozen?"</pre>
       <p>Full setup, the contract, the relayer and the test suites are in
         <a href="https://github.com/justin-harvey/KEYflower/blob/main/ERC3643-AGENT.md">ERC3643-AGENT.md</a> and
         <a href="https://github.com/justin-harvey/KEYflower/tree/main/contracts">contracts/</a>.</p>

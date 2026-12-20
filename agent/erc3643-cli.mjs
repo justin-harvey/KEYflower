@@ -11,6 +11,9 @@ import {
   safeMessageHash, ZERO_ADDRESS,
 } from "./erc3643.mjs";
 import { createIntentDesk, serveStdio, DEFAULT_TTL_SEC, BUNDLE_KIND } from "./erc3643-mcp.mjs";
+import {
+  indexGatewayEvents, loadAuditStore, explainAudit, createZgresSink,
+} from "./erc3643-audit.mjs";
 
 export const ERC3643_USAGE = `
 ERC-3643 agent gateway (AI agents act on permissioned tokens through dual-signed intents):
@@ -44,6 +47,18 @@ ERC-3643 agent gateway (AI agents act on permissioned tokens through dual-signed
         [--desk-policy FILE] [--ttl SEC] [-f FLOWER] [--crl FILE]
                                                             stdio MCP "intent desk" (one tool per action); run it
                                                             behind: kf mcp serve --policy … -- kf erc3643 serve …
+  kf erc3643 index (--rpc URL | --logs FILE --chain-id N) --gateway 0x..
+        [--docs PATH ...] [--store FILE] [--state FILE] [--from-block N] [--to-block N]
+        [--confirmations N] [--crl FILE] [--zgres URL] [--zgres-token TOKEN]
+        [--ring core|connective|exterior] [--tier 0|1|2] [--watch] [--interval MS] [--json]
+                                                            index KeyflowerAgentGateway events, verify & attach
+                                                            ML-DSA-87 intent/approval docs, append to JSONL store,
+                                                            and optionally file into zgres
+  kf erc3643 audit [<question>] [--store FILE] [--address 0x..] [--token 0x..]
+        [--intent-id 0x..] [--action ACTION] [--fingerprint FPR] [--zgres URL]
+        [--zgres-token TOKEN] [--json]
+                                                            answer "why was <0x..> frozen?" queries with
+                                                            verifiable on-chain + PQ citations (local JSONL or zgres)
   ACTION: ${ACTIONS.map((a) => a.name).join(" | ")}
 `;
 
@@ -310,7 +325,150 @@ export async function runErc3643(sub, { opts, pos, file, home, loadFlower, promp
       return;
     }
 
+    case "index": {
+      if (!opts.gateway) die("erc3643 index needs --gateway 0x..");
+      if (!opts.rpc && !opts.logs) die("erc3643 index needs --rpc URL or --logs FILE");
+      const storePath = resolve(opts.store || `${home}/erc3643-audit.jsonl`);
+      const indexStatePath = opts.state ? resolve(opts.state) : null;
+      const docs = opts.docs && opts.docs.length > 0 ? opts.docs : [outbox];
+      const { isRevoked } = cliRevocationChecker(opts);
+      const confirmations = opts.confirmations === undefined ? 0 : Number(opts.confirmations);
+      const fromBlock = opts["from-block"] === undefined ? null : Number(opts["from-block"]);
+      const toBlock = opts["to-block"] === undefined ? null : Number(opts["to-block"]);
+      const intervalMs = opts.interval === undefined ? 5000 : Number(opts.interval);
+      if (!Number.isInteger(intervalMs) || intervalMs < 200) die("--interval must be an integer >= 200 ms");
+
+      let rawLogs = null;
+      if (opts.logs) {
+        try { rawLogs = JSON.parse(readFileSync(resolve(opts.logs), "utf8")); }
+        catch (e) { die(`cannot read --logs ${opts.logs}: ${e.message}`); }
+        if (!Array.isArray(rawLogs)) die("--logs file must contain a JSON array of raw RPC log objects");
+      }
+
+      let sink = null;
+      if (opts.zgres) {
+        const apiKey = opts["zgres-token"] ?? process.env.ZGRES_API_KEY;
+        if (!apiKey) die("--zgres requires --zgres-token TOKEN or ZGRES_API_KEY env var");
+        const ringHint = opts.ring ?? "core";
+        const tierHint = opts.tier === undefined ? 2 : Number(opts.tier);
+        sink = guard(() => createZgresSink({ baseUrl: opts.zgres, apiKey, ringHint, tierHint }));
+      }
+
+      const runPass = async () => {
+        try {
+          return await indexGatewayEvents({
+            rpc: opts.rpc ?? null,
+            rawLogs,
+            gateway: opts.gateway,
+            chainId: opts["chain-id"] ?? null,
+            fromBlock,
+            toBlock,
+            confirmations,
+            docs,
+            isRevoked,
+            storePath,
+            statePath: indexStatePath,
+            sink,
+          });
+        } catch (e) {
+          die(e?.message || String(e));
+        }
+      };
+
+      const printSummary = (res) => {
+        if (opts.json) {
+          console.log(JSON.stringify({ ...res, storePath }, null, 2));
+          return;
+        }
+        ok(`indexed ${res.indexed} new, ${res.upgraded} upgraded, ${res.skipped} skipped (blocks ${res.fromBlock}..${res.toBlock}, total ${res.totalRecords})`);
+        console.log(`  store:  ${storePath}`);
+        if (sink) console.log(`  zgres:  ${res.sinkIngested} ingested${res.sinkErrors.length ? `, ${res.sinkErrors.length} error(s)` : ""}`);
+        if (res.diagnostics.length > 0) {
+          console.log(`  doc diagnostics: ${res.diagnostics.length} file(s) rejected/unreadable`);
+        }
+      };
+
+      const first = await runPass();
+      printSummary(first);
+      if (opts.watch) {
+        if (!opts.rpc) die("--watch requires --rpc URL");
+        let busy = false;
+        const timer = setInterval(async () => {
+          if (busy) return;
+          busy = true;
+          try {
+            const res = await indexGatewayEvents({
+              rpc: opts.rpc,
+              gateway: opts.gateway,
+              chainId: opts["chain-id"] ?? null,
+              confirmations,
+              docs,
+              isRevoked,
+              storePath,
+              statePath: indexStatePath,
+              sink,
+            });
+            if (res.indexed > 0 || res.upgraded > 0 || res.sinkIngested > 0 || res.sinkErrors.length > 0) {
+              printSummary(res);
+            }
+          } catch (e) {
+            process.stderr.write(`kf erc3643 index error: ${e?.message || String(e)}\n`);
+          } finally {
+            busy = false;
+          }
+        }, intervalMs);
+        await new Promise((done) => {
+          const stop = () => { clearInterval(timer); done(); };
+          process.once("SIGINT", stop);
+          process.once("SIGTERM", stop);
+        });
+      }
+      return;
+    }
+
+    case "audit":
+    case "query": {
+      const question = pos.slice(2).join(" ").trim() || null;
+      if (opts.zgres) {
+        if (!question) die("erc3643 audit --zgres requires a question argument");
+        const apiKey = opts["zgres-token"] ?? process.env.ZGRES_API_KEY;
+        if (!apiKey) die("--zgres requires --zgres-token TOKEN or ZGRES_API_KEY env var");
+        const z = guard(() => createZgresSink({ baseUrl: opts.zgres, apiKey }));
+        let res;
+        try { res = await z.recall(question); }
+        catch (e) { die(e?.message || String(e)); }
+        if (opts.json) { console.log(JSON.stringify(res, null, 2)); return; }
+        console.log(res.answer || "(no answer)");
+        if (res.citationIds.length > 0) console.log(`\nCitations (zgres note ids): ${res.citationIds.join(", ")}`);
+        return;
+      }
+      const storePath = resolve(opts.store || `${home}/erc3643-audit.jsonl`);
+      const records = guard(() => loadAuditStore(storePath));
+      const report = guard(() => explainAudit(records, {
+        question,
+        address: opts.address ?? null,
+        token: opts.token ?? null,
+        intentId: opts["intent-id"] ?? null,
+        action: opts.action ?? null,
+        fingerprint: opts.fingerprint ?? null,
+      }));
+      if (opts.json) { console.log(JSON.stringify(report, null, 2)); return; }
+      console.log(report.summary);
+      if (report.freezeState) {
+        console.log(`\nCurrent freeze state: addressFrozen=${report.freezeState.addressFrozen}, partialFrozenAmount=${report.freezeState.partialFrozenAmount}`);
+      }
+      if (report.citations.length > 0) {
+        console.log("\nCitations:");
+        for (const c of report.citations) {
+          console.log(`  ${c.id} ${c.sourceUri}`);
+          console.log(`      event=${c.event} block=${c.blockNumber} pq=${c.pqStatus}${c.pqFingerprint ? ` signer=${c.pqFingerprint}` : ""}`);
+          if (c.pqAttestation) console.log(`      pqAttestation=${c.pqAttestation}`);
+        }
+      }
+      return;
+    }
+
     default:
-      die(`unknown erc3643 subcommand "${sub}" (try: kf erc3643 info|prepare|verify|approve|verify-approval|serve)`);
+      die(`unknown erc3643 subcommand "${sub}" (try: kf erc3643 info|prepare|verify|approve|verify-approval|serve|index|audit)`);
   }
 }

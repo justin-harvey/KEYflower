@@ -141,6 +141,13 @@ OPERATOR_KEY=… node contracts/scripts/relay.mjs --rpc https://api.avax-test.ne
 kf erc3643 approve bundle.json -f guardian1.flower --guardian 0x… --reason "cure elapsed" -o g1-approve.json
 kf erc3643 verify bundle.json --expect @collateral-agent --event executed.json
 kf erc3643 verify-approval g1-approve.json --expect @ops-lead --event approved.json
+
+# 6. Index on-chain events + ML-DSA-87 docs into an append-only JSONL audit store (and optional zgres)
+kf erc3643 index --rpc https://api.avax-test.network/ext/bc/C/rpc --gateway 0x… \
+  --docs ~/.keyflower/erc3643-outbox --store ~/.keyflower/erc3643-audit.jsonl \
+  [--zgres http://127.0.0.1:8787] [--watch]
+kf erc3643 audit "why was 0x… frozen?" --store ~/.keyflower/erc3643-audit.jsonl
+ZGRES_API_KEY=… kf erc3643 audit "why was 0x… frozen?" --zgres http://127.0.0.1:8787
 ```
 
 An MCP policy that lets a monitoring agent contain but never release or move value:
@@ -165,7 +172,7 @@ An MCP policy that lets a monitoring agent contain but never release or move val
 2. **On-chain ML-DSA verification on a permissioned Avalanche L1.** EVM-based L1s can add custom precompiles, so an ML-DSA-87 verify precompile would let the gateway check the post-quantum leg itself and turn the audit commitment into enforcement.
 3. Integration tests against Tokeny's T-REX contracts and the Fuji testnet.
 4. ~~**ERC-1271 support so guardians can be Safe multisigs:**~~ **Shipped.** `GuardianApproval` binds `guardian` in the EIP-712 struct; `approveBySig` verifies contract guardians via bounded-returndata `STATICCALL` to `IERC1271.isValidSignature` (supporting Safe v1.3/v1.4 off-chain threshold signatures, mixed `v=1` `approvedHashes`, and `SignMessageLib` empty `0x` signatures in both classical and mandatory-PQ modes, plus direct Safe `execTransaction`), with zero-dep Safe EIP-712 helpers (`safeDomainSeparator`, `safeMessageTypedData`, `safeMessageHash`, `packSafeSignatures`) and `relayApprovalBundle(..., { mode: "erc1271" })`.
-5. Event indexer that files every intent, approval and execution into an audit store (e.g. zgres) for "why was this frozen?" queries with citations.
+5. ~~**Event indexer that files every intent, approval and execution into an audit store (e.g. zgres) for "why was this frozen?" queries with citations:**~~ **Shipped.** Zero-dependency `agent/erc3643-audit.mjs` (`decodeGatewayLog`, `loadAuditDocuments`, `indexGatewayEvents`, `buildIntentTimelines`, `explainAudit`, `formatZgresNote`, `createZgresSink`) and CLI `kf erc3643 index` / `kf erc3643 audit` decode all 18 `KeyflowerAgentGateway` events directly from JSON-RPC (`eth_getLogs`) or offline log dumps, cryptographically correlate them against ML-DSA-87 intent and guardian approval/veto documents (with late-arriving doc enrichment and fail-closed tamper rejection), persist an append-only JSONL store with atomic block checkpoints, answer `"why was <0x…> frozen?"` with timelines and numbered `keyflower://erc3643/…` citations, and file structured notes into `zgres` (`POST /v1/memories/ingest`) with governed SSE recall (`POST /v1/memories/recall`).
 
 ## Files
 
@@ -173,10 +180,11 @@ An MCP policy that lets a monitoring agent contain but never release or move val
 |---|---|
 | `agent/erc3643.mjs` | Intents, guardian approvals & Safe ERC-1271 helpers: shapes, EIP-712, ML-DSA-87 sign/verify, attestations, event matching, preflight, calldata |
 | `agent/erc3643-mcp.mjs` | The intent desk and its stdio MCP server |
-| `agent/erc3643-cli.mjs` | `kf erc3643 info\|prepare\|verify\|approve\|verify-approval\|serve` |
+| `agent/erc3643-audit.mjs` | Zero-dep event indexer (all 18 gateway events), PQ doc correlator, append-only JSONL audit store, citation query engine & `zgres` ingest/recall sink |
+| `agent/erc3643-cli.mjs` | `kf erc3643 info\|prepare\|verify\|approve\|verify-approval\|serve\|index\|audit` |
 | `src/suite.mjs` | `keccak256` (EVM interop; the only new primitive) |
 | `contracts/src/KeyflowerAgentGateway.sol` | The gateway (EOA + ERC-1271 Safe multisig guardians) |
 | `contracts/src/interfaces/IERC1271.sol` | Minimal ERC-1271 contract-signature validation interface |
 | `contracts/scripts/relay.mjs` | Reference PQ-gated signer/relayer (`relayBundle`, `relayApprovalBundle` incl. `erc1271`) and deploy helper |
-| `test/erc3643-agent.mjs` | Zero-dependency tests (vectors pinned from ethers), part of `npm test` |
-| `contracts/test/gateway.test.mjs` | End-to-end EVM tests incl. `MockSafe` / adversarial ERC-1271 (`npm run test:erc3643-evm`) |
+| `test/erc3643-agent.mjs` | Zero-dependency tests (vectors pinned from ethers, indexer, citations & mock `zgres`), part of `npm test` |
+| `contracts/test/gateway.test.mjs` | End-to-end EVM tests incl. `MockSafe` / adversarial ERC-1271 & live Ganache event indexer (`npm run test:erc3643-evm`) |

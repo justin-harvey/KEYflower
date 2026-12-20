@@ -520,9 +520,9 @@ function parse(argv) {
   const boolFlags = new Set([
     "force", "hybrid", "help", "no-reconnect", "json", "strict", "epoch", "bind", "repl", "scrub",
     "tls", "tls-request-cert", "tls-insecure",
-    "own-passphrase", "no-garden-policy", "allow-batch", "allow-expired", "prepare", "veto",
+    "own-passphrase", "no-garden-policy", "allow-batch", "allow-expired", "prepare", "veto", "watch",
   ]);
-  const multiFlags = new Set(["claim", "evidence"]);
+  const multiFlags = new Set(["claim", "evidence", "docs"]);
   for (let i = 0; i < argv.length; i++) {
     let a = argv[i];
     if (a === "--") { extra.push(...argv.slice(i + 1)); break; }

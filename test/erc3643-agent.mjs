@@ -5,6 +5,7 @@
 // Solidity contract by contracts/test/gateway.test.mjs. This file needs no EVM.
 
 import { spawnSync, spawn } from "node:child_process";
+import { createServer } from "node:http";
 import { mkdtempSync, readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
@@ -22,7 +23,13 @@ import {
   encodeApproveBySigCalldata, signGuardianApproval, verifyGuardianApproval, matchApprovalEvent,
   safeDomainSeparator, safeMessageTypedData, safeMessageHash, packSafeSignatures,
 } from "../agent/erc3643.mjs";
-import { createIntentDesk, deskTools, handleRpc } from "../agent/erc3643-mcp.mjs";
+import { createIntentDesk, deskTools, handleRpc, BUNDLE_KIND } from "../agent/erc3643-mcp.mjs";
+import {
+  GATEWAY_EVENTS, EVENT_BY_NAME, AUDIT_RECORD_KIND, ZERO_BYTES32, ZERO_BYTES16,
+  bytes16ToFingerprint, decodeGatewayLog, loadAuditDocuments, buildAuditRecord,
+  loadAuditStore, indexGatewayEvents, buildIntentTimelines, queryAuditRecords,
+  explainAudit, formatZgresNote, parseZgresRecallSse, createZgresSink,
+} from "../agent/erc3643-audit.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const CLI = join(ROOT, "cli.mjs");
@@ -353,6 +360,340 @@ section("9. CLI: kf erc3643 approve | verify-approval");
     "kf erc3643 approve refuses when guardian is revoked in CRL");
   check(kf("erc3643", "verify-approval", apPath, "--crl", gRevCrl).status !== 0,
     "kf erc3643 verify-approval refuses revoked guardian signer");
+}
+
+// ---------------------------------------------------------------------------
+section("10. Event indexer, local JSONL audit store, citations & zgres sink (Roadmap #5)");
+{
+  const word = (h) => h.replace(/^0x/, "").toLowerCase().padStart(64, "0");
+  const addrTopic = (a) => `0x${word(a)}`;
+  const b16Topic = (b16) => `0x${b16.replace(/^0x/, "").toLowerCase().padEnd(64, "0")}`;
+  const uWord = (n) => BigInt(n).toString(16).padStart(64, "0");
+  const tx = (n) => `0x${String(n).repeat(64)}`;
+
+  // 10a. Event catalog + ABI decoder
+  const uniqueTopics = new Set(GATEWAY_EVENTS.map((e) => e.topic0));
+  check(GATEWAY_EVENTS.length === 18 && uniqueTopics.size === 18, "all 18 KeyflowerAgentGateway events have unique topic0 hashes");
+  const opFl = plant({ label: "audit-op" });
+  const gFl = plant({ label: "audit-g1" });
+  const opFp = identityFingerprint(opFl);
+  const gFp = identityFingerprint(gFl);
+  const opB16 = fingerprintToBytes16(opFp);
+  const gB16 = fingerprintToBytes16(gFp);
+  check(bytes16ToFingerprint(opB16) === opFp && bytes16ToFingerprint(ZERO_BYTES16) === null, "bytes16ToFingerprint round-trips and maps zero to null");
+
+  const freezeEvidence = [{ label: "sanctions-hit", digest: evidenceDigest("OFAC SDN match 0.99") }];
+  const freezeSigned = signAgentIntent(
+    opFl,
+    { chainId: 43113, gateway: A(1), token: A(2), action: "FREEZE_ADDRESS", from: A(3), operator: A(5), nonce: 0, deadline: 4_000_000_000 },
+    { reason: "Sanctions screening match (case #9021)", evidence: freezeEvidence },
+  );
+  const unfreezeSigned = signAgentIntent(
+    opFl,
+    { chainId: 43113, gateway: A(1), token: A(2), action: "UNFREEZE_ADDRESS", from: A(3), operator: A(5), nonce: 1, deadline: 4_000_000_000 },
+    { reason: "False positive confirmed by compliance", evidence: [{ label: "clearance", digest: evidenceDigest("ticket-9021-cleared") }] },
+  );
+  const unfreezeApproval = signGuardianApproval(
+    gFl,
+    { chainId: 43113, gateway: A(1), guardian: A(8), intentId: unfreezeSigned.digest, decision: "APPROVE", deadline: 4_000_000_000 },
+    { reason: "Compliance sign-off verified", evidence: [{ label: "review", digest: evidenceDigest("signed-memo-42") }] },
+  );
+
+  const makeExecLog = (signed, blockNumber, txHash, logIndex) => ({
+    address: A(1),
+    blockNumber: `0x${blockNumber.toString(16)}`,
+    blockHash: tx("a"),
+    transactionHash: txHash,
+    transactionIndex: "0x0",
+    logIndex: `0x${logIndex.toString(16)}`,
+    topics: [
+      EVENT_BY_NAME.get("AgentActionExecuted").topic0,
+      signed.digest,
+      addrTopic(signed.doc.operator),
+      b16Topic(opB16),
+    ],
+    data: `0x${[
+      word(signed.doc.token),
+      uWord(ACTIONS.find((x) => x.name === signed.doc.action).id),
+      word(signed.doc.from),
+      word(signed.doc.to),
+      uWord(signed.doc.amount),
+      word(signed.doc.onchainId),
+      word(signed.pqAttestation),
+    ].join("")}`,
+  });
+
+  const makeProposedLog = (signed, blockNumber, txHash, logIndex) => ({
+    address: A(1),
+    blockNumber: `0x${blockNumber.toString(16)}`,
+    blockHash: tx("b"),
+    transactionHash: txHash,
+    transactionIndex: "0x0",
+    logIndex: `0x${logIndex.toString(16)}`,
+    topics: [
+      EVENT_BY_NAME.get("IntentProposed").topic0,
+      signed.digest,
+      addrTopic(signed.doc.operator),
+      b16Topic(opB16),
+    ],
+    data: `0x${[
+      word(signed.doc.token),
+      uWord(ACTIONS.find((x) => x.name === signed.doc.action).id),
+      word(signed.pqAttestation),
+      uWord(4_000_050_000),
+    ].join("")}`,
+  });
+
+  const makeApprovedLog = (approval, blockNumber, txHash, logIndex, approvalsCount = 1, classical = false) => ({
+    address: A(1),
+    blockNumber: `0x${blockNumber.toString(16)}`,
+    blockHash: tx("c"),
+    transactionHash: txHash,
+    transactionIndex: "0x0",
+    logIndex: `0x${logIndex.toString(16)}`,
+    topics: [
+      EVENT_BY_NAME.get("IntentApproved").topic0,
+      approval.doc.intentId,
+      addrTopic(approval.doc.guardian),
+      b16Topic(classical ? ZERO_BYTES16 : gB16),
+    ],
+    data: `0x${[
+      word(classical ? ZERO_BYTES32 : approval.pqApprovalAttestation),
+      uWord(approvalsCount),
+    ].join("")}`,
+  });
+
+  const freezeLog = makeExecLog(freezeSigned, 10, tx("1"), 0);
+  const propLog = makeProposedLog(unfreezeSigned, 11, tx("2"), 0);
+  const appLog = makeApprovedLog(unfreezeApproval, 12, tx("3"), 0, 1, false);
+  const appClassicalLog = makeApprovedLog(
+    { doc: { intentId: unfreezeSigned.digest, guardian: A(9) }, pqApprovalAttestation: ZERO_BYTES32 },
+    12, tx("4"), 0, 2, true,
+  );
+  const unfreezeExecLog = makeExecLog(unfreezeSigned, 15, tx("5"), 0);
+
+  const decFreeze = decodeGatewayLog(freezeLog);
+  check(
+    decFreeze.event === "AgentActionExecuted"
+    && decFreeze.actionName === "FREEZE_ADDRESS"
+    && decFreeze.args.from === A(3)
+    && decFreeze.args.pqFingerprint === opB16
+    && decFreeze.args.pqAttestation === freezeSigned.pqAttestation,
+    "decodeGatewayLog decodes AgentActionExecuted topics & static ABI words",
+  );
+  check(decodeGatewayLog({ topics: [`0x${"ff".repeat(32)}`], data: "0x" }) === null, "decodeGatewayLog ignores non-gateway topics");
+  throws(() => decodeGatewayLog({ ...freezeLog, removed: true }), /reorged\/removed/, "decodeGatewayLog refuses removed/reorged logs");
+  throws(
+    () => decodeGatewayLog({ ...freezeLog, topics: [...freezeLog.topics.slice(0, 3), `0x${opB16.slice(2)}${"00".repeat(15)}01`] }),
+    /non-zero trailing padding/,
+    "decodeGatewayLog rejects dirty trailing bits in bytes16 topic",
+  );
+
+  // 10b. Mock RPC indexer + late PQ document upgrade + idempotency + state binding
+  const adir = mkdtempSync(join(tmpdir(), "kf-erc3643-audit-"));
+  const docsDir = join(adir, "docs");
+  const storePath = join(adir, "audit.jsonl");
+  const allLogs = [freezeLog, propLog, appLog, appClassicalLog, unfreezeExecLog];
+  let rpcLogCalls = 0;
+  const mockRpc = {
+    async request({ method, params }) {
+      if (method === "eth_chainId") return "0xa869"; // 43113
+      if (method === "eth_blockNumber") return "0x14"; // 20
+      if (method === "eth_getLogs") {
+        rpcLogCalls++;
+        const lo = Number(BigInt(params[0].fromBlock));
+        const hi = Number(BigInt(params[0].toBlock));
+        return allLogs.filter((l) => {
+          const b = Number(BigInt(l.blockNumber));
+          return b >= lo && b <= hi;
+        });
+      }
+      if (method === "eth_getBlockByNumber") {
+        const b = Number(BigInt(params[0]));
+        return { timestamp: `0x${(1_700_000_000 + b * 12).toString(16)}` };
+      }
+      throw new Error(`unexpected RPC ${method}`);
+    },
+  };
+
+  // Pass 1: index before PQ docs arrive -> unmatched (except classical approval)
+  const pass1 = await indexGatewayEvents({
+    rpc: mockRpc, gateway: A(1), docs: [docsDir], storePath, chunkSize: 10, confirmations: 2,
+  });
+  check(pass1.indexed === 5 && pass1.toBlock === 18 && rpcLogCalls === 2, "indexGatewayEvents paginates eth_getLogs with confirmations cap");
+  const stored1 = loadAuditStore(storePath);
+  check(
+    stored1.length === 5
+    && stored1[0].pqStatus === "unmatched"
+    && stored1[0].timestamp === 1_700_000_120
+    && stored1[3].pqStatus === "classical",
+    "pass 1 records unmatched PQ events, classical approval, and block timestamps",
+  );
+
+  // Pass 2: idempotent re-run skips everything
+  const pass2 = await indexGatewayEvents({ rpc: mockRpc, gateway: A(1), docs: [docsDir], storePath, fromBlock: 0 });
+  check(pass2.indexed === 0 && pass2.upgraded === 0 && pass2.skipped === 5, "re-indexing same range is idempotent (0 dupes)");
+
+  // Pass 3: PQ docs arrive (plus one tampered file) -> upgrades unmatched -> verified
+  const bundleWrite = (name, obj) => writeFileSync(join(docsDir, name), JSON.stringify(obj, null, 2));
+  const fsMkdir = await import("node:fs");
+  fsMkdir.mkdirSync(docsDir, { recursive: true });
+  bundleWrite("freeze.intent.json", {
+    kind: BUNDLE_KIND, intentId: freezeSigned.digest, pqAttestation: freezeSigned.pqAttestation, doc: freezeSigned.doc,
+  });
+  bundleWrite("unfreeze.intent.json", unfreezeSigned.doc);
+  bundleWrite("unfreeze.approval.json", {
+    kind: APPROVAL_BUNDLE_KIND, intentId: unfreezeSigned.digest, decision: "APPROVE",
+    pqApprovalAttestation: unfreezeApproval.pqApprovalAttestation, approvalDigest: unfreezeApproval.digest,
+    doc: unfreezeApproval.doc,
+  });
+  bundleWrite("tampered.intent.json", { ...freezeSigned.doc, reason: "back-filled lie" });
+
+  const pass3 = await indexGatewayEvents({ rpc: mockRpc, gateway: A(1), docs: [docsDir], storePath });
+  check(pass3.indexed === 0 && pass3.upgraded === 4 && pass3.diagnostics.length === 1,
+    "late-arriving ML-DSA-87 docs upgrade unmatched records to verified while rejecting tampered doc");
+
+  const stored3 = loadAuditStore(storePath);
+  check(
+    stored3.length === 5
+    && stored3.find((r) => r.txHash === tx("1")).pqStatus === "verified"
+    && stored3.find((r) => r.txHash === tx("1")).pqDoc.reason === "Sanctions screening match (case #9021)"
+    && stored3.find((r) => r.txHash === tx("3")).pqStatus === "verified"
+    && stored3.find((r) => r.txHash === tx("3")).pqDoc.reason === "Compliance sign-off verified",
+    "JSONL store resolves latest verified revisions without duplicating eventKeys",
+  );
+
+  // State binding refuses mixing gateways
+  let mixErr = "";
+  try { await indexGatewayEvents({ rpc: mockRpc, gateway: A(2), storePath }); } catch (e) { mixErr = e.message; }
+  check(/refusing to mix/.test(mixErr), "audit state file refuses mixing another gateway into the same store");
+
+  // 10c. "Why was this frozen?" query engine with citations
+  const timelines = buildIntentTimelines(stored3);
+  check(timelines.length === 2 && timelines[1].approvals.length === 2 && timelines[1].status === "executed",
+    "buildIntentTimelines correlates proposal, PQ + classical approvals, and execution");
+
+  const report = explainAudit(stored3, { question: `why was ${A(3)} frozen?` });
+  check(
+    report.cases.length === 2
+    && report.freezeState?.addressFrozen === false
+    && report.citations.length >= 4
+    && report.summary.includes("Sanctions screening match (case #9021)")
+    && report.summary.includes("Compliance sign-off verified")
+    && report.summary.includes("[1]"),
+    'explainAudit answers "why was <addr> frozen?" with full timeline, freezeState, and numbered citations',
+  );
+  const filtered = queryAuditRecords(stored3, { text: "sanctions-hit", fingerprint: opFp });
+  check(filtered.length === 1 && filtered[0].intentId === freezeSigned.digest, "queryAuditRecords filters by evidence label & PQ fingerprint");
+
+  // 10d. zgres format + strict schema + real HTTP mock server (ingest + SSE recall)
+  const note = formatZgresNote(stored3[0]);
+  const allowedZgresKeys = new Set(["content", "summary", "source_uri", "initial_tags", "tier_hint", "ring_hint"]);
+  check(
+    Object.keys(note).every((k) => allowedZgresKeys.has(k))
+    && note.source_uri.startsWith("keyflower://erc3643/43113/")
+    && note.initial_tags.length <= 32
+    && note.initial_tags.every((t) => t.length >= 1 && t.length <= 64)
+    && note.summary.length <= 500
+    && note.content.includes("Sanctions screening match (case #9021)"),
+    "formatZgresNote matches zgres strict IngestRequest schema",
+  );
+
+  const ingestedNotes = [];
+  const zgresToken = "zg_test_secret_token";
+  const zgresSrv = createServer((req, res) => {
+    if (req.headers.authorization !== `Bearer ${zgresToken}`) {
+      res.writeHead(401, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: "unauthorized" }));
+      return;
+    }
+    let body = "";
+    req.on("data", (c) => { body += c; });
+    req.on("end", () => {
+      const data = JSON.parse(body || "{}");
+      if (req.url === "/v1/memories/ingest" && req.method === "POST") {
+        const extraKeys = Object.keys(data).filter((k) => !allowedZgresKeys.has(k));
+        if (extraKeys.length > 0 || !data.content) {
+          res.writeHead(400, { "content-type": "application/json" });
+          res.end(JSON.stringify({ error: "invalid_request", extraKeys }));
+          return;
+        }
+        const id = `00000000-0000-4000-8000-${String(ingestedNotes.length + 1).padStart(12, "0")}`;
+        ingestedNotes.push({ id, ...data });
+        res.writeHead(201, { "content-type": "application/json" });
+        res.end(JSON.stringify({ note_id: id, action_taken: "inserted", assigned_ring: data.ring_hint ?? "core" }));
+        return;
+      }
+      if (req.url === "/v1/memories/recall" && req.method === "POST") {
+        res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8" });
+        const hit = ingestedNotes.find((n) => n.content.includes(A(3)));
+        res.write(`event: traversal_trace\ndata: ${JSON.stringify({ hops: 1, matched: hit ? [hit.id] : [] })}\n\n`);
+        res.write(`event: delta\ndata: ${JSON.stringify({ token: `Address ${A(3)} was frozen due to Sanctions screening match (case #9021) [${hit?.id}].` })}\n\n`);
+        res.write(`event: governance_status\ndata: ${JSON.stringify({ post_check: "pass" })}\n\n`);
+        res.write(`event: complete\ndata: ${JSON.stringify({ citation_ids: hit ? [hit.id] : [], context_note_ids: hit ? [hit.id] : [], finish_reason: "stop" })}\n\n`);
+        res.end();
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+  });
+
+  await new Promise((r) => zgresSrv.listen(0, "127.0.0.1", r));
+  const zgresUrl = `http://127.0.0.1:${zgresSrv.address().port}`;
+  try {
+    const zSink = createZgresSink({ baseUrl: zgresUrl, apiKey: zgresToken, ringHint: "core", tierHint: 2 });
+    const pass4 = await indexGatewayEvents({ rpc: mockRpc, gateway: A(1), docs: [docsDir], storePath, sink: zSink });
+    check(pass4.sinkIngested === 5 && pass4.sinkErrors.length === 0 && ingestedNotes.length === 5,
+      "indexGatewayEvents files every audit record into zgres /v1/memories/ingest");
+    const pass5 = await indexGatewayEvents({ rpc: mockRpc, gateway: A(1), docs: [docsDir], storePath, sink: zSink });
+    check(pass5.sinkIngested === 0 && ingestedNotes.length === 5,
+      "zgres sink tracks synced eventKeys in state and never double-ingests");
+
+    const recalled = await zSink.recall(`Why was ${A(3)} frozen?`);
+    check(
+      recalled.answer.includes("Sanctions screening match (case #9021)")
+      && recalled.citationIds.length === 1
+      && recalled.governanceStatus?.post_check === "pass"
+      && recalled.finishReason === "stop",
+      "createZgresSink.recall parses zgres SSE stream and citations",
+    );
+
+    // 10e. CLI end-to-end: kf erc3643 index --logs ... --zgres ... & kf erc3643 audit
+    const kfAsync = (args, env = {}) => new Promise((resolveP) => {
+      const p = spawn(process.execPath, [CLI, ...args], { env: { ...process.env, ...env } });
+      let stdout = "", stderr = "";
+      p.stdout.on("data", (d) => { stdout += d; });
+      p.stderr.on("data", (d) => { stderr += d; });
+      p.on("close", (status) => resolveP({ status, stdout, stderr }));
+    });
+    const logsFile = join(adir, "logs.json");
+    const cliStore = join(adir, "cli-audit.jsonl");
+    writeFileSync(logsFile, JSON.stringify(allLogs));
+    const idxCli = await kfAsync([
+      "erc3643", "index", "--logs", logsFile, "--chain-id", "43113", "--gateway", A(1),
+      "--docs", docsDir, "--store", cliStore, "--zgres", zgresUrl, "--json",
+    ], { KEYFLOWER_HOME: adir, ZGRES_API_KEY: zgresToken });
+    const idxOut = JSON.parse(idxCli.stdout || "{}");
+    check(idxCli.status === 0 && idxOut.indexed === 5 && idxOut.sinkIngested === 5,
+      "kf erc3643 index --logs indexes, verifies PQ docs, persists JSONL, and files into zgres");
+
+    const audLocal = await kfAsync([
+      "erc3643", "audit", `why was ${A(3)} frozen?`, "--store", cliStore, "--json",
+    ], { KEYFLOWER_HOME: adir });
+    const audOut = JSON.parse(audLocal.stdout || "{}");
+    check(audLocal.status === 0 && audOut.cases?.length === 2 && audOut.citations?.length >= 4,
+      "kf erc3643 audit answers local JSONL query with citations");
+
+    const audZgres = await kfAsync([
+      "erc3643", "audit", `why was ${A(3)} frozen?`, "--zgres", zgresUrl, "--json",
+    ], { KEYFLOWER_HOME: adir, ZGRES_API_KEY: zgresToken });
+    const audZOut = JSON.parse(audZgres.stdout || "{}");
+    check(audZgres.status === 0 && audZOut.answer?.includes("Sanctions screening match") && audZOut.citationIds?.length === 1,
+      "kf erc3643 audit --zgres recalls governed answer + citations from zgres");
+  } finally {
+    await new Promise((r) => zgresSrv.close(r));
+  }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

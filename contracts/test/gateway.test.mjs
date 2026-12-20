@@ -10,7 +10,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import ganache from "ganache";
 import { ethers } from "ethers";
-import { plant } from "../../keyflower.mjs";
+import { plant, identityFingerprint } from "../../keyflower.mjs";
 import {
   ACTIONS, INTENT_TYPEHASH, APPROVAL_TYPEHASH, APPROVAL_BUNDLE_KIND, ERC1271_MAGIC,
   signAgentIntent, verifyAgentIntent, matchExecutedEvent, intentDigest,
@@ -1074,6 +1074,226 @@ section("11. ERC-1271 Safe multisig guardians (off-chain threshold, SignMessageL
   await (await gw.connect(relayer).approveBySig(badTuple, "0x1234")).wait();
   check(await gw.hasApproved(mRot.digest, BAD),
     "bounded 32-byte returndata copy survives 64 KB ERC-1271 return-bomb without OOG");
+}
+
+// ----------------------------------------------------------------------- 12
+section("12. End-to-end EVM event indexer, PQ correlation, citations & zgres sink (Roadmap #5)");
+{
+  const { createServer } = await import("node:http");
+  const { mkdtempSync, mkdirSync, writeFileSync, readFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { createIntentDesk } = await import("../../agent/erc3643-mcp.mjs");
+  const { relayBundle, relayApprovalBundle } = await import("../scripts/relay.mjs");
+  const {
+    decodeGatewayLog, indexGatewayEvents, loadAuditStore, explainAudit, createZgresSink,
+  } = await import("../../agent/erc3643-audit.mjs");
+
+  const tdir = mkdtempSync(join(tmpdir(), "kf-evm-audit-"));
+  const outboxDir = join(tdir, "outbox");
+  const approvalsDir = join(tdir, "approvals");
+  mkdirSync(approvalsDir, { recursive: true });
+  const storePath = join(tdir, "audit.jsonl");
+
+  const tok = await deploy("MockERC3643Token", deployer);
+  const TK = (await tok.getAddress()).toLowerCase();
+  const [o1, o2, o3] = [ethers.Wallet.createRandom(), ethers.Wallet.createRandom(), ethers.Wallet.createRandom()];
+  const safeG = await deploy("MockSafe", deployer, [o1.address, o2.address, o3.address], 2);
+  const SG = (await safeG.getAddress()).toLowerCase();
+  const eoaG = ethers.Wallet.createRandom().connect(provider);
+  await (await deployer.sendTransaction({ to: eoaG.address, value: ethers.parseEther("1") })).wait();
+
+  const gw = await deploy("KeyflowerAgentGateway", deployer, await gov.getAddress(), [eoaG.address, SG], 2);
+  const GW = (await gw.getAddress()).toLowerCase();
+  await (await tok.setVerified(await bob.getAddress(), true)).wait();
+  await (await tok.setVerified(await lender.getAddress(), true)).wait();
+  await (await tok.addAgent(await deployer.getAddress())).wait();
+  await (await tok.mint(await bob.getAddress(), 5000n)).wait();
+  await (await tok.addAgent(GW)).wait();
+  await (await tok.removeAgent(await deployer.getAddress())).wait();
+  await (await gw.connect(gov).setTokenAllowed(TK, true)).wait();
+
+  const opFl = plant({ label: "audit-evm-op" });
+  const g1Fl = plant({ label: "audit-evm-g1" });
+  const g2Fl = plant({ label: "audit-evm-safe" });
+  const opKey = ethers.Wallet.createRandom().connect(provider);
+  const opFp = identityFingerprint(opFl);
+  const g1Fp = identityFingerprint(g1Fl);
+  const g2Fp = identityFingerprint(g2Fl);
+
+  const scopes = bit("FREEZE_ADDRESS") | bit("UNFREEZE_ADDRESS") | bit("FORCED_TRANSFER");
+  await (await gw.connect(gov).setOperator(opKey.address, fingerprintToBytes16(opFp), scopes, 0, 3600, 10, 10_000n)).wait();
+  await (await gw.connect(gov).setGuardianPqIdentity(eoaG.address, fingerprintToBytes16(g1Fp))).wait();
+  await (await gw.connect(gov).setGuardianPqIdentity(SG, fingerprintToBytes16(g2Fp))).wait();
+  await (await gw.connect(gov).setRequirePqApprovals(true)).wait();
+
+  let chainNowMs = (await now()) * 1000;
+  const desk = createIntentDesk({
+    flower: opFl, chainId, gateway: GW, operator: opKey.address,
+    statePath: join(tdir, "desk.state.json"), outbox: outboxDir,
+    localPolicy: { requireReason: true }, now: () => chainNowMs,
+  });
+
+  const BOB = (await addr(bob)).toLowerCase();
+  const LENDER = (await addr(lender)).toLowerCase();
+
+  // 1. Instant containment: FREEZE_ADDRESS on bob
+  const freezeRes = desk.callTool("erc3643_freeze_address", {
+    token: TK, from: BOB, reason: "Sanctions screening hit (OFAC case 7701)",
+    evidence: [{ label: "sdn-report", content: "OFAC SDN match score 0.99" }],
+  });
+  const freezeRelay = await relayBundle(JSON.parse(readFileSync(freezeRes.bundlePath, "utf8")), {
+    operatorSigner: opKey, sender: relayer, gateway: GW, chainId, expectFingerprint: opFp, now: chainNowMs,
+  });
+
+  // 2. Value action: FORCED_TRANSFER bob -> lender (proposal + EOA PQ approval + Safe ERC-1271 PQ approval + exec)
+  const ftRes = desk.callTool("erc3643_forced_transfer", {
+    token: TK, from: BOB, to: LENDER, amount: "1500",
+    reason: "Margin cure period elapsed (LTV 94%)",
+    evidence: [{ label: "oracle-snapshot", content: "TBILL=98.12 LTV=0.94" }],
+  });
+  await relayBundle(JSON.parse(readFileSync(ftRes.bundlePath, "utf8")), {
+    operatorSigner: opKey, sender: relayer, gateway: GW, chainId, expectFingerprint: opFp, now: chainNowMs,
+  });
+  const writeAp = (name, flower, guardian, intentId, decision, reason) => {
+    const signed = signGuardianApproval(
+      flower,
+      { chainId, gateway: GW, guardian, intentId, decision, deadline: Math.floor(chainNowMs / 1000) + 7200 },
+      { reason, now: chainNowMs },
+    );
+    const bundle = {
+      kind: APPROVAL_BUNDLE_KIND, intentId, decision,
+      pqApprovalAttestation: signed.pqApprovalAttestation, approvalDigest: signed.digest,
+      safeMessageHash: signed.safeMessageHash, pqFingerprint: signed.fingerprint,
+      doc: signed.doc, typedData: signed.typedData, safeMessageTypedData: signed.safeMessageTypedData,
+      directCalldata: signed.directCalldata,
+    };
+    writeFileSync(join(approvalsDir, name), JSON.stringify(bundle, null, 2));
+    return bundle;
+  };
+  const ap1 = writeAp("g1-ft.approval.json", g1Fl, eoaG.address, ftRes.intentId, "APPROVE", "Ops lead verified cure expiry");
+  const ap2 = writeAp("safe-ft.approval.json", g2Fl, SG, ftRes.intentId, "APPROVE", "Custodian Safe 2-of-3 sign-off");
+  await relayApprovalBundle(ap1, {
+    guardianSigner: eoaG, sender: relayer, gateway: GW, chainId, expectFingerprint: g1Fp, mode: "sig", now: chainNowMs,
+  });
+  await relayApprovalBundle(ap2, {
+    guardian: SG, safeOwnerSigners: [o1, o2], sender: relayer, gateway: GW, chainId, expectFingerprint: g2Fp, mode: "erc1271", now: chainNowMs,
+  });
+  await warp(3601);
+  chainNowMs = (await now()) * 1000;
+  await (await gw.connect(relayer).executeApproved(ftRes.intentId)).wait();
+
+  // 3. Release proposal + PQ Veto: UNFREEZE_ADDRESS on bob vetoed by EOA guardian
+  const unfreezeRes = desk.callTool("erc3643_unfreeze_address", {
+    token: TK, from: BOB, reason: "Automated retry unfreeze request",
+  });
+  await relayBundle(JSON.parse(readFileSync(unfreezeRes.bundlePath, "utf8")), {
+    operatorSigner: opKey, sender: relayer, gateway: GW, chainId, expectFingerprint: opFp, now: chainNowMs,
+  });
+  const vetoBundle = writeAp("g1-veto.approval.json", g1Fl, eoaG.address, unfreezeRes.intentId, "VETO", "OFAC case 7701 still under legal hold");
+  await relayApprovalBundle(vetoBundle, {
+    guardianSigner: eoaG, gateway: GW, chainId, expectFingerprint: g1Fp, mode: "direct", now: chainNowMs,
+  });
+
+  // 4. Safety kill-switch: suspend operator
+  await (await gw.connect(eoaG).suspendOperator(opKey.address)).wait();
+
+  // Cross-check zero-dep decodeGatewayLog against ethers Interface.parseLog on ALL live Ganache logs for GW
+  const rawGanacheLogs = await provider.send("eth_getLogs", [{ address: GW, fromBlock: "0x0", toBlock: "latest" }]);
+  let decodeMatches = 0;
+  let decodeMismatches = 0;
+  for (const l of rawGanacheLogs) {
+    const ethersParsed = gw.interface.parseLog(l);
+    const kfDecoded = decodeGatewayLog(l);
+    if (!kfDecoded || kfDecoded.event !== ethersParsed.name) { decodeMismatches++; continue; }
+    let okArgs = true;
+    for (let i = 0; i < ethersParsed.fragment.inputs.length; i++) {
+      const inp = ethersParsed.fragment.inputs[i];
+      const evVal = ethersParsed.args[i];
+      const kfVal = kfDecoded.args[inp.name];
+      const wantStr = typeof evVal === "bigint" ? evVal.toString() : String(evVal).toLowerCase();
+      const gotStr = String(kfVal).toLowerCase();
+      if (wantStr !== gotStr) okArgs = false;
+    }
+    if (okArgs) decodeMatches++; else decodeMismatches++;
+  }
+  check(decodeMatches >= 15 && decodeMismatches === 0,
+    `zero-dep decodeGatewayLog matches ethers Interface.parseLog on all ${decodeMatches} live Ganache logs`);
+
+  // Index live Ganache RPC -> JSONL store + mock zgres HTTP server
+  const zNotes = [];
+  const zSrv = createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => { body += c; });
+    req.on("end", () => {
+      const data = JSON.parse(body || "{}");
+      if (req.url === "/v1/memories/ingest") {
+        const id = `11111111-1111-4111-8111-${String(zNotes.length + 1).padStart(12, "0")}`;
+        zNotes.push({ id, ...data });
+        res.writeHead(201, { "content-type": "application/json" });
+        res.end(JSON.stringify({ note_id: id, action_taken: "inserted" }));
+        return;
+      }
+      if (req.url === "/v1/memories/recall") {
+        const hit = zNotes.find((n) => n.content.includes("OFAC case 7701") && n.content.includes(BOB));
+        res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8" });
+        res.write(`event: delta\ndata: ${JSON.stringify({ token: `Frozen via ${hit?.source_uri}: Sanctions screening hit (OFAC case 7701).` })}\n\n`);
+        res.write(`event: complete\ndata: ${JSON.stringify({ citation_ids: hit ? [hit.id] : [], context_note_ids: hit ? [hit.id] : [], finish_reason: "stop" })}\n\n`);
+        res.end();
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+  });
+  await new Promise((r) => zSrv.listen(0, "127.0.0.1", r));
+  try {
+    const zSink = createZgresSink({ baseUrl: `http://127.0.0.1:${zSrv.address().port}`, apiKey: "zg_evm_test" });
+    const res = await indexGatewayEvents({
+      rpc: provider, gateway: GW, docs: [outboxDir, approvalsDir], storePath, sink: zSink,
+    });
+    check(res.indexed === decodeMatches && res.sinkIngested === decodeMatches && res.sinkErrors.length === 0 && res.diagnostics.length === 0,
+      "indexGatewayEvents indexes live Ganache chain, verifies all PQ docs, and files into zgres");
+
+    const records = loadAuditStore(storePath);
+    const pqActionRecords = records.filter((r) => ["IntentProposed", "IntentApproved", "IntentVetoed", "AgentActionExecuted"].includes(r.event));
+    check(pqActionRecords.length === 7 && pqActionRecords.every((r) => r.pqStatus === "verified"),
+      "all 7 intent/approval/veto/execution on-chain events are cryptographically PQ-verified");
+
+    // "Why was bob frozen?" query with citations
+    const freezeReport = explainAudit(records, { question: `why was ${BOB} frozen?` });
+    check(
+      freezeReport.freezeState?.addressFrozen === true
+      && freezeReport.cases.length === 2
+      && freezeReport.summary.includes("Sanctions screening hit (OFAC case 7701)")
+      && freezeReport.summary.includes("OFAC case 7701 still under legal hold")
+      && freezeReport.citations.some((c) => c.txHash === freezeRelay.txHash.toLowerCase() && c.pqStatus === "verified"),
+      'explainAudit("why was <bob> frozen?") cites verified freeze tx + vetoed unfreeze reason',
+    );
+
+    // Forced transfer query shows both EOA and Safe multisig PQ approvals
+    const ftReport = explainAudit(records, { question: `why was ${BOB} forced transfer executed?` });
+    check(
+      ftReport.cases.length === 1
+      && ftReport.cases[0].status === "executed"
+      && ftReport.cases[0].approvals.length === 2
+      && ftReport.summary.includes("Ops lead verified cure expiry")
+      && ftReport.summary.includes("Custodian Safe 2-of-3 sign-off"),
+      "explainAudit forced transfer timeline cites both EOA and Safe ERC-1271 PQ guardian approvals",
+    );
+
+    // Safety suspension query
+    const suspReport = explainAudit(records, { question: `was ${opKey.address} suspended?` });
+    check(suspReport.governanceEvents.some((e) => e.event === "OperatorSuspended"),
+      "explainAudit surfaces OperatorSuspended kill-switch event with citation");
+
+    // zgres recall check
+    const zRecall = await zSink.recall(`Why was ${BOB} frozen?`);
+    check(zRecall.answer.includes("OFAC case 7701") && zRecall.citationIds.length === 1 && zNotes.some((n) => n.initial_tags.includes(`from:${BOB}`)),
+      "zgres sink ingested tagged notes and answers recall with citation");
+  } finally {
+    await new Promise((r) => zSrv.close(r));
+  }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
