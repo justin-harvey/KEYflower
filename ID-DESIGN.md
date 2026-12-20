@@ -121,8 +121,10 @@ the canonical JSON bodies happen to contain overlapping fields.
 |---|---|---|---|
 | **unreleased** | `${s.domain}/erc3643-intent\n` | `canonical(body)` | ERC-3643 agent operator (`identity.priv`, `ERC3643-AGENT.md`) |
 | **unreleased** | `${s.domain}/erc3643-approval\n` | `canonical(body)` | ERC-3643 guardian approval / veto (`identity.priv`, `ERC3643-AGENT.md`) |
+| **unreleased** | `${s.domain}/erc3643-l1-intent\n` | `intentId \|\| operator \|\| pqFp` (68 B binary) | ERC-3643 Avalanche L1 on-chain operator auth (`contracts/AVALANCHE-L1-MLDSA87.md`) |
+| **unreleased** | `${s.domain}/erc3643-l1-approval\n` | `approvalDigest \|\| guardian \|\| pqFp` (68 B binary) | ERC-3643 Avalanche L1 on-chain guardian auth (`contracts/AVALANCHE-L1-MLDSA87.md`) |
 
-*(All 16 disjoint ML-DSA-87 domains are mirrored in `CRYPTO-INVENTORY.md` §3.1.)*
+*(All 18 disjoint ML-DSA-87 domains are mirrored in `CRYPTO-INVENTORY.md` §3.1.)*
 
 **Role separation on rotation:** `id-rotate-old` and `id-rotate-new` use
 distinct prefixes over the same canonical body so `oldSig` and `newSig` can

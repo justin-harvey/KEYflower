@@ -49,7 +49,15 @@ export const FUJI_EXPLORER_BASE = "https://testnet.snowtrace.io";
 export const AVALANCHE_EXPLORER_BASE = "https://snowtrace.io";
 
 const BYTES16_RE = /^0x[0-9a-fA-F]{32}$/;
+const BYTES32_RE = /^0x[0-9a-fA-F]{64}$/;
 const DEFAULT_ARTIFACTS_DIR = resolve(fileURLToPath(new URL("../out", import.meta.url)));
+
+function parseBytes32(val, field) {
+  if (typeof val !== "string" || !BYTES32_RE.test(val.trim()) || /^0x0{64}$/i.test(val.trim())) {
+    throw new Error(`${field} must be a non-zero 0x-prefixed 32-byte hex string`);
+  }
+  return val.trim().toLowerCase();
+}
 
 export function networkName(chainId) {
   const id = Number(chainId);
@@ -139,16 +147,33 @@ function normalizeConfig(config) {
     throw new Error("deployTrex and tokenAddress are mutually exclusive");
   }
 
-  const guardianPqBindings = (config.guardianPqBindings ?? []).map(({ guardian, pqFingerprint }) => {
+  const guardianPqBindings = (config.guardianPqBindings ?? []).map(({ guardian, pqFingerprint, pqKeyHashTail }) => {
     const g = ethers.getAddress(guardian);
     if (!guardianSet.has(g.toLowerCase())) {
       throw new Error(`guardian PQ binding address ${g} is not in guardians list`);
     }
-    return { guardian: g, pqFingerprint: parsePqBytes16(pqFingerprint) };
+    return {
+      guardian: g,
+      pqFingerprint: parsePqBytes16(pqFingerprint),
+      ...(pqKeyHashTail ? { pqKeyHashTail: parseBytes32(pqKeyHashTail, `guardianPqBindings[${g}].pqKeyHashTail`) } : {}),
+    };
   });
   const requirePqApprovals = Boolean(config.requirePqApprovals);
   if (requirePqApprovals && guardianPqBindings.length < threshold) {
     throw new Error(`requirePqApprovals needs at least ${threshold} bound guardian PQ identities (got ${guardianPqBindings.length})`);
+  }
+
+  const l1Verifier = config.l1Verifier ? ethers.getAddress(config.l1Verifier) : null;
+  const requireOnChainPqIntents = Boolean(config.requireOnChainPqIntents);
+  const requireOnChainPqApprovals = Boolean(config.requireOnChainPqApprovals);
+  if ((requireOnChainPqIntents || requireOnChainPqApprovals) && !l1Verifier) {
+    throw new Error("requireOnChainPqIntents / requireOnChainPqApprovals require l1Verifier (Avalanche L1 precompile address)");
+  }
+  if (requireOnChainPqApprovals) {
+    const tails = guardianPqBindings.filter((b) => Boolean(b.pqKeyHashTail)).length;
+    if (tails < threshold) {
+      throw new Error(`requireOnChainPqApprovals needs at least ${threshold} guardian pqKeyHashTail bindings (got ${tails})`);
+    }
   }
 
   let operator = null;
@@ -173,6 +198,9 @@ function normalizeConfig(config) {
     operator = {
       address: opAddr,
       pqFingerprint: opFp,
+      ...(config.operator.pqKeyHashTail
+        ? { pqKeyHashTail: parseBytes32(config.operator.pqKeyHashTail, "operator.pqKeyHashTail") }
+        : {}),
       scopes,
       scopeNames: decodeScopeNames(scopes),
       expiresAt,
@@ -201,6 +229,9 @@ function normalizeConfig(config) {
     },
     guardianPqBindings,
     requirePqApprovals,
+    l1Verifier,
+    requireOnChainPqIntents,
+    requireOnChainPqApprovals,
     operator,
     artifactsDir: config.artifactsDir ?? DEFAULT_ARTIFACTS_DIR,
   };
@@ -304,6 +335,11 @@ export async function deployPilotStack(deployer, config, { log = () => {} } = {}
       txHashes[`setGuardianPq.${b.guardian}`] = (await sendTx(
         gateway.setGuardianPqIdentity(b.guardian, b.pqFingerprint),
       )).hash;
+      if (b.pqKeyHashTail) {
+        txHashes[`setGuardianPqKeyTail.${b.guardian}`] = (await sendTx(
+          gateway.setGuardianPqKeyTail(b.guardian, b.pqKeyHashTail),
+        )).hash;
+      }
     }
     if (norm.requirePqApprovals) {
       txHashes.setRequirePqApprovals = (await sendTx(gateway.setRequirePqApprovals(true))).hash;
@@ -321,12 +357,28 @@ export async function deployPilotStack(deployer, config, { log = () => {} } = {}
           BigInt(op.maxAmountPerWindow),
         ),
       )).hash;
+      if (op.pqKeyHashTail) {
+        txHashes.setOperatorPqKeyTail = (await sendTx(
+          gateway.setOperatorPqKeyTail(op.address, op.pqKeyHashTail),
+        )).hash;
+      }
+    }
+    if (norm.l1Verifier) {
+      txHashes.setMlDsaVerifier = (await sendTx(gateway.setMlDsaVerifier(norm.l1Verifier))).hash;
+    }
+    if (norm.requireOnChainPqIntents || norm.requireOnChainPqApprovals) {
+      txHashes.setOnChainPqPolicy = (await sendTx(
+        gateway.setOnChainPqPolicy(norm.requireOnChainPqIntents, norm.requireOnChainPqApprovals),
+      )).hash;
     }
     log("completed gateway governance setup");
   } else {
     pendingGovernanceActions.push({ fn: "setTokenAllowed", args: [tokenAddr, true] });
     for (const b of norm.guardianPqBindings) {
       pendingGovernanceActions.push({ fn: "setGuardianPqIdentity", args: [b.guardian, b.pqFingerprint] });
+      if (b.pqKeyHashTail) {
+        pendingGovernanceActions.push({ fn: "setGuardianPqKeyTail", args: [b.guardian, b.pqKeyHashTail] });
+      }
     }
     if (norm.requirePqApprovals) {
       pendingGovernanceActions.push({ fn: "setRequirePqApprovals", args: [true] });
@@ -339,6 +391,18 @@ export async function deployPilotStack(deployer, config, { log = () => {} } = {}
           op.address, op.pqFingerprint, op.scopes, op.expiresAt,
           op.windowSeconds, op.maxCallsPerWindow, op.maxAmountPerWindow,
         ],
+      });
+      if (op.pqKeyHashTail) {
+        pendingGovernanceActions.push({ fn: "setOperatorPqKeyTail", args: [op.address, op.pqKeyHashTail] });
+      }
+    }
+    if (norm.l1Verifier) {
+      pendingGovernanceActions.push({ fn: "setMlDsaVerifier", args: [norm.l1Verifier] });
+    }
+    if (norm.requireOnChainPqIntents || norm.requireOnChainPqApprovals) {
+      pendingGovernanceActions.push({
+        fn: "setOnChainPqPolicy",
+        args: [norm.requireOnChainPqIntents, norm.requireOnChainPqApprovals],
       });
     }
   }
@@ -353,6 +417,11 @@ export async function deployPilotStack(deployer, config, { log = () => {} } = {}
     guardians: norm.guardians,
     threshold: norm.threshold,
     requirePqApprovals: norm.requirePqApprovals,
+    ...(norm.l1Verifier ? {
+      l1Verifier: norm.l1Verifier,
+      requireOnChainPqIntents: norm.requireOnChainPqIntents,
+      requireOnChainPqApprovals: norm.requireOnChainPqApprovals,
+    } : {}),
     guardianPqBindings: norm.guardianPqBindings,
     operator: norm.operator,
     gateway: {
@@ -459,6 +528,32 @@ export async function verifyDeployment(provider, manifest, { artifactsDir = DEFA
       && Number(op.maxCallsPerWindow) === Number(manifest.operator.maxCallsPerWindow)
       && op.maxAmountPerWindow.toString() === String(manifest.operator.maxAmountPerWindow);
     rec("operator configured on gateway", okOp, `active=${op.active} fp=${op.pqFingerprint} scopes=${op.scopes}`);
+    if (manifest.operator.pqKeyHashTail && !pending.has("setOperatorPqKeyTail")) {
+      const liveTail = (await gateway.operatorPqKeyTail(manifest.operator.address)).toLowerCase();
+      rec("operator L1 PQ key hash tail matches", liveTail === manifest.operator.pqKeyHashTail.toLowerCase(), liveTail);
+    }
+  }
+
+  if (manifest.l1Verifier && !pending.has("setMlDsaVerifier")) {
+    const liveVerifier = (await gateway.mlDsaVerifier()).toLowerCase();
+    rec("Avalanche L1 ML-DSA-87 precompile verifier matches", liveVerifier === manifest.l1Verifier.toLowerCase(), liveVerifier);
+  }
+  if (manifest.l1Verifier && !pending.has("setOnChainPqPolicy")) {
+    const liveReqIntents = await gateway.requireOnChainPqIntents();
+    const liveReqApprovals = await gateway.requireOnChainPqApprovals();
+    rec(
+      "Avalanche L1 on-chain PQ policy matches",
+      liveReqIntents === Boolean(manifest.requireOnChainPqIntents)
+        && liveReqApprovals === Boolean(manifest.requireOnChainPqApprovals),
+      `intents=${liveReqIntents} approvals=${liveReqApprovals}`,
+    );
+  }
+  if (!pending.has("setGuardianPqKeyTail")) {
+    for (const b of manifest.guardianPqBindings ?? []) {
+      if (!b.pqKeyHashTail) continue;
+      const liveTail = (await gateway.guardianPqKeyTail(b.guardian)).toLowerCase();
+      rec(`guardian L1 PQ key hash tail matches (${b.guardian})`, liveTail === b.pqKeyHashTail.toLowerCase(), liveTail);
+    }
   }
 
   if (tokCode && tokCode !== "0x") {

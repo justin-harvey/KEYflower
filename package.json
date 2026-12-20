@@ -82,8 +82,10 @@
     "contracts/test/",
     "contracts/scripts/",
     "contracts/package.json",
+    "contracts/avalanche-l1/",
     "contracts/README.md",
     "contracts/FUJI-RUNBOOK.md",
+    "contracts/AVALANCHE-L1-MLDSA87.md",
     "src/",
     "tunnel/",
     "relay/",
@@ -138,6 +140,7 @@
     "bench:quick": "node bench/run.mjs --quick --check",
     "test:erc3643": "node test/erc3643-agent.mjs",
     "test:erc3643-evm": "cd contracts && npm install --no-audit --no-fund && npm test",
-    "test:erc3643-trex": "cd contracts && npm install --no-audit --no-fund && npm run test:trex"
+    "test:erc3643-trex": "cd contracts && npm install --no-audit --no-fund && npm run test:trex",
+    "test:erc3643-l1": "cd contracts && npm install --no-audit --no-fund && npm run test:l1"
   }
 }

@@ -46,7 +46,7 @@ Each milestone is one PR with its own tests, kept green alongside `npm test`, `t
 - **Done when:** all existing ERC-3643 suites pass unchanged (113 / 133) and the shared core has its own vectors.
 
 ### M1: Spend intents + local policy (JS only, zero-dep)
-- New intent kind `keyflower/agent-spend/v1` (17th ML-DSA-87 domain, registered in `CRYPTO-INVENTORY.md`).
+- New intent kind `keyflower/agent-spend/v1` (19th ML-DSA-87 domain, registered in `CRYPTO-INVENTORY.md`).
 - Actions: `PAY` (native coin), `TRANSFER` (ERC-20, e.g. a stablecoin), `CALL` (allowlisted contract + function selector, with a calldata hash).
 - Policy schema: per-asset per-tx cap, per-window cap, payee allowlist, call allowlist, expiry, mandatory reason.
 - **Done when:** vectors are pinned from ethers, preflight refuses every out-of-policy case, and the tests are in `npm test`.

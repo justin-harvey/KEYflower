@@ -5,8 +5,9 @@ import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve, basename, dirname, join } from "node:path";
 import { identityFingerprint } from "../keyflower.mjs";
 import {
-  ACTIONS, actionByName, verifyAgentIntent, matchExecutedEvent, fingerprintToBytes16, INTENT_TYPEHASH,
-  APPROVAL_TYPEHASH, APPROVAL_BUNDLE_KIND, signGuardianApproval, verifyGuardianApproval, matchApprovalEvent,
+  ACTIONS, actionByName, verifyAgentIntent, matchExecutedEvent, fingerprintToBytes16, identityPqKeyDigest,
+  INTENT_TYPEHASH, APPROVAL_TYPEHASH, APPROVAL_BUNDLE_KIND, L1_PQ_VERIFIER_ADDRESS,
+  signGuardianApproval, verifyGuardianApproval, matchApprovalEvent,
   evidenceDigest, encodeSubmitCalldata, encodeApprovePqCalldata, encodeVetoPqCalldata, encodeApproveBySigCalldata,
   safeMessageHash, ZERO_ADDRESS,
 } from "./erc3643.mjs";
@@ -20,22 +21,22 @@ ERC-3643 agent gateway (AI agents act on permissioned tokens through dual-signed
   kf erc3643 info [-f FLOWER] [--json]                      PQ fingerprint (bytes16 for setOperator / setGuardianPqIdentity), actions & tiers
   kf erc3643 prepare <ACTION> --chain-id N --gateway 0x.. --operator 0x.. --token 0x..
         [--from 0x..] [--to 0x..] [--amount N] [--onchain-id 0x..] --reason TEXT
-        [--evidence label=FILE ...] [--nonce N] [--ttl SEC] [--state FILE] [--outbox DIR] [-f FLOWER]
+        [--evidence label=FILE ...] [--nonce N] [--ttl SEC] [--l1] [--state FILE] [--outbox DIR] [-f FLOWER]
                                                             sign one intent with ML-DSA-87; writes a bundle
-                                                            (doc + EIP-712 typed data) for the EVM signer
+                                                            (doc + EIP-712 typed data, plus --l1 precompile auth)
   kf erc3643 verify <bundle.json|doc.json> [--expect FPR|@alias] [--chain-id N] [--gateway 0x..]
         [--operator 0x..] [--event event.json] [--sig 0x..] [--crl FILE] [--json]
                                                             verify the PQ doc; with --event prove it matches the
                                                             on-chain AgentActionExecuted/IntentProposed log;
                                                             with --sig print submit() calldata for a relayer
   kf erc3643 approve [<bundle.json|doc.json>] --guardian 0x..
-        [--intent-id 0x.. --chain-id N --gateway 0x..] [--veto] [--reason TEXT]
+        [--intent-id 0x.. --chain-id N --gateway 0x..] [--veto] [--l1] [--reason TEXT]
         [--evidence label=FILE ...] [--ttl SEC] [--expect FPR|@alias] [-o OUT.json]
         [--outbox DIR] [-f FLOWER] [--crl FILE] [--json]
                                                             guardian (EOA or Safe multisig) signs an ML-DSA-87
                                                             approval (or --veto) document; outputs
                                                             pqApprovalAttestation, EIP-712 typed data (EOA & Safe
-                                                            ERC-1271 approveBySig) & direct calldata
+                                                            ERC-1271 approveBySig), direct calldata & optional --l1 auth
   kf erc3643 verify-approval <approval.json> [--expect FPR|@alias] [--chain-id N] [--gateway 0x..]
         [--guardian 0x..] [--intent-id 0x..] [--decision APPROVE|VETO] [--event event.json]
         [--sig 0x..] [--crl FILE] [--json]
@@ -44,7 +45,7 @@ ERC-3643 agent gateway (AI agents act on permissioned tokens through dual-signed
                                                             with --sig (EOA, Safe ERC-1271, or 0x) print
                                                             approveBySig() calldata
   kf erc3643 serve --chain-id N --gateway 0x.. --operator 0x.. [--state FILE] [--outbox DIR]
-        [--desk-policy FILE] [--ttl SEC] [-f FLOWER] [--crl FILE]
+        [--desk-policy FILE] [--ttl SEC] [--l1] [-f FLOWER] [--crl FILE]
                                                             stdio MCP "intent desk" (one tool per action); run it
                                                             behind: kf mcp serve --policy … -- kf erc3643 serve …
   kf erc3643 index (--rpc URL | --logs FILE --chain-id N) --gateway 0x..
@@ -73,9 +74,12 @@ export async function runErc3643(sub, { opts, pos, file, home, loadFlower, promp
       const flower = loadFlower(file, await promptHidden("Passphrase: "));
       const fp = identityFingerprint(flower);
       if (!fp) die("this flower has no ML-DSA-87 identity (run kf migrate)");
+      const keyDigest = guard(() => identityPqKeyDigest(flower.identity.pub, { suiteId: flower.suite }));
       const out = {
         pqFingerprint: fp,
         pqFingerprintBytes16: fingerprintToBytes16(fp),
+        pqKeyHashTail: keyDigest.pqKeyHashTail,
+        l1VerifierAddress: L1_PQ_VERIFIER_ADDRESS,
         intentTypehash: INTENT_TYPEHASH,
         approvalTypehash: APPROVAL_TYPEHASH,
         actions: ACTIONS.map((a) => ({ id: a.id, name: a.name, tier: a.tier, tool: a.tool, call: a.call })),
@@ -84,6 +88,9 @@ export async function runErc3643(sub, { opts, pos, file, home, loadFlower, promp
       ok(`identity ${fp}`);
       console.log(`  register operator:  setOperator(<evm operator>, ${out.pqFingerprintBytes16}, <scopes>, …)`);
       console.log(`  register guardian:  setGuardianPqIdentity(<evm guardian>, ${out.pqFingerprintBytes16})`);
+      console.log(`  L1 operator tail:   setOperatorPqKeyTail(<evm operator>, ${out.pqKeyHashTail})`);
+      console.log(`  L1 guardian tail:   setGuardianPqKeyTail(<evm guardian>, ${out.pqKeyHashTail})`);
+      console.log(`  L1 verifier addr:   ${out.l1VerifierAddress}`);
       console.log("  actions (scope bit = id):");
       for (const a of out.actions) console.log(`    ${String(a.id).padStart(2)}  ${a.name.padEnd(17)} ${a.tier.padEnd(12)} ${a.call}`);
       return;
@@ -95,7 +102,7 @@ export async function runErc3643(sub, { opts, pos, file, home, loadFlower, promp
       const action = guard(() => actionByName(actionName));
       const flower = loadFlower(file, await promptHidden("Passphrase: "));
       const { isRevoked } = cliRevocationChecker(opts);
-      const desk = guard(() => createIntentDesk({ flower, chainId: opts["chain-id"], gateway: opts.gateway, operator: opts.operator, statePath, outbox, ttlSec: DEFAULT_TTL_SEC, isRevoked }));
+      const desk = guard(() => createIntentDesk({ flower, chainId: opts["chain-id"], gateway: opts.gateway, operator: opts.operator, statePath, outbox, ttlSec: DEFAULT_TTL_SEC, l1Auth: Boolean(opts.l1), isRevoked }));
       const evidence = (opts.evidence ?? []).map((spec) => {
         const eq = spec.indexOf("=");
         if (eq < 1) die(`--evidence must be label=FILE (got "${spec}")`);
@@ -213,7 +220,7 @@ export async function runErc3643(sub, { opts, pos, file, home, loadFlower, promp
       const signed = guard(() => signGuardianApproval(
         flower,
         { chainId, gateway, guardian: opts.guardian, intentId, decision, deadline },
-        { reason: opts.reason, evidence, now: nowMs },
+        { reason: opts.reason, evidence, now: nowMs, l1Auth: Boolean(opts.l1) },
       ));
       const bundle = {
         kind: APPROVAL_BUNDLE_KIND,
@@ -227,6 +234,7 @@ export async function runErc3643(sub, { opts, pos, file, home, loadFlower, promp
         typedData: signed.typedData,
         safeMessageTypedData: signed.safeMessageTypedData,
         directCalldata: signed.directCalldata,
+        ...(signed.l1Auth ? { l1Auth: signed.l1Auth } : {}),
       };
       const outPath = opts.out
         ? resolve(opts.out)
@@ -319,7 +327,7 @@ export async function runErc3643(sub, { opts, pos, file, home, loadFlower, promp
       if (process.env.KEYFLOWER_PASSPHRASE == null) die("erc3643 serve needs KEYFLOWER_PASSPHRASE (stdout carries MCP, so it cannot prompt)");
       const flower = loadFlower(file, process.env.KEYFLOWER_PASSPHRASE);
       const { isRevoked } = cliRevocationChecker(opts);
-      const desk = guard(() => createIntentDesk({ flower, chainId: opts["chain-id"], gateway: opts.gateway, operator: opts.operator, statePath, outbox, localPolicy, ttlSec: ttl, isRevoked }));
+      const desk = guard(() => createIntentDesk({ flower, chainId: opts["chain-id"], gateway: opts.gateway, operator: opts.operator, statePath, outbox, localPolicy, ttlSec: ttl, l1Auth: Boolean(opts.l1), isRevoked }));
       process.stderr.write(`kf erc3643: intent desk for ${desk.fingerprint} on chain ${opts["chain-id"]} (outbox ${outbox})\n`);
       await serveStdio(desk);
       return;

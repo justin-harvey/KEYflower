@@ -28,7 +28,7 @@ import { writeAtomic } from "../src/fs.mjs";
 import { identityFingerprint } from "../keyflower.mjs";
 import {
   ACTIONS, ZERO_ADDRESS, actionByName, normalizeAddress, normalizeIntentFields, signAgentIntent,
-  verifyAgentIntent, preflight, evidenceDigest, fingerprintToBytes16, INTENT_TYPEHASH, MAX_REASON_LEN,
+  verifyAgentIntent, preflight, evidenceDigest, fingerprintToBytes16, identityPqKeyDigest, INTENT_TYPEHASH, MAX_REASON_LEN,
 } from "./erc3643.mjs";
 
 export const DESK_SERVER_NAME = "keyflower-erc3643";
@@ -104,6 +104,7 @@ export function createIntentDesk({
   outbox,
   localPolicy = {},
   ttlSec = DEFAULT_TTL_SEC,
+  l1Auth = false,
   isRevoked = null,
   now = () => Date.now(),
 } = {}) {
@@ -125,12 +126,16 @@ export function createIntentDesk({
     return st;
   }
 
+  const keyDigest = flower.identity?.pub ? identityPqKeyDigest(flower.identity.pub, { suiteId: flower.suite }) : null;
+
   const info = () => ({
     chainId: base.chainId,
     gateway: base.gateway,
     operator: base.operator,
     pqFingerprint: fp,
     pqFingerprintBytes16: fingerprintToBytes16(fp),
+    pqKeyHashTail: keyDigest?.pqKeyHashTail ?? null,
+    l1Auth: Boolean(l1Auth),
     intentTypehash: INTENT_TYPEHASH,
     nextNonce: loadState().nextNonce,
     localPolicy,
@@ -165,7 +170,8 @@ export function createIntentDesk({
       nonce, deadline: Math.floor(now() / 1000) + ttl,
     };
     preflight(fields, localPolicy, { reason: args.reason });
-    const signed = signAgentIntent(flower, fields, { reason: args.reason, evidence, now: now() });
+    const wantL1 = args.l1Auth ?? l1Auth;
+    const signed = signAgentIntent(flower, fields, { reason: args.reason, evidence, now: now(), l1Auth: Boolean(wantL1) });
 
     const bundle = {
       kind: BUNDLE_KIND,
@@ -175,6 +181,7 @@ export function createIntentDesk({
       tier: action.tier,
       doc: signed.doc,
       typedData: signed.typedData,
+      ...(signed.l1Auth ? { l1Auth: signed.l1Auth } : {}),
       evidenceContent: contents,
     };
     const name = `${signed.doc.nonce.padStart(8, "0")}-${action.name.toLowerCase()}-${signed.digest.slice(2, 10)}.intent.json`;

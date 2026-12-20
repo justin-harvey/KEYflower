@@ -55,9 +55,10 @@ npm run test:live       # kf live CLI E2E: RAM-only ticks, --repl epoch keys, L4
 npm run test:l5         # L5 deterministic view-tag rendering, cryptoperiod wilting & kf view (67 checks)
 npm run test:garden     # L6 multi-flower gardens: ring/star/mesh topologies, tenant isolation, kf garden CLI & site viewer (65 checks)
 npm run test:l7         # L7 garden-backed MCP/tunnel endpoints, per-plot passphrases & live policy revocation (55 checks)
-npm run test:erc3643    # ERC-3643 agent intents, PQ guardian approvals, Safe ERC-1271 helpers & event indexer/zgres audit store (135 checks; also in npm test)
-npm run test:erc3643-evm # gateway contract + real Tokeny T-REX v4.1.6 + ONCHAINID v2.2.1 end to end on in-process EVM (dev deps in contracts/, 190 checks)
+npm run test:erc3643    # ERC-3643 agent intents, PQ guardian approvals, Safe ERC-1271, Avalanche L1 PQ auth & 24-event indexer/zgres store (156 checks; also in npm test)
+npm run test:erc3643-evm # gateway contract + real Tokeny T-REX v4.1.6 + Avalanche L1 ML-DSA-87 precompile end to end on in-process EVM (dev deps in contracts/, 239 checks)
 npm run test:erc3643-trex # real Tokeny T-REX v4.1.6 + ONCHAINID v2.2.1 integration & Fuji deploy/verify suite (50 checks)
+npm run test:erc3643-l1 # permissioned Avalanche L1 on-chain ML-DSA-87 precompile (0x0300...0087) + T-REX v4.1.6 suite (49 checks)
 npm run test:id         # ID1-ID5 public ML-DSA-87 identity cards, trust store, @alias pinning, detached signing, proof of possession, rotation & local CRL (552 checks)
 npm run test:site       # headless Playwright verification of all 4 marketing site pages & SVG topology geometry (42 checks)
 npm run fips:check      # FIPS 140-3 readiness probes (provider check, ML-KEM/ML-DSA, external AES-GCM IV)
@@ -297,7 +298,7 @@ lives at `~/.keyflower/default.flower`; override with `-f`.
 
 - **Getting started & AI agents:** [README.md](./README.md) · [SKILL.md](./SKILL.md) · [site/llms.txt](./site/llms.txt) · [Live site](https://keyf1ower.netlify.app/)
 - **Cryptography & audit pack:** [CRYPTO.md](./CRYPTO.md) · [CRYPTO-INVENTORY.md](./CRYPTO-INVENTORY.md) · [WIRE-FORMAT.md](./WIRE-FORMAT.md) · [RATCHET-DESIGN.md](./RATCHET-DESIGN.md) · [ID-DESIGN.md](./ID-DESIGN.md)
-- **ERC-3643 agent gateway (tokenized assets):** [ERC3643-AGENT.md](./ERC3643-AGENT.md) · [contracts/README.md](./contracts/README.md)
+- **ERC-3643 agent gateway (tokenized assets):** [ERC3643-AGENT.md](./ERC3643-AGENT.md) · [contracts/README.md](./contracts/README.md) · [contracts/FUJI-RUNBOOK.md](./contracts/FUJI-RUNBOOK.md) · [contracts/AVALANCHE-L1-MLDSA87.md](./contracts/AVALANCHE-L1-MLDSA87.md)
 - **Tunnels, relay, benchmarks & gates:** [tunnel/README.md](./tunnel/README.md) · [relay/README.md](./relay/README.md) · [bench/README.md](./bench/README.md) · [tunnel/PRODUCTION-GATES.md](./tunnel/PRODUCTION-GATES.md)
 - **Offline browser pollination & brand:** [site/lib/TRANSPORTS.md](./site/lib/TRANSPORTS.md) · [site/lib/VENDOR.md](./site/lib/VENDOR.md) · [site/BRAND-GUIDE.md](./site/BRAND-GUIDE.md)
 
@@ -317,8 +318,8 @@ the file (it is a file — it can be copied):
 - **Post-quantum asymmetric primitives by default.** Where public-key operations
   *are* used — ML-KEM for online pairing (`handshake.mjs`) and the self-healing
   root ratchet (`ratchet.mjs`), and ML-DSA for signing pollen, prekey bundles,
-  identity/CRL artifacts, handshake phases, releases, and ERC-3643 agent intents
-  (15 disjoint domains in suite v2) — they are standardized post-quantum lattice algorithms (FIPS 203
+  identity/CRL artifacts, handshake phases, releases, and ERC-3643 agent intents/approvals
+  (18 disjoint domains in suite v2) — they are standardized post-quantum lattice algorithms (FIPS 203
   ML-KEM-1024 and FIPS 204 ML-DSA-87), never RSA or classical ECC/DH.
 
 The optional **X25519 + ML-KEM hybrid** (`kf chat start --hybrid`) concatenates

@@ -155,6 +155,52 @@ const RAW_EVENT_SPECS = [
     inputs: [{ name: "required", type: "bool", indexed: false }],
   },
   {
+    name: "MlDsaVerifierSet",
+    inputs: [{ name: "verifier", type: "address", indexed: true }],
+  },
+  {
+    name: "OnChainPqPolicySet",
+    inputs: [
+      { name: "requireIntents", type: "bool", indexed: false },
+      { name: "requireApprovals", type: "bool", indexed: false },
+    ],
+  },
+  {
+    name: "OperatorPqKeyTailSet",
+    inputs: [
+      { name: "operator", type: "address", indexed: true },
+      { name: "pqFingerprint", type: "bytes16", indexed: true },
+      { name: "pqKeyHashTail", type: "bytes32", indexed: false },
+    ],
+  },
+  {
+    name: "GuardianPqKeyTailSet",
+    inputs: [
+      { name: "guardian", type: "address", indexed: true },
+      { name: "pqFingerprint", type: "bytes16", indexed: true },
+      { name: "pqKeyHashTail", type: "bytes32", indexed: false },
+    ],
+  },
+  {
+    name: "IntentPqVerified",
+    inputs: [
+      { name: "intentId", type: "bytes32", indexed: true },
+      { name: "operator", type: "address", indexed: true },
+      { name: "pqFingerprint", type: "bytes16", indexed: true },
+      { name: "dualAuth", type: "bool", indexed: false },
+    ],
+  },
+  {
+    name: "ApprovalPqVerified",
+    inputs: [
+      { name: "intentId", type: "bytes32", indexed: true },
+      { name: "guardian", type: "address", indexed: true },
+      { name: "pqFingerprint", type: "bytes16", indexed: true },
+      { name: "decision", type: "uint8", indexed: false },
+      { name: "dualAuth", type: "bool", indexed: false },
+    ],
+  },
+  {
     name: "ApprovalThresholdSet",
     inputs: [{ name: "threshold", type: "uint8", indexed: false }],
   },
@@ -982,6 +1028,8 @@ export function buildIntentTimelines(records) {
         operatorPqFingerprint: null,
         pqAttestation: null,
         pqStatus: null,
+        onChainPqVerified: false,
+        onChainPqDualAuth: null,
         reason: null,
         evidence: [],
         proposed: null,
@@ -994,7 +1042,24 @@ export function buildIntentTimelines(records) {
     }
     entry.events.push(rec);
 
-    if (rec.event === "IntentProposed") {
+    if (rec.event === "IntentPqVerified") {
+      entry.onChainPqVerified = true;
+      entry.onChainPqDualAuth = Boolean(rec.args.dualAuth);
+      entry.operator ??= rec.args.operator;
+      entry.operatorPqFingerprint ??= rec.pqFingerprint;
+    } else if (rec.event === "ApprovalPqVerified") {
+      const g = rec.args.guardian?.toLowerCase();
+      if (rec.args.decision === 0) {
+        const match = entry.approvals.find((a) => a.guardian?.toLowerCase() === g);
+        if (match) {
+          match.onChainPqVerified = true;
+          match.onChainPqDualAuth = Boolean(rec.args.dualAuth);
+        }
+      } else if (entry.veto && entry.veto.guardian?.toLowerCase() === g) {
+        entry.veto.onChainPqVerified = true;
+        entry.veto.onChainPqDualAuth = Boolean(rec.args.dualAuth);
+      }
+    } else if (rec.event === "IntentProposed") {
       entry.proposed = rec;
       if (entry.status === "unknown") entry.status = "proposed";
       entry.actionName ??= rec.actionName;

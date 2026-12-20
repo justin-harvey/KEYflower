@@ -15,13 +15,18 @@ import { keccak256 } from "../src/suite.mjs";
 import { createMcpPolicy } from "../tunnel/mcp-policy.mjs";
 import {
   ACTIONS, GUARDIAN_DECISIONS, INTENT_TYPEHASH, APPROVAL_TYPEHASH, APPROVAL_BUNDLE_KIND,
-  SAFE_MSG_TYPEHASH, ERC1271_MAGIC,
+  SAFE_MSG_TYPEHASH, ERC1271_MAGIC, L1_PQ_VERIFIER_ADDRESS, L1_PQ_SPKI_BYTES, L1_PQ_SIG_BYTES,
   domainSeparator, intentDigest, encodeSubmitCalldata, signAgentIntent, verifyAgentIntent,
   matchExecutedEvent, preflight, attestationOf, fingerprintToBytes16, evidenceDigest,
   normalizeIntentFields, intentTypedData, ZERO_ADDRESS,
   approvalDigest, approvalTypedData, encodeApprovePqCalldata, encodeVetoPqCalldata,
   encodeApproveBySigCalldata, signGuardianApproval, verifyGuardianApproval, matchApprovalEvent,
   safeDomainSeparator, safeMessageTypedData, safeMessageHash, packSafeSignatures,
+  identityPqKeyDigest, l1IntentPqMessage, l1ApprovalPqMessage,
+  signL1IntentAuth, verifyL1IntentAuth, signL1ApprovalAuth, verifyL1ApprovalAuth,
+  encodeSubmitPqCalldata, encodeSubmitWithPqCalldata,
+  encodeApproveByPqSigCalldata, encodeApproveBySigWithPqCalldata,
+  encodeVerifyKeyflowerCalldata, encodeKeyflowerDigestCalldata,
 } from "../agent/erc3643.mjs";
 import { createIntentDesk, deskTools, handleRpc, BUNDLE_KIND } from "../agent/erc3643-mcp.mjs";
 import {
@@ -373,7 +378,7 @@ section("10. Event indexer, local JSONL audit store, citations & zgres sink (Roa
 
   // 10a. Event catalog + ABI decoder
   const uniqueTopics = new Set(GATEWAY_EVENTS.map((e) => e.topic0));
-  check(GATEWAY_EVENTS.length === 18 && uniqueTopics.size === 18, "all 18 KeyflowerAgentGateway events have unique topic0 hashes");
+  check(GATEWAY_EVENTS.length === 24 && uniqueTopics.size === 24, "all 24 KeyflowerAgentGateway events have unique topic0 hashes");
   const opFl = plant({ label: "audit-op" });
   const gFl = plant({ label: "audit-g1" });
   const opFp = identityFingerprint(opFl);
@@ -694,6 +699,161 @@ section("10. Event indexer, local JSONL audit store, citations & zgres sink (Roa
   } finally {
     await new Promise((r) => zgresSrv.close(r));
   }
+}
+
+// ----------------------------------------------------------------------- 11
+section("11. Avalanche L1 on-chain ML-DSA-87 auth, SHA-384 key binding & CLI --l1");
+{
+  const opFlower = plant({ label: "l1-op" });
+  const gFlower = plant({ label: "l1-guardian" });
+  const opKey = identityPqKeyDigest(opFlower.identity.pub);
+  check(
+    opKey.pqFingerprint === identityFingerprint(opFlower)
+    && opKey.pqFingerprintBytes16 === fingerprintToBytes16(opKey.pqFingerprint)
+    && /^0x[0-9a-f]{64}$/.test(opKey.pqKeyHashTail)
+    && (opKey.spkiHex.length - 2) / 2 === L1_PQ_SPKI_BYTES,
+    "identityPqKeyDigest splits 48-byte SHA-384(SPKI DER) into bytes16 fp + bytes32 tail",
+  );
+
+  // Reject non-canonical SPKI DER header
+  throws(
+    () => identityPqKeyDigest(`0x00${opKey.spkiHex.slice(4)}`),
+    /canonical/,
+    "identityPqKeyDigest refuses tampered SPKI DER prefix",
+  );
+
+  const l1Intent = signAgentIntent(
+    opFlower,
+    { ...base, chainId: 431130, action: "FREEZE_PARTIAL", from: A(3), amount: "50000" },
+    { reason: "L1 precompile enforcement check", l1Auth: true },
+  );
+  const plainIntent = signAgentIntent(
+    opFlower,
+    { ...base, chainId: 431130, action: "FREEZE_PARTIAL", from: A(3), amount: "50000" },
+    { reason: "L1 precompile enforcement check", l1Auth: false },
+  );
+  check(
+    l1Intent.l1Auth
+    && (l1Intent.l1Auth.pqPubKey.length - 2) / 2 === L1_PQ_SPKI_BYTES
+    && (l1Intent.l1Auth.pqSig.length - 2) / 2 === L1_PQ_SIG_BYTES
+    && Buffer.from(l1Intent.l1Auth.messageHex.slice(2), "hex").length === 99
+    && plainIntent.l1Auth === undefined,
+    "signAgentIntent({ l1Auth: true }) signs 99-byte L1 intent message without altering doc schema",
+  );
+
+  const vL1 = verifyL1IntentAuth({
+    intentId: l1Intent.digest,
+    operator: base.operator,
+    pqPubKey: l1Intent.l1Auth.pqPubKey,
+    pqSig: l1Intent.l1Auth.pqSig,
+    expectFingerprint: opKey.pqFingerprint,
+    expectKeyTail: opKey.pqKeyHashTail,
+  });
+  check(vL1.valid && vL1.pqKeyHashTail === opKey.pqKeyHashTail, "verifyL1IntentAuth verifies ML-DSA-87 sig + full 48-byte SHA-384 key");
+
+  // Tampering sig, operator, intentId, tail, or revoking must fail closed
+  const flippedSig = `0x${(parseInt(l1Intent.l1Auth.pqSig.slice(2, 4), 16) ^ 1).toString(16).padStart(2, "0")}${l1Intent.l1Auth.pqSig.slice(4)}`;
+  throws(() => verifyL1IntentAuth({ ...l1Intent.l1Auth, pqSig: flippedSig }), /invalid/, "1-bit L1 intent sig flip rejected");
+  throws(() => verifyL1IntentAuth({ ...l1Intent.l1Auth, operator: A(6) }), /invalid/, "cross-operator L1 intent replay rejected");
+  throws(() => verifyL1IntentAuth({ ...l1Intent.l1Auth, expectKeyTail: `0x${"ff".repeat(32)}` }), /tail/, "mismatched L1 key tail rejected");
+  throws(() => verifyL1IntentAuth({ ...l1Intent.l1Auth, isRevoked: () => true }), /revoked/, "revoked L1 operator rejected");
+
+  // Approval L1 auth (101-byte domain-separated message)
+  const l1Ap = signGuardianApproval(
+    gFlower,
+    { chainId: 431130, gateway: A(1), guardian: A(8), intentId: l1Intent.digest, decision: "APPROVE", deadline: base.deadline },
+    { reason: "L1 guardian sign-off", l1Auth: true },
+  );
+  const gKey = identityPqKeyDigest(gFlower.identity.pub);
+  check(
+    l1Ap.l1Auth && Buffer.from(l1Ap.l1Auth.messageHex.slice(2), "hex").length === 101,
+    "signGuardianApproval({ l1Auth: true }) signs 101-byte L1 approval message",
+  );
+  const vApL1 = verifyL1ApprovalAuth({
+    approvalDigest: l1Ap.digest,
+    guardian: A(8),
+    pqPubKey: l1Ap.l1Auth.pqPubKey,
+    pqSig: l1Ap.l1Auth.pqSig,
+    expectFingerprint: gKey.pqFingerprint,
+    expectKeyTail: gKey.pqKeyHashTail,
+  });
+  check(vApL1.valid && vApL1.pqFingerprint === gKey.pqFingerprint, "verifyL1ApprovalAuth verifies guardian L1 signature + key tail");
+  // Cross-domain separation: intent sig cannot verify as approval sig even for same bytes32
+  throws(() => verifyL1ApprovalAuth({
+    approvalDigest: l1Intent.digest,
+    guardian: base.operator,
+    pqPubKey: l1Intent.l1Auth.pqPubKey,
+    pqSig: l1Intent.l1Auth.pqSig,
+  }), /invalid/, "intent L1 signature cannot verify in approval L1 domain");
+
+  // Zero-dep calldata selectors match Solidity ABI
+  const fakeSig65 = `0x${"33".repeat(32)}${"44".repeat(32)}1c`;
+  check(encodeSubmitPqCalldata(l1Intent.doc, l1Intent.pqAttestation, base.operator, l1Intent.l1Auth.pqPubKey, l1Intent.l1Auth.pqSig).startsWith("0x"),
+    "encodeSubmitPqCalldata encodes valid calldata");
+  check(encodeSubmitWithPqCalldata(l1Intent.doc, l1Intent.pqAttestation, fakeSig65, l1Intent.l1Auth.pqPubKey, l1Intent.l1Auth.pqSig).startsWith("0x"),
+    "encodeSubmitWithPqCalldata encodes valid calldata");
+  check(encodeApproveByPqSigCalldata(l1Ap.doc, l1Ap.pqApprovalAttestation, l1Ap.l1Auth.pqPubKey, l1Ap.l1Auth.pqSig).startsWith("0x"),
+    "encodeApproveByPqSigCalldata encodes valid calldata");
+  check(encodeApproveBySigWithPqCalldata(l1Ap.doc, l1Ap.pqApprovalAttestation, fakeSig65, l1Ap.l1Auth.pqPubKey, l1Ap.l1Auth.pqSig).startsWith("0x"),
+    "encodeApproveBySigWithPqCalldata encodes valid calldata");
+  check(encodeVerifyKeyflowerCalldata(l1Intent.l1Auth.pqPubKey, l1Intent.l1Auth.messageHex, l1Intent.l1Auth.pqSig).startsWith("0x57a2a098"),
+    "encodeVerifyKeyflowerCalldata uses exact 0x57a2a098 selector");
+  check(encodeKeyflowerDigestCalldata(l1Intent.l1Auth.pqPubKey).startsWith("0x4b71b037"),
+    "encodeKeyflowerDigestCalldata uses exact 0x4b71b037 selector");
+
+  // Cross-language KAT fixture check
+  const katPath = join(ROOT, "contracts", "avalanche-l1", "precompile", "mldsa87", "testdata", "keyflower_kat.json");
+  if (existsSync(katPath)) {
+    const kat = JSON.parse(readFileSync(katPath, "utf8"));
+    const katDigest = identityPqKeyDigest(kat.spkiHex);
+    check(
+      katDigest.pqFingerprintBytes16 === kat.pqFingerprintBytes16
+      && katDigest.pqKeyHashTail === kat.pqKeyHashTail
+      && kat.spkiHex.length === 2 + L1_PQ_SPKI_BYTES * 2
+      && kat.sigHex.length === 2 + L1_PQ_SIG_BYTES * 2,
+      "cross-language Avalanche L1 Go/JS KAT vector matches SPKI SHA-384 digest & FIPS 204 sizes",
+    );
+  }
+
+  // CLI: kf erc3643 info (outputs pqKeyHashTail + verifier), prepare --l1, approve --l1
+  const l1Dir = mkdtempSync(join(tmpdir(), "kf-erc3643-l1-"));
+  const l1Env = { KEYFLOWER_PASSPHRASE: "l1-test-pass", KEYFLOWER_HOME: l1Dir };
+  const kfSync = (args) => spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", env: { ...process.env, ...l1Env } });
+  const opFile = join(l1Dir, "op.flower");
+  const gFile = join(l1Dir, "g.flower");
+  kfSync(["plant", "-f", opFile, "--label", "l1-cli-op"]);
+  kfSync(["plant", "-f", gFile, "--label", "l1-cli-g"]);
+  const infoR = kfSync(["erc3643", "info", "-f", opFile, "--json"]);
+  const infoJson = JSON.parse(infoR.stdout || "{}");
+  check(
+    infoR.status === 0
+    && /^0x[0-9a-f]{64}$/.test(infoJson.pqKeyHashTail)
+    && infoJson.l1VerifierAddress === L1_PQ_VERIFIER_ADDRESS,
+    "kf erc3643 info --json outputs pqKeyHashTail and canonical L1 verifier address",
+  );
+  const prepR = kfSync([
+    "erc3643", "prepare", "PAUSE", "--chain-id", "431130", "--gateway", A(1), "--operator", A(5), "--token", A(2),
+    "--reason", "L1 CLI pause", "--l1", "-f", opFile, "--outbox", join(l1Dir, "outbox"), "--state", join(l1Dir, "state.json"), "--json",
+  ]);
+  const prepJson = JSON.parse(prepR.stdout || "{}");
+  check(
+    prepR.status === 0 && prepJson.l1Auth?.pqKeyHashTail === infoJson.pqKeyHashTail,
+    "kf erc3643 prepare --l1 writes bundle with verified l1Auth",
+  );
+  const apR = kfSync([
+    "erc3643", "approve", prepJson.bundlePath, "--guardian", A(8), "--reason", "L1 CLI approve",
+    "--l1", "-f", gFile, "-o", join(l1Dir, "ap.json"), "--json",
+  ]);
+  const apJson = JSON.parse(apR.stdout || "{}");
+  check(
+    apR.status === 0 && apJson.l1Auth && verifyL1ApprovalAuth({
+      approvalDigest: apJson.approvalDigest,
+      guardian: A(8),
+      pqPubKey: apJson.l1Auth.pqPubKey,
+      pqSig: apJson.l1Auth.pqSig,
+    }).valid,
+    "kf erc3643 approve --l1 writes approval bundle with verifiable l1Auth",
+  );
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

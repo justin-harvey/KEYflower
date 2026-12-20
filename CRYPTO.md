@@ -520,8 +520,8 @@ pinning store, detached artifact signing, nonce-bound challenge-response proof
 of possession, and signed revocation/rotation layer on top of suite v2's
 existing ML-DSA-87 identity keypair (`ID-DESIGN.md`).
 
-**Signature domain-separation registry (all 16 ML-DSA-87 signatures sign
-`UTF-8("<prefix>\n" + <payload>)`; canonical mirror in `CRYPTO-INVENTORY.md` §3.1):**
+**Signature domain-separation registry (all 18 ML-DSA-87 signatures sign
+`UTF-8("<prefix>\n" + <payload>)` or `<prefix>\n || <fixed binary fields>` for Avalanche L1 precompile auth; canonical mirror in `CRYPTO-INVENTORY.md` §3.1):**
 
 | Prefix | Payload | Status | Module |
 |---|---|---|---|
@@ -541,6 +541,8 @@ existing ML-DSA-87 identity keypair (`ID-DESIGN.md`).
 | `keyflower/v2/online-confirm\n` | `canonical(body)` | Shipped (`v0.3.0`) | `handshake.mjs` |
 | `keyflower/v2/erc3643-intent\n` | `canonical(body)` | On `main` (unreleased) | `agent/erc3643.mjs` |
 | `keyflower/v2/erc3643-approval\n` | `canonical(body)` | On `main` (unreleased) | `agent/erc3643.mjs` |
+| `keyflower/v2/erc3643-l1-intent\n` | `intentId (32B) \|\| operator (20B) \|\| pqFp (16B)` | On `main` (unreleased) | `agent/erc3643.mjs` |
+| `keyflower/v2/erc3643-l1-approval\n` | `approvalDigest (32B) \|\| guardian (20B) \|\| pqFp (16B)` | On `main` (unreleased) | `agent/erc3643.mjs` |
 
 **Invariants locked by ID0 (`ID-DESIGN.md`):**
 - **Suite v2+ only:** Requires `s.sig` (`ML-DSA-87` + `SHA-384`); legacy suite

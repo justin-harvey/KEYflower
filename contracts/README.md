@@ -7,24 +7,31 @@ This folder has its own **dev-only** toolchain (solc-js, ethers, ganache). KEYfl
 ```bash
 cd contracts
 npm install
-npm test            # compile + 140 gateway checks + 50 real Tokeny T-REX v4.1.6 checks (chain id 43113)
+npm test            # compile + 140 gateway + 50 real Tokeny T-REX v4.1.6 + 49 Avalanche L1 ML-DSA-87 precompile checks
 npm run test:trex   # real Tokeny T-REX v4.1.6 + ONCHAINID v2.2.1 integration & Fuji deploy/verify suite (50 checks)
+npm run test:l1     # permissioned Avalanche L1 on-chain ML-DSA-87 precompile (0x0300...0087) + T-REX v4.1.6 suite (49 checks)
 ```
 
 | File | |
 |---|---|
-| `src/KeyflowerAgentGateway.sol` | The gateway: holds the ERC-3643 agent role, executes dual-signed intents, authenticates EOA & ERC-1271 Safe multisig guardians |
+| `src/KeyflowerAgentGateway.sol` | The gateway: holds the ERC-3643 agent role, executes dual-signed intents, authenticates EOA & ERC-1271 Safe guardians, and enforces on-chain ML-DSA-87 precompile auth on Avalanche L1s |
 | `src/interfaces/IERC3643Agentable.sol` | T-REX `IToken` agent functions |
 | `src/interfaces/IERC1271.sol` | Minimal ERC-1271 contract-signature validation interface for smart-contract guardians |
+| `src/interfaces/IMlDsa87Verifier.sol` | Canonical Avalanche L1 custom ML-DSA-87 precompile interface (`0x0300...0087`) |
+| `avalanche-l1/` | Avalanche Subnet-EVM Go custom precompile (`mldsa87`, `cloudflare/circl`), permissioned L1 `genesis.json` & cross-language OpenSSL 3.5 KAT |
 | `test/MockERC3643Token.sol` | Lightweight unit fixture with T-REX agent semantics |
 | `test/MockSafe.sol` | Test fixtures reproducing Safe v1.3/v1.4 `CompatibilityFallbackHandler` ERC-1271 + adversarial verifier edge cases |
+| `test/MockBadMlDsaVerifier.sol` | Adversarial ML-DSA-87 verifier fixtures (return-bomb, short/empty returns, dirty bits, SSTORE under STATICCALL, 384-bit tail mismatch) |
 | `test/gateway.test.mjs` | Hash agreement JS ≡ Solidity ≡ ethers, all tiers, budgets, kill switches, PQ approvals, Safe ERC-1271 guardians, full desk → relayer → chain → audit indexer & `zgres` pipeline (140 checks) |
 | `test/trex-integration.test.mjs` | End-to-end integration against real `@tokenysolutions/t-rex@4.1.6` + `@onchain-id/solidity@2.2.1` (`SupplyLimitModule`, `CountryAllowModule`, signed KYC claims, all 10 actions, ONCHAINID recovery, audit indexer & Fuji deploy/verify CLI, 50 checks) |
+| `test/avalanche-l1-pq.test.mjs` | End-to-end permissioned Avalanche L1 (`chainId 431130`) ML-DSA-87 precompile enforcement: pure-PQ, dual-auth, Safe+PQ, quantum-ECDSA forgery defense, adversarial verifiers & real T-REX v4.1.6 (49 checks) |
 | `scripts/compile.mjs` | solc 0.8.24, `evmVersion: paris`, optimizer + viaIR → `out/*.json` |
-| `scripts/relay.mjs` | Reference PQ-gated EVM signer/relayer (`relayBundle`, `relayApprovalBundle` for EOA `sig`/`direct` & Safe `erc1271`) and `deployGateway` |
+| `scripts/l1-precompile-sim.mjs` | In-process Avalanche L1 EVM simulator registering real OpenSSL 3.5 FIPS 204 ML-DSA-87 + SHA-384 at `0x0300...0087` |
+| `scripts/relay.mjs` | Reference PQ-gated EVM signer/relayer (`relayBundle` `ecdsa`/`pq`/`dual`, `relayApprovalBundle` `sig`/`direct`/`erc1271`/`pq`/`dual`/`erc1271-pq`) and `deployGateway` |
 | `scripts/trex.mjs` | Real Tokeny T-REX v4.1.6 proxy suite + ONCHAINID v2.2.1 deployment & investor onboarding library |
-| `scripts/deploy-fuji.mjs` | Avalanche Fuji (`chainId: 43113`) & local deployment + read-only `--verify` & `--dry-run` CLI |
+| `scripts/deploy-fuji.mjs` | Avalanche Fuji (`43113`) / Avalanche L1 (`431130`) deployment + read-only `--verify` & `--dry-run` CLI |
 | `FUJI-RUNBOOK.md` | Reproducible Avalanche Fuji deployment, verification, operation & incident-response runbook |
+| `AVALANCHE-L1-MLDSA87.md` | Avalanche L1 ML-DSA-87 precompile spec, gas schedule, 384-bit Grover binding proof & Subnet-EVM build guide |
 
 ## Deploying on Avalanche Fuji (chain id 43113)
 

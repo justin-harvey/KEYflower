@@ -26,8 +26,10 @@ import { ethers } from "ethers";
 import { loadCrl, isFingerprintRevoked } from "../../identity.mjs";
 import {
   verifyAgentIntent, intentTypedData, encodeSubmitCalldata,
+  encodeSubmitPqCalldata, encodeSubmitWithPqCalldata, verifyL1IntentAuth,
   APPROVAL_BUNDLE_KIND, verifyGuardianApproval, approvalTypedData,
   encodeApprovePqCalldata, encodeVetoPqCalldata, encodeApproveBySigCalldata,
+  encodeApproveByPqSigCalldata, encodeApproveBySigWithPqCalldata, verifyL1ApprovalAuth,
   safeMessageTypedData, safeMessageHash, packSafeSignatures, normalizeAddress,
 } from "../../agent/erc3643.mjs";
 import { BUNDLE_KIND } from "../../agent/erc3643-mcp.mjs";
@@ -46,21 +48,79 @@ export function createLiveCrlChecker(crlPath = defaultCrlPath()) {
   return (fp) => isFingerprintRevoked(loadCrl(p), fp);
 }
 
-export async function relayBundle(bundle, { operatorSigner, sender, gateway, chainId, expectFingerprint, isRevoked = null, crlPath = null, now = Date.now() }) {
+export async function relayBundle(
+  bundle,
+  {
+    operatorSigner = null,
+    operator: operatorAddress = null,
+    sender = operatorSigner,
+    gateway,
+    chainId,
+    expectFingerprint,
+    expectKeyTail = null,
+    isRevoked = null,
+    crlPath = null,
+    mode = "ecdsa",
+    now = Date.now(),
+  },
+) {
   if (!bundle || bundle.kind !== BUNDLE_KIND) throw new Error("not a KEYflower ERC-3643 intent bundle");
   if (!expectFingerprint) throw new Error("refusing to relay without a pinned operator fingerprint");
+  if (mode !== "ecdsa" && mode !== "pq" && mode !== "dual") {
+    throw new Error(`unknown relay mode "${mode}" (expected "ecdsa", "pq", or "dual")`);
+  }
   let checkRevoked = isRevoked;
   if (crlPath) {
     const crlCheck = createLiveCrlChecker(crlPath);
     checkRevoked = checkRevoked ? (fp) => Boolean(checkRevoked(fp)) || crlCheck(fp) : crlCheck;
   }
-  const operator = (await operatorSigner.getAddress()).toLowerCase();
+  let operator;
+  if (mode === "pq") {
+    if (!sender) throw new Error('mode "pq" requires sender (an EVM account to broadcast the tx)');
+    operator = operatorAddress
+      ? normalizeAddress(operatorAddress, "operator")
+      : (operatorSigner ? (await operatorSigner.getAddress()).toLowerCase() : normalizeAddress(bundle.doc?.operator, "operator"));
+  } else {
+    if (!operatorSigner) throw new Error(`mode "${mode}" requires operatorSigner`);
+    if (!sender) sender = operatorSigner;
+    operator = (await operatorSigner.getAddress()).toLowerCase();
+  }
   const v = verifyAgentIntent(bundle.doc, {
     expectFingerprint, expectChainId: chainId, expectGateway: gateway, expectOperator: operator,
     requireUnexpired: true, isRevoked: checkRevoked, now,
   });
   if (v.digest !== bundle.intentId || v.pqAttestation !== bundle.pqAttestation) {
     throw new Error("bundle header does not match its signed document");
+  }
+  if (mode === "pq" || mode === "dual") {
+    if (!bundle.l1Auth || typeof bundle.l1Auth !== "object") {
+      throw new Error(`mode "${mode}" requires bundle.l1Auth (sign with --l1 or { l1Auth: true })`);
+    }
+    const l1 = verifyL1IntentAuth({
+      intentId: v.digest,
+      operator: v.intent.operator,
+      pqPubKey: bundle.l1Auth.pqPubKey,
+      pqSig: bundle.l1Auth.pqSig,
+      expectFingerprint: v.fingerprint,
+      expectKeyTail,
+      isRevoked: checkRevoked,
+      suiteId: v.suite,
+    });
+    if (mode === "pq") {
+      const data = encodeSubmitPqCalldata(v.intent, v.pqAttestation, v.intent.operator, l1.spkiHex, bundle.l1Auth.pqSig);
+      const tx = await sender.sendTransaction({ to: v.intent.gateway, data });
+      const receipt = await tx.wait();
+      return { verified: v, l1Verified: l1, sig: null, txHash: tx.hash, receipt };
+    }
+    const td = intentTypedData(v.intent, v.pqAttestation);
+    const sig = await operatorSigner.signTypedData(td.domain, td.types, td.message);
+    if (ethers.recoverAddress(v.digest, sig).toLowerCase() !== operator) {
+      throw new Error("EVM signer produced a signature for a different digest");
+    }
+    const data = encodeSubmitWithPqCalldata(v.intent, v.pqAttestation, sig, l1.spkiHex, bundle.l1Auth.pqSig);
+    const tx = await sender.sendTransaction({ to: v.intent.gateway, data });
+    const receipt = await tx.wait();
+    return { verified: v, l1Verified: l1, sig, txHash: tx.hash, receipt };
   }
   const td = intentTypedData(v.intent, v.pqAttestation); // rebuilt, never taken from the bundle
   const sig = await operatorSigner.signTypedData(td.domain, td.types, td.message);
@@ -90,6 +150,7 @@ export async function relayApprovalBundle(
     gateway,
     chainId,
     expectFingerprint,
+    expectKeyTail = null,
     expectIntentId = null,
     expectDecision = null,
     isRevoked = null,
@@ -100,8 +161,9 @@ export async function relayApprovalBundle(
 ) {
   if (!bundle || bundle.kind !== APPROVAL_BUNDLE_KIND) throw new Error("not a KEYflower ERC-3643 guardian approval bundle");
   if (!expectFingerprint) throw new Error("refusing to relay approval without a pinned guardian fingerprint");
-  if (mode !== "sig" && mode !== "direct" && mode !== "erc1271") {
-    throw new Error(`unknown approval relay mode "${mode}" (expected "sig", "direct", or "erc1271")`);
+  const validModes = new Set(["sig", "direct", "erc1271", "pq", "dual", "erc1271-pq"]);
+  if (!validModes.has(mode)) {
+    throw new Error(`unknown approval relay mode "${mode}" (expected sig, direct, erc1271, pq, dual, or erc1271-pq)`);
   }
   let checkRevoked = isRevoked;
   if (crlPath) {
@@ -109,12 +171,18 @@ export async function relayApprovalBundle(
     checkRevoked = checkRevoked ? (fp) => Boolean(checkRevoked(fp)) || crlCheck(fp) : crlCheck;
   }
   let guardian;
-  if (mode === "erc1271") {
-    if (!guardianAddress) throw new Error('mode "erc1271" requires guardian (the ERC-1271 / Safe contract address)');
-    if (!sender) throw new Error('mode "erc1271" requires sender (an EVM account to broadcast the tx)');
+  if (mode === "erc1271" || mode === "erc1271-pq") {
+    if (!guardianAddress) throw new Error(`mode "${mode}" requires guardian (the ERC-1271 / Safe contract address)`);
+    if (!sender) throw new Error(`mode "${mode}" requires sender (an EVM account to broadcast the tx)`);
     guardian = normalizeAddress(guardianAddress, "guardian");
+  } else if (mode === "pq") {
+    if (!sender) throw new Error('mode "pq" requires sender (an EVM account to broadcast the tx)');
+    guardian = guardianAddress
+      ? normalizeAddress(guardianAddress, "guardian")
+      : (guardianSigner ? (await guardianSigner.getAddress()).toLowerCase() : normalizeAddress(bundle.doc?.guardian, "guardian"));
   } else {
     if (!guardianSigner) throw new Error(`mode "${mode}" requires guardianSigner`);
+    if (!sender) sender = guardianSigner;
     guardian = (await guardianSigner.getAddress()).toLowerCase();
   }
   const v = verifyGuardianApproval(bundle.doc, {
@@ -144,11 +212,33 @@ export async function relayApprovalBundle(
     const receipt = await tx.wait();
     return { verified: v, sig: null, txHash: tx.hash, receipt };
   }
-  if (mode === "erc1271") {
+  let l1Verified = null;
+  if (mode === "pq" || mode === "dual" || mode === "erc1271-pq") {
+    if (!bundle.l1Auth || typeof bundle.l1Auth !== "object") {
+      throw new Error(`mode "${mode}" requires bundle.l1Auth (sign with --l1 or { l1Auth: true })`);
+    }
+    l1Verified = verifyL1ApprovalAuth({
+      approvalDigest: v.digest,
+      guardian: v.approval.guardian,
+      pqPubKey: bundle.l1Auth.pqPubKey,
+      pqSig: bundle.l1Auth.pqSig,
+      expectFingerprint: v.fingerprint,
+      expectKeyTail,
+      isRevoked: checkRevoked,
+      suiteId: v.suite,
+    });
+    if (mode === "pq") {
+      const data = encodeApproveByPqSigCalldata(v.approval, v.pqApprovalAttestation, l1Verified.spkiHex, bundle.l1Auth.pqSig);
+      const tx = await sender.sendTransaction({ to: v.approval.gateway, data });
+      const receipt = await tx.wait();
+      return { verified: v, l1Verified, sig: null, txHash: tx.hash, receipt };
+    }
+  }
+  if (mode === "erc1271" || mode === "erc1271-pq") {
     let sig = signature;
     if (sig == null) {
       if (!Array.isArray(safeOwnerSigners) || safeOwnerSigners.length === 0) {
-        throw new Error('mode "erc1271" requires either signature (0x… hex bytes) or safeOwnerSigners');
+        throw new Error(`mode "${mode}" requires either signature (0x… hex bytes) or safeOwnerSigners`);
       }
       // Rebuild SafeMessage EIP-712 typed data from the verified PQ approval digest.
       const safeTd = safeMessageTypedData({ chainId: v.approval.chainId, safe: guardian, digest: v.digest });
@@ -164,24 +254,24 @@ export async function relayApprovalBundle(
       }
       sig = packSafeSignatures(entries);
     }
-    const tx = await sender.sendTransaction({
-      to: v.approval.gateway,
-      data: encodeApproveBySigCalldata(v.approval, v.pqApprovalAttestation, sig),
-    });
+    const data = mode === "erc1271-pq"
+      ? encodeApproveBySigWithPqCalldata(v.approval, v.pqApprovalAttestation, sig, l1Verified.spkiHex, bundle.l1Auth.pqSig)
+      : encodeApproveBySigCalldata(v.approval, v.pqApprovalAttestation, sig);
+    const tx = await sender.sendTransaction({ to: v.approval.gateway, data });
     const receipt = await tx.wait();
-    return { verified: v, sig, txHash: tx.hash, receipt };
+    return { verified: v, ...(l1Verified ? { l1Verified } : {}), sig, txHash: tx.hash, receipt };
   }
   const td = approvalTypedData(v.approval, v.pqApprovalAttestation); // rebuilt from verified doc
   const sig = await guardianSigner.signTypedData(td.domain, td.types, td.message);
   if (ethers.recoverAddress(v.digest, sig).toLowerCase() !== guardian) {
     throw new Error("guardian EVM signer produced a signature for a different approval digest");
   }
-  const tx = await sender.sendTransaction({
-    to: v.approval.gateway,
-    data: encodeApproveBySigCalldata(v.approval, v.pqApprovalAttestation, sig),
-  });
+  const data = mode === "dual"
+    ? encodeApproveBySigWithPqCalldata(v.approval, v.pqApprovalAttestation, sig, l1Verified.spkiHex, bundle.l1Auth.pqSig)
+    : encodeApproveBySigCalldata(v.approval, v.pqApprovalAttestation, sig);
+  const tx = await sender.sendTransaction({ to: v.approval.gateway, data });
   const receipt = await tx.wait();
-  return { verified: v, sig, txHash: tx.hash, receipt };
+  return { verified: v, ...(l1Verified ? { l1Verified } : {}), sig, txHash: tx.hash, receipt };
 }
 
 export async function processOutbox({ outbox, operatorSigner, sender, gateway, chainId, expectFingerprint, isRevoked = null, crlPath = null, now = () => Date.now(), log = console.log, error = console.error }) {

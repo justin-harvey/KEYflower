@@ -55,6 +55,13 @@ export const APPROVAL_KIND = "keyflower/erc3643-approval/v1";
 export const APPROVAL_PURPOSE = "erc3643-approval";
 export const APPROVAL_MAX_BYTES = 32 * 1024;
 export const APPROVAL_BUNDLE_KIND = "keyflower/erc3643-approval-bundle/v1";
+export const L1_INTENT_PURPOSE = "erc3643-l1-intent";
+export const L1_APPROVAL_PURPOSE = "erc3643-l1-approval";
+export const L1_PQ_VERIFIER_ADDRESS = "0x0300000000000000000000000000000000000087";
+export const L1_PQ_SPKI_BYTES = 2614;
+export const L1_PQ_RAW_PUBKEY_BYTES = 2592;
+export const L1_PQ_SIG_BYTES = 4627;
+export const L1_PQ_SPKI_PREFIX_HEX = "30820a32300b060960864801650304031303820a2100";
 export const MAX_REASON_LEN = 1024;
 export const MAX_EVIDENCE = 16;
 export const MAX_EVIDENCE_LABEL_LEN = 128;
@@ -91,9 +98,16 @@ export const SAFE_MSG_TYPE_STRING = "SafeMessage(bytes message)";
 export const ERC1271_MAGIC = "0x1626ba7e";
 export const MAX_SIG_BYTES = 16 * 1024;
 export const SUBMIT_SIGNATURE = "submit((address,uint8,address,address,uint256,address,bytes32,uint64,uint64),bytes)";
+export const SUBMIT_PQ_SIGNATURE = "submitPq((address,uint8,address,address,uint256,address,bytes32,uint64,uint64),address,bytes,bytes)";
+export const SUBMIT_WITH_PQ_SIGNATURE = "submitWithPq((address,uint8,address,address,uint256,address,bytes32,uint64,uint64),bytes,bytes,bytes)";
 export const APPROVE_PQ_SIGNATURE = "approveWithPq(bytes32,bytes32)";
 export const VETO_PQ_SIGNATURE = "vetoWithPq(bytes32,bytes32)";
 export const APPROVE_BY_SIG_SIGNATURE = "approveBySig((address,bytes32,uint8,bytes32,uint64),bytes)";
+export const APPROVE_BY_PQ_SIG_SIGNATURE = "approveByPqSig((address,bytes32,uint8,bytes32,uint64),bytes,bytes)";
+export const APPROVE_BY_SIG_WITH_PQ_SIGNATURE = "approveBySigWithPq((address,bytes32,uint8,bytes32,uint64),bytes,bytes,bytes)";
+export const PRECOMPILE_VERIFY_SIGNATURE = "verify(bytes,bytes,bytes)";
+export const PRECOMPILE_VERIFY_KEYFLOWER_SIGNATURE = "verifyKeyflower(bytes,bytes,bytes)";
+export const PRECOMPILE_KEYFLOWER_DIGEST_SIGNATURE = "keyflowerDigest(bytes)";
 
 // Must match `enum GuardianDecision` in KeyflowerAgentGateway.sol, in order.
 export const GUARDIAN_DECISIONS = Object.freeze([
@@ -489,7 +503,9 @@ export function attestationOf(doc) {
 
 // Sign an intent with the operator's flower. Returns the PQ document, its
 // on-chain commitment, the EIP-712 digest and typed data for the EVM signer.
-export function signAgentIntent(flower, fields, { reason, evidence, now = Date.now() } = {}) {
+// When `l1Auth: true`, also signs the 99-byte Avalanche L1 precompile message
+// (`l1Auth` sits alongside `doc`, leaving `doc` and `pqAttestation` unchanged).
+export function signAgentIntent(flower, fields, { reason, evidence, now = Date.now(), l1Auth = false } = {}) {
   const s = requireSigningFlower(flower);
   const it = normalizeIntentFields(fields);
   const nowMs = now instanceof Date ? now.getTime() : now;
@@ -508,13 +524,16 @@ export function signAgentIntent(flower, fields, { reason, evidence, now = Date.n
   const bytes = Buffer.byteLength(JSON.stringify(doc), "utf8");
   if (bytes > INTENT_MAX_BYTES) throw new RangeError(`agent intent exceeds ${INTENT_MAX_BYTES} bytes (got ${bytes})`);
   const pqAttestation = attestationOf(doc);
-  return {
+  const digest = intentDigest(it, pqAttestation);
+  const out = {
     doc,
     pqAttestation,
-    digest: intentDigest(it, pqAttestation),
+    digest,
     typedData: intentTypedData(it, pqAttestation),
     fingerprint: fingerprint(s, flower.identity.pub),
   };
+  if (l1Auth) out.l1Auth = signL1IntentAuth(flower, { intentId: digest, operator: it.operator });
+  return out;
 }
 
 function coerceIntentDoc(input) {
@@ -631,8 +650,9 @@ export function matchExecutedEvent(verified, event) {
 // Sign a guardian approval or veto document with the guardian's ML-DSA-87 flower.
 // Returns the PQ document, its on-chain commitment (`pqApprovalAttestation`),
 // EIP-712 digest/typedData (for relayed `approveBySig`), and direct calldata
-// (for direct `approveWithPq` / `vetoWithPq`).
-export function signGuardianApproval(flower, fields, { reason, evidence, now = Date.now() } = {}) {
+// (for direct `approveWithPq` / `vetoWithPq`). When `l1Auth: true`, also signs
+// the 101-byte Avalanche L1 precompile message (`l1Auth` rides alongside `doc`).
+export function signGuardianApproval(flower, fields, { reason, evidence, now = Date.now(), l1Auth = false } = {}) {
   const s = requireSigningFlower(flower);
   const ap = normalizeApprovalFields(fields);
   const nowMs = now instanceof Date ? now.getTime() : now;
@@ -655,7 +675,7 @@ export function signGuardianApproval(flower, fields, { reason, evidence, now = D
   const directCalldata = ap.decision === "VETO"
     ? encodeVetoPqCalldata(ap.intentId, pqApprovalAttestation)
     : encodeApprovePqCalldata(ap.intentId, pqApprovalAttestation);
-  return {
+  const out = {
     doc,
     pqApprovalAttestation,
     digest,
@@ -665,6 +685,8 @@ export function signGuardianApproval(flower, fields, { reason, evidence, now = D
     directCalldata,
     fingerprint: fingerprint(s, flower.identity.pub),
   };
+  if (l1Auth) out.l1Auth = signL1ApprovalAuth(flower, { approvalDigest: digest, guardian: ap.guardian });
+  return out;
 }
 
 function coerceApprovalDoc(input) {
@@ -785,6 +807,266 @@ export function matchApprovalEvent(verified, event) {
     }
   }
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// Avalanche L1 on-chain ML-DSA-87 precompile auth & calldata (Roadmap #2)
+// ---------------------------------------------------------------------------
+
+function normalizeHexBytes(val, field, { exactLen = null, maxLen = null } = {}) {
+  if (typeof val !== "string" || !HEX_BYTES_RE.test(val)) {
+    throw new Error(`${field} must be a 0x-prefixed even-length hex byte string`);
+  }
+  const clean = val.slice(2).toLowerCase();
+  const byteLen = clean.length / 2;
+  if (exactLen !== null && byteLen !== exactLen) {
+    throw new Error(`${field} must be exactly ${exactLen} bytes (got ${byteLen})`);
+  }
+  if (maxLen !== null && byteLen > maxLen) {
+    throw new Error(`${field} exceeds ${maxLen} bytes (got ${byteLen})`);
+  }
+  return clean;
+}
+
+function encodeDynamicTailArgs(staticWordsCount, cleanHexBytesList) {
+  let offsetBytes = (staticWordsCount + cleanHexBytesList.length) * 32;
+  let head = "";
+  let tail = "";
+  for (const b of cleanHexBytesList) {
+    const byteLen = b.length / 2;
+    const padded = byteLen === 0 ? "" : b.padEnd(Math.ceil(b.length / 64) * 64, "0");
+    head += uintWord(offsetBytes);
+    tail += uintWord(byteLen) + padded;
+    offsetBytes += 32 + padded.length / 2;
+  }
+  return head + tail;
+}
+
+// Compute the full 48-byte suite digest of an ML-DSA-87 SPKI DER public key
+// split into (bytes16 pqFingerprint, bytes32 pqKeyHashTail) for on-chain
+// Avalanche L1 binding (full 384-bit SHA-384 => 2^192 Grover resistance).
+export function identityPqKeyDigest(pubWireOrHex, { suiteId = CURRENT } = {}) {
+  const s = getSuite(suiteId);
+  if (!s.sig) throw new Error(`suite v${s.id} has no identity signature algorithm`);
+  let spkiBuf;
+  if (typeof pubWireOrHex === "string" && pubWireOrHex.startsWith("0x")) {
+    spkiBuf = Buffer.from(normalizeHexBytes(pubWireOrHex, "spkiPublicKey", { exactLen: L1_PQ_SPKI_BYTES }), "hex");
+  } else if (typeof pubWireOrHex === "string") {
+    spkiBuf = Buffer.from(pubWireOrHex, "base64");
+  } else if (Buffer.isBuffer(pubWireOrHex) || pubWireOrHex instanceof Uint8Array) {
+    spkiBuf = Buffer.from(pubWireOrHex);
+  } else {
+    throw new TypeError("public key must be a base64 SPKI string, 0x hex string, or Buffer");
+  }
+  if (spkiBuf.length !== L1_PQ_SPKI_BYTES || spkiBuf.subarray(0, 22).toString("hex") !== L1_PQ_SPKI_PREFIX_HEX) {
+    throw new Error(`expected canonical ${L1_PQ_SPKI_BYTES}-byte SPKI DER public key`);
+  }
+  const full = suiteDigest(s, spkiBuf);
+  if (full.length !== 48) throw new Error(`suite v${s.id} digest must be 48 bytes for L1 PQ key binding`);
+  const fpHex = full.subarray(0, 16).toString("hex");
+  return {
+    pqFingerprint: fpHex.match(/.{4}/g).join(" "),
+    pqFingerprintBytes16: `0x${fpHex}`,
+    pqKeyHashTail: `0x${full.subarray(16, 48).toString("hex")}`,
+    spkiHex: `0x${spkiBuf.toString("hex")}`,
+    rawPubKeyHex: `0x${spkiBuf.subarray(22).toString("hex")}`,
+  };
+}
+
+// Exact 99-byte message constructed in Solidity by KeyflowerAgentGateway.intentPqMessage.
+export function l1IntentPqMessage({ intentId, operator, pqFingerprint, suiteId = CURRENT }) {
+  const s = getSuite(suiteId);
+  const id = assertBytes32(typeof intentId === "string" ? intentId.toLowerCase() : intentId, "intentId");
+  const op = normalizeAddress(operator, "operator");
+  if (op === ZERO_ADDRESS) throw new Error("operator must be non-zero");
+  const fpHex = normalizeFingerprint(pqFingerprint);
+  return Buffer.concat([
+    Buffer.from(`${s.domain}/${L1_INTENT_PURPOSE}\n`, "utf8"),
+    Buffer.from(id.slice(2), "hex"),
+    Buffer.from(op.slice(2), "hex"),
+    Buffer.from(fpHex, "hex"),
+  ]);
+}
+
+// Exact 101-byte message constructed in Solidity by KeyflowerAgentGateway.approvalPqMessage.
+export function l1ApprovalPqMessage({ approvalDigest: apDigest, guardian, pqFingerprint, suiteId = CURRENT }) {
+  const s = getSuite(suiteId);
+  const id = assertBytes32(typeof apDigest === "string" ? apDigest.toLowerCase() : apDigest, "approvalDigest");
+  const g = normalizeAddress(guardian, "guardian");
+  if (g === ZERO_ADDRESS) throw new Error("guardian must be non-zero");
+  const fpHex = normalizeFingerprint(pqFingerprint);
+  return Buffer.concat([
+    Buffer.from(`${s.domain}/${L1_APPROVAL_PURPOSE}\n`, "utf8"),
+    Buffer.from(id.slice(2), "hex"),
+    Buffer.from(g.slice(2), "hex"),
+    Buffer.from(fpHex, "hex"),
+  ]);
+}
+
+export function signL1IntentAuth(flower, { intentId, operator }) {
+  const s = requireSigningFlower(flower);
+  const keyInfo = identityPqKeyDigest(flower.identity.pub, { suiteId: s.id });
+  const msg = l1IntentPqMessage({ intentId, operator, pqFingerprint: keyInfo.pqFingerprint, suiteId: s.id });
+  const sigB64 = signWire(s, flower.identity.priv, msg);
+  const sigBuf = Buffer.from(sigB64, "base64");
+  if (sigBuf.length !== L1_PQ_SIG_BYTES) throw new Error(`unexpected PQ signature length ${sigBuf.length}`);
+  return {
+    suite: s.id,
+    intentId: assertBytes32(intentId.toLowerCase(), "intentId"),
+    operator: normalizeAddress(operator, "operator"),
+    pqFingerprint: keyInfo.pqFingerprint,
+    pqFingerprintBytes16: keyInfo.pqFingerprintBytes16,
+    pqKeyHashTail: keyInfo.pqKeyHashTail,
+    pqPubKey: keyInfo.spkiHex,
+    pqSig: `0x${sigBuf.toString("hex")}`,
+    messageHex: `0x${msg.toString("hex")}`,
+  };
+}
+
+export function verifyL1IntentAuth({
+  intentId,
+  operator,
+  pqPubKey,
+  pqSig,
+  expectFingerprint = null,
+  expectKeyTail = null,
+  isRevoked = null,
+  suiteId = CURRENT,
+}) {
+  const s = getSuite(suiteId);
+  const keyInfo = identityPqKeyDigest(pqPubKey, { suiteId: s.id });
+  const sigClean = normalizeHexBytes(pqSig, "pqSig", { exactLen: L1_PQ_SIG_BYTES });
+  const msg = l1IntentPqMessage({ intentId, operator, pqFingerprint: keyInfo.pqFingerprint, suiteId: s.id });
+  const spkiB64 = Buffer.from(keyInfo.spkiHex.slice(2), "hex").toString("base64");
+  const sigB64 = Buffer.from(sigClean, "hex").toString("base64");
+  if (!verifyWire(s, spkiB64, msg, sigB64)) {
+    throw new Error("L1 on-chain PQ intent signature is invalid");
+  }
+  if (typeof isRevoked === "function" && isRevoked(keyInfo.pqFingerprint)) {
+    throw new Error(`L1 PQ intent signer ${keyInfo.pqFingerprint} is revoked`);
+  }
+  if (expectFingerprint != null && normalizeFingerprint(expectFingerprint) !== normalizeFingerprint(keyInfo.pqFingerprint)) {
+    throw new Error(`L1 PQ intent signer is ${keyInfo.pqFingerprint}, expected ${expectFingerprint}`);
+  }
+  if (expectKeyTail != null && assertBytes32(expectKeyTail.toLowerCase(), "expectKeyTail") !== keyInfo.pqKeyHashTail) {
+    throw new Error("L1 PQ intent signer key hash tail does not match pinned tail");
+  }
+  return { valid: true, ...keyInfo, messageHex: `0x${msg.toString("hex")}` };
+}
+
+export function signL1ApprovalAuth(flower, { approvalDigest: apDigest, guardian }) {
+  const s = requireSigningFlower(flower);
+  const keyInfo = identityPqKeyDigest(flower.identity.pub, { suiteId: s.id });
+  const msg = l1ApprovalPqMessage({ approvalDigest: apDigest, guardian, pqFingerprint: keyInfo.pqFingerprint, suiteId: s.id });
+  const sigB64 = signWire(s, flower.identity.priv, msg);
+  const sigBuf = Buffer.from(sigB64, "base64");
+  if (sigBuf.length !== L1_PQ_SIG_BYTES) throw new Error(`unexpected PQ signature length ${sigBuf.length}`);
+  return {
+    suite: s.id,
+    approvalDigest: assertBytes32(apDigest.toLowerCase(), "approvalDigest"),
+    guardian: normalizeAddress(guardian, "guardian"),
+    pqFingerprint: keyInfo.pqFingerprint,
+    pqFingerprintBytes16: keyInfo.pqFingerprintBytes16,
+    pqKeyHashTail: keyInfo.pqKeyHashTail,
+    pqPubKey: keyInfo.spkiHex,
+    pqSig: `0x${sigBuf.toString("hex")}`,
+    messageHex: `0x${msg.toString("hex")}`,
+  };
+}
+
+export function verifyL1ApprovalAuth({
+  approvalDigest: apDigest,
+  guardian,
+  pqPubKey,
+  pqSig,
+  expectFingerprint = null,
+  expectKeyTail = null,
+  isRevoked = null,
+  suiteId = CURRENT,
+}) {
+  const s = getSuite(suiteId);
+  const keyInfo = identityPqKeyDigest(pqPubKey, { suiteId: s.id });
+  const sigClean = normalizeHexBytes(pqSig, "pqSig", { exactLen: L1_PQ_SIG_BYTES });
+  const msg = l1ApprovalPqMessage({ approvalDigest: apDigest, guardian, pqFingerprint: keyInfo.pqFingerprint, suiteId: s.id });
+  const spkiB64 = Buffer.from(keyInfo.spkiHex.slice(2), "hex").toString("base64");
+  const sigB64 = Buffer.from(sigClean, "hex").toString("base64");
+  if (!verifyWire(s, spkiB64, msg, sigB64)) {
+    throw new Error("L1 on-chain PQ approval signature is invalid");
+  }
+  if (typeof isRevoked === "function" && isRevoked(keyInfo.pqFingerprint)) {
+    throw new Error(`L1 PQ approval signer ${keyInfo.pqFingerprint} is revoked`);
+  }
+  if (expectFingerprint != null && normalizeFingerprint(expectFingerprint) !== normalizeFingerprint(keyInfo.pqFingerprint)) {
+    throw new Error(`L1 PQ approval signer is ${keyInfo.pqFingerprint}, expected ${expectFingerprint}`);
+  }
+  if (expectKeyTail != null && assertBytes32(expectKeyTail.toLowerCase(), "expectKeyTail") !== keyInfo.pqKeyHashTail) {
+    throw new Error("L1 PQ approval signer key hash tail does not match pinned tail");
+  }
+  return { valid: true, ...keyInfo, messageHex: `0x${msg.toString("hex")}` };
+}
+
+export function encodeSubmitPqCalldata(intent, pqAttestation, operator, pqPubKey, pqSig) {
+  const it = normalizeIntentFields(intent);
+  const op = normalizeAddress(operator, "operator");
+  if (op === ZERO_ADDRESS) throw new Error("operator must be non-zero");
+  const pk = normalizeHexBytes(pqPubKey, "pqPubKey", { exactLen: L1_PQ_SPKI_BYTES });
+  const sig = normalizeHexBytes(pqSig, "pqSig", { exactLen: L1_PQ_SIG_BYTES });
+  const selector = kHex(SUBMIT_PQ_SIGNATURE).slice(0, 8);
+  const tuple = addrWord(it.token) + uintWord(actionByName(it.action).id) + addrWord(it.from) + addrWord(it.to) +
+    uintWord(it.amount) + addrWord(it.onchainId) + assertAttestation(pqAttestation).slice(2) +
+    uintWord(it.nonce) + uintWord(it.deadline) + addrWord(op);
+  return `0x${selector}${tuple}${encodeDynamicTailArgs(10, [pk, sig])}`;
+}
+
+export function encodeSubmitWithPqCalldata(intent, pqAttestation, ecdsaSig, pqPubKey, pqSig) {
+  const it = normalizeIntentFields(intent);
+  if (typeof ecdsaSig !== "string" || !SIG65_RE.test(ecdsaSig)) {
+    throw new Error("ecdsaSig must be a 0x-prefixed 65-byte hex signature");
+  }
+  const pk = normalizeHexBytes(pqPubKey, "pqPubKey", { exactLen: L1_PQ_SPKI_BYTES });
+  const sig = normalizeHexBytes(pqSig, "pqSig", { exactLen: L1_PQ_SIG_BYTES });
+  const selector = kHex(SUBMIT_WITH_PQ_SIGNATURE).slice(0, 8);
+  const tuple = addrWord(it.token) + uintWord(actionByName(it.action).id) + addrWord(it.from) + addrWord(it.to) +
+    uintWord(it.amount) + addrWord(it.onchainId) + assertAttestation(pqAttestation).slice(2) +
+    uintWord(it.nonce) + uintWord(it.deadline);
+  return `0x${selector}${tuple}${encodeDynamicTailArgs(9, [ecdsaSig.slice(2).toLowerCase(), pk, sig])}`;
+}
+
+export function encodeApproveByPqSigCalldata(approval, pqApprovalAttestation, pqPubKey, pqSig) {
+  const ap = normalizeApprovalFields(approval);
+  const pk = normalizeHexBytes(pqPubKey, "pqPubKey", { exactLen: L1_PQ_SPKI_BYTES });
+  const sig = normalizeHexBytes(pqSig, "pqSig", { exactLen: L1_PQ_SIG_BYTES });
+  const selector = kHex(APPROVE_BY_PQ_SIG_SIGNATURE).slice(0, 8);
+  const tuple = addrWord(ap.guardian) + ap.intentId.slice(2) + uintWord(decisionByName(ap.decision).id) +
+    assertBytes32(pqApprovalAttestation, "pqApprovalAttestation").slice(2) + uintWord(ap.deadline);
+  return `0x${selector}${tuple}${encodeDynamicTailArgs(5, [pk, sig])}`;
+}
+
+export function encodeApproveBySigWithPqCalldata(approval, pqApprovalAttestation, classicalSig, pqPubKey, pqSig) {
+  const ap = normalizeApprovalFields(approval);
+  const cSig = normalizeHexBytes(classicalSig, "sig", { maxLen: MAX_SIG_BYTES });
+  const pk = normalizeHexBytes(pqPubKey, "pqPubKey", { exactLen: L1_PQ_SPKI_BYTES });
+  const sig = normalizeHexBytes(pqSig, "pqSig", { exactLen: L1_PQ_SIG_BYTES });
+  const selector = kHex(APPROVE_BY_SIG_WITH_PQ_SIGNATURE).slice(0, 8);
+  const tuple = addrWord(ap.guardian) + ap.intentId.slice(2) + uintWord(decisionByName(ap.decision).id) +
+    assertBytes32(pqApprovalAttestation, "pqApprovalAttestation").slice(2) + uintWord(ap.deadline);
+  return `0x${selector}${tuple}${encodeDynamicTailArgs(5, [cSig, pk, sig])}`;
+}
+
+export function encodeVerifyKeyflowerCalldata(pqPubKey, message, pqSig) {
+  const pk = normalizeHexBytes(pqPubKey, "pqPubKey");
+  const msgClean = Buffer.isBuffer(message) || message instanceof Uint8Array
+    ? Buffer.from(message).toString("hex")
+    : normalizeHexBytes(message, "message");
+  const sig = normalizeHexBytes(pqSig, "pqSig");
+  const selector = kHex(PRECOMPILE_VERIFY_KEYFLOWER_SIGNATURE).slice(0, 8);
+  return `0x${selector}${encodeDynamicTailArgs(0, [pk, msgClean, sig])}`;
+}
+
+export function encodeKeyflowerDigestCalldata(pqPubKey) {
+  const pk = normalizeHexBytes(pqPubKey, "pqPubKey");
+  const selector = kHex(PRECOMPILE_KEYFLOWER_DIGEST_SIGNATURE).slice(0, 8);
+  return `0x${selector}${encodeDynamicTailArgs(0, [pk])}`;
 }
 
 // ---------------------------------------------------------------------------

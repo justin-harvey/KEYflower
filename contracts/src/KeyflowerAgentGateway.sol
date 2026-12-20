@@ -3,6 +3,7 @@ pragma solidity ^0.8.24;
 
 import {IERC3643Agentable} from "./interfaces/IERC3643Agentable.sol";
 import {IERC1271} from "./interfaces/IERC1271.sol";
+import {IMlDsa87Verifier} from "./interfaces/IMlDsa87Verifier.sol";
 
 /// @title KEYflower Agent Gateway for ERC-3643 tokens
 /// @notice Holds the ERC-3643 agent role on behalf of AI agents ("operators").
@@ -26,8 +27,14 @@ import {IERC1271} from "./interfaces/IERC1271.sol";
 ///    fingerprint for good, veto a proposal, or pause the whole gateway. A
 ///    suspended or revoked operator's pending proposals can no longer execute.
 ///    Granting is slow (governance); stopping is fast (any guardian).
-/// @dev The EVM cannot verify ML-DSA-87 cheaply, so on-chain authorisation is
-/// classical ECDSA; the PQ leg is an audit commitment, not on-chain PQ security.
+/// @dev On standard EVMs (Ethereum, Avalanche Fuji C-Chain) on-chain
+/// authorisation is classical ECDSA and the PQ leg is an audit commitment.
+/// On a permissioned Avalanche L1 with the custom ML-DSA-87 precompile
+/// (`IMlDsa87Verifier`, canonical address `0x0300...0087`), governance can
+/// configure `setMlDsaVerifier` + `setOnChainPqPolicy` and bind full 48-byte
+/// SHA-384 SPKI key digests (`pqFingerprint || pqKeyTail`) so the gateway
+/// enforces FIPS 204 ML-DSA-87 signatures directly on-chain (`submitPq`,
+/// `submitWithPq`, `approveByPqSig`, `approveBySigWithPq`).
 contract KeyflowerAgentGateway {
     // ------------------------------------------------------------------ types
 
@@ -124,6 +131,8 @@ contract KeyflowerAgentGateway {
     bytes32 private constant VERSION_HASH = keccak256("1");
     uint256 private constant HALF_N = 0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0;
     uint16 private constant VALUE_ACTIONS = (uint16(1) << 6) | (uint16(1) << 7) | (uint16(1) << 8) | (uint16(1) << 9);
+    uint256 private constant MLDSA87_SPKI_LEN = 2614;
+    uint256 private constant MLDSA87_SIG_LEN = 4627;
 
     // ------------------------------------------------------------------ state
 
@@ -136,6 +145,9 @@ contract KeyflowerAgentGateway {
     uint8 public approvalThreshold;
     uint64 public thresholdLoweredAt;
     bool public requirePqApprovals;
+    address public mlDsaVerifier;
+    bool public requireOnChainPqIntents;
+    bool public requireOnChainPqApprovals;
     bool public gatewayPaused;
     uint64 public proposalTtl = 3 days;
 
@@ -143,11 +155,16 @@ contract KeyflowerAgentGateway {
     mapping(address => Operator) private _operators;
     mapping(bytes16 => address) public operatorOfFingerprint;
     mapping(bytes16 => bool) public pqRevoked;
+    mapping(address => bytes32) public operatorPqKeyTail;
+    mapping(address => bytes32) public guardianPqKeyTail;
     ActionPolicy[10] private _policy;
     mapping(bytes32 => Proposal) private _proposals;
+    mapping(bytes32 => bool) public intentPqVerified;
+    mapping(bytes32 => uint8) public proposalOnChainPqApprovals;
     mapping(bytes32 => mapping(address => bool)) public hasApproved;
     mapping(bytes32 => mapping(address => bytes32)) public approvalPqAttestation;
     mapping(bytes32 => mapping(address => bytes16)) public approvalPqFingerprint;
+    mapping(bytes32 => mapping(address => bool)) public approvalPqVerified;
     mapping(bytes32 => bytes32) public vetoPqAttestation;
     mapping(bytes32 => bytes16) public vetoPqFingerprint;
     uint256 private _lock = 1;
@@ -159,6 +176,14 @@ contract KeyflowerAgentGateway {
     event GuardianSet(address indexed guardian, bool enabled);
     event GuardianPqIdentitySet(address indexed guardian, bytes16 indexed pqFingerprint);
     event RequirePqApprovalsSet(bool required);
+    event MlDsaVerifierSet(address indexed verifier);
+    event OnChainPqPolicySet(bool requireIntents, bool requireApprovals);
+    event OperatorPqKeyTailSet(address indexed operator, bytes16 indexed pqFingerprint, bytes32 pqKeyHashTail);
+    event GuardianPqKeyTailSet(address indexed guardian, bytes16 indexed pqFingerprint, bytes32 pqKeyHashTail);
+    event IntentPqVerified(bytes32 indexed intentId, address indexed operator, bytes16 indexed pqFingerprint, bool dualAuth);
+    event ApprovalPqVerified(
+        bytes32 indexed intentId, address indexed guardian, bytes16 indexed pqFingerprint, uint8 decision, bool dualAuth
+    );
     event ApprovalThresholdSet(uint8 threshold);
     event TokenAllowed(address indexed token, bool allowed);
     event ActionPolicySet(uint8 indexed action, bool needsApproval, uint64 delay);
@@ -245,6 +270,10 @@ contract KeyflowerAgentGateway {
     error PqApprovalRequired();
     error ApprovalExpired();
     error InvalidDecision(uint8 decision);
+    error MlDsaVerifierNotSet();
+    error OnChainPqRequired();
+    error PqKeyNotRegistered();
+    error BadPqSignature();
     error TokenCallFailed();
 
     // -------------------------------------------------------------- modifiers
@@ -317,6 +346,7 @@ contract KeyflowerAgentGateway {
         }
         if (oldFp != bytes16(0) && oldFp != pqFingerprint) {
             delete guardianOfFingerprint[oldFp];
+            delete guardianPqKeyTail[guardian];
         }
         guardianPqFingerprint[guardian] = pqFingerprint;
         if (pqFingerprint != bytes16(0)) guardianOfFingerprint[pqFingerprint] = guardian;
@@ -328,6 +358,48 @@ contract KeyflowerAgentGateway {
     function setRequirePqApprovals(bool required) external onlyGovernance {
         requirePqApprovals = required;
         emit RequirePqApprovalsSet(required);
+    }
+
+    /// @notice Configure the Avalanche L1 custom ML-DSA-87 verifier precompile.
+    /// Rejects standard EVM precompile addresses (<= 0xff) and refuses clearing
+    /// to address(0) while on-chain PQ enforcement is active.
+    function setMlDsaVerifier(address verifier) external onlyGovernance {
+        if (verifier != address(0) && uint160(verifier) <= 0xff) revert InvalidConfig();
+        if (verifier == address(0) && (requireOnChainPqIntents || requireOnChainPqApprovals)) {
+            revert InvalidConfig();
+        }
+        mlDsaVerifier = verifier;
+        emit MlDsaVerifierSet(verifier);
+    }
+
+    /// @notice Enforce on-chain ML-DSA-87 precompile verification for operator
+    /// intents and/or guardian approvals on a permissioned Avalanche L1.
+    function setOnChainPqPolicy(bool requireIntents, bool requireApprovals) external onlyGovernance {
+        if ((requireIntents || requireApprovals) && mlDsaVerifier == address(0)) revert MlDsaVerifierNotSet();
+        requireOnChainPqIntents = requireIntents;
+        requireOnChainPqApprovals = requireApprovals;
+        emit OnChainPqPolicySet(requireIntents, requireApprovals);
+    }
+
+    /// @notice Bind the trailing 32 bytes of an operator's SHA-384(SPKI DER)
+    /// public key digest (`pqFingerprint || pqKeyHashTail` = full 48-byte SHA-384).
+    function setOperatorPqKeyTail(address operator, bytes32 pqKeyHashTail) external onlyGovernance {
+        bytes16 fp = _operators[operator].pqFingerprint;
+        if (fp == bytes16(0)) revert UnknownOperator();
+        if (pqRevoked[fp]) revert PqIdentityIsRevoked();
+        if (pqKeyHashTail == bytes32(0)) revert InvalidConfig();
+        operatorPqKeyTail[operator] = pqKeyHashTail;
+        emit OperatorPqKeyTailSet(operator, fp, pqKeyHashTail);
+    }
+
+    /// @notice Bind the trailing 32 bytes of a guardian's SHA-384(SPKI DER)
+    /// public key digest (`pqFingerprint || pqKeyHashTail` = full 48-byte SHA-384).
+    function setGuardianPqKeyTail(address guardian, bytes32 pqKeyHashTail) external onlyGovernance {
+        if (!isGuardian[guardian]) revert NotGuardian();
+        bytes16 gFp = _requireActiveGuardianPq(guardian);
+        if (pqKeyHashTail == bytes32(0)) revert InvalidConfig();
+        guardianPqKeyTail[guardian] = pqKeyHashTail;
+        emit GuardianPqKeyTailSet(guardian, gFp, pqKeyHashTail);
     }
 
     function setApprovalThreshold(uint8 threshold) external onlyGovernance {
@@ -377,6 +449,7 @@ contract KeyflowerAgentGateway {
         Operator storage o = _operators[operator];
         if (o.pqFingerprint != bytes16(0) && o.pqFingerprint != pqFingerprint) {
             delete operatorOfFingerprint[o.pqFingerprint];
+            delete operatorPqKeyTail[operator];
         }
         o.active = true;
         o.pqFingerprint = pqFingerprint;
@@ -430,17 +503,19 @@ contract KeyflowerAgentGateway {
     }
 
     function approve(bytes32 intentId) external onlyGuardian {
+        if (requireOnChainPqApprovals) revert OnChainPqRequired();
         if (requirePqApprovals) revert PqApprovalRequired();
         bytes16 gFp = guardianPqFingerprint[msg.sender];
         if (gFp != bytes16(0) && pqRevoked[gFp]) revert PqIdentityIsRevoked();
-        _approve(intentId, msg.sender, bytes32(0), bytes16(0));
+        _approve(intentId, msg.sender, bytes32(0), bytes16(0), false);
     }
 
     /// @notice Approve a pending proposal and commit the guardian's ML-DSA-87 approval document hash.
     function approveWithPq(bytes32 intentId, bytes32 pqApprovalAttestation) external onlyGuardian {
+        if (requireOnChainPqApprovals) revert OnChainPqRequired();
         if (pqApprovalAttestation == bytes32(0)) revert MissingPqAttestation();
         bytes16 gFp = _requireActiveGuardianPq(msg.sender);
-        _approve(intentId, msg.sender, pqApprovalAttestation, gFp);
+        _approve(intentId, msg.sender, pqApprovalAttestation, gFp, false);
     }
 
     /// @notice Relay an EIP-712 guardian approval or veto. Supports both EOA
@@ -452,6 +527,9 @@ contract KeyflowerAgentGateway {
         if (ap.decision > uint8(GuardianDecision.Veto)) revert InvalidDecision(ap.decision);
         if (block.timestamp > ap.deadline) revert ApprovalExpired();
         if (!isGuardian[ap.guardian]) revert NotGuardian();
+        if (ap.decision == uint8(GuardianDecision.Approve) && requireOnChainPqApprovals) {
+            revert OnChainPqRequired();
+        }
         bytes16 gFp;
         if (ap.pqApprovalAttestation != bytes32(0)) {
             gFp = _requireActiveGuardianPq(ap.guardian);
@@ -462,10 +540,34 @@ contract KeyflowerAgentGateway {
         }
         if (!_isValidGuardianSignature(ap.guardian, approvalDigest(ap), sig)) revert BadSignature();
         if (ap.decision == uint8(GuardianDecision.Approve)) {
-            _approve(ap.intentId, ap.guardian, ap.pqApprovalAttestation, gFp);
+            _approve(ap.intentId, ap.guardian, ap.pqApprovalAttestation, gFp, false);
         } else {
             _veto(ap.intentId, ap.guardian, ap.pqApprovalAttestation, gFp);
         }
+    }
+
+    /// @notice Relay a pure on-chain ML-DSA-87 guardian approval or veto via the
+    /// Avalanche L1 precompile (no ECDSA or ERC-1271 signature required).
+    function approveByPqSig(GuardianApproval calldata ap, bytes calldata pqPubKey, bytes calldata pqSig)
+        external
+        nonReentrant
+    {
+        _approveWithOnChainMlDsa(ap, pqPubKey, pqSig, false);
+    }
+
+    /// @notice Relay a dual-authenticated guardian approval or veto verified by
+    /// BOTH classical EOA/ERC-1271 signature AND on-chain ML-DSA-87 precompile.
+    function approveBySigWithPq(
+        GuardianApproval calldata ap,
+        bytes calldata sig,
+        bytes calldata pqPubKey,
+        bytes calldata pqSig
+    ) external nonReentrant {
+        if (ap.decision > uint8(GuardianDecision.Veto)) revert InvalidDecision(ap.decision);
+        if (block.timestamp > ap.deadline) revert ApprovalExpired();
+        if (!isGuardian[ap.guardian]) revert NotGuardian();
+        if (!_isValidGuardianSignature(ap.guardian, approvalDigest(ap), sig)) revert BadSignature();
+        _approveWithOnChainMlDsa(ap, pqPubKey, pqSig, true);
     }
 
     // ---------------------------------------------------------- operator path
@@ -474,38 +576,38 @@ contract KeyflowerAgentGateway {
     /// Containment actions execute now; others become proposals for guardians.
     function submit(AgentIntent calldata it, bytes calldata sig) external nonReentrant returns (bytes32 intentId) {
         if (gatewayPaused) revert GatewayIsPaused();
+        if (requireOnChainPqIntents) revert OnChainPqRequired();
         intentId = intentDigest(it);
         address operator = _recover(intentId, sig);
-        Operator storage o = _operators[operator];
-        _checkOperator(o);
-        if (it.action >= ACTION_COUNT) revert UnknownAction(it.action);
-        if (o.scopes & (uint16(1) << it.action) == 0) revert ActionNotInScope(it.action);
-        if (!tokenAllowed[it.token]) revert TokenNotAllowed(it.token);
-        if (block.timestamp > it.deadline) revert IntentExpired();
-        if (it.nonce != o.nonce) revert BadNonce(o.nonce, it.nonce);
-        if (it.pqAttestation == bytes32(0)) revert MissingPqAttestation();
-        _checkShape(it);
-        o.nonce += 1;
-        _consumeBudget(o, it.amount);
+        _submitVerified(it, intentId, operator);
+    }
 
-        if (_policy[it.action].needsApproval) {
-            Proposal storage p = _proposals[intentId];
-            // Write-once: the id is the EIP-712 digest, which does not name the
-            // signer, so another operator signing the same struct at the same
-            // nonce must not reset an existing (even executed or vetoed)
-            // proposal to Pending and inherit its guardian approvals.
-            if (p.status != Status.None) revert ProposalExists(intentId);
-            uint64 expiresAt = uint64(block.timestamp) + proposalTtl;
-            p.intent = it;
-            p.operator = operator;
-            p.pqFingerprint = o.pqFingerprint;
-            p.createdAt = uint64(block.timestamp);
-            p.expiresAt = expiresAt;
-            p.status = Status.Pending;
-            emit IntentProposed(intentId, operator, o.pqFingerprint, it.token, it.action, it.pqAttestation, expiresAt);
-        } else {
-            _execute(intentId, operator, o.pqFingerprint, it);
-        }
+    /// @notice Submit an intent authenticated purely by an on-chain ML-DSA-87
+    /// precompile signature (no classical ECDSA key required).
+    function submitPq(AgentIntent calldata it, address operator, bytes calldata pqPubKey, bytes calldata pqSig)
+        external
+        nonReentrant
+        returns (bytes32 intentId)
+    {
+        if (gatewayPaused) revert GatewayIsPaused();
+        intentId = intentDigest(it);
+        _verifyOperatorOnChainMlDsa(intentId, operator, pqPubKey, pqSig, false);
+        _submitVerified(it, intentId, operator);
+    }
+
+    /// @notice Submit a dual-authenticated intent verified by BOTH classical
+    /// EIP-712 ECDSA AND the on-chain Avalanche L1 ML-DSA-87 precompile.
+    function submitWithPq(
+        AgentIntent calldata it,
+        bytes calldata ecdsaSig,
+        bytes calldata pqPubKey,
+        bytes calldata pqSig
+    ) external nonReentrant returns (bytes32 intentId) {
+        if (gatewayPaused) revert GatewayIsPaused();
+        intentId = intentDigest(it);
+        address operator = _recover(intentId, ecdsaSig);
+        _verifyOperatorOnChainMlDsa(intentId, operator, pqPubKey, pqSig, true);
+        _submitVerified(it, intentId, operator);
     }
 
     /// @notice Execute an approved proposal once its delay has passed. Anyone may call.
@@ -514,8 +616,12 @@ contract KeyflowerAgentGateway {
         Proposal storage p = _proposals[intentId];
         if (p.status != Status.Pending) revert ProposalNotPending();
         if (block.timestamp > p.expiresAt) revert ProposalExpired();
+        if (requireOnChainPqIntents && !intentPqVerified[intentId]) revert OnChainPqRequired();
+        if (requireOnChainPqApprovals && proposalOnChainPqApprovals[intentId] < approvalThreshold) {
+            revert OnChainPqRequired();
+        }
         if (requirePqApprovals && p.pqApprovals < approvalThreshold) revert PqApprovalRequired();
-        uint8 effectiveCount = requirePqApprovals ? p.pqApprovals : p.approvals;
+        uint8 effectiveCount = _effectiveApprovalCount(p, intentId);
         uint64 effectiveApprovedAt = p.approvedAt != 0 ? p.approvedAt : thresholdLoweredAt;
         if (effectiveCount < approvalThreshold || effectiveApprovedAt == 0 || effectiveApprovedAt < p.createdAt) {
             revert NotApprovedYet();
@@ -562,6 +668,26 @@ contract KeyflowerAgentGateway {
         return keccak256(abi.encodePacked("\x19\x01", domainSeparator(), structHash));
     }
 
+    /// @notice Canonical 99-byte domain-separated message signed by an operator's
+    /// ML-DSA-87 identity for on-chain Avalanche L1 precompile verification.
+    function intentPqMessage(bytes32 intentId, address operator, bytes16 pqFingerprint)
+        public
+        pure
+        returns (bytes memory)
+    {
+        return abi.encodePacked("keyflower/v2/erc3643-l1-intent\n", intentId, operator, pqFingerprint);
+    }
+
+    /// @notice Canonical 101-byte domain-separated message signed by a guardian's
+    /// ML-DSA-87 identity for on-chain Avalanche L1 precompile verification.
+    function approvalPqMessage(bytes32 digest, address guardian, bytes16 pqFingerprint)
+        public
+        pure
+        returns (bytes memory)
+    {
+        return abi.encodePacked("keyflower/v2/erc3643-l1-approval\n", digest, guardian, pqFingerprint);
+    }
+
     function getOperator(address operator) external view returns (Operator memory) {
         return _operators[operator];
     }
@@ -593,6 +719,7 @@ contract KeyflowerAgentGateway {
             if (oldFp != bytes16(0)) {
                 delete guardianOfFingerprint[oldFp];
                 delete guardianPqFingerprint[guardian];
+                delete guardianPqKeyTail[guardian];
                 emit GuardianPqIdentitySet(guardian, bytes16(0));
             }
         }
@@ -605,7 +732,84 @@ contract KeyflowerAgentGateway {
         if (pqRevoked[gFp]) revert PqIdentityIsRevoked();
     }
 
-    function _approve(bytes32 intentId, address guardian, bytes32 pqAttestation, bytes16 gFp) private {
+    function _effectiveApprovalCount(Proposal storage p, bytes32 intentId) private view returns (uint8) {
+        if (requireOnChainPqApprovals) return proposalOnChainPqApprovals[intentId];
+        if (requirePqApprovals) return p.pqApprovals;
+        return p.approvals;
+    }
+
+    function _submitVerified(AgentIntent calldata it, bytes32 intentId, address operator) private {
+        Operator storage o = _operators[operator];
+        _checkOperator(o);
+        if (it.action >= ACTION_COUNT) revert UnknownAction(it.action);
+        if (o.scopes & (uint16(1) << it.action) == 0) revert ActionNotInScope(it.action);
+        if (!tokenAllowed[it.token]) revert TokenNotAllowed(it.token);
+        if (block.timestamp > it.deadline) revert IntentExpired();
+        if (it.nonce != o.nonce) revert BadNonce(o.nonce, it.nonce);
+        if (it.pqAttestation == bytes32(0)) revert MissingPqAttestation();
+        _checkShape(it);
+        o.nonce += 1;
+        _consumeBudget(o, it.amount);
+
+        if (_policy[it.action].needsApproval) {
+            Proposal storage p = _proposals[intentId];
+            // Write-once: the id is the EIP-712 digest, which does not name the
+            // signer, so another operator signing the same struct at the same
+            // nonce must not reset an existing (even executed or vetoed)
+            // proposal to Pending and inherit its guardian approvals.
+            if (p.status != Status.None) revert ProposalExists(intentId);
+            uint64 expiresAt = uint64(block.timestamp) + proposalTtl;
+            p.intent = it;
+            p.operator = operator;
+            p.pqFingerprint = o.pqFingerprint;
+            p.createdAt = uint64(block.timestamp);
+            p.expiresAt = expiresAt;
+            p.status = Status.Pending;
+            emit IntentProposed(intentId, operator, o.pqFingerprint, it.token, it.action, it.pqAttestation, expiresAt);
+        } else {
+            _execute(intentId, operator, o.pqFingerprint, it);
+        }
+    }
+
+    function _verifyOperatorOnChainMlDsa(
+        bytes32 intentId,
+        address operator,
+        bytes calldata pqPubKey,
+        bytes calldata pqSig,
+        bool dualAuth
+    ) private {
+        Operator storage o = _operators[operator];
+        _checkOperator(o);
+        bytes32 tail = operatorPqKeyTail[operator];
+        if (tail == bytes32(0)) revert PqKeyNotRegistered();
+        _verifyOnChainMlDsa(pqPubKey, intentPqMessage(intentId, operator, o.pqFingerprint), pqSig, o.pqFingerprint, tail);
+        intentPqVerified[intentId] = true;
+        emit IntentPqVerified(intentId, operator, o.pqFingerprint, dualAuth);
+    }
+
+    function _approveWithOnChainMlDsa(
+        GuardianApproval calldata ap,
+        bytes calldata pqPubKey,
+        bytes calldata pqSig,
+        bool dualAuth
+    ) private {
+        if (ap.decision > uint8(GuardianDecision.Veto)) revert InvalidDecision(ap.decision);
+        if (block.timestamp > ap.deadline) revert ApprovalExpired();
+        if (!isGuardian[ap.guardian]) revert NotGuardian();
+        if (ap.pqApprovalAttestation == bytes32(0)) revert MissingPqAttestation();
+        bytes16 gFp = _requireActiveGuardianPq(ap.guardian);
+        bytes32 tail = guardianPqKeyTail[ap.guardian];
+        if (tail == bytes32(0)) revert PqKeyNotRegistered();
+        _verifyOnChainMlDsa(pqPubKey, approvalPqMessage(approvalDigest(ap), ap.guardian, gFp), pqSig, gFp, tail);
+        if (ap.decision == uint8(GuardianDecision.Approve)) {
+            _approve(ap.intentId, ap.guardian, ap.pqApprovalAttestation, gFp, true);
+        } else {
+            _veto(ap.intentId, ap.guardian, ap.pqApprovalAttestation, gFp);
+        }
+        emit ApprovalPqVerified(ap.intentId, ap.guardian, gFp, ap.decision, dualAuth);
+    }
+
+    function _approve(bytes32 intentId, address guardian, bytes32 pqAttestation, bytes16 gFp, bool onChainPq) private {
         Proposal storage p = _proposals[intentId];
         if (p.status != Status.Pending) revert ProposalNotPending();
         if (block.timestamp > p.expiresAt) revert ProposalExpired();
@@ -618,10 +822,14 @@ contract KeyflowerAgentGateway {
             approvalPqAttestation[intentId][guardian] = pqAttestation;
             approvalPqFingerprint[intentId][guardian] = gFp;
         }
+        if (onChainPq) {
+            approvalPqVerified[intentId][guardian] = true;
+            proposalOnChainPqApprovals[intentId] += 1;
+        }
         // The delay runs from when the CURRENT threshold was met: if governance
-        // raised it mid-flight, or switched to requirePqApprovals, the approval
-        // that meets the new bar restarts it.
-        uint8 effectiveCount = requirePqApprovals ? p.pqApprovals : p.approvals;
+        // raised it mid-flight, or switched to requirePqApprovals /
+        // requireOnChainPqApprovals, the approval that meets the new bar restarts it.
+        uint8 effectiveCount = _effectiveApprovalCount(p, intentId);
         if (effectiveCount >= approvalThreshold && (p.approvedAt == 0 || effectiveCount == approvalThreshold)) {
             p.approvedAt = uint64(block.timestamp);
         }
@@ -721,6 +929,47 @@ contract KeyflowerAgentGateway {
             if and(success, iszero(lt(returndatasize(), 0x20))) {
                 ok := eq(mload(0x00), expected)
             }
+        }
+    }
+
+    /// @dev Bounded-returndata STATICCALL to the Avalanche L1 ML-DSA-87 verifier
+    /// precompile (`IMlDsa87Verifier.verifyKeyflower`). Immune to state mutation
+    /// (STATICCALL), return-bombs (copies at most 96 bytes), empty/short/oversized
+    /// returns (e.g. EOA, unactivated precompile, or 0x04 identity precompile),
+    /// non-canonical bools, dirty bytes16 trailing bits, and 128-bit truncation
+    /// collisions (verifies the full 48-byte SHA-384 SPKI digest).
+    function _verifyOnChainMlDsa(
+        bytes calldata spkiPubKey,
+        bytes memory message,
+        bytes calldata pqSig,
+        bytes16 expectedFp,
+        bytes32 expectedTail
+    ) private view {
+        address verifier = mlDsaVerifier;
+        if (verifier == address(0)) revert MlDsaVerifierNotSet();
+        if (spkiPubKey.length != MLDSA87_SPKI_LEN || pqSig.length != MLDSA87_SIG_LEN) {
+            revert BadPqSignature();
+        }
+        bytes memory payload = abi.encodeCall(IMlDsa87Verifier.verifyKeyflower, (spkiPubKey, message, pqSig));
+        uint256 validWord;
+        bytes32 fpWord;
+        bytes32 tailWord;
+        bool ok;
+        assembly {
+            let out := mload(0x40)
+            let success := staticcall(gas(), verifier, add(payload, 0x20), mload(payload), out, 0x60)
+            if and(success, eq(returndatasize(), 0x60)) {
+                validWord := mload(out)
+                fpWord := mload(add(out, 0x20))
+                tailWord := mload(add(out, 0x40))
+                ok := 1
+            }
+        }
+        if (
+            !ok || validWord != 1 || (uint256(fpWord) & type(uint128).max) != 0
+                || bytes16(fpWord) != expectedFp || tailWord != expectedTail
+        ) {
+            revert BadPqSignature();
         }
     }
 
