@@ -63,7 +63,10 @@ KEYFLOWER_PASSPHRASE="..." kf mcp connect --relay wss://relay.example.com --room
 ## Agent Docs & Resources
 
 - [Agent Skill Instructions (SKILL.md)](https://keyf1ower.netlify.app/SKILL.md): full copy-paste CLI + security rules for AI agents
-- [Project Overview & Visual Guide](https://keyf1ower.netlify.app/): protocol overview, replacement matrix, benchmark scorecard, and honest threat model
+- [Project Overview & Visual Guide](https://keyf1ower.netlify.app/): overview, path into the three feature pages below, headline benchmarks, and honest threat model
+- [AI Agents & MCP Tunnels](https://keyf1ower.netlify.app/agents.html): blind-relay pairing (`kf pair`), encrypted `kf mcp serve`/`connect`, deny-by-default `--policy` format, reconnect/rekey, gardens, agent benchmarks and boundaries
+- [Identity, Signing & Revocation](https://keyf1ower.netlify.app/identity.html): ID1-ID5 cards, `@alias` pins, `*.kfsig` signatures, proofs of possession, rotation and the local `revoked.json` CRL
+- [Keys & File Encryption](https://keyf1ower.netlify.app/files.html): `kf encrypt`/`decrypt`, TPM 2.0 binding, RAM-only `kf live` keys, air-gapped pollination and `kf chat`
 - [Browser Air-Gapped Pollination Tool](https://keyf1ower.netlify.app/pollinate.html): 100% offline animated QR, WebRTC LAN (SDP-over-QR), and acoustic GGwave pollination
 - [Multi-Flower Garden Viewer](https://keyf1ower.netlify.app/garden.html): topology SVG and cryptoperiod health inspector
 - [Cryptographic Mechanics Explainer](https://keyf1ower.netlify.app/bouquet.html): interactive walkthrough of the four key roles and cryptoperiod meters

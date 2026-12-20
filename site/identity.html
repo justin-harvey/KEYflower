@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KEYflower identity: post-quantum signing, pinning &amp; revocation (ID1-ID5)</title>
+<meta name="description" content="ML-DSA-87 identity cards, scoped @alias peer pins, detached *.kfsig artifact signatures, single-use proofs of possession, dual-signed key rotation and a fail-closed local revocation list. No certificate authority, zero dependencies." />
+<link rel="icon" type="image/svg+xml" href="favicon.svg" />
+<link rel="stylesheet" href="brand.css" />
+<link rel="stylesheet" href="kf-page.css" />
+<script src="tooltips.js" defer></script>
+<script src="kf-page.js" defer></script>
+</head>
+<body>
+
+  <!-- thumb-friendly scroll rail (touch devices) -->
+  <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
+
+  <nav class="kf-nav" aria-label="Primary navigation">
+    <div class="kf-nav-inner">
+      <a class="kf-brand" href="index.html">
+        <svg class="kf-crest" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <polygon points="32,5 55.4,18.5 55.4,45.5 32,59 8.6,45.5 8.6,18.5" stroke="#e7be4d" stroke-opacity="0.7" stroke-width="2"/>
+          <path d="M32 13 C36.5 19.5 36.5 26 32 32 C27.5 26 27.5 19.5 32 13 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+          <path d="M32 51 C36.5 44.5 36.5 38 32 32 C27.5 38 27.5 44.5 32 51 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+          <path d="M48.5 22.5 C43.5 29.2 38 31.8 32 32 C35.2 26.2 40.8 22.8 48.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M15.5 41.5 C20.5 34.8 26 32.2 32 32 C28.8 37.8 23.2 41.2 15.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M15.5 22.5 C23.2 22.8 28.8 26.2 32 32 C26 31.8 20.5 29.2 15.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M48.5 41.5 C40.8 41.2 35.2 37.8 32 32 C38 32.2 43.5 34.8 48.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <circle cx="32" cy="32" r="5" fill="#070a08" stroke="#e7be4d" stroke-width="2"/>
+        </svg>
+        <span class="kf-wordmark">KEY<span class="bud">flower</span></span>
+      </a>
+      <div class="kf-links">
+        <a href="index.html">Overview</a>
+        <a href="agents.html">Agents</a>
+        <a href="identity.html" aria-current="page">Identity</a>
+        <a href="files.html">Files</a>
+        <a href="bouquet.html">Mechanics</a>
+        <a href="garden.html">Garden</a>
+        <a href="pollinate.html">Pollinate</a>
+        <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+        <a href="https://www.npmjs.com/package/keyflower">npm</a>
+      </div>
+      <span class="kf-stamp">v0.3.1 · <b>CNSA 2.0</b></span>
+    </div>
+  </nav>
+
+  <header class="page-hero">
+    <div class="page-hero-inner">
+      <p class="crumb"><a href="index.html">KEYflower</a> / Identity</p>
+      <h1>Sign, verify and revoke <span class="lead">without a CA</span></h1>
+      <p class="lede">Post-quantum
+        <span class="term" tabindex="0" data-tip="NIST FIPS 204 (formerly Dilithium): a Category 5 post-quantum digital signature standard used across 14 domain-separated signing contexts.">ML-DSA-87</span>
+        identity cards, scoped peer pins, detached signatures, proofs of
+        possession, key rotation and a fail-closed revocation list (ID1-ID5).
+        Everything is a local file: no certificate authority, no key server.</p>
+      <div class="cta">
+        <a class="btn primary" href="#quick-start">Quick start &darr;</a>
+        <a class="btn" href="#how">The five pieces &darr;</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="replaces">
+      <p class="kicker">What it replaces</p>
+      <ul class="replaces">
+        <li>PGP public keys (<code>.asc</code>) and detached GPG signatures</li>
+        <li>SSH <code>known_hosts</code> and "trust this key?" prompts</li>
+        <li>Hand-rolled challenge-response login handshakes</li>
+        <li>Self-signed X.509
+          <span class="term" tabindex="0" data-tip="Certificate Revocation Lists: lists of cancelled or compromised keys that peers check before trusting an identity.">CRL</span>
+          and <span class="term" tabindex="0" data-tip="Online Certificate Status Protocol: a live server that answers whether an X.509 certificate has been revoked. KEYflower checks a local revocation list instead.">OCSP</span> setups</li>
+      </ul>
+    </section>
+
+    <section id="how">
+      <p class="kicker">How it works</p>
+      <h2>Five pieces, <span class="lead">ID1 to ID5</span></h2>
+      <div class="cards">
+        <div class="card">
+          <h3><span class="n">ID1</span>Public identity cards</h3>
+          <p><code>kf id export</code> writes a self-signed <code>*.id.json</code>
+            (mode <code>0644</code>) holding your ML-DSA-87 public key, label,
+            optional claims and expiry. It carries zero secrets, and export refuses
+            if any would leak, so share it anywhere.</p>
+        </div>
+        <div class="card">
+          <h3><span class="n">ID2</span>Scoped <code>@alias</code> pins</h3>
+          <p><code>kf id trust</code> pins a card's
+            <span class="term" tabindex="0" data-tip="A short SHA-384 digest of a public key, shown as 8 groups of 4 hex characters, that two people can read aloud to confirm they hold the same key.">fingerprint</span> under an
+            <code>@alias</code> in a <code>0600</code> <code>trusted.json</code>,
+            scoped to <code>pollen</code>, <code>tunnel</code>, <code>sign</code>
+            or <code>auth</code>. You confirm the fingerprint out of band with
+            <code>--expect</code>; silent
+            <span class="term" tabindex="0" data-tip="Trust On First Use: automatically trusting whatever key a peer presents on first contact. KEYflower refuses silent TOFU and requires explicit fingerprint pinning.">TOFU</span>
+            is refused.</p>
+        </div>
+        <div class="card">
+          <h3><span class="n">ID3</span>Detached <code>*.kfsig</code> signatures</h3>
+          <p><code>kf id sign</code> signs a streaming
+            <span class="term" tabindex="0" data-tip="A 384-bit cryptographic hash from the SHA-2 family, selected by CNSA 2.0 for quantum-safe collision resistance and key derivation.">SHA-384</span>
+            digest with a mandatory context, so a release signature can't be
+            replayed as anything else. <code>kf id verify --expect @alias</code>
+            checks signer, digest, context and the <code>sign</code> scope.</p>
+        </div>
+        <div class="card">
+          <h3><span class="n">ID4</span>Proof of possession</h3>
+          <p><code>kf id challenge</code> issues a single-use
+            <span class="term" tabindex="0" data-tip="A number used once: 32 random bytes issued per challenge. A stateful verifier deletes it after the first valid proof, so a captured proof cannot be replayed.">nonce</span>
+            bound to an audience (and an optional
+            <span class="term" tabindex="0" data-tip="A value tying the proof to one specific connection or session, so a proof captured on one channel is rejected on another.">channel binding</span>)
+            with a short TTL, and the key holder answers with <code>kf id prove</code>.
+            Services that use the library's <code>createChallengeVerifier</code>
+            accept each nonce exactly once. Works with TPM-bound keys.</p>
+        </div>
+        <div class="card">
+          <h3><span class="n">ID5</span>Rotation &amp; revocation</h3>
+          <p><code>kf id rotate</code> issues a certificate signed by both the old
+            and the new key, so pins move forward safely. <code>kf id revoke</code>
+            signs a revocation you import into a local <code>revoked.json</code>.
+            Revocation overrides every pin, garden entry and <code>--expect</code>
+            on every <code>kf</code> command, and fails closed.</p>
+        </div>
+        <div class="card">
+          <h3><span class="n">+</span>14 separate signing domains</h3>
+          <p>Every signature type (cards, artifacts, proofs, revocations,
+            rotations, handshakes and more) signs under its own domain-separated
+            context, so a signature made for one purpose never verifies as
+            another.</p>
+          <p class="cmd">Spec: <a href="https://github.com/justin-harvey/KEYflower/blob/main/ID-DESIGN.md"><code>ID-DESIGN.md</code></a> · <a href="https://github.com/justin-harvey/KEYflower/blob/main/CRYPTO-INVENTORY.md"><code>CRYPTO-INVENTORY.md</code></a></p>
+        </div>
+      </div>
+    </section>
+
+    <section id="quick-start">
+      <p class="kicker">Quick start</p>
+      <h2>From card <span class="lead">to revocation</span></h2>
+      <p class="qs-install"><code>npm i -g keyflower</code> · Node 24+ · signing commands read <code>KEYFLOWER_PASSPHRASE</code></p>
+
+      <div class="tabs" role="tablist" aria-label="Identity quick start">
+        <button type="button" class="tab" role="tab" id="tab-pin" aria-controls="qs-pin" aria-selected="true">Share &amp; pin</button>
+        <button type="button" class="tab" role="tab" id="tab-sign" aria-controls="qs-sign" aria-selected="false" tabindex="-1">Sign &amp; verify</button>
+        <button type="button" class="tab" role="tab" id="tab-prove" aria-controls="qs-prove" aria-selected="false" tabindex="-1">Prove</button>
+        <button type="button" class="tab" role="tab" id="tab-rotate" aria-controls="qs-rotate" aria-selected="false" tabindex="-1">Rotate &amp; revoke</button>
+      </div>
+
+      <div class="tabpanel" role="tabpanel" id="qs-pin" aria-labelledby="tab-pin">
+        <button type="button" class="copy" data-copy-target="qs-pin">Copy</button>
+<pre><span class="c"># publish your public card (safe to share)</span>
+<span class="k">kf</span> id export -o hub.id.json --claim role=mcp-hub --expires-days 365
+
+<span class="c"># check a card someone sent you, then pin it under an alias</span>
+<span class="k">kf</span> id verify hub.id.json
+<span class="k">kf</span> id trust hub hub.id.json --expect "&lt;hub fingerprint&gt;" \
+  --scopes tunnel,sign,auth
+<span class="k">kf</span> id list --json</pre>
+      </div>
+
+      <div class="tabpanel" role="tabpanel" id="qs-sign" aria-labelledby="tab-sign">
+        <button type="button" class="copy" data-copy-target="qs-sign">Copy</button>
+<pre><span class="c"># sign a release with a context that can't be reused elsewhere</span>
+<span class="k">kf</span> id sign release.bin -o release.bin.kfsig --context release-v0.3.1
+
+<span class="c"># verify signer, digest and context against the pinned alias</span>
+<span class="k">kf</span> id verify release.bin --sig release.bin.kfsig \
+  --expect @hub --context release-v0.3.1</pre>
+      </div>
+
+      <div class="tabpanel" role="tabpanel" id="qs-prove" aria-labelledby="tab-prove">
+        <button type="button" class="copy" data-copy-target="qs-prove">Copy</button>
+<pre><span class="c"># verifier issues a single-use, 60-second challenge</span>
+<span class="k">kf</span> id challenge --audience api.example.com --ttl 60 -o ch.json
+
+<span class="c"># key holder answers it</span>
+<span class="k">kf</span> id prove ch.json -o proof.json
+
+<span class="c"># verifier checks it once against the pinned identity</span>
+<span class="k">kf</span> id verify-proof proof.json --challenge ch.json \
+  --audience api.example.com --expect @hub</pre>
+      </div>
+
+      <div class="tabpanel" role="tabpanel" id="qs-rotate" aria-labelledby="tab-rotate">
+        <button type="button" class="copy" data-copy-target="qs-rotate">Copy</button>
+<pre><span class="c"># move pins to a new key with a dual-signed certificate</span>
+<span class="k">kf</span> id rotate --new ./hub-v2.flower -o hub.rotate.json
+<span class="k">kf</span> id trust hub --rotation hub.rotate.json --scopes tunnel,sign,auth
+
+<span class="c"># prepare a revocation now, keep it offline, publish it if the key leaks</span>
+<span class="k">kf</span> id revoke --prepare --reason compromised -o hub.revoke.json
+<span class="k">kf</span> id crl import hub.revoke.json
+<span class="k">kf</span> id crl list --json</pre>
+      </div>
+
+      <p class="qs-note muted">As a library: <code>import { exportIdentityCard, signArtifact, verifyArtifact } from "keyflower/identity"</code>.</p>
+    </section>
+
+    <section id="boundaries">
+      <div class="caveats">
+        <h3>Honest boundaries for identity</h3>
+        <ul>
+          <li><b>Unaudited formats:</b> cards, signatures, proofs and
+            certificates are documented in <code>ID-DESIGN.md</code> and
+            <code>WIRE-FORMAT.md</code> but have not had an independent audit.</li>
+          <li><b>Local trust only:</b> there is no global CA, OCSP responder or key
+            server. You distribute cards and revocations yourself, and peers only
+            see a revocation once they import it.</li>
+          <li><b>The out-of-band check matters:</b> pinning is only as good as the
+            fingerprint you confirmed when you ran <code>--expect</code>.</li>
+          <li><b>Clocks:</b> expiry and challenge TTLs use the local clock, within
+            a configurable skew.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="related">
+      <p class="kicker">Keep going</p>
+      <div class="related">
+        <a href="agents.html"><b>AI agents &amp; MCP &rarr;</b><span>Use these pins to authenticate encrypted agent tunnels.</span></a>
+        <a href="files.html"><b>Keys &amp; files &rarr;</b><span>Encrypt files, lock keys to TPM 2.0, pair across an air gap.</span></a>
+        <a href="bouquet.html"><b>Mechanics &rarr;</b><span>How the underlying key lifecycle works, step by step.</span></a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="kf-foot">
+    <div class="foot-inner">
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · MIT · post-quantum keystore, peer identity &amp; agentic tunnels</span>
+      <span>·</span>
+      <a href="agents.html">Agents</a>
+      <a href="identity.html">Identity</a>
+      <a href="files.html">Files</a>
+      <a href="bouquet.html">Mechanics</a>
+      <a href="garden.html">Garden</a>
+      <a href="pollinate.html">Pollinate</a>
+      <a href="llms.txt">llms.txt</a>
+      <a href="SKILL.md">SKILL.md</a>
+      <a href="BRAND-GUIDE.md">Brand Guide</a>
+      <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+      <a href="https://www.npmjs.com/package/keyflower">npm</a>
+    </div>
+  </footer>
+
+</body>
+</html>

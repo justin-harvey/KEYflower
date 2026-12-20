@@ -1,9 +1,13 @@
 // site-browser.mjs — Playwright headless browser verification for the KEYflower
-// site pages (index.html, garden.html, bouquet.html, pollinate.html).
+// site pages (index.html, agents.html, identity.html, files.html, garden.html,
+// bouquet.html, pollinate.html).
 //
 // Verifies:
-//   1. Zero JS/console errors across all four pages (ignoring offline CDN PixiJS).
-//   2. Zero em dashes across user-facing copy on all four pages.
+//   1. Zero JS/console errors across all pages (ignoring offline CDN PixiJS).
+//   2. Zero em dashes across user-facing copy on all pages.
+//   1b. Feature pages (agents/identity/files): release content lives on the page
+//      that owns it, quick-start tabs switch, glossary tooltips present.
+//   1c. Phone (390px): no page scrolls sideways and the masthead stays one row.
 //   3. garden.html Topology Map geometry: every node's text elements sit strictly
 //      inside its circle disc (no text-circle collisions), no two plot circles
 //      overlap across ring/star/mesh topologies + newly planted plots, and
@@ -153,27 +157,28 @@ try {
       const text = document.body.innerText;
       const fig = document.querySelector(".schematic-box svg")?.getBoundingClientRect();
       const heroSvg = document.querySelector(".hero-backdrop")?.getBoundingClientRect();
+      const pathHrefs = [...document.querySelectorAll("#paths a[href]")].map((a) => a.getAttribute("href"));
       return {
         hasEmDash: text.includes("\u2014") || [...document.querySelectorAll(".term[data-tip]")].some((el) => (el.getAttribute("data-tip") || "").includes("\u2014")),
         hasNav: !!document.querySelector("nav.kf-nav"),
-        hasId5: text.includes("ID1-ID5") && text.includes("revoked.json") && text.includes("*.kfsig"),
+        hasPaths: ["agents.html", "identity.html", "files.html"].every((h) => pathHrefs.includes(h)),
         hasAudit: text.includes("WIRE-FORMAT.md") && text.includes("test:fuzz") && text.includes("186"),
-        hasV031: text.includes("kf pair") && text.includes("kf relay serve") && text.includes("bench:quick") && text.includes("14 domains"),
+        hasV031: text.includes("bench:quick") && text.includes("14 domains") && text.includes("CNSA 2.0"),
         figVisible: !!fig && fig.width > 400 && fig.height > 100,
         heroSvgVisible: !!heroSvg && heroSvg.width > 400 && heroSvg.height > 200,
         tooltipCount: document.querySelectorAll(".term[data-tip]").length,
-        replaceTooltipCount: document.querySelectorAll("#what-it-replaces .term[data-tip]").length,
+        pathTooltipCount: document.querySelectorAll("#paths .term[data-tip]").length,
       };
     });
     check("index.html has zero em dashes (body + tooltips)", !info.hasEmDash);
     check("index.html renders unified masthead nav", info.hasNav);
-    check("index.html synced to ID1-ID5 (cards, @alias, *.kfsig, CRL)", info.hasId5);
+    check("index.html routes to the agents, identity and files pages", info.hasPaths);
     check("index.html synced to Audit Prep (WIRE-FORMAT, fuzz, 186 checks)", info.hasAudit);
-    check("index.html synced to v0.3.1 (kf pair, relay, benchmarks, 14 domains)", info.hasV031);
+    check("index.html synced to v0.3.1 (benchmarks, 14 domains, CNSA 2.0)", info.hasV031);
     check("index.html renders hero botanical SVG and FIG. 01 schematic", info.heroSvgVisible && info.figVisible);
-    check("index.html has rich glossary tooltips incl. #what-it-replaces", info.tooltipCount >= 35 && info.replaceTooltipCount >= 12, `total=${info.tooltipCount} replace=${info.replaceTooltipCount}`);
+    check("index.html has glossary tooltips incl. #paths", info.tooltipCount >= 20 && info.pathTooltipCount >= 3, `total=${info.tooltipCount} paths=${info.pathTooltipCount}`);
     const tipCheck = await page.evaluate(() => {
-      const el = document.querySelector("#what-it-replaces .term[data-tip]");
+      const el = document.querySelector("#paths .term[data-tip]");
       el.focus();
       const cs = getComputedStyle(el, "::after");
       return {
@@ -183,6 +188,75 @@ try {
     });
     check("index.html glossary tooltip activates on focus with viewport clamping", tipCheck.hasContent && tipCheck.hasShiftVar, JSON.stringify(tipCheck));
     await page.close();
+  }
+
+  // --- 1b. feature pages -----------------------------------------------------
+  console.log("\n1b. site/agents.html, identity.html, files.html");
+  for (const [file, navLabel, mustInclude, minTips] of [
+    ["agents.html", "Agents", ["kf pair", "kf relay serve", "kf mcp serve", "--policy", "MAX_SKIP"], 10],
+    ["identity.html", "Identity", ["ID1-ID5", "revoked.json", "*.kfsig", "kf id trust", "@alias"], 6],
+    ["files.html", "Files", ["kf encrypt", "TPM 2.0", "kf pollinate", "kf live", "--epoch"], 10],
+  ]) {
+    const { page, errors } = await openCleanPage(file);
+    check(`${file} loads with zero page/console errors`, errors.length === 0, errors.join("; "));
+    const info = await page.evaluate(() => {
+      const text = document.body.innerText;
+      return {
+        text,
+        hasEmDash: text.includes("—") || [...document.querySelectorAll(".term[data-tip]")].some((el) => (el.getAttribute("data-tip") || "").includes("—")),
+        current: document.querySelector('nav.kf-nav .kf-links a[aria-current="page"]')?.textContent.trim() || null,
+        tooltipCount: document.querySelectorAll(".term[data-tip]").length,
+        visiblePanels: [...document.querySelectorAll('[role="tabpanel"]')].filter((p) => !p.hidden).length,
+        tabCount: document.querySelectorAll('[role="tab"]').length,
+      };
+    });
+    const missing = mustInclude.filter((s) => !info.text.includes(s));
+    check(`${file} has zero em dashes (body + tooltips)`, !info.hasEmDash);
+    check(`${file} marks "${navLabel}" as the current nav page`, info.current === navLabel, `current=${info.current}`);
+    check(`${file} carries its feature content (${mustInclude.join(", ")})`, missing.length === 0, `missing=${missing.join(", ")}`);
+    check(`${file} has glossary tooltips`, info.tooltipCount >= minTips, `total=${info.tooltipCount}`);
+    const tabs = await page.evaluate(() => {
+      const second = document.querySelectorAll('[role="tab"]')[1];
+      if (!second) return { ok: false };
+      second.click();
+      const target = document.getElementById(second.getAttribute("aria-controls"));
+      const visible = [...document.querySelectorAll('[role="tabpanel"]')].filter((p) => !p.hidden);
+      return { ok: second.getAttribute("aria-selected") === "true" && visible.length === 1 && visible[0] === target };
+    });
+    check(`${file} quick-start tabs show one panel and switch on click`, info.tabCount >= 3 && info.visiblePanels === 1 && tabs.ok, JSON.stringify({ tabs: info.tabCount, visible: info.visiblePanels, ...tabs }));
+    await page.close();
+  }
+
+  // --- 1c. phone layout across every page ------------------------------------
+  console.log("\n1c. Phone layout (390px): no sideways scroll, one-row masthead");
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    for (const file of ["index.html", "agents.html", "identity.html", "files.html", "bouquet.html", "garden.html", "pollinate.html"]) {
+      const page = await ctx.newPage();
+      await page.route(/cdn\.jsdelivr\.net/, (r) => r.abort());
+      await page.goto(`http://localhost:${PORT}/${file}`, { waitUntil: "domcontentloaded" });
+      await page.waitForTimeout(350);
+      const m = await page.evaluate(async () => {
+        const doc = document.documentElement;
+        document.querySelectorAll("details").forEach((d) => { d.open = true; });
+        const base = doc.scrollWidth;
+        // Tap every visible glossary tooltip open (tooltips.js clamps it to the
+        // viewport on click): an open bubble must never widen the page.
+        let worst = base;
+        const tap = (el) => el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        for (const t of document.querySelectorAll(".term[data-tip]")) {
+          if (!t.getClientRects().length) continue;
+          tap(t);
+          worst = Math.max(worst, doc.scrollWidth);
+          tap(t);
+        }
+        return { vw: doc.clientWidth, base, worst, navH: document.querySelector(".kf-nav")?.getBoundingClientRect().height || 0 };
+      });
+      check(`${file} does not scroll sideways on a phone (incl. open tooltips)`, m.base <= m.vw && m.worst <= m.vw, JSON.stringify(m));
+      check(`${file} keeps the masthead to one row on a phone`, m.navH > 0 && m.navH < 70, `navH=${m.navH}`);
+      await page.close();
+    }
+    await ctx.close();
   }
 
   // --- 2. garden.html + Topology Map geometry assertions ---------------------
