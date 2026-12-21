@@ -7,7 +7,7 @@
 import { plant, identityFingerprint } from "../keyflower.mjs";
 import { suite as getSuite, CURRENT } from "../src/suite.mjs";
 import { pqDocMessage, verifyPqDocument, ZERO_ADDRESS, ZERO_BYTES32 } from "../agent/intent-core.mjs";
-import { verifyAgentIntent } from "../agent/erc3643.mjs";
+import { verifyAgentIntent, signGuardianApproval, verifyGuardianApproval } from "../agent/erc3643.mjs";
 import {
   SPEND_KIND,
   SPEND_PURPOSE,
@@ -49,6 +49,19 @@ import {
   spendUserOpDigest,
   spendApprovalDigest,
   spendSessionConfig,
+  APPROVAL_KIND,
+  APPROVAL_PURPOSE,
+  SPEND_DECISIONS,
+  SPEND_DECISION_TYPE_STRING,
+  SPEND_DECISION_TYPEHASH,
+  spendDecisionDigest,
+  spendDecisionTypedData,
+  encodeDecideWithPqCalldata,
+  encodeDecideBySigCalldata,
+  encodeExecuteApprovedCalldata,
+  normalizeSpendApprovalFields,
+  signSpendApproval,
+  verifySpendApproval,
 } from "../agent/wallet.mjs";
 import { keccak256 } from "../src/suite.mjs";
 
@@ -332,6 +345,69 @@ section("7. KeyflowerSpendModule wire surface (Agent Wallet M2; independent: eth
   check(String(sc.config.maxIntentTtl) === String(normalizeSpendPolicy(POLICY).maxIntentTtlSeconds), "maxIntentTtl carries over");
   throws(() => spendSessionConfig(POLICY, { pqFingerprint: `0x${"00".repeat(16)}` }), /non-zero/, "a zero PQ fingerprint is refused");
   throws(() => spendSessionConfig(POLICY, {}), /pqFingerprint/, "a session needs a PQ fingerprint");
+}
+
+// ---------------------------------------------------------------------------
+section("8. M4 owner decisions: 20th domain keyflower/v2/agent-spend-approval, SpendDecision vectors");
+{
+  const kh = (hex) => `0x${keccak256(Buffer.from(hex.slice(2), "hex")).toString("hex")}`;
+  const s = getSuite(CURRENT);
+  const ID = `0x${"c3".repeat(32)}`;
+  const SIG = `0x${"11".repeat(32)}${"22".repeat(32)}1b`;
+  check(pqDocMessage(s, APPROVAL_PURPOSE, {}).toString("utf8").startsWith("keyflower/v2/agent-spend-approval\n"), "owner decisions sign under keyflower/v2/agent-spend-approval\\n");
+  check(!pqDocMessage(s, APPROVAL_PURPOSE, {}).toString("utf8").startsWith("keyflower/v2/agent-spend\n"), "the approval prefix never collides with the spend-intent prefix");
+  check(APPROVAL_KIND === "keyflower/agent-spend-approval/v1" && SPEND_DECISIONS.join(",") === "APPROVE,DENY", "kind keyflower/agent-spend-approval/v1, decisions APPROVE | DENY");
+
+  // Pinned from ethers v6 (TypedDataEncoder / Interface), never from this module.
+  check(SPEND_DECISION_TYPE_STRING === "SpendDecision(address account,bytes32 intentId,bool approve,bytes32 pqApprovalAttestation)"
+    && SPEND_DECISION_TYPEHASH === "0xbe78b64476840b7aa0d41b6b462b333c701c65f2737231d539fe90964daf81b6", "SpendDecision typehash matches ethers v6");
+  check(spendDecisionDigest(base, ID, true, ATT) === "0x61f17a5b08ccada8d5ba71355a93c98b2d2bb4eefc002c3b9d6dbfd4e74013ef", "APPROVE SpendDecision digest matches ethers TypedDataEncoder");
+  check(spendDecisionDigest(base, ID, false, ATT) === "0x9dd7a975bb3c42e568bda813d580c60fb728292e092ae926e3357c4313b111b3", "DENY SpendDecision digest matches ethers TypedDataEncoder (approve flag is bound)");
+  check(spendDecisionDigest(base, ID, true, `0x${"ac".repeat(32)}`) !== spendDecisionDigest(base, ID, true, ATT), "the owner's EVM signature binds the PQ approval attestation");
+  const td = spendDecisionTypedData(base, ID, true, ATT);
+  check(td.primaryType === "SpendDecision" && td.domain.verifyingContract === A(1) && td.message.approve === true && td.message.pqApprovalAttestation === ATT, "SpendDecision typed data for typed-data-only signers");
+  check(kh(encodeDecideWithPqCalldata(ID, true, ATT)) === "0x54f0ef8baa0e5a157f6b91ff4058414dc418a040de0a8d44b24bd289909ef77f", "decideProposalWithPq calldata matches ethers Interface");
+  check(kh(encodeDecideBySigCalldata(A(2), ID, false, ATT, SIG)) === "0x742156cc16ca71a4e39efa5215a77eb228ee575529be9fb9803ee3de8a862bc0", "decideProposalBySig (65-byte ECDSA) calldata matches ethers Interface");
+  check(kh(encodeDecideBySigCalldata(A(2), ID, true, ATT, `0x${"ee".repeat(130)}`)) === "0xea4d9bae613c10bd535f37b9ac16cfb5b16505c684c811d70d7dbbbe1fe4fa1a", "decideProposalBySig (130-byte Safe-style signature) calldata matches ethers");
+  check(kh(encodeExecuteApprovedCalldata(A(2), ID)) === "0x7b92bafe295df44b1f42f166089d692c53884bdb46a2c51581b24aa7460792fc", "executeApproved(account, id, 0x) calldata matches ethers");
+  check(kh(encodeExecuteApprovedCalldata(A(2), ID, `0xbb5f44e3${"00".repeat(40)}`)) === "0xa7bb177a989cbf176e5f8c8a022e7f17efd4b02de0b66f61e7b9e4e2c5bf817c", "executeApproved(account, id, calldata) matches ethers");
+  throws(() => encodeDecideWithPqCalldata(ID, true, ZERO_BYTES32), /non-zero/, "a zero PQ approval attestation is refused before it reaches the chain");
+  throws(() => encodeDecideBySigCalldata(A(2), ID, true, ATT, "0x"), /empty/, "an empty owner signature is refused");
+  throws(() => spendDecisionDigest(base, ID, "yes", ATT), /boolean/, "approve must be a real boolean");
+
+  const owner = plant({ label: "wallet-owner" });
+  const OWNER_FP = identityFingerprint(owner);
+  const AP = { ...base, intentId: ID, decision: "APPROVE", deadline: NOW_S + 300 };
+  throws(() => normalizeSpendApprovalFields({ ...AP, decision: "MAYBE" }), /APPROVE, DENY/, "unknown decisions refused");
+  throws(() => normalizeSpendApprovalFields({ ...AP, intentId: ZERO_BYTES32 }), /non-zero/, "a zero intent id refused");
+  throws(() => normalizeSpendApprovalFields({ ...AP, guardian: A(9) }), /unknown field "guardian"/, "ERC-3643 guardian fields are not spend-approval fields");
+  const signed = signSpendApproval(owner, AP, { reason: "domain renewal is expected", now: NOW });
+  check(signed.fingerprint === OWNER_FP && signed.doc.kind === APPROVAL_KIND && signed.approve === true, "signSpendApproval: owner-signed APPROVE doc");
+  check(signed.digest === spendDecisionDigest(base, ID, true, signed.pqApprovalAttestation) && signed.directCalldata === encodeDecideWithPqCalldata(ID, true, signed.pqApprovalAttestation),
+    "its digest / direct calldata cite the doc's own pqApprovalAttestation");
+  const v = verifySpendApproval(signed.doc, { expectFingerprint: OWNER_FP, expectChainId: 43113, expectModule: A(1), expectAccount: A(2), expectAgent: A(3), expectIntentId: ID, expectDecision: "APPROVE", requireUnexpired: true, now: NOW });
+  check(v.valid && v.pqApprovalAttestation === signed.pqApprovalAttestation && v.digest === signed.digest && v.reason === "domain renewal is expected", "verifySpendApproval round-trips with every pin");
+  throws(() => verifySpendApproval(signed.doc, { expectFingerprint: FP }), /expected/, "pinned to another identity (the agent's): rejected");
+  throws(() => verifySpendApproval({ ...signed.doc, decision: "DENY" }), /invalid/, "APPROVE edited to DENY breaks the PQ signature");
+  throws(() => verifySpendApproval({ ...signed.doc, intentId: `0x${"c4".repeat(32)}` }), /invalid/, "edited intent id breaks the PQ signature");
+  throws(() => verifySpendApproval(signed.doc, { requireUnexpired: true, now: (NOW_S + 301) * 1000 }), /expired|deadline/, "an expired decision is rejected");
+  throws(() => verifySpendApproval(signed.doc, { isRevoked: (fp) => fp === OWNER_FP }), /revoked/, "a revoked owner identity is rejected");
+  for (const [k, val] of [["expectModule", A(7)], ["expectAccount", A(7)], ["expectAgent", A(7)], ["expectIntentId", `0x${"c4".repeat(32)}`], ["expectDecision", "DENY"], ["expectChainId", 1]]) {
+    throws(() => verifySpendApproval(signed.doc, { [k]: val }), /expected/, `${k} mismatch rejected`);
+  }
+  const deny = signSpendApproval(owner, { ...AP, decision: "DENY" }, { now: NOW });
+  check(deny.approve === false && verifySpendApproval(deny.doc).approval.decision === "DENY" && deny.pqApprovalAttestation !== signed.pqApprovalAttestation, "DENY docs verify; a reason is optional for the owner");
+
+  // Domain separation: none of the three PQ document kinds can stand in for another.
+  const spend = signSpendIntent(flower, live(PAY), { reason: "r", now: NOW });
+  throws(() => verifySpendApproval(spend.doc), /unknown field|unexpected/, "a spend intent is not an owner approval");
+  throws(() => verifySpendIntent(signed.doc), /unknown field|unexpected/, "an owner approval is not a spend intent");
+  const g = signGuardianApproval(owner, { chainId: 43113, gateway: A(1), guardian: A(2), intentId: ID, decision: "APPROVE", deadline: NOW_S + 300 }, { now: NOW });
+  throws(() => verifySpendApproval(g.doc), /unknown field|unexpected/, "an ERC-3643 guardian approval is not a spend approval");
+  throws(() => verifyGuardianApproval(signed.doc), /unknown field|unexpected/, "a spend approval is not an ERC-3643 guardian approval");
+  const relabeled = { ...g.doc, kind: APPROVAL_KIND };
+  throws(() => verifyPqDocument(relabeled, { kind: APPROVAL_KIND, purpose: APPROVAL_PURPOSE, bodyKeys: Object.keys(relabeled).filter((k) => k !== "sig"), normalizeFields: (b) => b }), /invalid/,
+    "an erc3643-approval signature re-labelled as agent-spend-approval fails: different signing prefix");
 }
 
 console.log(`\nwallet-agent: ${pass} passed, ${fail} failed`);

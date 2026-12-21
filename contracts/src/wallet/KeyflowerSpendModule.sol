@@ -43,6 +43,15 @@ import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 /// proposals the owner approves (as the account, or with an ERC-1271 signature)
 /// and anyone then executes. Hard violations revert.
 ///
+/// Agent Wallet M4: the owner can also decide a proposal (approve or deny) in a
+/// way that cites a post-quantum document: `decideProposalWithPq` (as the
+/// account) or `decideProposalBySig` (ERC-1271 over EIP-712
+/// SpendDecision(account, intentId, approve, pqApprovalAttestation)) record the
+/// attestation of the owner's ML-DSA-87-signed `keyflower/agent-spend-approval/v1`
+/// document in `ProposalDecided`, so every decision links to the PQ approval
+/// that authorized it. The ML-DSA-87 signature itself is checked off-chain (the
+/// wallet desk and the decision relayer, both pinned to the owner's identity).
+///
 /// Kill switches (all called by the account itself): `suspendAgent`,
 /// `revokePqFingerprint` (permanent), `setPaused`, or uninstall the module,
 /// which bumps the account's generation and voids every session and proposal.
@@ -153,6 +162,8 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
     );
     bytes32 public constant USEROP_TYPEHASH = keccak256("SpendUserOperation(bytes32 intentId,bytes32 userOpHash)");
     bytes32 public constant APPROVAL_TYPEHASH = keccak256("SpendApproval(address account,bytes32 intentId)");
+    bytes32 public constant DECISION_TYPEHASH =
+        keccak256("SpendDecision(address account,bytes32 intentId,bool approve,bytes32 pqApprovalAttestation)");
 
     // Verdict bits: bit i = SPEND_VIOLATIONS[i] in agent/wallet.mjs. Bits 0-3
     // and 8 are off-chain only (chain / module are fixed by the EIP-712 domain,
@@ -245,6 +256,10 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
     );
     event ProposalApproved(address indexed account, bytes32 indexed intentId, address indexed agent, bool bySignature);
     event ProposalRejected(address indexed account, bytes32 indexed intentId, address indexed agent);
+    /// M4: an owner decision that cites the owner's ML-DSA-87 approval document.
+    event ProposalDecided(
+        address indexed account, bytes32 indexed intentId, bool approve, bytes32 pqApprovalAttestation, bool bySignature
+    );
     event ProposalExecuted(
         address indexed account,
         bytes32 indexed intentId,
@@ -270,6 +285,7 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
     error ProposalNotApproved(bytes32 intentId);
     error ProposalExpired(bytes32 intentId);
     error ApprovalVoid(bytes32 intentId, uint256 violations);
+    error PqApprovalAttestationMissing();
     error TokenTransferFailed();
 
     constructor() EIP712("KEYflower Spend Module", "1") {}
@@ -460,12 +476,30 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
     }
 
     function rejectProposal(bytes32 intentId) external {
-        Proposal storage p = _proposals[intentId][msg.sender];
-        if (p.status != ProposalStatus.Pending && p.status != ProposalStatus.Approved) {
-            revert ProposalNotPending(intentId);
-        }
-        p.status = ProposalStatus.Rejected;
-        emit ProposalRejected(msg.sender, intentId, p.agent);
+        _reject(msg.sender, intentId);
+    }
+
+    /// M4: approve or deny as the account, citing the owner's PQ approval document.
+    function decideProposalWithPq(bytes32 intentId, bool approve, bytes32 pqApprovalAttestation) external {
+        _decide(msg.sender, intentId, approve, pqApprovalAttestation, false);
+    }
+
+    /// M4: approve or deny by the owner's signature (the account's own ERC-1271
+    /// check decides) over SpendDecision(account, intentId, approve, pqApprovalAttestation).
+    function decideProposalBySig(
+        address account,
+        bytes32 intentId,
+        bool approve,
+        bytes32 pqApprovalAttestation,
+        bytes calldata ownerSignature
+    ) external {
+        bytes32 digest = hashDecision(account, intentId, approve, pqApprovalAttestation);
+        bool ok;
+        try IERC1271(account).isValidSignature(digest, ownerSignature) returns (bytes4 magic) {
+            ok = magic == IERC1271.isValidSignature.selector;
+        } catch {}
+        if (!ok) revert BadOwnerSignature();
+        _decide(account, intentId, approve, pqApprovalAttestation, true);
     }
 
     /// Anyone may execute an approved proposal, while the agent's session (the
@@ -503,6 +537,16 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
 
     function hashApproval(address account, bytes32 intentId_) public view returns (bytes32) {
         return _hashTypedDataV4(keccak256(abi.encode(APPROVAL_TYPEHASH, account, intentId_)));
+    }
+
+    function hashDecision(address account, bytes32 intentId_, bool approve, bytes32 pqApprovalAttestation)
+        public
+        view
+        returns (bytes32)
+    {
+        return _hashTypedDataV4(
+            keccak256(abi.encode(DECISION_TYPEHASH, account, intentId_, approve, pqApprovalAttestation))
+        );
     }
 
     /// The on-chain verdict for an intent right now (bit i = SPEND_VIOLATIONS[i]).
@@ -599,6 +643,22 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
         if (block.timestamp > p.deadline) revert ProposalExpired(id);
         p.status = ProposalStatus.Approved;
         emit ProposalApproved(account, id, p.agent, bySig);
+    }
+
+    function _reject(address account, bytes32 id) internal {
+        Proposal storage p = _proposals[id][account];
+        if (p.status != ProposalStatus.Pending && p.status != ProposalStatus.Approved) {
+            revert ProposalNotPending(id);
+        }
+        p.status = ProposalStatus.Rejected;
+        emit ProposalRejected(account, id, p.agent);
+    }
+
+    function _decide(address account, bytes32 id, bool approve, bytes32 pqApprovalAttestation, bool bySig) internal {
+        if (pqApprovalAttestation == bytes32(0)) revert PqApprovalAttestationMissing();
+        if (approve) _approve(account, id, bySig);
+        else _reject(account, id);
+        emit ProposalDecided(account, id, approve, pqApprovalAttestation, bySig);
     }
 
     function _execute(address account, uint8 action, address asset, address to, uint256 amount, bytes memory data)

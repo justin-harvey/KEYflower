@@ -1,15 +1,16 @@
 // `kf wallet …` — CLI wiring for the Agent Wallet desk (Agent Wallet M3).
 // cli.mjs dispatches here so the main CLI stays small. Names no algorithm; no node:crypto.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { resolve, basename } from "node:path";
 import { identityFingerprint } from "../keyflower.mjs";
 import { fingerprintToBytes16, normalizeHexBytes } from "./intent-core.mjs";
 import {
-  SPEND_ACTIONS, SPEND_TYPEHASH, SPEND_USEROP_TYPEHASH, SPEND_APPROVAL_TYPEHASH,
-  normalizeSpendPolicy, spendPolicyHash, spendSessionConfig, verifySpendIntent,
+  SPEND_ACTIONS, SPEND_TYPEHASH, SPEND_USEROP_TYPEHASH, SPEND_APPROVAL_TYPEHASH, SPEND_DECISION_TYPEHASH, APPROVAL_KIND,
+  normalizeSpendPolicy, spendPolicyHash, spendSessionConfig, verifySpendIntent, verifySpendApproval,
 } from "./wallet.mjs";
-import { createWalletDesk, serveWalletStdio, DEFAULT_TTL_SEC, SPEND_BUNDLE_KIND } from "./wallet-mcp.mjs";
+import { createWalletDesk, serveWalletStdio, DEFAULT_TTL_SEC, SPEND_BUNDLE_KIND, DECISION_BUNDLE_KIND } from "./wallet-mcp.mjs";
+import { signOwnerDecision, verifyApprovalRequest, describeRequest, spawnMcpClient, DEFAULT_DECISION_TTL_SEC } from "./wallet-owner.mjs";
 import { createSpendModuleReader } from "./wallet-chain.mjs";
 
 export const WALLET_USAGE = `
@@ -19,24 +20,42 @@ Agent Wallet (an AI agent spends from your ERC-4337 / ERC-7579 smart account, wi
                                                             validate a spend policy; print its policyHash and the
                                                             exact setSession(agent, config) arguments for the owner
   kf wallet serve --policy FILE [--rpc URL] [--state FILE] [--outbox DIR] [--ttl SEC] [-f FLOWER] [--crl FILE]
+                  [--owner FPR|@alias]
                                                             stdio MCP "wallet desk": wallet_pay, wallet_transfer,
-                                                            wallet_call, wallet_status; run it behind:
+                                                            wallet_call, wallet_status (+ wallet_approvals and
+                                                            wallet_decide with --owner, the owner's pinned identity);
+                                                            run it behind:
                                                             kf mcp serve --policy … -- kf wallet serve …
                                                             (--rpc: refuse unless the on-chain session binds this
                                                             flower + policy; nonce, budgets from the chain)
   kf wallet status --policy FILE [--rpc URL] [--state FILE] [--outbox DIR] [-f FLOWER] [--json]
                                                             remaining budgets, next nonce, pending approvals
   kf wallet verify <bundle.json|doc.json> [--expect FPR|@alias] [--policy FILE] [--crl FILE] [--json]
-                                                            verify an ML-DSA-87 spend intent (and its bundle header)
+                                                            verify an ML-DSA-87 spend intent or owner decision
+                                                            (and its bundle header)
+Owner approvals (over-limit spends wait for you; you sign with YOUR flower, on your machine):
+  kf wallet review -f OWNER --expect AGENT_FPR [--json] -- <mcp cmd…>
+                                                            list pending requests, each verified against the
+                                                            pinned agent desk; <mcp cmd> reaches the desk, e.g.
+                                                            -- kf mcp connect --connect … --session owner.kf2sess
+  kf wallet review -f OWNER --expect AGENT_FPR (--approve ID | --deny ID) [--reason TEXT] [--ttl SEC]
+                   [--owner-signature 0x..] -- <mcp cmd…>   sign APPROVE / DENY and submit it (wallet_decide)
+  kf wallet review --submit DECISION.json [--owner-signature 0x..] -- <mcp cmd…>
+                                                            submit a decision signed earlier with approve|deny
+  kf wallet approve|deny <request.json> -f OWNER --expect AGENT_FPR [--reason TEXT] [--ttl SEC] [-o FILE]
+                                                            offline: sign a decision on a saved request (prints
+                                                            the doc + the SpendDecision typed data for an owner
+                                                            hardware wallet)
   relay bundles:  cd contracts && SESSION_KEY=0x.. node scripts/wallet-relay.mjs --rpc URL --module 0x..
                   --expect FPR --outbox DIR [--mode relayer|userop --entry-point 0x..] [--watch]
+                  [--owner OWNER_FPR]  (+ OWNER_KEY=0x.. for a PQ-gated owner co-signer) relays owner decisions
 `;
 
 function readJson(path, what, die) {
   try { return JSON.parse(readFileSync(resolve(path), "utf8")); } catch (e) { return die(`cannot read ${what} ${path}: ${e.message}`); }
 }
 
-export async function runWallet(sub, { opts, pos, file, home, loadFlower, promptHidden, die, ok, resolveCliExpect, cliRevocationChecker, version = "0" }) {
+export async function runWallet(sub, { opts, pos, extra = [], file, home, loadFlower, promptHidden, die, ok, resolveCliExpect, cliRevocationChecker, version = "0" }) {
   const statePath = resolve(opts.state || `${home}/wallet-desk.state.json`);
   const outbox = resolve(opts.outbox || `${home}/wallet-outbox`);
   const ttl = opts.ttl === undefined ? DEFAULT_TTL_SEC : Number(opts.ttl);
@@ -49,7 +68,18 @@ export async function runWallet(sub, { opts, pos, file, home, loadFlower, prompt
   const makeDesk = (flower, policy) => {
     const { isRevoked } = cliRevocationChecker(opts);
     const chain = opts.rpc ? guard(() => createSpendModuleReader({ module: policy.module, url: opts.rpc })) : null;
-    return guard(() => createWalletDesk({ flower, policy, statePath, outbox, ttlSec: ttl, chain, isRevoked }));
+    const ownerFingerprint = opts.owner ? resolveCliExpect({ ...opts, expect: opts.owner }, "sign").fingerprint : null;
+    return guard(() => createWalletDesk({ flower, policy, statePath, outbox, ttlSec: ttl, chain, isRevoked, ownerFingerprint }));
+  };
+  const decisionTtl = () => {
+    const t = opts.ttl === undefined ? DEFAULT_DECISION_TTL_SEC : Number(opts.ttl);
+    if (!Number.isInteger(t) || t < 30) die("--ttl must be an integer >= 30 seconds");
+    return t;
+  };
+  const requireAgentPin = () => {
+    const expect = resolveCliExpect(opts, "sign");
+    if (!expect) die("pin the agent desk's identity with --expect FPR|@alias (the fingerprint the owner bound on-chain)");
+    return expect.fingerprint;
   };
 
   switch (sub) {
@@ -63,6 +93,7 @@ export async function runWallet(sub, { opts, pos, file, home, loadFlower, prompt
         spendTypehash: SPEND_TYPEHASH,
         userOpTypehash: SPEND_USEROP_TYPEHASH,
         approvalTypehash: SPEND_APPROVAL_TYPEHASH,
+        decisionTypehash: SPEND_DECISION_TYPEHASH,
         tools: [...SPEND_ACTIONS.map((a) => ({ id: a.id, action: a.name, tool: a.tool, call: a.call })), { tool: "wallet_status" }],
       };
       if (opts.json) { console.log(JSON.stringify(out, null, 2)); return; }
@@ -117,7 +148,7 @@ export async function runWallet(sub, { opts, pos, file, home, loadFlower, prompt
           }
         } catch (e) { die(`cannot read the spend module over --rpc: ${e.message}`); }
       }
-      process.stderr.write(`kf wallet: desk for ${desk.fingerprint} spending from ${policy.account} on chain ${policy.chainId} (${opts.rpc ? "on-chain checks" : "local policy only"}, outbox ${outbox})\n`);
+      process.stderr.write(`kf wallet: desk for ${desk.fingerprint} spending from ${policy.account} on chain ${policy.chainId} (${opts.rpc ? "on-chain checks" : "local policy only"}, outbox ${outbox}${desk.ownerFingerprint ? `, owner approvals from ${desk.ownerFingerprint}` : ""})\n`);
       await serveWalletStdio(desk, { version });
       return;
     }
@@ -141,10 +172,113 @@ export async function runWallet(sub, { opts, pos, file, home, loadFlower, prompt
       return;
     }
 
+    case "approve":
+    case "deny": {
+      const src = pos[2];
+      if (!src) die(`wallet ${sub} needs a <request.json> (a spend bundle, or one wallet_approvals entry)`);
+      const request = readJson(src, "request", die);
+      const agentFp = requireAgentPin();
+      const { isRevoked } = cliRevocationChecker(opts);
+      const flower = loadFlower(file, await promptHidden("Owner passphrase: "));
+      const out = guard(() => signOwnerDecision({
+        flower, request, decision: sub === "approve" ? "APPROVE" : "DENY", expectAgentFingerprint: agentFp,
+        reason: opts.reason, ttlSec: decisionTtl(), isRevoked,
+      }));
+      const json = `${JSON.stringify(out, null, 2)}\n`;
+      if (opts.out) {
+        writeFileSync(resolve(opts.out), json, { mode: 0o644 });
+        ok(`${out.decision} signed for ${out.intentId} → ${opts.out}`);
+        console.log(`  request:  ${out.request.what}  (reason: ${out.request.reason})`);
+        console.log(`  submit:   kf wallet review --submit ${opts.out} -- <mcp cmd…>`);
+      } else process.stdout.write(json);
+      return;
+    }
+
+    case "review": {
+      if (extra.length === 0) die("wallet review needs the command that reaches the desk after -- (e.g. -- kf mcp connect --connect … --session …)");
+      const { isRevoked } = cliRevocationChecker(opts);
+      const nActions = ["approve", "deny", "submit"].filter((k) => opts[k] !== undefined).length;
+      if (nActions > 1) die("give at most one of --approve, --deny, --submit");
+      let submit = null;
+      if (opts.submit) {
+        const raw = readJson(opts.submit, "--submit", die);
+        submit = raw?.approval ?? (raw?.kind === APPROVAL_KIND ? raw : null);
+        if (!submit) die(`${opts.submit} is not a signed owner decision (from kf wallet approve|deny)`);
+      }
+      const agentFp = submit ? null : requireAgentPin();
+      let flower = null;
+      if (opts.approve || opts.deny) flower = loadFlower(file, await promptHidden("Owner passphrase: "));
+      const client = spawnMcpClient(extra[0], extra.slice(1));
+      try {
+        await client.initialize();
+        if (submit) {
+          const r = await client.callTool("wallet_decide", { approval: submit, ...(opts["owner-signature"] ? { ownerSignature: opts["owner-signature"] } : {}) });
+          if (opts.json) console.log(JSON.stringify(r, null, 2));
+          else ok(`${r.decision} for ${r.intentId} queued at the desk: ${r.next}`);
+          return;
+        }
+        const list = await client.callTool("wallet_approvals");
+        const rows = list.requests.map((q) => {
+          try { return { ...q, verified: describeRequest(verifyApprovalRequest(q, { expectAgentFingerprint: agentFp, isRevoked })), error: null }; } catch (e) { return { ...q, verified: null, error: e.message }; }
+        });
+        const target = opts.approve ?? opts.deny;
+        if (!target) {
+          if (opts.json) { console.log(JSON.stringify(rows.map(({ request, ...r }) => r), null, 2)); return; }
+          ok(`${rows.length} pending request${rows.length === 1 ? "" : "s"} on account ${list.account} (agent desk pinned to ${agentFp})`);
+          for (const r of rows) {
+            if (r.error) { console.log(`  ✗ ${r.intentId}  UNVERIFIED: ${r.error}`); continue; }
+            console.log(`  ${r.intentId}  ${r.verified.what}  [${(r.violations ?? []).join(", ")}]${r.ownerDecision ? `  (decision ${r.ownerDecision})` : ""}`);
+            console.log(`      reason: ${r.verified.reason}`);
+          }
+          return;
+        }
+        const t = String(target).toLowerCase();
+        const matches = rows.filter((r) => r.intentId === t || (t.length >= 10 && r.intentId.startsWith(t)));
+        if (matches.length !== 1) die(matches.length === 0 ? `no pending request ${target}` : `${target} matches ${matches.length} requests; give more of the intent id`);
+        const row = matches[0];
+        if (row.error) die(`refusing to decide on an unverified request: ${row.error}`);
+        const signed = guard(() => signOwnerDecision({
+          flower, request: row.request, decision: opts.approve ? "APPROVE" : "DENY", expectAgentFingerprint: agentFp,
+          reason: opts.reason, ttlSec: decisionTtl(), isRevoked,
+        }));
+        const r = await client.callTool("wallet_decide", { approval: signed.approval, ...(opts["owner-signature"] ? { ownerSignature: opts["owner-signature"] } : {}) });
+        if (opts.json) { console.log(JSON.stringify({ ...r, request: signed.request }, null, 2)); return; }
+        ok(`${r.decision} ${signed.request.what} (${r.intentId})`);
+        console.log(`  pqApprovalAttestation: ${r.pqApprovalAttestation}`);
+        console.log(`  next: ${r.next}`);
+      } catch (e) {
+        die(e.message);
+      } finally {
+        await client.close();
+      }
+      return;
+    }
+
     case "verify": {
       const src = pos[2];
       if (!src) die("wallet verify needs a bundle or spend document");
       const raw = readJson(src, "bundle", die);
+      if (raw && (raw.kind === DECISION_BUNDLE_KIND || raw.kind === APPROVAL_KIND || raw.approval?.kind === APPROVAL_KIND)) {
+        const doc = raw.kind === APPROVAL_KIND ? raw : (raw.doc ?? raw.approval);
+        const expect = resolveCliExpect(opts, "sign");
+        const { isRevoked } = cliRevocationChecker(opts);
+        let policy = null;
+        if (opts.policy) policy = guard(() => normalizeSpendPolicy(readJson(opts.policy, "--policy", die)));
+        const v = guard(() => verifySpendApproval(doc, {
+          expectFingerprint: expect?.fingerprint ?? null, isRevoked,
+          expectChainId: policy?.chainId ?? null, expectModule: policy?.module ?? null, expectAccount: policy?.account ?? null, expectAgent: policy?.agent ?? null,
+        }));
+        if (raw.kind === DECISION_BUNDLE_KIND && (raw.pqApprovalAttestation !== v.pqApprovalAttestation || raw.intentId !== v.approval.intentId || raw.decision !== v.approval.decision || raw.decisionDigest !== v.digest)) {
+          die(`${basename(src)}: decision bundle header does not match its signed document`);
+        }
+        const out = { valid: true, kind: APPROVAL_KIND, decision: v.approval.decision, signer: v.fingerprint, issuedAt: v.issuedAt, reason: v.reason, ...v.approval, pqApprovalAttestation: v.pqApprovalAttestation, decisionDigest: v.digest };
+        if (opts.json) { console.log(JSON.stringify(out, null, 2)); return; }
+        ok(`valid owner ${out.decision} signed by ${out.signer} at ${out.issuedAt}${expect ? " (pinned)" : " (signer NOT pinned: pass --expect)"}`);
+        console.log(`  intent id:              ${out.intentId}`);
+        console.log(`  account / agent:        ${out.account} / ${out.agent}  (valid until ${out.deadline})`);
+        console.log(`  pqApprovalAttestation:  ${out.pqApprovalAttestation}`);
+        return;
+      }
       const isBundle = raw && raw.kind === SPEND_BUNDLE_KIND;
       const doc = isBundle ? raw.doc : raw;
       const expect = resolveCliExpect(opts, "sign");
@@ -178,6 +312,6 @@ export async function runWallet(sub, { opts, pos, file, home, loadFlower, prompt
     }
 
     default:
-      die(`unknown wallet subcommand "${sub}" (try: kf wallet info|policy|serve|status|verify)`);
+      die(`unknown wallet subcommand "${sub}" (try: kf wallet info|policy|serve|status|verify|review|approve|deny)`);
   }
 }

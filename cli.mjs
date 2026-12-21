@@ -3822,7 +3822,7 @@ async function main() {
 
     case "wallet": {
       await runWallet(pos[0], {
-        opts, pos: ["wallet", ...pos], file, home: HOME, loadFlower, promptHidden, die, ok,
+        opts, pos: ["wallet", ...pos], extra, file, home: HOME, loadFlower, promptHidden, die, ok,
         resolveCliExpect, cliRevocationChecker,
       });
       return;

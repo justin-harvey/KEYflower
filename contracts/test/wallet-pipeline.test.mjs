@@ -8,6 +8,14 @@
 //   real ERC-4337 EntryPoint v0.7 / KeyflowerSpendModule ──► OpenZeppelin 5.4
 //   AccountERC7579 smart account pays ──► balance changes.
 //
+// Agent Wallet M4 (section 6b): the owner reaches the same desk over their own
+// tunnel (tool policy: wallet_status / wallet_approvals / wallet_decide only),
+// verifies each over-limit request against the pinned agent desk, signs APPROVE
+// / DENY with their ML-DSA-87 identity, and the PQ-gated decision relayer
+// records it on-chain (decideProposalBySig, citing the PQ attestation) and
+// executes; plus the CLI path (kf wallet approve → hardware-wallet signature →
+// kf wallet review --submit).
+//
 // Hardhat Network (EDR) in-process, chainId 43113, Cancun; the desk child
 // reaches it through a tiny local HTTP JSON-RPC bridge.
 import { ethers } from "ethers";
@@ -19,15 +27,16 @@ import { fileURLToPath } from "node:url";
 import { spawnSync, spawn } from "node:child_process";
 import { PassThrough } from "node:stream";
 import { createInterface } from "node:readline";
-import { plant, pollen, pollinate, identityFingerprint } from "../../keyflower.mjs";
+import { plant, pollen, pollinate, identityFingerprint, restore } from "../../keyflower.mjs";
 import * as W from "../../agent/wallet.mjs";
-import { createWalletDesk, OUTBOX_DIRS } from "../../agent/wallet-mcp.mjs";
+import { createWalletDesk, OUTBOX_DIRS, DECISION_DIRS, DECISION_BUNDLE_KIND } from "../../agent/wallet-mcp.mjs";
+import { signOwnerDecision, verifyApprovalRequest, mcpClientFromStreams } from "../../agent/wallet-owner.mjs";
 import { createSpendModuleReader } from "../../agent/wallet-chain.mjs";
 import { createMcpPolicy, POLICY_DENIED_CODE } from "../../tunnel/mcp-policy.mjs";
 import {
   createResponderBridgeSession, createInitiatorBridgeSession, startHostBridge, startResponderBridge,
 } from "../../tunnel/mcp-bridge.mjs";
-import { relaySpendBundle, processWalletOutbox } from "../scripts/wallet-relay.mjs";
+import { relaySpendBundle, processWalletOutbox, relayDecisionBundle, processDecisionOutbox } from "../scripts/wallet-relay.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const CLI = join(dirname(ROOT), "cli.mjs");
@@ -141,8 +150,18 @@ kf("plant", "-f", deskFlowerFile, "--label", "wallet-desk");
 const deskInfo = JSON.parse(kf("wallet", "info", "-f", deskFlowerFile, "--json").stdout);
 const DESK_FP = deskInfo.pqFingerprint;
 const DESK_FP16 = deskInfo.pqFingerprintBytes16;
+// The owner's KEYflower identity (M4): one flower file for the CLI and the tunnel.
+const ownerFlowerFile = join(tmp, "owner.flower");
+kf("plant", "-f", ownerFlowerFile, "--label", "wallet-owner");
+const ownerFlower = restore(readFileSync(ownerFlowerFile, "utf8").trim(), ENV.KEYFLOWER_PASSPHRASE);
+const OWNER_FP = identityFingerprint(ownerFlower);
 
 const latest = async () => BigInt((await provider.getBlock("latest")).timestamp);
+// A decision bundle signed by any flower (for the relayer's refusal tests).
+function signSpendApprovalLike(fl, intentId, decision = "APPROVE") {
+  const sa = W.signSpendApproval(fl, { chainId: CHAIN_ID.toString(), module: M, account: A, agent: sessionKey.address, intentId, decision, deadline: String(Math.floor(Date.now() / 1000) + 600) });
+  return { kind: DECISION_BUNDLE_KIND, intentId, decision, pqApprovalAttestation: sa.pqApprovalAttestation, decisionDigest: sa.digest, ownerFingerprint: sa.fingerprint, doc: sa.doc };
+}
 const policy = {
   kind: W.POLICY_KIND, chainId: CHAIN_ID.toString(), module: M, account: A, agent: sessionKey.address,
   expiresAt: String((await latest()) + 30n * 86400n), maxIntentTtlSeconds: 3600,
@@ -214,7 +233,7 @@ errSink.on("data", (c) => { deskStderr += c.toString("utf8"); });
 const hostBridge = startHostBridge({ actor: init.actor, hostIn, hostOut, transportIn: toHost, transportOut: h2r, stderr: errSink, closeActorOnExit: true });
 const respBridge = startResponderBridge({
   actor: resp.actor, command: process.execPath,
-  args: [CLI, "wallet", "serve", "--policy", policyFile, "--rpc", RPC_URL, "-f", deskFlowerFile, "--state", STATE, "--outbox", OUTBOX],
+  args: [CLI, "wallet", "serve", "--policy", policyFile, "--rpc", RPC_URL, "-f", deskFlowerFile, "--state", STATE, "--outbox", OUTBOX, "--owner", OWNER_FP],
   spawnOptions: { env: ENV },
   transportIn: toResp, transportOut: r2h, stderr: errSink, closeActorOnExit: true,
   policy: tunnelPolicy, peerFingerprint: AGENT_FP,
@@ -246,7 +265,7 @@ let payBundle, transferBundle;
   const ini = await rpc("initialize", { protocolVersion: "2025-06-18", clientInfo: { name: "shopping-agent", version: "1" } });
   check(ini.result?.serverInfo?.name === "keyflower-wallet", "initialize over the tunnel reaches the keyflower-wallet desk");
   const list = await rpc("tools/list");
-  check(list.result?.tools?.length === 4, "tools/list over the tunnel: 4 wallet tools");
+  check(list.result?.tools?.length === 6, "tools/list over the tunnel: 6 wallet tools (the desk pins an owner, so it also lists the owner tools)");
   const st = await tool("wallet_status");
   check(st.source === "chain" && st.onChain.active && st.onChain.fingerprintMatches && st.onChain.policyHashMatches && st.nextNonce === "0",
     "wallet_status: on-chain session active, bound to this desk's fingerprint + policy, nonce 0");
@@ -365,12 +384,145 @@ section("6. CALL from a local stdio session of the same desk, relayed as a UserO
 }
 
 // ===========================================================================
+section("6b. M4: owner approves / denies over their own tunnel; PQ-gated decision relayer");
+let ownerHostIn, ownerBridges = [];
+const ownerWire = [];
+{
+  // The agent's tunnel peer may not even ask for the owner tools.
+  const agentDecide = await tool("wallet_decide", { approval: { kind: "keyflower/agent-spend-approval/v1" } });
+  const agentList = await tool("wallet_approvals");
+  check(agentDecide.denied?.code === POLICY_DENIED_CODE && agentList.denied?.code === POLICY_DENIED_CODE, "the agent's tunnel peer is denied wallet_decide and wallet_approvals by the tool policy");
+
+  // Two over-limit requests from the agent: a new payee (PAY) and a new payee (TRANSFER).
+  const payReq = await tool("wallet_pay", { to: P[2], amount: E(0.05).toString(), reason: "pay the new caterer deposit" });
+  const xferReq = await tool("wallet_transfer", { asset: "tUSD", to: P[2], amount: USD(10).toString(), reason: "tip the caterer in tUSD" });
+  check(payReq.decision === "needs-approval" && payReq.violations.join() === "PAYEE_NOT_ALLOWED" && xferReq.decision === "needs-approval", "agent: two needs-approval requests (PAYEE_NOT_ALLOWED)");
+  const relayOpts = { sessionSigner: sessionKey, sender: relayer, chainId: CHAIN_ID.toString(), module: M, expectFingerprint: DESK_FP, mode: "relayer", log: () => {}, error: () => {} };
+  const moved = await processWalletOutbox({ outbox: OUTBOX, ...relayOpts });
+  const mine = moved.filter((m) => m.intentId === payReq.intentId || m.intentId === xferReq.intentId);
+  check(mine.length === 2 && mine.every((m) => m.status === "proposed"), `relayer: both become on-chain proposals (outbox/proposed)${mine.length === 2 ? "" : ` ${JSON.stringify(moved)}`}`);
+
+  // The owner's own tunnel to the same desk command.
+  {
+    const po = pollen(ownerFlower), pt = pollen(tunnelFlower);
+    pollinate(ownerFlower, po, pt, { expectPeerFingerprint: identityFingerprint(tunnelFlower) });
+    pollinate(tunnelFlower, pt, po, { expectPeerFingerprint: OWNER_FP });
+  }
+  const ownerPolicy = createMcpPolicy({
+    v: 1, default: "deny",
+    peers: { [OWNER_FP.replace(/ /g, "")]: { label: "wallet-owner", methods: ["initialize", "notifications/*", "tools/list", "tools/call", "ping"], tools: ["wallet_status", "wallet_approvals", "wallet_decide"] } },
+  });
+  const oresp = createResponderBridgeSession({ flower: tunnelFlower, hybrid: true });
+  const oinit = createInitiatorBridgeSession({ flower: ownerFlower, invite: oresp.invite, expectPeerFingerprint: oresp.fingerprint });
+  ownerHostIn = new PassThrough();
+  const ownerHostOut = new PassThrough();
+  const oh2r = new PassThrough(), or2h = new PassThrough(), otoResp = new PassThrough(), otoHost = new PassThrough();
+  const otap = (src, dst) => { src.on("data", (c) => { ownerWire.push(c.toString("utf8")); dst.write(c); }); src.on("end", () => dst.end()); };
+  otap(oh2r, otoResp);
+  otap(or2h, otoHost);
+  ownerBridges = [
+    startHostBridge({ actor: oinit.actor, hostIn: ownerHostIn, hostOut: ownerHostOut, transportIn: otoHost, transportOut: oh2r, stderr: errSink, closeActorOnExit: true }),
+    startResponderBridge({
+      actor: oresp.actor, command: process.execPath,
+      args: [CLI, "wallet", "serve", "--policy", policyFile, "--rpc", RPC_URL, "-f", deskFlowerFile, "--state", STATE, "--outbox", OUTBOX, "--owner", OWNER_FP],
+      spawnOptions: { env: ENV }, transportIn: otoResp, transportOut: or2h, stderr: errSink, closeActorOnExit: true,
+      policy: ownerPolicy, peerFingerprint: OWNER_FP,
+    }),
+  ];
+  const owner_ = mcpClientFromStreams({ input: ownerHostOut, output: ownerHostIn, clientName: "wallet-owner" });
+  const oi = await owner_.initialize();
+  check(oi.serverInfo.name === "keyflower-wallet", "owner: initialize over their own ML-KEM-1024 / ML-DSA-87-pinned tunnel");
+  await rejects(() => owner_.callTool("wallet_pay", { to: P[0], amount: "1", reason: "owner peer tries to spend as the agent" }), /policy|denied/i, "the owner's tunnel peer is denied the agent's spend tools");
+
+  const list = await owner_.callTool("wallet_approvals");
+  const byId = new Map(list.requests.map((q) => [q.intentId, q]));
+  check(list.requests.length === 2 && byId.get(payReq.intentId)?.onChainStatus === "Pending" && byId.get(xferReq.intentId)?.onChainStatus === "Pending",
+    "owner: wallet_approvals lists both requests, on-chain Pending");
+  const vr = verifyApprovalRequest(byId.get(payReq.intentId), { expectAgentFingerprint: DESK_FP });
+  check(vr.reason === "pay the new caterer deposit" && vr.intent.to === P[2] && vr.intent.amount === E(0.05).toString(), "owner: the request verifies against the pinned agent desk (reason, payee, amount)");
+
+  const approveDoc = signOwnerDecision({ flower: ownerFlower, request: byId.get(payReq.intentId), decision: "APPROVE", expectAgentFingerprint: DESK_FP, reason: "yes, the caterer is booked" });
+  const denyDoc = signOwnerDecision({ flower: ownerFlower, request: byId.get(xferReq.intentId), decision: "DENY", expectAgentFingerprint: DESK_FP, reason: "no tips in tUSD" });
+  const qa = await owner_.callTool("wallet_decide", { approval: approveDoc.approval });
+  const qd = await owner_.callTool("wallet_decide", { approval: denyDoc.approval });
+  check(qa.status === "queued" && qd.status === "queued" && qa.decision === "APPROVE" && qd.decision === "DENY", "owner: APPROVE and DENY accepted by the desk (pinned owner) and queued");
+  check(!ownerWire.some((f) => f.includes("caterer") || f.includes(P[2].slice(2))), "no request or decision text crosses the owner's tunnel in clear");
+
+  // The decision relayer's gates: everything below is refused before any gas.
+  const aBundle = JSON.parse(readFileSync(qa.decisionPath, "utf8"));
+  const dBundle = JSON.parse(readFileSync(qd.decisionPath, "utf8"));
+  const dopts = { sender: relayer, ownerSigner: owner, chainId: CHAIN_ID.toString(), module: M, expectOwnerFingerprint: OWNER_FP, expectAgentFingerprint: DESK_FP };
+  const nonceBefore = await provider.getTransactionCount(await relayer.getAddress());
+  await rejects(() => relayDecisionBundle(aBundle, { ...dopts, expectOwnerFingerprint: null }), /pinned owner/, "no pinned owner fingerprint: refused");
+  await rejects(() => relayDecisionBundle(aBundle, { ...dopts, expectOwnerFingerprint: AGENT_FP }), /expected/, "pinned to another identity: refused");
+  await rejects(() => relayDecisionBundle({ ...aBundle, doc: { ...aBundle.doc, intentId: xferReq.intentId } }, dopts), /signature is invalid/, "approval re-pointed at the other intent: PQ signature invalid");
+  await rejects(() => relayDecisionBundle({ ...dBundle, decision: "APPROVE" }, dopts), /header does not match/, "a DENY doc whose header claims APPROVE: refused");
+  await rejects(() => relayDecisionBundle({ ...aBundle, pqApprovalAttestation: denyDoc.pqApprovalAttestation }, dopts), /header does not match/, "a header citing another PQ attestation: refused");
+  await rejects(() => relayDecisionBundle(aBundle, { ...dopts, isRevoked: (fp) => fp === OWNER_FP }), /revoked/, "owner identity revoked in the CRL: refused");
+  await rejects(() => relayDecisionBundle(aBundle, { ...dopts, now: (Number(aBundle.doc.deadline) + 1) * 1000 }), /expired|deadline/, "an expired owner decision: refused");
+  await rejects(() => relayDecisionBundle(aBundle, { ...dopts, ownerSigner: null }), /no ownerSignature and no ownerSigner/, "no owner EVM signature available: refused");
+  await rejects(() => relayDecisionBundle(aBundle, { ...dopts, ownerSigner: ethers.Wallet.createRandom() }), /BadOwnerSignature/, "a co-signer that is not the account's owner: the simulation catches BadOwnerSignature, nothing sent");
+  const forged = signSpendApprovalLike(agentFlower, payReq.intentId);
+  await rejects(() => relayDecisionBundle(forged, dopts), /expected/, "a decision signed by the agent's tunnel identity: refused");
+  const deskFlower = restore(readFileSync(deskFlowerFile, "utf8").trim(), ENV.KEYFLOWER_PASSPHRASE);
+  const selfApproved = signSpendApprovalLike(deskFlower, payReq.intentId);
+  await rejects(() => relayDecisionBundle(selfApproved, { ...dopts, expectOwnerFingerprint: DESK_FP }), /agent session's own/, "a relayer misconfigured to trust the agent desk as owner still refuses self-approval");
+  const ghost = signSpendApprovalLike(ownerFlower, `0x${"99".repeat(32)}`);
+  await rejects(() => relayDecisionBundle(ghost, dopts), /no on-chain proposal/, "a decision for an intent with no on-chain proposal: refused");
+  check((await provider.getTransactionCount(await relayer.getAddress())) === nonceBefore, "none of these refusals sent a transaction");
+
+  // The relayer pass: the PQ-gated co-signer signs SpendDecision, the module records and executes.
+  const before = await bal(P[2]);
+  const usdBefore = await usd.balanceOf(P[2]);
+  const done = await processDecisionOutbox({ outbox: OUTBOX, ...dopts, log: () => {}, error: () => {} });
+  check(done.length === 2 && done.every((d) => d.status === "done"), "decision relayer: both decisions land (outbox/decisions/done)");
+  check((await bal(P[2])) - before === E(0.05) && (await usd.balanceOf(P[2])) === usdBefore, "APPROVE: the new payee receives 0.05 AVAX; DENY: no tUSD moves");
+  check((await mod.getProposal(A, payReq.intentId)).status === 4n && (await mod.getProposal(A, xferReq.intentId)).status === 3n, "on-chain: the approved proposal is Executed, the denied one Rejected");
+  const decidedLogs = await mod.queryFilter(mod.filters.ProposalDecided(A));
+  const evA = decidedLogs.find((l) => l.args.intentId === payReq.intentId);
+  const evD = decidedLogs.find((l) => l.args.intentId === xferReq.intentId);
+  check(evA?.args.pqApprovalAttestation === approveDoc.pqApprovalAttestation && evA.args.approve === true && evD?.args.pqApprovalAttestation === denyDoc.pqApprovalAttestation && evD.args.approve === false,
+    "ProposalDecided events cite the owner's ML-DSA-87 approval attestations (audit link chain → PQ doc)");
+  check(existsSync(join(OUTBOX, DECISION_DIRS.done, basename(qa.decisionPath))) && existsSync(join(OUTBOX, DECISION_DIRS.done, `${basename(qa.decisionPath)}.tx`)), "decision bundles moved to decisions/done with their tx hashes");
+  check((await owner_.callTool("wallet_approvals")).requests.length === 0, "owner: nothing left to decide");
+  const st = await tool("wallet_status");
+  check(st.pendingApprovals.length === 0, "agent: wallet_status shows no pending approvals");
+  owner_.close();
+
+  // CLI end to end, hardware-wallet style: kf wallet approve (offline) → the owner's
+  // device signs the SpendDecision typed data → kf wallet review --submit → relayer.
+  const memo = ethers.hexlify(ethers.toUtf8Bytes("order #88"));
+  const deskCmd = [process.execPath, CLI, "wallet", "serve", "--policy", policyFile, "--rpc", RPC_URL, "-f", deskFlowerFile, "--state", STATE, "--outbox", OUTBOX, "--owner", OWNER_FP];
+  const callReq = await kfAsync(deskCmd.slice(2), `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "wallet_call", arguments: { target: merchant.target, data: merchant.interface.encodeFunctionData("buy", [88, memo]), value: E(0.6).toString(), reason: "buy SKU 88 (pricier than usual)" } } })}\n`);
+  const cr = JSON.parse(callReq.stdout.trim().split("\n")[0]).result.structuredContent;
+  check(cr.decision === "needs-approval" && cr.violations.includes("CALL_VALUE_OVER_MAX"), "wallet_call with 0.6 AVAX (max 0.5): needs-approval [CALL_VALUE_OVER_MAX]");
+  await processWalletOutbox({ outbox: OUTBOX, ...relayOpts });
+  const decFile = join(tmp, "call-decision.json");
+  const apr = kf("wallet", "approve", join(OUTBOX, OUTBOX_DIRS.proposed, basename(cr.bundlePath)), "-f", ownerFlowerFile, "--expect", DESK_FP, "--reason", "ok, SKU 88 is worth it", "-o", decFile);
+  const dec = JSON.parse(readFileSync(decFile, "utf8"));
+  check(apr.status === 0 && dec.decision === "APPROVE" && dec.intentId === cr.intentId, "kf wallet approve: the owner signs APPROVE offline over the saved request");
+  const td = dec.typedData;
+  const hwSig = await owner.signTypedData(td.domain, td.types, td.message); // the owner's hardware wallet
+  const sub = await kfAsync(["wallet", "review", "--submit", decFile, "--owner-signature", hwSig, "--json", "--", ...deskCmd]);
+  const so = JSON.parse(sub.stdout || "{}");
+  check(sub.status === 0 && so.status === "queued", `kf wallet review --submit (with the device signature) queues it at the desk${sub.status ? `: ${sub.stderr}` : ""}`);
+  const qb = JSON.parse(readFileSync(so.decisionPath, "utf8"));
+  check(qb.kind === DECISION_BUNDLE_KIND && qb.ownerSignature === hwSig.toLowerCase(), "the queued decision carries the owner-device signature");
+  const r = await processDecisionOutbox({ outbox: OUTBOX, ...dopts, ownerSigner: null, log: () => {}, error: () => {} });
+  const ex = r.find((x) => x.intentId === cr.intentId);
+  const rcpt = await provider.getTransactionReceipt(ex?.executeTxHash ?? ethers.ZeroHash);
+  const bought = rcpt?.logs.map((l) => { try { return merchant.interface.parseLog(l); } catch { return null; } }).find((x) => x?.name === "Bought");
+  check(ex?.status === "done" && ex.executed && bought && bought.args.buyer.toLowerCase() === A && bought.args.value === E(0.6) && bought.args.memo === memo,
+    "relayer without a co-signer key: the device signature decides, and the approved CALL runs with the agent's calldata (merchant.buy(88) for 0.6 AVAX)");
+}
+
+// ===========================================================================
 section("7. Kill switch: owner suspends the agent; desk and relayer both stop");
 {
-  const queued = await tool("wallet_pay", { to: P[0], amount: "1000", reason: "queued before the suspension" });
+  const queued = await tool("wallet_transfer", { asset: "tUSD", to: P[0], amount: "1000", reason: "queued before the suspension" });
   check(queued.decision === "allow", "a spend is queued before the owner acts");
   await ownerModule("suspendAgent", [sessionKey.address]);
-  const after = await tool("wallet_pay", { to: P[0], amount: "1000", reason: "after the suspension" });
+  const after = await tool("wallet_transfer", { asset: "tUSD", to: P[0], amount: "1000", reason: "after the suspension" });
   check(/no active on-chain session/.test(after.refused ?? ""), "the desk (--rpc) refuses to sign once the session is suspended");
   await rejects(() => relaySpendBundle(JSON.parse(readFileSync(queued.bundlePath, "utf8")), {
     sessionSigner: sessionKey, sender: relayer, chainId: CHAIN_ID.toString(), module: M, expectFingerprint: DESK_FP, mode: "relayer",
@@ -390,7 +542,8 @@ section("8. `kf wallet serve --rpc` fails fast on a session that does not match"
 
 // ----------------------------------------------------------------- teardown
 hostIn.end();
-await Promise.allSettled([hostBridge.done, respBridge.done]);
+ownerHostIn?.end();
+await Promise.allSettled([hostBridge.done, respBridge.done, ...ownerBridges.map((b) => b.done)]);
 check(/policy denied \(.*method=tools\/call, target=wallet_call\)/.test(deskStderr) && !wire.some((f) => f.includes("Policy denied")), "the tunnel logged the wallet_call denial on stderr; the wire carried it only as ciphertext");
 rpcServer.close();
 rmSync(tmp, { recursive: true, force: true });

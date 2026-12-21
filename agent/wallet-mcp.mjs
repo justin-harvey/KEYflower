@@ -29,18 +29,29 @@
 // nonce from the chain and adds the module's own verdict (pause, revocation,
 // real window spend) to the local one.
 //
+// Owner approvals (Agent Wallet M4). Started with `--owner <fingerprint>`, the
+// desk also offers wallet_approvals (the pending over-limit requests, each the
+// agent's own ML-DSA-87-signed spend document) and wallet_decide (accept the
+// owner's ML-DSA-87-signed APPROVE / DENY document for one of them). The owner
+// signs on their own machine; the desk only verifies against the pinned owner
+// identity and queues a decision bundle for the decision relayer
+// (contracts/scripts/wallet-relay.mjs relayDecisionBundle). The tunnel's tool
+// policy gives these two tools to the owner's peer only, and even a peer that
+// could call wallet_decide cannot forge the owner's PQ signature.
+//
 // Zero runtime dependencies; no node:crypto, no algorithm names.
 
-import { readFileSync, mkdirSync, existsSync } from "node:fs";
+import { readFileSync, mkdirSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { writeAtomic } from "../src/fs.mjs";
 import { identityFingerprint } from "../keyflower.mjs";
+import { normalizeFingerprint } from "../identity.mjs";
 import { evidenceDigest, fingerprintToBytes16, normalizeAddress, ZERO_ADDRESS, MAX_REASON_LEN } from "./intent-core.mjs";
 import {
   SPEND_ACTIONS, NATIVE_ASSET, MAX_CALL_DATA_BYTES, SPEND_VIOLATIONS,
   normalizeSpendPolicy, normalizeSpendFields, spendPolicyHash, evaluateSpend, signSpendIntent,
-  verifySpendIntent, spentInWindow, violationsFromMask,
+  verifySpendIntent, verifySpendApproval, spentInWindow, violationsFromMask,
 } from "./wallet.mjs";
 
 export const WALLET_DESK_SERVER_NAME = "keyflower-wallet";
@@ -48,6 +59,10 @@ export const WALLET_DESK_STATE_KIND = "keyflower/wallet-desk-state/v1";
 export const SPEND_BUNDLE_KIND = "keyflower/agent-spend-bundle/v1";
 export const SPEND_BUNDLE_SUFFIX = ".spend.json";
 export const OUTBOX_DIRS = Object.freeze({ sent: "sent", proposed: "proposed", rejected: "rejected" });
+export const DECISION_BUNDLE_KIND = "keyflower/agent-spend-decision-bundle/v1";
+export const DECISION_BUNDLE_SUFFIX = ".decision.json";
+// Under the outbox: decisions/ (queued), decisions/done (on-chain), decisions/rejected (+ .why).
+export const DECISION_DIRS = Object.freeze({ queue: "decisions", done: "decisions/done", rejected: "decisions/rejected" });
 export const DEFAULT_TTL_SEC = 300;
 export const MIN_TTL_SEC = 30;
 const MAX_STATE_BUNDLES = 512;
@@ -128,6 +143,31 @@ export function walletTools() {
   return tools;
 }
 
+const OWNER_TOOLS = [
+  {
+    name: "wallet_approvals",
+    description: "List the agent's over-limit spends waiting for the owner's decision. Each request carries the agent's ML-DSA-87-signed spend document: verify it against the agent's pinned identity before deciding (kf wallet review does).",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "wallet_decide",
+    description: "Submit the owner's decision on one pending spend: a keyflower/agent-spend-approval/v1 document (APPROVE or DENY) signed with the owner's ML-DSA-87 identity on the owner's own machine. The desk accepts it only from the pinned owner identity.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        approval: { type: "object", description: "The owner's signed approval document (from kf wallet approve|deny)" },
+        ownerSignature: { type: "string", description: "Optional: the account owner's EVM signature (0x hex) over the SpendDecision typed data, if collected on the owner's device; otherwise the decision relayer's owner co-signer signs" },
+      },
+      required: ["approval"],
+      additionalProperties: false,
+    },
+  },
+];
+export const OWNER_TOOL_NAMES = Object.freeze(OWNER_TOOLS.map((t) => t.name));
+export function walletOwnerTools() {
+  return OWNER_TOOLS.map((t) => ({ ...t, inputSchema: JSON.parse(JSON.stringify(t.inputSchema)) }));
+}
+
 // Sanity: the tool names are the SPEND_ACTIONS ones (M1 is the source of truth).
 for (const a of SPEND_ACTIONS) {
   if (!TOOL_DEFS[a.tool] || TOOL_DEFS[a.tool].action !== a.name) throw new Error(`wallet tool table out of sync with SPEND_ACTIONS (${a.tool})`);
@@ -154,6 +194,7 @@ export function createWalletDesk({
   ttlSec = DEFAULT_TTL_SEC,
   chain = null,
   isRevoked = null,
+  ownerFingerprint = null,
   now = () => Date.now(),
 } = {}) {
   if (!flower) throw new Error("wallet desk needs the agent's flower");
@@ -163,6 +204,10 @@ export function createWalletDesk({
   const fp = identityFingerprint(flower);
   if (!fp) throw new Error("this flower has no ML-DSA-87 identity (run kf migrate)");
   const fp16 = fingerprintToBytes16(fp);
+  const ownerFp = ownerFingerprint == null ? null : normalizeFingerprint(ownerFingerprint);
+  if (ownerFp && ownerFp === normalizeFingerprint(fp)) {
+    throw new Error("the owner's identity must differ from the agent desk's: an agent must never approve its own spends");
+  }
   const maxTtl = Number(pol.maxIntentTtlSeconds);
   if (!Number.isInteger(ttlSec) || ttlSec < MIN_TTL_SEC) throw new Error(`ttl must be an integer >= ${MIN_TTL_SEC} seconds`);
   if (maxTtl < MIN_TTL_SEC) throw new Error(`policy.maxIntentTtlSeconds (${maxTtl}) is below the desk minimum of ${MIN_TTL_SEC}s`);
@@ -413,7 +458,7 @@ export function createWalletDesk({
       if (onChainStatus === "Executed" || onChainStatus === "Rejected") continue;
       pending.push({
         intentId: b.intentId, nonce: b.nonce, action: b.action, asset: b.asset === NATIVE_ASSET ? "native" : b.asset, to: b.to, amount: b.amount,
-        deadline: b.deadline, fate, ...(onChainStatus ? { onChainStatus } : {}),
+        deadline: b.deadline, fate, ...(onChainStatus ? { onChainStatus } : {}), ...(decisionStateOf(b) ? { ownerDecision: decisionStateOf(b) } : {}),
       });
     }
     let nextNonce;
@@ -427,6 +472,7 @@ export function createWalletDesk({
       pqFingerprint: fp,
       pqFingerprintBytes16: fp16,
       policyHash,
+      ...(ownerFp ? { owner: ownerFp } : {}),
       sessionExpiresAt: pol.expiresAt,
       sessionExpired: BigInt(tSec) >= BigInt(pol.expiresAt),
       maxIntentTtlSeconds: pol.maxIntentTtlSeconds,
@@ -440,6 +486,104 @@ export function createWalletDesk({
     };
   }
 
+  // ------------------------------------------------------------- owner approvals (M4)
+  const decisionFile = (b) => b.file.replace(SPEND_BUNDLE_SUFFIX, DECISION_BUNDLE_SUFFIX);
+  function decisionStateOf(b) {
+    const f = decisionFile(b);
+    if (existsSync(join(outbox, DECISION_DIRS.done, f))) return "done";
+    if (existsSync(join(outbox, DECISION_DIRS.rejected, f))) return "rejected";
+    if (existsSync(join(outbox, DECISION_DIRS.queue, f))) return "queued";
+    return null;
+  }
+  function readSpendBundle(b) {
+    for (const d of ["", OUTBOX_DIRS.proposed]) {
+      const p = join(outbox, d, b.file);
+      if (existsSync(p)) return JSON.parse(readFileSync(p, "utf8"));
+    }
+    return null;
+  }
+  const requireOwner = () => {
+    if (!ownerFp) throw new Error("this desk has no pinned owner (start it with --owner <fingerprint>), so it takes no approvals");
+  };
+
+  async function approvals() {
+    requireOwner();
+    const tSec = nowSec();
+    const st = loadState();
+    const requests = [];
+    for (const b of st.bundles) {
+      if (b.decision !== "needs-approval") continue;
+      const fate = fateOf(b, tSec);
+      if (dead(fate) || BigInt(b.deadline) < BigInt(tSec)) continue;
+      let onChainStatus = null;
+      if (chain) onChainStatus = (await chain.proposal(pol.account, b.intentId)).status;
+      if (onChainStatus === "Executed" || onChainStatus === "Rejected") continue;
+      const ownerDecision = decisionStateOf(b);
+      if (ownerDecision === "done") continue;
+      const request = readSpendBundle(b);
+      if (!request) continue;
+      requests.push({
+        intentId: b.intentId, nonce: b.nonce, action: b.action, asset: b.asset === NATIVE_ASSET ? "native" : b.asset, to: b.to, amount: b.amount,
+        deadline: b.deadline, violations: request.violations, fate, ...(onChainStatus ? { onChainStatus } : {}), ...(ownerDecision ? { ownerDecision } : {}),
+        request,
+      });
+    }
+    return { owner: ownerFp, agentDesk: fp, account: pol.account, chainId: pol.chainId, module: pol.module, requests };
+  }
+
+  async function decide(args = {}) {
+    requireOwner();
+    if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("wallet_decide arguments must be an object");
+    for (const k of Object.keys(args)) if (k !== "approval" && k !== "ownerSignature") throw new Error(`wallet_decide does not take "${k}"`);
+    if (args.ownerSignature !== undefined && !(typeof args.ownerSignature === "string" && /^0x([0-9a-fA-F]{2}){1,8192}$/.test(args.ownerSignature))) {
+      throw new Error("ownerSignature must be 0x hex bytes");
+    }
+    const v = verifySpendApproval(args.approval, {
+      expectFingerprint: ownerFp, isRevoked, expectChainId: pol.chainId, expectModule: pol.module, expectAccount: pol.account,
+      expectAgent: pol.agent, requireUnexpired: true, now: now(),
+    });
+    const ap = v.approval;
+    const tSec = nowSec();
+    const st = loadState();
+    const b = st.bundles.find((x) => x.intentId === ap.intentId);
+    if (!b) throw new Error(`no spend ${ap.intentId} from this desk`);
+    if (b.decision !== "needs-approval") throw new Error(`spend ${ap.intentId} was ${b.decision}, it needs no owner decision`);
+    const fate = fateOf(b, tSec);
+    if (dead(fate)) throw new Error(`spend ${ap.intentId} can no longer land (${fate})`);
+    const prior = decisionStateOf(b);
+    if (prior) throw new Error(`spend ${ap.intentId} already has an owner decision (${prior}); decisions are write-once`);
+    if (chain) {
+      const p = await chain.proposal(pol.account, ap.intentId);
+      if (p.status === "Executed" || p.status === "Rejected") throw new Error(`on-chain proposal ${ap.intentId} is already ${p.status}`);
+      if (ap.decision === "APPROVE" && p.status === "Approved") throw new Error(`on-chain proposal ${ap.intentId} is already Approved`);
+    }
+    const bundle = {
+      kind: DECISION_BUNDLE_KIND,
+      intentId: ap.intentId,
+      decision: ap.decision,
+      pqApprovalAttestation: v.pqApprovalAttestation,
+      decisionDigest: v.digest,
+      ownerFingerprint: v.fingerprint,
+      spendBundle: b.file,
+      doc: args.approval,
+      ...(args.ownerSignature ? { ownerSignature: args.ownerSignature.toLowerCase() } : {}),
+    };
+    mkdirSync(join(outbox, DECISION_DIRS.queue), { recursive: true });
+    const path = join(outbox, DECISION_DIRS.queue, decisionFile(b));
+    writeAtomic(path, `${JSON.stringify(bundle, null, 2)}\n`, 0o644); // public: no secrets inside
+    return {
+      status: "queued",
+      decision: ap.decision,
+      intentId: ap.intentId,
+      pqApprovalAttestation: v.pqApprovalAttestation,
+      ownerFingerprint: v.fingerprint,
+      next: ap.decision === "APPROVE"
+        ? "the decision relayer records the approval on-chain (citing this PQ attestation) and executes the spend"
+        : "the decision relayer records the denial on-chain (citing this PQ attestation); the spend can never execute",
+      decisionPath: path,
+    };
+  }
+
   function verify(doc, { expectFingerprint = fp } = {}) {
     const v = verifySpendIntent(doc, { expectFingerprint, expectChainId: pol.chainId, expectModule: pol.module, expectAccount: pol.account, expectAgent: pol.agent, isRevoked });
     return { valid: true, intentId: v.digest, pqAttestation: v.pqAttestation, fingerprint: v.fingerprint, intent: v.intent, reason: v.reason, evidence: v.evidence };
@@ -450,6 +594,11 @@ export function createWalletDesk({
       if (args && Object.keys(args).length) throw new Error("wallet_status takes no arguments");
       return status();
     }
+    if (name === "wallet_approvals") {
+      if (args && Object.keys(args).length) throw new Error("wallet_approvals takes no arguments");
+      return approvals();
+    }
+    if (name === "wallet_decide") return decide(args);
     const def = TOOL_DEFS[name];
     if (!def) throw new Error(`unknown tool "${name}"`);
     if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error(`${name} arguments must be an object`);
@@ -465,7 +614,8 @@ export function createWalletDesk({
     return spend(def.action, args);
   }
 
-  return { callTool, spend, status, verify, policy: pol, policyHash, fingerprint: fp, fingerprintBytes16: fp16 };
+  const tools = () => (ownerFp ? [...walletTools(), ...walletOwnerTools()] : walletTools());
+  return { callTool, spend, status, approvals, decide, verify, tools, policy: pol, policyHash, fingerprint: fp, fingerprintBytes16: fp16, ownerFingerprint: ownerFp };
 }
 
 // ---------------------------------------------------------------------------
@@ -489,7 +639,7 @@ export async function handleWalletRpc(desk, msg, { version = "0" } = {}) {
     case "ping":
       return reply({});
     case "tools/list":
-      return reply({ tools: walletTools() });
+      return reply({ tools: typeof desk.tools === "function" ? desk.tools() : walletTools() });
     case "tools/call": {
       const name = msg.params?.name;
       try {

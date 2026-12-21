@@ -56,6 +56,15 @@ export const SPEND_KIND = "keyflower/agent-spend/v1";
 export const SPEND_PURPOSE = "agent-spend";
 export const SPEND_MAX_BYTES = DEFAULT_DOC_MAX_BYTES;
 export const POLICY_KIND = "keyflower/agent-spend-policy/v1";
+// Agent Wallet M4: the owner's decision on a proposal, its own (20th) ML-DSA-87
+// domain `keyflower/v2/agent-spend-approval\n`. Deliberately NOT the ERC-3643
+// guardian-approval domain: different fields (module + account, not gateway +
+// guardian) and different consequences, so a signature for one can never be
+// presented as the other.
+export const APPROVAL_KIND = "keyflower/agent-spend-approval/v1";
+export const APPROVAL_PURPOSE = "agent-spend-approval";
+export const APPROVAL_MAX_BYTES = DEFAULT_DOC_MAX_BYTES;
+export const SPEND_DECISIONS = Object.freeze(["APPROVE", "DENY"]);
 
 export const MODULE_NAME = "KEYflower Spend Module";
 export const MODULE_VERSION = "1";
@@ -339,6 +348,11 @@ export const SPEND_USEROP_TYPE_STRING = "SpendUserOperation(bytes32 intentId,byt
 export const SPEND_USEROP_TYPEHASH = eip712TypeHash(SPEND_USEROP_TYPE_STRING);
 export const SPEND_APPROVAL_TYPE_STRING = "SpendApproval(address account,bytes32 intentId)";
 export const SPEND_APPROVAL_TYPEHASH = eip712TypeHash(SPEND_APPROVAL_TYPE_STRING);
+export const SPEND_DECISION_TYPE_STRING = "SpendDecision(address account,bytes32 intentId,bool approve,bytes32 pqApprovalAttestation)";
+export const SPEND_DECISION_TYPEHASH = eip712TypeHash(SPEND_DECISION_TYPE_STRING);
+export const DECIDE_WITH_PQ_SIGNATURE = "decideProposalWithPq(bytes32,bool,bytes32)";
+export const DECIDE_BY_SIG_SIGNATURE = "decideProposalBySig(address,bytes32,bool,bytes32,bytes)";
+export const EXECUTE_APPROVED_SIGNATURE = "executeApproved(address,bytes32,bytes)";
 
 const SPEND_TUPLE = "(address,address,uint8,address,address,uint256,bytes4,bytes32,bytes32,uint64,uint64)";
 export const EXECUTE_USEROP_SPEND_SIGNATURE = `executeUserOpSpend(${SPEND_TUPLE},bytes)`;
@@ -451,6 +465,180 @@ export function spendApprovalDigest({ chainId, module, account }, intentId) {
     { name: "intentId", type: "bytes32" },
   ], { account: normalizeAddress(account, "account"), intentId: assertBytes32(intentId, "intentId") });
   return eip712Digest(spendDomainSeparator({ chainId, module }), struct);
+}
+
+// ---------------------------------------------------------------------------
+// M4: owner decisions that cite a PQ approval document
+// ---------------------------------------------------------------------------
+
+const DECISION_FIELDS = Object.freeze([
+  Object.freeze({ name: "account", type: "address" }),
+  Object.freeze({ name: "intentId", type: "bytes32" }),
+  Object.freeze({ name: "approve", type: "bool" }),
+  Object.freeze({ name: "pqApprovalAttestation", type: "bytes32" }),
+]);
+
+function decisionMessage(account, intentId, approve, pqApprovalAttestation) {
+  if (typeof approve !== "boolean") throw new TypeError("approve must be a boolean");
+  const att = assertBytes32(String(pqApprovalAttestation).toLowerCase(), "pqApprovalAttestation");
+  if (att === ZERO_BYTES32) throw new Error("pqApprovalAttestation must be non-zero");
+  return {
+    account: normalizeAddress(account, "account"),
+    intentId: assertBytes32(String(intentId).toLowerCase(), "intentId"),
+    approve,
+    pqApprovalAttestation: att,
+  };
+}
+
+// What the account owner signs (through the account's ERC-1271) for decideProposalBySig.
+export function spendDecisionDigest({ chainId, module, account }, intentId, approve, pqApprovalAttestation) {
+  const msg = decisionMessage(account, intentId, approve, pqApprovalAttestation);
+  return eip712Digest(spendDomainSeparator({ chainId, module }), eip712StructHash("SpendDecision", DECISION_FIELDS, msg));
+}
+
+// The same as EIP-712 typed data, for signers that only sign typed data.
+export function spendDecisionTypedData({ chainId, module, account }, intentId, approve, pqApprovalAttestation) {
+  return eip712TypedData({
+    domain: { name: MODULE_NAME, version: MODULE_VERSION, chainId: normalizeUint(chainId, "chainId", UINT256_MAX), verifyingContract: normalizeAddress(module, "module") },
+    primaryType: "SpendDecision",
+    fields: DECISION_FIELDS,
+    message: decisionMessage(account, intentId, approve, pqApprovalAttestation),
+  });
+}
+
+// module.decideProposalWithPq(intentId, approve, att): the owner's own call, as the account.
+export function encodeDecideWithPqCalldata(intentId, approve, pqApprovalAttestation) {
+  const m = decisionMessage(ZERO_ADDRESS, intentId, approve, pqApprovalAttestation);
+  return `0x${functionSelector(DECIDE_WITH_PQ_SIGNATURE)}${m.intentId.slice(2)}${encodeEip712Word("bool", m.approve, "approve")}${m.pqApprovalAttestation.slice(2)}`;
+}
+
+// module.decideProposalBySig(account, intentId, approve, att, ownerSignature): anyone relays.
+export function encodeDecideBySigCalldata(account, intentId, approve, pqApprovalAttestation, ownerSignature) {
+  const m = decisionMessage(account, intentId, approve, pqApprovalAttestation);
+  const sig = normalizeHexBytes(ownerSignature, "ownerSignature", { maxLen: 8 * 1024 });
+  if (sig.length === 0) throw new Error("ownerSignature must not be empty");
+  return `0x${functionSelector(DECIDE_BY_SIG_SIGNATURE)}${addrWord(m.account)}${m.intentId.slice(2)}${encodeEip712Word("bool", m.approve, "approve")}${m.pqApprovalAttestation.slice(2)}${encodeDynamicTailArgs(4, [sig])}`;
+}
+
+// module.executeApproved(account, intentId, data): anyone executes an approved proposal.
+export function encodeExecuteApprovedCalldata(account, intentId, data = "0x") {
+  const d = normalizeHexBytes(data, "data", { maxLen: MAX_CALL_DATA_BYTES });
+  return `0x${functionSelector(EXECUTE_APPROVED_SIGNATURE)}${addrWord(normalizeAddress(account, "account"))}${assertBytes32(String(intentId).toLowerCase(), "intentId").slice(2)}${encodeDynamicTailArgs(2, [d])}`;
+}
+
+const APPROVAL_BODY_KEYS = new Set([
+  "v", "kind", "chainId", "module", "account", "agent", "intentId", "decision", "deadline",
+  "identity", "issuedAt", "reason", "evidence",
+]);
+const APPROVAL_FIELD_KEYS = new Set(["chainId", "module", "account", "agent", "intentId", "decision", "deadline"]);
+
+export function normalizeSpendApprovalFields(fields) {
+  if (!isPlainObject(fields)) throw new TypeError("approval fields must be a plain object");
+  rejectUnknownKeys(fields, APPROVAL_FIELD_KEYS, "spend approval");
+  const decision = fields.decision ?? "APPROVE";
+  if (!SPEND_DECISIONS.includes(decision)) throw new Error(`decision must be one of ${SPEND_DECISIONS.join(", ")} (got "${decision}")`);
+  const out = {
+    chainId: normalizeUint(fields.chainId, "chainId", UINT256_MAX),
+    module: normalizeAddress(fields.module, "module"),
+    account: normalizeAddress(fields.account, "account"),
+    agent: normalizeAddress(fields.agent, "agent"),
+    intentId: assertBytes32(typeof fields.intentId === "string" ? fields.intentId.toLowerCase() : fields.intentId, "intentId"),
+    decision,
+    deadline: normalizeUint(fields.deadline, "deadline", UINT64_MAX),
+  };
+  if (out.chainId === "0") throw new Error("chainId must be non-zero");
+  for (const k of ["module", "account", "agent"]) if (out[k] === ZERO_ADDRESS) throw new Error(`${k} must be a non-zero address`);
+  if (out.intentId === ZERO_BYTES32) throw new Error("intentId must be non-zero");
+  if (out.deadline === "0") throw new Error("deadline must be non-zero");
+  return out;
+}
+
+function approvalOutputs(ap, pqApprovalAttestation) {
+  const approve = ap.decision === "APPROVE";
+  const where = { chainId: ap.chainId, module: ap.module, account: ap.account };
+  return {
+    approve,
+    digest: spendDecisionDigest(where, ap.intentId, approve, pqApprovalAttestation),
+    typedData: spendDecisionTypedData(where, ap.intentId, approve, pqApprovalAttestation),
+    directCalldata: encodeDecideWithPqCalldata(ap.intentId, approve, pqApprovalAttestation),
+  };
+}
+
+// The owner signs a decision on one proposal (by intent id) with their ML-DSA-87
+// identity. `digest` is what the account's ERC-1271 owner signs for
+// decideProposalBySig; `directCalldata` is the owner's own call as the account.
+export function signSpendApproval(flower, fields, { reason, evidence, now = Date.now() } = {}) {
+  const ap = normalizeSpendApprovalFields(fields);
+  const signed = signPqDocument(flower, {
+    kind: APPROVAL_KIND,
+    purpose: APPROVAL_PURPOSE,
+    fields: ap,
+    reason,
+    evidence,
+    now,
+    maxBytes: APPROVAL_MAX_BYTES,
+    label: "spend approval",
+  });
+  return { doc: signed.doc, pqApprovalAttestation: signed.attestation, fingerprint: signed.fingerprint, ...approvalOutputs(ap, signed.attestation) };
+}
+
+export function verifySpendApproval(
+  input,
+  {
+    expectFingerprint = null,
+    expectIdentity = null,
+    isRevoked = null,
+    expectChainId = null,
+    expectModule = null,
+    expectAccount = null,
+    expectAgent = null,
+    expectIntentId = null,
+    expectDecision = null,
+    requireUnexpired = false,
+    now = Date.now(),
+  } = {},
+) {
+  const v = verifyPqDocument(input, {
+    kind: APPROVAL_KIND,
+    purpose: APPROVAL_PURPOSE,
+    bodyKeys: APPROVAL_BODY_KEYS,
+    normalizeFields: (body) => {
+      const f = {};
+      for (const k of APPROVAL_FIELD_KEYS) f[k] = body[k];
+      return normalizeSpendApprovalFields(f);
+    },
+    label: "spend approval",
+    maxBytes: APPROVAL_MAX_BYTES,
+    expectFingerprint,
+    expectIdentity,
+    isRevoked,
+    requireUnexpired,
+    deadlineField: "deadline",
+    now,
+  });
+  const ap = v.fields;
+  if (expectChainId != null && normalizeUint(expectChainId, "expectChainId", UINT256_MAX) !== ap.chainId) {
+    throw new Error(`spend approval is for chain ${ap.chainId}, expected ${expectChainId}`);
+  }
+  for (const [want, key] of [[expectModule, "module"], [expectAccount, "account"], [expectAgent, "agent"]]) {
+    if (want != null && normalizeAddress(want, `expect ${key}`) !== ap[key]) throw new Error(`spend approval is for ${key} ${ap[key]}, expected ${want}`);
+  }
+  if (expectIntentId != null && assertBytes32(String(expectIntentId).toLowerCase(), "expectIntentId") !== ap.intentId) {
+    throw new Error(`spend approval is for intent ${ap.intentId}, expected ${expectIntentId}`);
+  }
+  if (expectDecision != null && expectDecision !== ap.decision) throw new Error(`spend approval decision is ${ap.decision}, expected ${expectDecision}`);
+  return {
+    valid: true,
+    suite: v.suite,
+    approval: ap,
+    fingerprint: v.fingerprint,
+    identity: v.identity,
+    issuedAt: v.issuedAt,
+    reason: v.reason,
+    evidence: v.evidence,
+    pqApprovalAttestation: v.attestation,
+    ...approvalOutputs(ap, v.attestation),
+  };
 }
 
 // Turn an M1 policy into KeyflowerSpendModule.setSession(agent, cfg) arguments.

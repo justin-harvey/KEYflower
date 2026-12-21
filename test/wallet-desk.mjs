@@ -9,7 +9,7 @@
 // pipeline (tunnel → desk → relayer → module → balance) is
 // contracts/test/wallet-pipeline.test.mjs.
 
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, mkdirSync, renameSync, rmSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,7 +23,11 @@ import {
 } from "../agent/wallet.mjs";
 import {
   createWalletDesk, walletTools, handleWalletRpc, SPEND_BUNDLE_KIND, OUTBOX_DIRS, WALLET_DESK_SERVER_NAME,
+  DECISION_BUNDLE_KIND, DECISION_DIRS, OWNER_TOOL_NAMES,
 } from "../agent/wallet-mcp.mjs";
+import { signSpendApproval, verifySpendApproval, APPROVAL_KIND } from "../agent/wallet.mjs";
+import { signOwnerDecision, verifyApprovalRequest, mcpClientFromStreams } from "../agent/wallet-owner.mjs";
+import { PassThrough } from "node:stream";
 import { createSpendModuleReader, READER_SELECTORS } from "../agent/wallet-chain.mjs";
 import { eip712Digest, eip712DomainSeparator, eip712StructHash } from "../agent/intent-core.mjs";
 
@@ -406,6 +410,178 @@ section("10. CLI: kf wallet info | policy | serve (stdio MCP) | status | verify"
   check(noPol.status === 1 && /needs --policy/.test(noPol.stderr), "kf wallet serve without --policy fails closed");
   const help = kf("help");
   check(/kf wallet serve --policy FILE/.test(help.stdout + help.stderr), "kf help documents kf wallet");
+}
+
+// ===========================================================================
+section("11. M4 owner approvals at the desk: wallet_approvals + wallet_decide (pinned owner)");
+const ownerFlower = plant({ label: "wallet-owner" });
+const OWNER_FP = identityFingerprint(ownerFlower);
+{
+  const plain = newDesk("d11a");
+  check(!plain.tools().some((t) => OWNER_TOOL_NAMES.includes(t.name)), "a desk without --owner does not offer the owner tools");
+  await rejects(() => plain.callTool("wallet_approvals"), /no pinned owner/, "and refuses wallet_approvals");
+  await rejects(() => newDesk("d11x", { ownerFingerprint: FP }).callTool("wallet_status"), /must differ/, "a desk whose owner is its own identity is refused (no self-approval)");
+  try { newDesk("d11y", { ownerFingerprint: FP }); check(false, "self-owner desk constructed"); } catch (e) { check(/must differ/.test(e.message), "createWalletDesk throws for owner == desk identity"); }
+
+  const desk = newDesk("d11", { ownerFingerprint: OWNER_FP });
+  const names = desk.tools().map((t) => t.name);
+  check(names.join(",") === "wallet_pay,wallet_transfer,wallet_call,wallet_status,wallet_approvals,wallet_decide", "with --owner: six tools (four agent + two owner)");
+  const rl = await handleWalletRpc(desk, { jsonrpc: "2.0", id: 1, method: "tools/list" });
+  check(rl.result.tools.length === 6, "tools/list over MCP reflects the owner tools");
+
+  const allow = await desk.callTool("wallet_pay", { to: PAYEE1, amount: "10", reason: "small" });
+  const over = await desk.callTool("wallet_pay", { to: PAYEE1, amount: (2n * E18).toString(), reason: "annual domain renewal" });
+  const newPayee = await desk.callTool("wallet_pay", { to: STRANGER, amount: "5", reason: "new vendor" });
+  check(over.decision === "needs-approval" && newPayee.decision === "needs-approval", "two needs-approval requests queued");
+  const ap = await desk.callTool("wallet_approvals");
+  check(ap.owner === OWNER_FP.replace(/\s+/g, "").toLowerCase() && ap.requests.length === 2 && ap.requests.every((q) => q.request.kind === SPEND_BUNDLE_KIND)
+    && !ap.requests.some((q) => q.intentId === allow.intentId), "wallet_approvals: the two needs-approval requests (not the allowed spend), each with the agent's signed bundle");
+  const req = ap.requests.find((q) => q.intentId === over.intentId);
+  check(req.violations.includes("OVER_PER_TX") && req.fate === "queued", "a request carries its violations and outbox fate");
+
+  // The owner verifies the request against the PINNED agent desk, then signs.
+  const vr = verifyApprovalRequest(req, { expectAgentFingerprint: FP, now: now() });
+  check(vr.digest === over.intentId && vr.reason === "annual domain renewal", "owner side: request verified against the pinned agent desk");
+  await rejects(async () => verifyApprovalRequest(req, { expectAgentFingerprint: identityFingerprint(other), now: now() }), /expected/, "a request from an unpinned identity is refused by the owner");
+  await rejects(async () => verifyApprovalRequest({ request: { ...req.request, doc: { ...req.request.doc, amount: "1" } } }, { expectAgentFingerprint: FP, now: now() }), /invalid/, "a request whose amount was edited in transit is refused");
+  await rejects(async () => verifyApprovalRequest({ request: { ...req.request, intentId: newPayee.intentId } }, { expectAgentFingerprint: FP, now: now() }), /header does not match/, "a request whose header points at another intent is refused");
+  await rejects(async () => verifyApprovalRequest(req, { now: now() }), /pin the agent/, "the owner must pin the agent desk");
+  await rejects(async () => signOwnerDecision({ flower, request: req, decision: "APPROVE", expectAgentFingerprint: FP, now: now() }), /never approve its own/, "the agent's own flower cannot sign the owner decision");
+
+  const signed = signOwnerDecision({ flower: ownerFlower, request: req, decision: "APPROVE", expectAgentFingerprint: FP, reason: "expected renewal", ttlSec: 600, now: now() });
+  check(signed.approval.kind === APPROVAL_KIND && signed.intentId === over.intentId && BigInt(signed.approval.deadline) <= BigInt(over.deadline), "signOwnerDecision: APPROVE over the intent id, valid no longer than the spend itself");
+
+  // Every forgery is refused by the desk.
+  const agentSigned = signSpendApproval(flower, { chainId: policy.chainId, module: MODULE, account: ACCOUNT, agent: AGENT, intentId: over.intentId, decision: "APPROVE", deadline: String(T0 + 600) }, { now: now() });
+  await rejects(() => desk.callTool("wallet_decide", { approval: agentSigned.doc }), /expected/, "an approval signed by the agent's own identity: refused");
+  const otherSigned = signSpendApproval(other, { chainId: policy.chainId, module: MODULE, account: ACCOUNT, agent: AGENT, intentId: over.intentId, decision: "APPROVE", deadline: String(T0 + 600) }, { now: now() });
+  await rejects(() => desk.callTool("wallet_decide", { approval: otherSigned.doc }), /expected/, "an approval from an unpinned identity: refused");
+  await rejects(() => desk.callTool("wallet_decide", { approval: { ...signed.approval, intentId: newPayee.intentId } }), /invalid/, "an owner approval re-pointed at another intent: signature invalid");
+  await rejects(() => desk.callTool("wallet_decide", { approval: { ...signed.approval, sig: undefined } }), /sig|missing/, "an unsigned approval: refused");
+  const wrongAcct = signSpendApproval(ownerFlower, { chainId: policy.chainId, module: MODULE, account: A(0xdead), agent: AGENT, intentId: over.intentId, decision: "APPROVE", deadline: String(T0 + 600) }, { now: now() });
+  await rejects(() => desk.callTool("wallet_decide", { approval: wrongAcct.doc }), /expected/, "an owner approval for another account: refused");
+  const forAllow = signSpendApproval(ownerFlower, { chainId: policy.chainId, module: MODULE, account: ACCOUNT, agent: AGENT, intentId: allow.intentId, decision: "APPROVE", deadline: String(T0 + 600) }, { now: now() });
+  await rejects(() => desk.callTool("wallet_decide", { approval: forAllow.doc }), /needs no owner decision/, "an approval for an already-allowed spend: refused");
+  const unknown = signSpendApproval(ownerFlower, { chainId: policy.chainId, module: MODULE, account: ACCOUNT, agent: AGENT, intentId: `0x${"77".repeat(32)}`, decision: "APPROVE", deadline: String(T0 + 600) }, { now: now() });
+  await rejects(() => desk.callTool("wallet_decide", { approval: unknown.doc }), /no spend/, "an approval for an intent this desk never signed: refused");
+  const stale = signSpendApproval(ownerFlower, { chainId: policy.chainId, module: MODULE, account: ACCOUNT, agent: AGENT, intentId: over.intentId, decision: "APPROVE", deadline: String(T0 - 1) }, { now: now() });
+  await rejects(() => desk.callTool("wallet_decide", { approval: stale.doc }), /expired|deadline/, "an expired owner approval: refused");
+  await rejects(() => newDesk("d11", { ownerFingerprint: OWNER_FP, isRevoked: (fp) => fp === OWNER_FP }).callTool("wallet_decide", { approval: signed.approval }), /revoked/, "a revoked owner identity: refused");
+  await rejects(() => desk.callTool("wallet_decide", { approval: signed.approval, extra: 1 }), /does not take/, "unknown wallet_decide arguments: refused");
+  await rejects(() => desk.callTool("wallet_decide", { approval: signed.approval, ownerSignature: "nothex" }), /0x hex/, "a malformed ownerSignature: refused");
+  const qdir = join(dir, "d11", "outbox", DECISION_DIRS.queue);
+  check(!existsSync(qdir) || readdirSync(qdir).length === 0, "none of the refusals queued a decision");
+
+  const ok = await desk.callTool("wallet_decide", { approval: signed.approval });
+  const qb = readBundle(ok.decisionPath);
+  check(ok.status === "queued" && ok.decision === "APPROVE" && qb.kind === DECISION_BUNDLE_KIND && qb.pqApprovalAttestation === signed.pqApprovalAttestation && qb.decisionDigest === signed.decisionDigest
+    && qb.spendBundle === basename(over.bundlePath), "the pinned owner's APPROVE is queued as a decision bundle (attestation, decision digest, spend file)");
+  check(verifySpendApproval(qb.doc, { expectFingerprint: OWNER_FP }).valid, "the queued bundle carries the owner's verbatim signed doc");
+  await rejects(() => desk.callTool("wallet_decide", { approval: signed.approval }), /write-once/, "deciding the same spend twice: refused (write-once)");
+  const deny2 = signOwnerDecision({ flower: ownerFlower, request: ap.requests.find((q) => q.intentId === newPayee.intentId), decision: "DENY", expectAgentFingerprint: FP, now: now() });
+  const dn = await desk.callTool("wallet_decide", { approval: deny2.approval, ownerSignature: `0x${"ab".repeat(65)}` });
+  check(dn.decision === "DENY" && readBundle(dn.decisionPath).ownerSignature === `0x${"ab".repeat(65)}`, "DENY with an owner-device EVM signature is queued with it");
+  const ap2 = await desk.callTool("wallet_approvals");
+  check(ap2.requests.every((q) => q.ownerDecision === "queued"), "wallet_approvals shows both as decision queued");
+  const st = await desk.callTool("wallet_status");
+  check(st.owner && st.pendingApprovals.length === 2 && st.pendingApprovals.every((p) => p.ownerDecision === "queued"), "wallet_status shows the owner and the queued decisions");
+  // The relayer finishes the approval: it leaves the request list.
+  mkdirSync(join(dir, "d11", "outbox", DECISION_DIRS.done), { recursive: true });
+  renameSync(ok.decisionPath, join(dir, "d11", "outbox", DECISION_DIRS.done, basename(ok.decisionPath)));
+  check((await desk.callTool("wallet_approvals")).requests.length === 1, "once the relayer moves a decision to decisions/done it leaves wallet_approvals");
+
+  // With a chain: on-chain proposal status gates decisions.
+  const chain = fakeChain({ session: { ...fakeChain().s.session, nonce: "0" } });
+  const cdesk = newDesk("d11c", { chain, ownerFingerprint: OWNER_FP });
+  const cr = await cdesk.callTool("wallet_pay", { to: PAYEE1, amount: (2n * E18).toString(), reason: "chain approval" });
+  const creq = (await cdesk.callTool("wallet_approvals")).requests[0];
+  const csigned = signOwnerDecision({ flower: ownerFlower, request: creq, decision: "APPROVE", expectAgentFingerprint: FP, now: now() });
+  chain.s.proposals[cr.intentId] = "Executed";
+  check((await cdesk.callTool("wallet_approvals")).requests.length === 0, "an on-chain Executed proposal is not offered for approval");
+  await rejects(() => cdesk.callTool("wallet_decide", { approval: csigned.approval }), /already Executed/, "nor accepted for a decision");
+  chain.s.proposals[cr.intentId] = "Pending";
+  check((await cdesk.callTool("wallet_decide", { approval: csigned.approval })).status === "queued", "Pending on-chain: decision accepted");
+
+  // A minimal MCP client (the owner side) against the desk over in-memory streams.
+  const toDesk = new PassThrough(), fromDesk = new PassThrough();
+  const { serveWalletStdio } = await import("../agent/wallet-mcp.mjs");
+  const served = serveWalletStdio(newDesk("d11", { ownerFingerprint: OWNER_FP }), { input: toDesk, output: fromDesk });
+  const client = mcpClientFromStreams({ input: fromDesk, output: toDesk });
+  const init = await client.initialize();
+  const viaClient = await client.callTool("wallet_approvals");
+  check(init.serverInfo.name === WALLET_DESK_SERVER_NAME && viaClient.requests.length === 1, "mcpClientFromStreams: initialize + wallet_approvals");
+  await rejects(() => client.callTool("wallet_decide", { approval: signed.approval }), /write-once/, "tool errors surface as client errors");
+  client.close();
+  await served;
+}
+
+// ===========================================================================
+section("12. CLI: kf wallet approve | deny (offline), review (over an MCP command), verify decisions");
+{
+  const home = join(dir, "home12");
+  const env = { ...process.env, KEYFLOWER_PASSPHRASE: "wallet owner test passphrase", KEYFLOWER_HOME: home, KEYFLOWER_NEW_PASSPHRASE: undefined };
+  const kf = (...args) => spawnSync(process.execPath, [CLI, ...args], { env, encoding: "utf8" });
+  const af = join(dir, "agent12.flower"), of = join(dir, "owner12.flower");
+  kf("plant", "-f", af, "--label", "agent12");
+  kf("plant", "-f", of, "--label", "owner12");
+  const AFP = JSON.parse(kf("wallet", "info", "-f", af, "--json").stdout).pqFingerprint;
+  const OFP = JSON.parse(kf("wallet", "info", "-f", of, "--json").stdout).pqFingerprint;
+  const pf = join(dir, "policy12.json");
+  writeFileSync(pf, JSON.stringify({ ...policy, expiresAt: String(Math.floor(Date.now() / 1000) + 86400) }));
+  const st = join(dir, "s12.json"), ob = join(dir, "o12");
+  const desk = [process.execPath, CLI, "wallet", "serve", "--policy", pf, "-f", af, "--state", st, "--outbox", ob, "--owner", OFP];
+  // The agent asks for two over-limit spends through the same desk.
+  const ask = (id, args) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name: "wallet_pay", arguments: args } });
+  const sv = spawnSync(desk[0], desk.slice(1), { env, encoding: "utf8", input: `${[ask(1, { to: PAYEE1, amount: (2n * E18).toString(), reason: "cli: annual renewal" }), ask(2, { to: STRANGER, amount: "7", reason: "cli: new vendor" })].map((m) => JSON.stringify(m)).join("\n")}\n` });
+  const [r1, r2] = sv.stdout.trim().split("\n").map((l) => JSON.parse(l).result.structuredContent);
+  check(sv.status === 0 && r1.decision === "needs-approval" && r2.decision === "needs-approval" && /owner approvals from/.test(sv.stderr), "kf wallet serve --owner: two needs-approval requests; stderr names the pinned owner");
+
+  const list = kf("wallet", "review", "-f", of, "--expect", AFP, "--json", "--", ...desk);
+  const rows = JSON.parse(list.stdout || "[]");
+  check(list.status === 0 && rows.length === 2 && rows.every((r) => r.verified && !r.error) && rows.some((r) => r.verified.reason === "cli: annual renewal"), "kf wallet review --json: both requests listed, verified against the pinned agent desk");
+  const human = kf("wallet", "review", "-f", of, "--expect", AFP, "--", ...desk);
+  check(human.status === 0 && /2 pending requests/.test(human.stdout) && /OVER_PER_TX/.test(human.stdout) && /reason: cli: new vendor/.test(human.stdout), "kf wallet review (human): amounts, violations, reasons");
+  const unpinned = kf("wallet", "review", "-f", of, "--", ...desk);
+  check(unpinned.status === 1 && /pin the agent desk/.test(unpinned.stderr), "kf wallet review refuses to run without pinning the agent desk");
+  const wrongPin = kf("wallet", "review", "-f", of, "--expect", OFP, "--approve", r1.intentId, "--", ...desk);
+  check(wrongPin.status === 1 && /unverified request/.test(wrongPin.stderr), "pinned to the wrong agent: the owner refuses to sign an unverified request");
+  const noOwnerDesk = kf("wallet", "review", "-f", of, "--expect", AFP, "--", process.execPath, CLI, "wallet", "serve", "--policy", pf, "-f", af, "--state", st, "--outbox", ob);
+  check(noOwnerDesk.status === 1 && /no pinned owner/.test(noOwnerDesk.stderr), "a desk without --owner refuses wallet_approvals over MCP");
+
+  // Offline: approve a saved request, verify it, submit it.
+  const decFile = join(dir, "decision12.json");
+  const selfAp = kf("wallet", "approve", r1.bundlePath, "-f", af, "--expect", AFP, "-o", decFile);
+  check(selfAp.status === 1 && /never approve its own/.test(selfAp.stderr), "kf wallet approve with the agent's own flower: refused");
+  const apNoPin = kf("wallet", "approve", r1.bundlePath, "-f", of);
+  check(apNoPin.status === 1 && /pin the agent desk/.test(apNoPin.stderr), "kf wallet approve without --expect: refused");
+  const ap = kf("wallet", "approve", r1.bundlePath, "-f", of, "--expect", AFP, "--reason", "renewal is expected", "-o", decFile);
+  const dec = JSON.parse(readFileSync(decFile, "utf8"));
+  check(ap.status === 0 && dec.decision === "APPROVE" && dec.intentId === r1.intentId && dec.typedData.primaryType === "SpendDecision" && dec.approval.reason === "renewal is expected",
+    "kf wallet approve (offline): signed doc + SpendDecision typed data for a hardware wallet");
+  const vd = kf("wallet", "verify", decFile, "--expect", OFP, "--policy", pf, "--json");
+  check(vd.status === 0 && JSON.parse(vd.stdout).decision === "APPROVE" && JSON.parse(vd.stdout).pqApprovalAttestation === dec.pqApprovalAttestation, "kf wallet verify: an owner decision, pinned, against the policy");
+  const vdWrong = kf("wallet", "verify", decFile, "--expect", AFP);
+  check(vdWrong.status === 1 && /expected/.test(vdWrong.stderr), "kf wallet verify: a decision checked against the agent's pin fails");
+  const sub = kf("wallet", "review", "--submit", decFile, "--json", "--", ...desk);
+  const so = JSON.parse(sub.stdout || "{}");
+  check(sub.status === 0 && so.status === "queued" && so.decision === "APPROVE" && existsSync(so.decisionPath), "kf wallet review --submit: the desk queues it for the decision relayer");
+  const again = kf("wallet", "review", "--submit", decFile, "--", ...desk);
+  check(again.status === 1 && /write-once/.test(again.stderr), "submitting it twice: refused (write-once)");
+
+  // Over the MCP command in one step: deny by intent-id prefix.
+  const dn = kf("wallet", "review", "-f", of, "--expect", AFP, "--deny", r2.intentId.slice(0, 14), "--reason", "unknown vendor", "--", ...desk);
+  check(dn.status === 0 && /DENY PAY 7 native/.test(dn.stdout), "kf wallet review --deny <prefix>: signs and submits in one step");
+  const qd = join(ob, DECISION_DIRS.queue);
+  const files = readdirSync(qd).filter((f) => f.endsWith(".decision.json"));
+  check(files.length === 2, "two decision bundles queued in outbox/decisions");
+  const qb = readBundle(join(qd, files.find((f) => readBundle(join(qd, f)).decision === "DENY")));
+  const vq = kf("wallet", "verify", join(qd, files[0]), "--expect", OFP);
+  check(vq.status === 0 && qb.doc.reason === "unknown vendor", "kf wallet verify accepts a queued decision bundle");
+  writeFileSync(join(dir, "lying-decision.json"), JSON.stringify({ ...qb, decision: "APPROVE" }));
+  const lv = kf("wallet", "verify", join(dir, "lying-decision.json"), "--expect", OFP);
+  check(lv.status === 1 && /header does not match/.test(lv.stderr), "a decision bundle whose header says APPROVE over a DENY doc: rejected");
+  const help = kf("help");
+  check(/kf wallet review -f OWNER --expect AGENT_FPR/.test(help.stdout + help.stderr), "kf help documents the owner approval commands");
 }
 
 rmSync(dir, { recursive: true, force: true });

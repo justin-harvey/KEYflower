@@ -65,6 +65,7 @@
     "./agent/wallet": "./agent/wallet.mjs",
     "./agent/wallet-mcp": "./agent/wallet-mcp.mjs",
     "./agent/wallet-chain": "./agent/wallet-chain.mjs",
+    "./agent/wallet-owner": "./agent/wallet-owner.mjs",
     "./agent/erc3643": "./agent/erc3643.mjs",
     "./agent/erc3643-mcp": "./agent/erc3643-mcp.mjs",
     "./agent/erc3643-audit": "./agent/erc3643-audit.mjs",

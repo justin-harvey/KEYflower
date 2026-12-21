@@ -24,6 +24,22 @@
 //
 // Library:  relaySpendBundle(bundle, { sessionSigner, sender, chainId, module, expectFingerprint, mode, entryPoint, … })
 //           processWalletOutbox({ outbox, … })  → sent/ | proposed/ | rejected/
+//
+// Agent Wallet M4, owner decisions: relayDecisionBundle(bundle, { ownerSigner?, sender,
+// chainId, module, expectOwnerFingerprint, expectAgentFingerprint?, spendBundle?, … })
+//   1. verifies the owner's ML-DSA-87 approval document (keyflower/agent-spend-approval/v1)
+//      against the PINNED owner fingerprint, chain, module, deadline and a live
+//      CRL, and that every bundle header matches the signed document;
+//   2. reads the on-chain proposal: it must exist for that agent, be Pending
+//      (Approved is also accepted for a DENY), not past its deadline, and the
+//      owner's PQ identity must not be the agent session's own;
+//   3. takes the owner's EVM signature from the bundle (collected on the owner's
+//      device) or asks `ownerSigner` (a PQ-gated co-signer holding an owner key,
+//      KMS / HSM in production) to sign the SpendDecision typed data REBUILT from
+//      the verified document; simulates decideProposalBySig, then sends it;
+//   4. for APPROVE, executes the spend (executeApproved; a CALL's calldata comes
+//      from the agent's verified spend bundle).
+//           processDecisionOutbox({ outbox, … })  → decisions/done | decisions/rejected
 // CLI:      SESSION_KEY=0x… [RELAYER_KEY=0x…] node scripts/wallet-relay.mjs \
 //             --rpc https://api.avax-test.network/ext/bc/C/rpc --module 0x… \
 //             --expect "<kf fingerprint>" --outbox ~/.keyflower/wallet-outbox \
@@ -38,8 +54,11 @@ import {
   verifySpendIntent, spendTypedData, spendUserOpTypedData, spendUserOpDigest, spendActionByName,
   encodeExecuteSpendCalldata, encodeSpendUserOpCallData, normalizeSpendPolicy, spendPolicyHash,
   evaluateSpend, decisionOfMask, violationsFromMask,
+  verifySpendApproval, spendDecisionTypedData, encodeDecideBySigCalldata, encodeExecuteApprovedCalldata,
 } from "../../agent/wallet.mjs";
-import { SPEND_BUNDLE_KIND, SPEND_BUNDLE_SUFFIX, OUTBOX_DIRS } from "../../agent/wallet-mcp.mjs";
+import {
+  SPEND_BUNDLE_KIND, SPEND_BUNDLE_SUFFIX, OUTBOX_DIRS, DECISION_BUNDLE_KIND, DECISION_BUNDLE_SUFFIX, DECISION_DIRS,
+} from "../../agent/wallet-mcp.mjs";
 import { createLiveCrlChecker, defaultCrlPath } from "./relay.mjs";
 
 const ARTIFACTS = resolve(fileURLToPath(new URL("../out/wallet", import.meta.url)));
@@ -49,6 +68,15 @@ const MODULE_ABI = [
   "function pqRevoked(bytes16 pqFingerprint, address account) view returns (bool)",
   "function previewSpend((address account, address agent, uint8 action, address asset, address to, uint256 amount, bytes4 selector, bytes32 dataHash, bytes32 pqAttestation, uint64 nonce, uint64 deadline) it, bytes data) view returns (uint256)",
   "event SpendExecuted(address indexed account, address indexed agent, bytes32 indexed intentId, bytes16 pqFingerprint, uint8 action, address asset, address to, uint256 amount, bytes32 pqAttestation, uint64 nonce)",
+  "function getProposal(address account, bytes32 intentId) view returns ((uint8 status, uint8 action, uint64 deadline, uint64 serial, address agent, address asset, address to, uint256 amount, bytes32 dataHash, uint256 violations))",
+  "event ProposalDecided(address indexed account, bytes32 indexed intentId, bool approve, bytes32 pqApprovalAttestation, bool bySignature)",
+  "event ProposalExecuted(address indexed account, bytes32 indexed intentId, address indexed agent, uint8 action, address asset, address to, uint256 amount)",
+  "error BadOwnerSignature()",
+  "error ProposalNotPending(bytes32 intentId)",
+  "error ProposalNotApproved(bytes32 intentId)",
+  "error ProposalExpired(bytes32 intentId)",
+  "error ApprovalVoid(bytes32 intentId, uint256 violations)",
+  "error PqApprovalAttestationMissing()",
   "event SpendProposed(address indexed account, address indexed agent, bytes32 indexed intentId, bytes16 pqFingerprint, uint256 violations, uint8 action, address asset, address to, uint256 amount, bytes32 pqAttestation, uint64 nonce, uint64 deadline)",
   "error SpendRefused(uint256 violations)",
   "error InvalidIntent()",
@@ -258,6 +286,164 @@ export async function processWalletOutbox({ outbox, log = console.log, error = c
   return results;
 }
 
+// ------------------------------------------------------------ M4: owner decisions
+
+const PROPOSAL_STATUS = ["None", "Pending", "Approved", "Rejected", "Executed"];
+
+async function simulateThenSend(sender, to, data) {
+  try {
+    await sender.call({ to, data });
+  } catch (e) {
+    const why = explainRevert(e?.data ?? e?.info?.error?.data) ?? e.shortMessage ?? e.message;
+    throw new Error(`module would revert: ${why}`);
+  }
+  const tx = await sender.sendTransaction({ to, data });
+  return { tx, receipt: await tx.wait() };
+}
+
+export async function relayDecisionBundle(
+  bundle,
+  {
+    ownerSigner = null,
+    sender,
+    chainId,
+    module,
+    expectOwnerFingerprint,
+    expectAgentFingerprint = null,
+    spendBundle = null,
+    execute = true,
+    isRevoked = null,
+    crlPath = null,
+    now = null,
+  },
+) {
+  if (!bundle || bundle.kind !== DECISION_BUNDLE_KIND) throw new Error("not a KEYflower Agent Wallet decision bundle");
+  if (!expectOwnerFingerprint) throw new Error("refusing to relay a decision without a pinned owner fingerprint");
+  if (!sender) throw new Error("relayDecisionBundle needs sender (an EVM account that pays gas)");
+  const provider = sender.provider;
+  if (!provider) throw new Error("sender has no provider");
+  let checkRevoked = isRevoked;
+  if (crlPath) {
+    const crlCheck = createLiveCrlChecker(crlPath);
+    checkRevoked = checkRevoked ? (fp) => Boolean(isRevoked(fp)) || crlCheck(fp) : crlCheck;
+  }
+  const mod = String(module).toLowerCase();
+  const chainNowMs = now ?? Number((await provider.getBlock("latest")).timestamp) * 1000;
+
+  // 1. Post-quantum gate: the owner's ML-DSA-87 decision, pinned.
+  const v = verifyRelayerBundle(bundle, {
+    expectedKind: DECISION_BUNDLE_KIND,
+    expectFingerprint: expectOwnerFingerprint,
+    label: "KEYflower Agent Wallet decision bundle",
+    signerRole: "owner",
+    verifyDoc: (doc) => verifySpendApproval(doc, {
+      expectFingerprint: expectOwnerFingerprint, expectChainId: chainId, expectModule: mod,
+      requireUnexpired: true, isRevoked: checkRevoked, now: chainNowMs,
+    }),
+    headerMatches: (ver) => [
+      [bundle.intentId, ver.approval.intentId],
+      [bundle.decision, ver.approval.decision],
+      [bundle.pqApprovalAttestation, ver.pqApprovalAttestation],
+      [bundle.decisionDigest, ver.digest],
+    ],
+  });
+  const ap = v.approval;
+  const ownerFp16 = fingerprintToBytes16(v.fingerprint);
+
+  // 2. On-chain proposal gate.
+  const m = new ethers.Contract(mod, MODULE_ABI, provider);
+  const p = await m.getProposal(ap.account, ap.intentId);
+  const status = PROPOSAL_STATUS[Number(p.status)] ?? `Unknown(${p.status})`;
+  if (status === "None") throw new Error(`no on-chain proposal ${ap.intentId} on account ${ap.account}`);
+  if (p.agent.toLowerCase() !== ap.agent) throw new Error(`on-chain proposal belongs to agent ${p.agent.toLowerCase()}, the decision names ${ap.agent}`);
+  if (ap.decision === "APPROVE" && status !== "Pending") throw new Error(`proposal ${ap.intentId} is ${status}, not Pending`);
+  if (ap.decision === "DENY" && status !== "Pending" && status !== "Approved") throw new Error(`proposal ${ap.intentId} is ${status}; nothing to deny`);
+  if (ap.decision === "APPROVE" && BigInt(Math.floor(chainNowMs / 1000)) > p.deadline) throw new Error(`proposal ${ap.intentId} passed its deadline ${p.deadline}`);
+  const s = await m.getSession(ap.account, ap.agent);
+  if (s.pqFingerprint.toLowerCase() === ownerFp16) {
+    throw new Error("the owner's PQ identity is the agent session's own: an agent must never approve its own spends");
+  }
+
+  // 3. The account owner's EVM signature over the decision REBUILT from the verified doc.
+  const approve = ap.decision === "APPROVE";
+  let sig = bundle.ownerSignature ?? null;
+  if (sig == null) {
+    if (!ownerSigner) throw new Error("the bundle carries no ownerSignature and no ownerSigner was given");
+    const td = spendDecisionTypedData({ chainId: ap.chainId, module: mod, account: ap.account }, ap.intentId, approve, v.pqApprovalAttestation);
+    sig = await ownerSigner.signTypedData(td.domain, td.types, td.message);
+    if (ethers.recoverAddress(v.digest, sig).toLowerCase() !== (await ownerSigner.getAddress()).toLowerCase()) {
+      throw new Error("owner signer produced a signature for a different digest");
+    }
+  }
+  const data = encodeDecideBySigCalldata(ap.account, ap.intentId, approve, v.pqApprovalAttestation, sig);
+  const decided = await simulateThenSend(sender, mod, data);
+  let decidedEvent = null;
+  for (const l of decided.receipt.logs) {
+    if (l.address.toLowerCase() !== mod) continue;
+    let e = null;
+    try { e = MODULE_IFACE.parseLog(l); } catch {}
+    if (e?.name === "ProposalDecided" && e.args.intentId === ap.intentId) decidedEvent = e.args;
+  }
+  if (!decidedEvent || decidedEvent.pqApprovalAttestation !== v.pqApprovalAttestation) throw new Error("no ProposalDecided event citing this PQ approval");
+  const out = { verified: v, decision: ap.decision, decideTxHash: decided.tx.hash, decidedEvent, executed: false };
+  if (!approve || !execute) return out;
+
+  // 4. Execute the approved spend (a CALL's calldata from the agent's verified bundle).
+  let callData = "0x";
+  if (Number(p.action) === spendActionByName("CALL").id) {
+    if (!spendBundle) throw new Error("approved CALL: pass spendBundle (the agent's request) to execute it");
+    // The module binds the calldata by dataHash; the agent's signature is checked
+    // here too (pinned when expectAgentFingerprint is given) so a wrong file fails early.
+    if (!spendBundle || spendBundle.kind !== SPEND_BUNDLE_KIND) throw new Error("spendBundle is not a KEYflower Agent Wallet spend bundle");
+    const sv = verifySpendIntent(spendBundle.doc, {
+      expectFingerprint: expectAgentFingerprint, expectChainId: ap.chainId, expectModule: mod, expectAccount: ap.account, expectAgent: ap.agent, isRevoked: checkRevoked,
+    });
+    if (sv.digest !== ap.intentId) throw new Error("spendBundle is for a different intent");
+    callData = sv.intent.data;
+  }
+  const ex = await simulateThenSend(sender, mod, encodeExecuteApprovedCalldata(ap.account, ap.intentId, callData));
+  return { ...out, executed: true, executeTxHash: ex.tx.hash, receipt: ex.receipt };
+}
+
+// Process every queued decision (outbox/decisions/*.decision.json):
+//   recorded on-chain (and executed, for APPROVE) → decisions/done (+ .tx),
+//   anything else → decisions/rejected (+ .why).
+export async function processDecisionOutbox({ outbox, log = console.log, error = console.error, ...opts }) {
+  const dir = resolve(outbox);
+  for (const d of Object.values(DECISION_DIRS)) mkdirSync(join(dir, d), { recursive: true });
+  const q = join(dir, DECISION_DIRS.queue);
+  const results = [];
+  for (const f of readdirSync(q).filter((n) => n.endsWith(DECISION_BUNDLE_SUFFIX)).sort()) {
+    const p = join(q, f);
+    try {
+      const bundle = JSON.parse(readFileSync(p, "utf8"));
+      let spendBundle = null;
+      // The header is unauthenticated: accept only a plain *.spend.json basename (no paths).
+      const sf = typeof bundle.spendBundle === "string" && /^[\w-][\w.-]*\.spend\.json$/.test(bundle.spendBundle) ? bundle.spendBundle : null;
+      for (const d of sf ? [OUTBOX_DIRS.proposed, ""] : []) {
+        try { spendBundle = JSON.parse(readFileSync(join(dir, d, sf), "utf8")); break; } catch {}
+      }
+      if (sf && readdirSync(dir).includes(sf)) {
+        // The spend itself is still queued (no proposal yet): decide on a later pass.
+        results.push({ file: f, status: "waiting", reason: "the spend bundle has not been relayed yet" });
+        continue;
+      }
+      const r = await relayDecisionBundle(bundle, { ...opts, spendBundle });
+      renameSync(p, join(dir, DECISION_DIRS.done, f));
+      writeFileSync(join(dir, DECISION_DIRS.done, `${f}.tx`), `${[r.decideTxHash, r.executeTxHash].filter(Boolean).join("\n")}\n`);
+      log(`${r.decision}${r.executed ? " + executed" : ""} ${f} → ${r.decideTxHash}`);
+      results.push({ file: f, status: "done", decision: r.decision, executed: r.executed, decideTxHash: r.decideTxHash, executeTxHash: r.executeTxHash ?? null, intentId: r.verified.approval.intentId });
+    } catch (e) {
+      const reason = explainRevert(e?.data ?? e?.info?.error?.data) ?? e.shortMessage ?? e.message;
+      renameSync(p, join(dir, DECISION_DIRS.rejected, f));
+      writeFileSync(join(dir, DECISION_DIRS.rejected, `${f}.why`), `${reason}\n`);
+      error(`rejected decision ${f}: ${reason}`);
+      results.push({ file: f, status: "rejected", reason });
+    }
+  }
+  return results;
+}
+
 export function walletArtifact(name) {
   return JSON.parse(readFileSync(join(ARTIFACTS, `${name}.json`), "utf8"));
 }
@@ -279,7 +465,7 @@ async function cli() {
   const mode = opt("mode") ?? "relayer", entryPoint = opt("entry-point");
   const crlPath = resolve(opt("crl") ?? defaultCrlPath());
   if (!rpc || !module || !expect || !process.env.SESSION_KEY || (mode === "userop" && !entryPoint)) {
-    console.error("usage: SESSION_KEY=0x… [RELAYER_KEY=0x…] node scripts/wallet-relay.mjs --rpc URL --module 0x… --expect FPR --outbox DIR [--mode relayer|userop --entry-point 0x…] [--policy FILE] [--crl FILE] [--watch]");
+    console.error("usage: SESSION_KEY=0x… [RELAYER_KEY=0x…] [OWNER_KEY=0x…] node scripts/wallet-relay.mjs --rpc URL --module 0x… --expect FPR --outbox DIR [--mode relayer|userop --entry-point 0x…] [--policy FILE] [--owner FPR] [--crl FILE] [--watch]");
     process.exit(2);
   }
   let isRevoked;
@@ -293,12 +479,20 @@ async function cli() {
   const { chainId } = await provider.getNetwork();
   const sessionSigner = new ethers.Wallet(process.env.SESSION_KEY, provider);
   const sender = process.env.RELAYER_KEY ? new ethers.Wallet(process.env.RELAYER_KEY, provider) : sessionSigner;
+  const ownerFp = opt("owner") ?? null;
+  // The owner co-signer: only signs SpendDecision for an owner-PQ-signed document.
+  // Leave OWNER_KEY unset when owners sign on their own device (ownerSignature in the bundle).
+  const ownerSigner = process.env.OWNER_KEY ? new ethers.Wallet(process.env.OWNER_KEY, provider) : null;
   let running = false;
   const pass = async () => {
     if (running) return;
     running = true;
     try {
       await processWalletOutbox({ outbox, sessionSigner, sender, chainId: chainId.toString(), module, expectFingerprint: expect, mode, entryPoint, policy, isRevoked });
+      // M4: owner decisions, only with a pinned owner identity (--owner).
+      if (ownerFp) {
+        await processDecisionOutbox({ outbox, sender, ownerSigner, chainId: chainId.toString(), module, expectOwnerFingerprint: ownerFp, expectAgentFingerprint: expect, isRevoked });
+      }
     } finally {
       running = false;
     }

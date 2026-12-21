@@ -482,6 +482,68 @@ section("7. Owner approval of over-limit proposals (direct and ERC-1271), write-
 }
 
 // ===========================================================================
+section("7b. M4: owner decisions that cite a PQ approval (decideProposalWithPq / decideProposalBySig)");
+{
+  const ownerFlower = plant({ label: "wallet-m4-owner" });
+  const propose = async (to = P[2], amount = E(0.05)) => {
+    const f = fieldsOf({ to, amount, nonce: await nonceOf(A, agent1), deadline: (await now()) + 900n });
+    const r = await relayerSpend(f, agent1);
+    if (!r.logs.some((l) => l.name === "SpendProposed")) throw new Error("expected a proposal");
+    return { id: r.id, fields: f };
+  };
+  const pqApproval = (id, decision) => W.signSpendApproval(ownerFlower, { chainId: CHAIN_ID, module: M, account: A, agent: agent1.address, intentId: id, decision, deadline: String(Number(T0) + 30 * 86400) }, { now: Date.now() });
+  const where = { chainId: CHAIN_ID, module: M, account: A };
+  check(await mod.DECISION_TYPEHASH() === W.SPEND_DECISION_TYPEHASH, "DECISION_TYPEHASH == agent/wallet.mjs SPEND_DECISION_TYPEHASH");
+
+  const a = await propose();
+  const pa = pqApproval(a.id, "APPROVE");
+  check(await mod.hashDecision(A, a.id, true, pa.pqApprovalAttestation) === pa.digest && await mod.hashDecision(A, a.id, false, pa.pqApprovalAttestation) === W.spendDecisionDigest(where, a.id, false, pa.pqApprovalAttestation),
+    "hashDecision (approve and deny) == the JS SpendDecision digest of a real ML-DSA-87 approval doc");
+  const ownerSig = ownerA.signingKey.sign(pa.digest).serialized;
+  await rejects(() => mod.connect(relayer).decideProposalBySig(A, a.id, true, pa.pqApprovalAttestation, agent1.signingKey.sign(pa.digest).serialized), "BadOwnerSignature", "the agent's key cannot decide its own proposal");
+  await rejects(() => mod.connect(relayer).decideProposalBySig(A, a.id, true, `0x${"ac".repeat(32)}`, ownerSig), "BadOwnerSignature", "an owner signature over one PQ attestation cannot cite another");
+  await rejects(() => mod.connect(relayer).decideProposalBySig(A, a.id, false, pa.pqApprovalAttestation, ownerSig), "BadOwnerSignature", "an APPROVE signature cannot be replayed as DENY");
+  await rejects(() => mod.connect(relayer).decideProposalBySig(B, a.id, true, pa.pqApprovalAttestation, ownerSig), "BadOwnerSignature", "an owner signature for account A cannot decide on account B");
+  const zeroSig = ownerA.signingKey.sign(await mod.hashDecision(A, a.id, true, ethers.ZeroHash)).serialized;
+  await rejects(() => mod.connect(relayer).decideProposalBySig(A, a.id, true, ethers.ZeroHash, zeroSig), "PqApprovalAttestationMissing", "a decision citing no PQ approval (zero attestation) is refused, even when owner-signed");
+
+  // Cross-language: the relayer sends the JS-encoded calldata as-is.
+  const rcpt = await (await relayer.sendTransaction({ to: M, data: W.encodeDecideBySigCalldata(A, a.id, true, pa.pqApprovalAttestation, ownerSig) })).wait();
+  const lg = logsOf(rcpt);
+  const dec = lg.find((l) => l.name === "ProposalDecided");
+  check(lg.some((l) => l.name === "ProposalApproved" && l.args.bySignature === true) && dec && dec.args.approve === true && dec.args.pqApprovalAttestation === pa.pqApprovalAttestation && dec.args.bySignature === true,
+    "JS-encoded decideProposalBySig: ProposalApproved + ProposalDecided citing the PQ approval attestation");
+  check((await mod.getProposal(A, a.id)).status === 2n, "proposal Approved");
+  await rejects(() => mod.connect(relayer).decideProposalBySig(A, a.id, true, pa.pqApprovalAttestation, ownerSig), "ProposalNotPending", "the same decision replayed: ProposalNotPending");
+  const before = await bal(P[2]);
+  await record(await (await relayer.sendTransaction({ to: M, data: W.encodeExecuteApprovedCalldata(A, a.id) })).wait());
+  check((await bal(P[2])) - before === E(0.05) && (await mod.getProposal(A, a.id)).status === 4n, "JS-encoded executeApproved: the payee is paid, proposal Executed");
+
+  // DENY by signature: rejected for good.
+  const d = await propose();
+  const pd = pqApproval(d.id, "DENY");
+  const rd = await (await mod.connect(relayer).decideProposalBySig(A, d.id, false, pd.pqApprovalAttestation, ownerA.signingKey.sign(pd.digest).serialized)).wait();
+  const dd = logsOf(rd).find((l) => l.name === "ProposalDecided");
+  check(logsOf(rd).some((l) => l.name === "ProposalRejected") && dd.args.approve === false && dd.args.pqApprovalAttestation === pd.pqApprovalAttestation && (await mod.getProposal(A, d.id)).status === 3n,
+    "DENY by signature: ProposalRejected + ProposalDecided(approve=false, PQ attestation); status Rejected");
+  await rejects(() => mod.connect(relayer).executeApproved(A, d.id, "0x"), "ProposalNotApproved", "a denied proposal never executes");
+  const late = pqApproval(d.id, "APPROVE");
+  await rejects(() => mod.connect(relayer).decideProposalBySig(A, d.id, true, late.pqApprovalAttestation, ownerA.signingKey.sign(late.digest).serialized), "ProposalNotPending", "approving after a denial: ProposalNotPending");
+
+  // As the account itself (the owner's own transaction), with JS-encoded calldata.
+  const o = await propose();
+  const po = pqApproval(o.id, "APPROVE");
+  await rejects(() => mod.connect(outsider).decideProposalWithPq(o.id, true, po.pqApprovalAttestation), "ProposalNotPending", "a stranger's decideProposalWithPq only reaches their own (empty) slot");
+  const { logs } = await ownerExec(A, M, 0, po.directCalldata);
+  check(logs.some((l) => l.name === "ProposalDecided" && l.args.bySignature === false && l.args.pqApprovalAttestation === po.pqApprovalAttestation) && (await mod.getProposal(A, o.id)).status === 2n,
+    "decideProposalWithPq from the account (signSpendApproval's directCalldata): Approved, citing the PQ attestation");
+  const pdo = pqApproval(o.id, "DENY");
+  await ownerExec(A, M, 0, pdo.directCalldata);
+  check((await mod.getProposal(A, o.id)).status === 3n, "the owner can still DENY an approved proposal before it executes");
+  await rejects(() => ownerExec(A, M, 0, W.encodeDecideWithPqCalldata(o.id, true, po.pqApprovalAttestation)), "ProposalNotPending", "and it cannot be approved again afterwards");
+}
+
+// ===========================================================================
 section("8. Replay protection");
 {
   const t = await now();
