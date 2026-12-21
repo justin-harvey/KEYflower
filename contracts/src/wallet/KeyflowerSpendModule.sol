@@ -93,6 +93,7 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
         uint64 expiresAt;
         uint64 maxIntentTtl;
         bytes32 policyHash; // spendPolicyHash(policy) from agent/wallet.mjs (informational commitment)
+        uint128 gasAllowance; // M7: wei of EntryPoint prefund agent UserOps may still commit (0 = no UserOp path)
         AssetBudget[] assets;
         address[] payees;
         CallRule[] calls;
@@ -107,6 +108,7 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
         bool active;
         bytes16 pqFingerprint;
         bytes32 policyHash;
+        uint128 gasAllowance; // M7: remaining worst-case gas (wei) for agent UserOps; debited in validation
     }
 
     struct Budget {
@@ -228,6 +230,8 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
     event AgentSuspended(address indexed account, address indexed agent, bytes16 indexed pqFingerprint);
     event PqFingerprintRevoked(address indexed account, bytes16 indexed pqFingerprint);
     event AccountPaused(address indexed account, bool paused);
+    /// M7: the owner set the agent's remaining UserOp gas allowance (absolute, wei).
+    event GasAllowanceSet(address indexed account, address indexed agent, uint64 serial, uint128 gasAllowance);
     event SpendExecuted(
         address indexed account,
         address indexed agent,
@@ -287,6 +291,8 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
     error ApprovalVoid(bytes32 intentId, uint256 violations);
     error PqApprovalAttestationMissing();
     error TokenTransferFailed();
+    error GasAllowanceExceeded(uint256 maxGasCost, uint256 gasAllowance);
+    error PaymasterNotAllowed();
 
     constructor() EIP712("KEYflower Spend Module", "1") {}
 
@@ -343,6 +349,7 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
         s.active = true;
         s.pqFingerprint = cfg.pqFingerprint;
         s.policyHash = cfg.policyHash;
+        s.gasAllowance = cfg.gasAllowance;
 
         for (uint256 i; i < cfg.assets.length; ++i) {
             AssetBudget calldata a = cfg.assets[i];
@@ -379,6 +386,16 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
         emit SessionSet(account, agent, cfg.pqFingerprint, serial, cfg.expiresAt, cfg.maxIntentTtl, cfg.policyHash);
     }
 
+    /// M7: set (not add) the remaining gas allowance of the agent's current
+    /// session. Agent UserOps are paid from the account, so this, not the spend
+    /// budget, bounds what a holder of the session key can burn in fees.
+    function setGasAllowance(address agent, uint128 gasAllowance) external {
+        Session storage s = _sessions[agent][msg.sender];
+        if (s.serial == 0) revert InvalidSessionConfig(1);
+        s.gasAllowance = gasAllowance;
+        emit GasAllowanceSet(msg.sender, agent, s.serial, gasAllowance);
+    }
+
     function suspendAgent(address agent) external {
         Session storage s = _sessions[agent][msg.sender];
         s.active = false;
@@ -398,13 +415,22 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
 
     // ------------------------------------------------------------- ERC-4337
 
+    /// M7: the agent's UserOp is paid by the account, and its gas fields are
+    /// chosen by whoever holds the session key. So validation also (a) refuses a
+    /// paymaster, (b) debits the worst-case prefund
+    /// (verificationGasLimit + callGasLimit + preVerificationGas) * maxFeePerGas
+    /// from the session's gas allowance, a write to account-associated storage
+    /// that persists even when execution later reverts, and (c) returns a
+    /// validAfter / validUntil window equal to the execution-phase TTL and
+    /// session-expiry checks, so an op those would refuse fails validation
+    /// (free for the account) instead of reverting in execution (paid).
     function validateUserOp(PackedUserOperation calldata userOp, bytes32 userOpHash)
         external
-        view
         returns (uint256)
     {
         address account = msg.sender;
         if (userOp.sender != account) revert NotAccount();
+        if (userOp.paymasterAndData.length != 0) revert PaymasterNotAllowed();
         (SpendIntent memory it, bytes memory data) = _decodeUserOpSpend(userOp.callData);
         if (it.account != account) revert NotAccount();
         if (!_shapeOk(it, data)) revert InvalidIntent();
@@ -424,9 +450,27 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
             ECDSA.tryRecover(hashUserOpSpend(_intentId(it), userOpHash), userOp.signature);
         if (err != ECDSA.RecoverError.NoError || signer != it.agent) return VALIDATION_FAILED;
 
-        uint256 validUntil = it.deadline < s.expiresAt ? it.deadline : s.expiresAt;
+        uint256 cost = maxGasCost(userOp);
+        uint256 left = s.gasAllowance;
+        if (cost > left) revert GasAllowanceExceeded(cost, left);
+        s.gasAllowance = uint128(left - cost);
+
+        // Execution refuses now >= expiresAt (SESSION_EXPIRED), now > deadline
+        // (DEADLINE_PASSED) and now < deadline - maxIntentTtl (DEADLINE_TOO_FAR);
+        // the EntryPoint refuses now > validUntil and now < validAfter.
+        uint256 validUntil = it.deadline < s.expiresAt - 1 ? it.deadline : s.expiresAt - 1;
+        uint256 validAfter = it.deadline > s.maxIntentTtl ? it.deadline - s.maxIntentTtl : 0;
         if (validUntil > type(uint48).max) validUntil = type(uint48).max;
-        return validUntil << 160; // sigFailed = 0, validAfter = 0
+        if (validAfter > type(uint48).max) validAfter = type(uint48).max;
+        return (validUntil << 160) | (validAfter << 208); // sigFailed = 0
+    }
+
+    /// M7: the most an agent UserOp can cost the account (the EntryPoint
+    /// prefund; the actual charge is never higher). No paymaster is allowed.
+    function maxGasCost(PackedUserOperation calldata userOp) public pure returns (uint256) {
+        uint256 limits = uint256(userOp.accountGasLimits);
+        uint256 gas = (limits >> 128) + uint128(limits) + userOp.preVerificationGas;
+        return gas * uint128(uint256(userOp.gasFees));
     }
 
     /// Session keys never sign ERC-1271 messages for the account (that would

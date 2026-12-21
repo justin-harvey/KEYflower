@@ -88,7 +88,7 @@ node scripts/deploy-wallet-fuji.mjs policy-template --manifest fuji-wallet.json 
   --agent <SESSION address> --payees <a payee address you control> --out policy.json
 ```
 
-The template: 0.01 AVAX per tx and 0.03 per hour, 10 tUSD per tx and 25 per day, one allowlisted payee, no contract calls, expires in 7 days (`--days N`). Edit `policy.json` if you want other limits, then check it:
+The template: 0.01 AVAX per tx and 0.03 per hour, 10 tUSD per tx and 25 per day, one allowlisted payee, no contract calls, expires in 7 days (`--days N`), and a **gas allowance** of 0.05 AVAX (`--gas-allowance N`): the most the agent's UserOps may ever cost the account in fees over the session (Agent Wallet M7; see [AGENT-WALLET-THREAT-MODEL.md](../AGENT-WALLET-THREAT-MODEL.md) section 6). Each UserOp is charged its worst case, `(verificationGasLimit + callGasLimit + preVerificationGas) × maxFeePerGas`. A policy without `gasAllowance` allows no agent UserOps at all (the relayer path still works). Edit `policy.json` if you want other limits, then check it:
 
 ```bash
 node ../cli.mjs wallet policy policy.json -f desk.flower --json > set-session.json
@@ -103,6 +103,12 @@ node scripts/deploy-wallet-fuji.mjs verify --manifest fuji-wallet.json --policy 
 ```
 
 `session` first re-checks `set-session.json` against the manifest (chain, module, account, agent, recomputed `policyHash`) and refuses a mismatch. Then `setSession` binds the session key to the desk's ML-DSA-87 fingerprint and the policy hash. Every `verify` line must now be ✓.
+
+`verify` also prints the session's remaining gas allowance. When it runs out, the relayer refuses UserOps before signing; top it up (it sets, not adds):
+
+```bash
+OWNER_KEY=$OWNER_KEY DEPLOYER_KEY=$DEPLOYER_KEY node scripts/deploy-wallet-fuji.mjs gas-allowance --manifest fuji-wallet.json --agent <SESSION address> --avax 0.05
+```
 
 ## Step 7: One payment inside the limits
 
@@ -166,4 +172,5 @@ After a suspension, `verify --policy` fails on the session, `kf wallet serve --r
 
 - `TestERC7579Account` is a pilot account; a production deployment installs the same module on an audited ERC-7579 account (Safe7579, Kernel, Nexus).
 - Owner UserOps sign the raw `userOpHash` with `OWNER_KEY`, so a hardware wallet cannot sign them yet; owner *decisions* are EIP-712 and hardware-wallet friendly.
+- The first pilot module (deployed 2026-12-21, before M7) has no gas allowance: a holder of the session key could make the account pay any gas fee. `verify` and `npm run health` flag such a module; redeploy with the current module.
 - The ML-DSA-87 check on spend intents and owner decisions runs off-chain (desk and relayer); on-chain authority is the session key and the account owner (M4 limit, see `AGENT-WALLET-PLAN.md`).

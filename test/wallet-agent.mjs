@@ -49,6 +49,7 @@ import {
   spendUserOpDigest,
   spendApprovalDigest,
   spendSessionConfig,
+  userOpMaxGasCost,
   APPROVAL_KIND,
   APPROVAL_PURPOSE,
   SPEND_DECISIONS,
@@ -345,6 +346,18 @@ section("7. KeyflowerSpendModule wire surface (Agent Wallet M2; independent: eth
   check(String(sc.config.maxIntentTtl) === String(normalizeSpendPolicy(POLICY).maxIntentTtlSeconds), "maxIntentTtl carries over");
   throws(() => spendSessionConfig(POLICY, { pqFingerprint: `0x${"00".repeat(16)}` }), /non-zero/, "a zero PQ fingerprint is refused");
   throws(() => spendSessionConfig(POLICY, {}), /pqFingerprint/, "a session needs a PQ fingerprint");
+
+  // M7: gas allowance (worst-case EntryPoint prefund the agent's UserOps may commit).
+  check(sc.config.gasAllowance === "0" && !("gasAllowance" in normalizeSpendPolicy(POLICY)), "no gasAllowance in the policy: the session gets 0 and the normalized policy (and its hash) is unchanged");
+  const PG = { ...POLICY, gasAllowance: "50000000000000000" };
+  check(spendSessionConfig(PG, { pqFingerprint: FP16 }).config.gasAllowance === "50000000000000000" && spendPolicyHash(PG) !== spendPolicyHash(POLICY), "gasAllowance carries into setSession and into spendPolicyHash");
+  check(normalizeSpendPolicy({ ...POLICY, gasAllowance: ((1n << 128n) - 1n).toString() }).gasAllowance === ((1n << 128n) - 1n).toString(), "gasAllowance up to uint128 max accepted");
+  throws(() => normalizeSpendPolicy({ ...POLICY, gasAllowance: (1n << 128n).toString() }), /out of range/, "gasAllowance over uint128 refused");
+  throws(() => normalizeSpendPolicy({ ...POLICY, gasAllowance: "-1" }), /non-negative/, "negative gasAllowance refused");
+  check(userOpMaxGasCost({ verificationGasLimit: 1_500_000n, callGasLimit: 1_500_000n, preVerificationGas: 60_000n, maxFeePerGas: 3_000_000_000n }) === 9_180_000_000_000_000n,
+    "userOpMaxGasCost = (vgl + cgl + pvg) * maxFeePerGas (3.06M gas at 3 gwei = 0.00918)");
+  check(userOpMaxGasCost({ verificationGasLimit: 1_500_000n, callGasLimit: 1_500_000n, preVerificationGas: 3_000_000n, maxFeePerGas: 1_000_000_000_000n }) === 6n * 10n ** 18n,
+    "the fee-extraction shape the module refuses costs 6 AVAX worst case");
 }
 
 // ---------------------------------------------------------------------------

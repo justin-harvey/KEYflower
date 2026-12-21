@@ -23,6 +23,8 @@
 //   ACCOUNT_ISOLATION  a step on one account never changes another account's module storage or balances
 //   STATE_RECONCILE    every on-chain view (sessions, budgets, nonces, flags, proposals) == the shadow model
 //   SIM_FIDELITY       a pending-block simulation and the mined transaction agree
+//   GAS_BOUND          (M7) each agent UserOp debits exactly its worst-case prefund from the session's
+//                      gas allowance and costs no more; agent UserOp gas an account paid <= allowance granted
 //
 // Used by contracts/test/wallet-invariants.test.mjs (the M7 gate) and by the
 // health harness (contracts/health/run.mjs), which also runs it against
@@ -36,7 +38,7 @@ import * as W from "../../agent/wallet.mjs";
 const CONTRACTS = dirname(dirname(fileURLToPath(import.meta.url)));
 export const INVARIANTS = Object.freeze([
   "VERDICT_ORACLE", "BUDGET_CAP", "NO_DEAD_EXECUTION", "VALUE_CONSERVATION", "NONCE_MONOTONIC",
-  "PROPOSAL_FSM", "ACCOUNT_ISOLATION", "STATE_RECONCILE", "SIM_FIDELITY",
+  "PROPOSAL_FSM", "ACCOUNT_ISOLATION", "STATE_RECONCILE", "SIM_FIDELITY", "GAS_BOUND",
 ]);
 const ON_CHAIN_BITS = W.SPEND_VIOLATIONS.filter((v) => v.onChain);
 const BIT = Object.fromEntries(W.SPEND_VIOLATIONS.map((v) => [v.code, 1n << BigInt(v.bit)]));
@@ -159,7 +161,7 @@ export async function runWalletFuzz({
     if (failFast) throw new Error(`[${name}] step ${stepNo} (${curAction}): ${typeof detail === "function" ? detail() : detail}`);
     return false;
   };
-  const stats = { actions: {}, outcomes: {}, decisions: {}, bitCounts: {}, bitsSeen: 0n, paths: { relayer: 0, userop: 0 }, txs: 0, proposals: 0, executedNative: 0n, executedToken: 0n };
+  const stats = { actions: {}, outcomes: {}, decisions: {}, bitCounts: {}, bitsSeen: 0n, paths: { relayer: 0, userop: 0 }, txs: 0, proposals: 0, executedNative: 0n, executedToken: 0n, gasDebited: 0n };
   const bump = (o, k) => { o[k] = (o[k] ?? 0) + 1; };
 
   // ------------------------------------------------------- error decoding
@@ -227,7 +229,7 @@ export async function runWalletFuzz({
   // ---------------------------------------------------------- shadow model
   // Account-level storage mirrors; sessions keyed `${account}|${agent}` (storage, not liveness).
   const model = {
-    acct: Object.fromEntries(accts.map((a) => [a.addr, { initialized: false, generation: 0n, paused: false, lastSerial: 0n, revoked: new Set(), native: 0n, usd: 0n, usd2: 0n }])),
+    acct: Object.fromEntries(accts.map((a) => [a.addr, { initialized: false, generation: 0n, paused: false, lastSerial: 0n, revoked: new Set(), native: 0n, usd: 0n, usd2: 0n, gasGranted: 0n, agentGasPaid: 0n }])),
     sessions: new Map(), // key -> { serial, generation, expiresAt, maxIntentTtl, nonce, active, fp, policyHash, policy, ledger: [] }
     budgets: new Map(), // `${account}|${serial}|${asset}` -> { perTx, perWindow, windowSeconds, charges: [{amount, at}] }
     proposals: new Map(), // `${account}|${id}` -> { ... }
@@ -236,7 +238,7 @@ export async function runWalletFuzz({
     tokenFail: { [lc(usd.target)]: false, [lc(usd2.target)]: false },
   };
   const sKey = (account, agent) => `${account}|${lc(agent)}`;
-  const sessionOf = (account, agent) => model.sessions.get(sKey(account, agent)) ?? { serial: 0n, generation: 0n, expiresAt: 0n, maxIntentTtl: 0n, nonce: 0n, active: false, fp: `0x${"00".repeat(16)}`, policyHash: ethers.ZeroHash, policy: null };
+  const sessionOf = (account, agent) => model.sessions.get(sKey(account, agent)) ?? { serial: 0n, generation: 0n, expiresAt: 0n, maxIntentTtl: 0n, nonce: 0n, active: false, fp: `0x${"00".repeat(16)}`, policyHash: ethers.ZeroHash, policy: null, gasAllowance: 0n };
   const budgetOf = (account, serial, asset) => model.budgets.get(`${account}|${serial}|${lc(asset)}`);
   const usedAt = (b, ts) => {
     if (!b) return 0n;
@@ -268,6 +270,7 @@ export async function runWalletFuzz({
 
   // ------------------------------------------------------------ owner ops
   const MODULE_NONCE_KEY = BigInt(M) << 32n;
+  const AGENT_OP_COST = W.userOpMaxGasCost({ verificationGasLimit: 1_500_000n, callGasLimit: 1_500_000n, preVerificationGas: 60_000n, maxFeePerGas: 3_000_000_000n });
   async function makeOp(sender, callData, nonceKey) {
     return {
       sender, nonce: await ep.getNonce(sender, nonceKey), initCode: "0x", callData,
@@ -360,10 +363,13 @@ export async function runWalletFuzz({
     const payees = w.payees.filter(() => R.chance(0.6));
     if (!payees.length) payees.push(w.payees[0]);
     const calls = R.chance(0.7) ? [{ target: merchant.target, selector: w.BUY, maxValue: E(R.pick([0, 0.05, 0.2])).toString() }] : [];
+    // M7: ample, a few UserOps' worth (exhaustion is exercised), or omitted (= 0).
+    const gas = R.weighted([[E(1), 6], [AGENT_OP_COST * BigInt(R.range(1, 4)) + BigInt(R.int(1000)), 3], [null, 1]]);
     return {
       kind: W.POLICY_KIND, chainId: chainId.toString(), module: M, account: acct.addr, agent: agent.address,
       expiresAt: (clock + BigInt(R.weighted([[600, 1], [3600, 2], [86400, 4], [3 * 86400, 3]]))).toString(),
       maxIntentTtlSeconds: R.pick([120, 600, 3600]),
+      ...(gas === null ? {} : { gasAllowance: gas.toString() }),
       assets, payees, calls,
     };
   }
@@ -384,7 +390,9 @@ export async function runWalletFuzz({
       model.sessions.set(sKey(acct.addr, ag), {
         serial, generation: a.generation, expiresAt: BigInt(policy.expiresAt), maxIntentTtl: BigInt(policy.maxIntentTtlSeconds),
         nonce: prev.nonce, active: true, fp, policyHash: W.spendPolicyHash(policy), policy,
+        gasAllowance: BigInt(policy.gasAllowance ?? 0),
       });
+      a.gasGranted += BigInt(policy.gasAllowance ?? 0);
       for (const as of policy.assets) {
         const asset = as.asset === "native" ? ethers.ZeroAddress : as.asset;
         model.budgets.set(`${acct.addr}|${serial}|${lc(asset)}`, { perTx: BigInt(as.perTx), perWindow: BigInt(as.perWindow), windowSeconds: BigInt(as.windowSeconds), charges: [] });
@@ -401,7 +409,7 @@ export async function runWalletFuzz({
   // Mostly clean intents on live sessions (amounts straddle the caps), with at
   // most one injected fault, so every verdict path is exercised without the
   // faults masking each other.
-  function randomIntent() {
+  function randomIntent(path = "relayer") {
     const live = livePairs();
     const all = accts.flatMap((a) => w.agents.map((g) => ({ acct: a, agent: g })));
     // Sessions that exist but a kill switch stopped (pause / suspend / revoke): the
@@ -411,7 +419,9 @@ export async function runWalletFuzz({
     const { acct, agent } = live.length && roll < 0.75 ? R.pick(live) : stopped.length && roll < 0.9 ? R.pick(stopped) : R.pick(all);
     const s = sessionOf(acct.addr, agent.address);
     const pol = s.policy;
-    const fault = R.chance(0.7) ? "none" : R.pick(["nonce", "deadlinePast", "deadlineFar", "deadlineAfterSession", "deadlineNow", "noAttestation", "unlistedPayee", "unbudgetedAsset", "callTarget"]);
+    // M7: the UserOp path probes its validation time window on purpose (a
+    // too-far deadline must fail validation, unpaid, not revert in execution).
+    const fault = path === "userop" && R.chance(0.15) ? "deadlineFar" : R.chance(0.7) ? "none" : R.pick(["nonce", "deadlinePast", "deadlineFar", "deadlineAfterSession", "deadlineNow", "noAttestation", "unlistedPayee", "unbudgetedAsset", "callTarget"]);
     const hasToken = !!(pol && budgetOf(acct.addr, s.serial, usd.target));
     const action = R.weighted([["PAY", 5], ["TRANSFER", hasToken || fault === "unbudgetedAsset" ? 3 : 0.3], ["CALL", pol?.calls?.length ? 2 : 0.3]]);
     const nb = pol ? budgetOf(acct.addr, s.serial, ethers.ZeroAddress) : null;
@@ -494,7 +504,7 @@ export async function runWalletFuzz({
   }
 
   async function agentSpend(path) {
-    const { acct, agent, fields, att } = randomIntent();
+    const { acct, agent, fields, att } = randomIntent(path);
     const badSig = R.chance(0.05);
     const signer = badSig ? R.pick(w.agents.filter((a) => a !== agent)) : agent;
     const tuple = tupleOf(fields, att);
@@ -548,28 +558,46 @@ export async function runWalletFuzz({
       let outcome;
       if (r.rcpt.status !== 1) {
         const fo = r.sim.chain[0];
-        outcome = fo ? `rejected:${String(fo.args[1]).slice(0, 4)}` : "rejected:?";
+        outcome = r.sim.chain.some((c) => c.name === "GasAllowanceExceeded") ? "rejected:gas"
+          : fo ? `rejected:${String(fo.args[1]).slice(0, 4)}` : "rejected:?";
       } else {
         const ev = r.logs.find((l) => l.name === "UserOperationEvent");
         outcome = r.logs.some((l) => l.name === "SpendExecuted") ? "executed" : r.logs.some((l) => l.name === "SpendProposed") ? "proposed"
           : ev && !ev.args.success ? "failed" : "?";
       }
-      // UserOp expectation: validation (time-free) → signature → validUntil → execution.
+      // UserOp expectation: validation (time-free) → signature → gas allowance (M7)
+      // → validUntil / validAfter (M7: = the execution-phase time checks) → execution.
       const live = liveMask(acct.addr, agent.address);
       const validatorInstalled = model.acct[acct.addr].initialized; // uninstall removes both module types here
       const vMask = live !== 0n ? live : expect & VALIDATION_BITS;
       const s = sessionOf(acct.addr, agent.address);
-      const validUntil = BigInt(fields.deadline) < s.expiresAt ? BigInt(fields.deadline) : s.expiresAt;
+      const dl = BigInt(fields.deadline);
+      const validUntil = dl < s.expiresAt - 1n ? dl : s.expiresAt - 1n;
+      const validAfter = dl > s.maxIntentTtl ? dl - s.maxIntentTtl : 0n;
       let want;
       if (!validatorInstalled) want = "rejected:AA24";
       else if ((vMask & ~APPROVABLE) !== 0n) want = "rejected:AA23";
       else if (badSig) want = "rejected:AA24";
-      else if (ts > validUntil) want = "rejected:AA22";
+      else if ((s.gasAllowance ?? 0n) < AGENT_OP_COST) want = "rejected:gas";
+      else if (ts > validUntil || ts < validAfter) want = "rejected:AA22";
       else if (decisionOf(expect) === "refuse") want = "failed";
       else if (decisionOf(expect) === "allow") want = tokenFails ? "failed" : "executed";
       else want = "proposed";
       ok("VERDICT_ORACLE", outcome === want, () => `userop ${fields.action}: outcome ${outcome}, oracle ${want} [${W.violationsFromMask(expect).join(",") || "-"}]`);
       bump(stats.outcomes, `userop:${outcome}`);
+      // GAS_BOUND: an included op debited exactly its max cost and cost no more;
+      // a rejected one (the whole handleOps reverts) debited nothing.
+      const ev = r.logs.find((l) => l.name === "UserOperationEvent" && lc(l.args.sender) === acct.addr);
+      const chainAllowance = (await mod.getSession(acct.addr, agent.address)).gasAllowance;
+      const a = model.acct[acct.addr];
+      if (ev) {
+        s.gasAllowance = (s.gasAllowance ?? 0n) - AGENT_OP_COST;
+        a.agentGasPaid += ev.args.actualGasCost;
+        ok("GAS_BOUND", ev.args.actualGasCost <= AGENT_OP_COST, () => `agent UserOp cost ${ev.args.actualGasCost} > its max ${AGENT_OP_COST}`);
+        stats.gasDebited += AGENT_OP_COST;
+      }
+      if (s.serial) ok("GAS_BOUND", chainAllowance === (s.gasAllowance ?? 0n), () => `gas allowance chain ${chainAllowance} model ${s.gasAllowance} after ${outcome}`);
+      ok("GAS_BOUND", a.agentGasPaid <= a.gasGranted, () => `${acct.name} paid ${a.agentGasPaid} wei of agent UserOp gas, only ${a.gasGranted} was ever granted`);
       applyEvents(r.logs, ts);
       if (outcome === "executed" || outcome === "proposed") accepted(acct, agent, fields, id, outcome === "proposed", expect);
     }
@@ -709,7 +737,7 @@ export async function runWalletFuzz({
     const failingToken = [usd, usd2].find((t) => model.tokenFail[lc(t.target)]);
     const heal = !a.initialized ? "install" : a.paused ? "unpause" : failingToken ? "tokenFail" : deadAgents.length >= 2 ? "setSession" : null;
     const kind = force.kind ? force.kind : heal && R.chance(0.6) ? heal
-      : R.weighted([["suspend", 2], ["revoke", 1.5], ["pause", 1.5], ["unpause", 1], ["uninstall", 0.7], ["install", 1], ["setSession", 5], ["tokenFail", 1]]);
+      : R.weighted([["suspend", 2], ["revoke", 1.5], ["pause", 1.5], ["unpause", 1], ["uninstall", 0.7], ["install", 1], ["setSession", 5], ["tokenFail", 1], ["gasTopUp", 1.5]]);
     curAction = `kill:${kind}`;
     if (kind === "suspend") {
       const ag = force.agent ?? R.pick(w.agents);
@@ -741,6 +769,14 @@ export async function runWalletFuzz({
         ok("STATE_RECONCILE", r.success, () => `install type ${t} failed: ${errName(r.chain)}`);
       }
       a.initialized = true;
+    } else if (kind === "gasTopUp") {
+      const ag = force.agent ?? R.pick(w.agents);
+      const amt = R.pick([0n, AGENT_OP_COST, AGENT_OP_COST * 3n + 7n, E(0.5)]);
+      const r = await ownerModule(acct, "setGasAllowance", [ag.address, amt]);
+      const s = model.sessions.get(sKey(acct.addr, ag.address));
+      const expect = !!s && s.serial !== 0n;
+      ok("STATE_RECONCILE", r.success === expect, () => `setGasAllowance expected ${expect ? "success" : "InvalidSessionConfig"}, got ${r.success ? "success" : errName(r.chain)}`);
+      if (r.success) { s.gasAllowance = amt; a.gasGranted += amt; }
     } else if (kind === "setSession") {
       const dead = w.agents.filter((ag) => liveMask(acct.addr, ag.address) !== 0n || clock >= sessionOf(acct.addr, ag.address).expiresAt);
       await setSession(acct, force.agent ?? (dead.length && R.chance(0.8) ? R.pick(dead) : R.pick(w.agents)), { reuseRevoked: R.chance(0.1) });
@@ -792,7 +828,7 @@ export async function runWalletFuzz({
     out.bal.push(await accountValue(acct.addr), await usd.balanceOf(acct.addr), await usd2.balanceOf(acct.addr));
     for (const ag of w.agents) {
       const s = await mod.getSession(acct.addr, ag.address);
-      out.s.push([s.serial, s.generation, s.expiresAt, s.maxIntentTtl, s.nonce, s.active, s.pqFingerprint, s.policyHash]);
+      out.s.push([s.serial, s.generation, s.expiresAt, s.maxIntentTtl, s.nonce, s.active, s.pqFingerprint, s.policyHash, s.gasAllowance]);
       for (const as of ASSETS) out.b.push(await mod.getBudget(acct.addr, ag.address, as));
     }
     const ids = [...model.proposals.values()].filter((p) => p.account === acct.addr && (all || p.touched || p.status === "Approved" || (p.status === "Pending" && p.deadline >= lastTs))).map((p) => p.id);
@@ -813,7 +849,8 @@ export async function runWalletFuzz({
     let bi = 0;
     for (const [i, ag] of w.agents.entries()) {
       const m = sessionOf(acct.addr, ag.address);
-      const [serial, generation, expiresAt, ttl, nonce, active, fp, ph] = snap.s[i];
+      const [serial, generation, expiresAt, ttl, nonce, active, fp, ph, gasLeft] = snap.s[i];
+      ok("GAS_BOUND", gasLeft === (m.serial ? m.gasAllowance ?? 0n : 0n), () => `${acct.name}/agent${i} gas allowance chain ${gasLeft} model ${m.gasAllowance}`);
       ok("STATE_RECONCILE", serial === m.serial && generation === m.generation && expiresAt === m.expiresAt && ttl === m.maxIntentTtl && active === m.active && lc(fp) === lc(m.fp) && lc(ph) === lc(m.policyHash),
         () => `${acct.name}/agent${i} session chain (${serial},${generation},${expiresAt},${active},${fp}) model (${m.serial},${m.generation},${m.expiresAt},${m.active},${m.fp})`);
       ok("NONCE_MONOTONIC", nonce === m.nonce, () => `${acct.name}/agent${i} nonce chain ${nonce} model ${m.nonce}`);
@@ -891,7 +928,7 @@ export async function runWalletFuzz({
     coverage: {
       actions: stats.actions, outcomes: stats.outcomes, decisions: stats.decisions, verdictBitCounts: stats.bitCounts, paths: stats.paths, txs: stats.txs, proposals: stats.proposals,
       verdictBitsSeen: bitsSeen, verdictBitsTotal: ON_CHAIN_BITS.length,
-      executedNativeWei: stats.executedNative.toString(), executedTokenUnits: stats.executedToken.toString(),
+      executedNativeWei: stats.executedNative.toString(), executedTokenUnits: stats.executedToken.toString(), agentGasDebitedWei: stats.gasDebited.toString(),
     },
   };
 }

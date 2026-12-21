@@ -37,7 +37,7 @@ export const LOCAL_LINKS = Object.freeze([
   { id: "relayer-gate", from: "relayer", to: "module", label: "relayer PQ gate (pinned desk, before gas)" },
   { id: "relayer-path", from: "relayer", to: "module", label: "executeSpend (relayer pays gas)" },
   { id: "userop-path", from: "relayer", to: "entrypoint", label: "agent UserOp (account pays gas)" },
-  { id: "entrypoint-module", from: "entrypoint", to: "module", label: "validateUserOp session-key check" },
+  { id: "entrypoint-module", from: "entrypoint", to: "module", label: "validateUserOp session-key + gas allowance check" },
   { id: "funds", from: "account", to: "payee", label: "exact value delivered, nothing else moves" },
   { id: "token", from: "account", to: "token", label: "ERC-20 transfer, result checked" },
   { id: "approval-request", from: "module", to: "owner", label: "over-limit becomes a proposal the owner sees" },

@@ -143,15 +143,15 @@ async function record(rcpt) {
 // ------------------------------------------------------------- UserOps
 const u128pair = (hi, lo) => ethers.toBeHex((BigInt(hi) << 128n) | BigInt(lo), 32);
 const MODULE_NONCE_KEY = BigInt(M) << 32n; // OZ AccountERC7579: validator = top 20 bytes of the nonce
-async function makeOp(sender, callData, nonceKey) {
+async function makeOp(sender, callData, nonceKey, gas = {}) {
   return {
     sender,
     nonce: await ep.getNonce(sender, nonceKey),
     initCode: "0x",
     callData,
-    accountGasLimits: u128pair(1_500_000, 1_500_000),
-    preVerificationGas: 60_000n,
-    gasFees: u128pair(1_000_000_000n, 3_000_000_000n),
+    accountGasLimits: u128pair(gas.vgl ?? 1_500_000, gas.cgl ?? 1_500_000),
+    preVerificationGas: gas.pvg ?? 60_000n,
+    gasFees: u128pair(gas.prio ?? 1_000_000_000n, gas.maxFee ?? 3_000_000_000n),
     paymasterAndData: "0x",
     signature: "0x",
   };
@@ -208,10 +208,11 @@ function tupleOf(fields, att) {
 const dataOf = (fields) => W.normalizeSpendFields(fields).data;
 const nonceOf = async (account, agent) => (await mod.getSession(account, agent.address)).nonce;
 
-async function agentOp(fields, signer, { att } = {}) {
+async function agentOp(fields, signer, { att, gas, paymasterAndData } = {}) {
   const pq = att ? null : pqSign(fields);
   const pqAttestation = att ?? pq.pqAttestation;
-  const op = await makeOp(fields.account, W.encodeSpendUserOpCallData(fields, pqAttestation), MODULE_NONCE_KEY);
+  const op = await makeOp(fields.account, W.encodeSpendUserOpCallData(fields, pqAttestation), MODULE_NONCE_KEY, gas);
+  if (paymasterAndData) op.paymasterAndData = paymasterAndData;
   const userOpHash = await ep.getUserOpHash(op);
   const id = W.spendDigest(fields, pqAttestation);
   op.signature = signer.signingKey.sign(W.spendUserOpDigest({ chainId: CHAIN_ID, module: M }, id, userOpHash)).serialized;
@@ -250,7 +251,7 @@ section("1. Install: real EntryPoint v0.7 + OZ ERC-7579 account + KeyflowerSpend
 section("2. Cross-language: agent/wallet.mjs bytes == KeyflowerSpendModule");
 const policyA1 = {
   kind: W.POLICY_KIND, chainId: CHAIN_ID.toString(), module: M, account: A, agent: agent1.address,
-  expiresAt: String(T0 + 30n * 86400n), maxIntentTtlSeconds: 3600,
+  expiresAt: String(T0 + 30n * 86400n), maxIntentTtlSeconds: 3600, gasAllowance: E(10).toString(),
   assets: [
     { asset: "native", perTx: E(1).toString(), perWindow: E(3).toString(), windowSeconds: 3600, label: "AVAX" },
     { asset: usd.target, perTx: USD(100).toString(), perWindow: USD(250).toString(), windowSeconds: 86400, label: "tUSD" },
@@ -659,13 +660,20 @@ section("11. Refused shapes and hard violations (fail closed)");
   const before = await bal(A);
   await rejects(async () => handleOps([(await agentOp(fbad, agent1)).op]), refusedWith("CALL_NOT_ALLOWED"), "non-allowlisted CALL refused in validation (AA23 SpendRefused)");
   check(await bal(A) === before, "refused in validation: the account paid no gas");
-  // Time rules live in the execution phase (no TIMESTAMP in validation, ERC-7562).
+  // Time rules run in the execution phase (no TIMESTAMP in validation, ERC-7562),
+  // but M7 hands the EntryPoint the same window (validAfter = deadline - TTL,
+  // validUntil = min(deadline, expiresAt - 1)), so a too-far deadline fails
+  // validation for free instead of reverting in execution at the account's cost
+  // (before M7 that was a repeatable gas drain: the nonce was never consumed).
   const ffar = fieldsOf({ to: P[0], amount: E(0.1), nonce: n, deadline: t + 3n * 3600n });
   const pBefore = await bal(P[0]);
-  const { logs } = await handleOps([(await agentOp(ffar, agent1)).op]);
-  const o = opOutcome(logs, A);
-  check(!o.success && refusedWith("DEADLINE_TOO_FAR")(o.chain) && (await bal(P[0])) === pBefore && (await nonceOf(A, agent1)) === n,
-    "deadline beyond the TTL passes time-free validation but reverts at execution: nothing moves, nonce kept");
+  const gBefore = (await mod.getSession(A, agent1.address)).gasAllowance;
+  const totBefore = (await bal(A)) + (await ep.balanceOf(A));
+  await rejects(async () => handleOps([(await agentOp(ffar, agent1)).op]), "AA22 expired or not due", "deadline beyond the TTL: the EntryPoint refuses it in validation (AA22, validAfter)");
+  check((await bal(A)) + (await ep.balanceOf(A)) === totBefore && (await bal(P[0])) === pBefore && (await nonceOf(A, agent1)) === n
+    && (await mod.getSession(A, agent1.address)).gasAllowance === gBefore,
+    "too-far deadline: nothing moves, no gas paid, gas allowance and nonce untouched");
+  check(((await mod.previewSpend(tupleOf(ffar, ethers.id("x")), "0x")) & bit("DEADLINE_TOO_FAR")) !== 0n, "previewSpend still names it DEADLINE_TOO_FAR (relayer path refuses it the same way)");
   // ERC-20 that returns false is not treated as paid.
   await (await usd.setFailMode(true)).wait();
   const ft = fieldsOf({ action: "TRANSFER", asset: usd.target, to: P[1], amount: USD(1), nonce: n, deadline: t + 600n });
@@ -804,6 +812,109 @@ section("15. Session config validation (mirrors normalizeSpendPolicy)");
   }
   await bad({ ...base, calls: [base.calls[0], base.calls[0]] }, 18, "duplicate call rule refused");
   await rejects(() => mod.connect(outsider).setSession(agent2.address, base), "NotInitialized", "an address without the module installed cannot create sessions");
+}
+
+// ===========================================================================
+section("16. M7 gas allowance: the session key cannot spend the account on gas");
+{
+  // Fresh account C (owner B), so the accounting below is exact.
+  const acctC = await deploy("TestERC7579Account", [ep.target, ownerB.address], deployer);
+  const C = acctC.target.toLowerCase();
+  OWNER[C] = ownerB;
+  await (await deployer.sendTransaction({ to: C, value: E(20) })).wait();
+  await (await usd.mint(C, USD(1_000))).wait();
+  for (const ty of [1, 2]) await ownerCall(C, acctA.interface.encodeFunctionData("installModule", [ty, M, "0x"]));
+  const total = async () => (await bal(C)) + (await ep.balanceOf(C)); // refunds of unused prefund land in the EntryPoint deposit
+  const allowanceOf = async () => (await mod.getSession(C, agent1.address)).gasAllowance;
+  const t = await now();
+  const expiresAt = t + 7200n;
+  const grant = E(0.05);
+  const polC = { ...policyA1, account: C, agent: agent1.address, expiresAt: String(expiresAt), gasAllowance: grant.toString(), payees: [P[0], P[1]], calls: [] };
+  const { gasAllowance: _omit, ...polNoGas } = polC;
+  check(W.spendSessionConfig(polNoGas, { pqFingerprint: FP1 }).config.gasAllowance === "0", "a policy without gasAllowance registers 0 (no agent UserOps until the owner grants gas)");
+  check(W.spendPolicyHash(polNoGas) !== W.spendPolicyHash(polC), "gasAllowance is part of spendPolicyHash when set");
+  const { logs: sl } = await ownerModule(C, "setSession", [agent1.address, W.spendSessionConfig(polC, { pqFingerprint: FP1 }).config]);
+  check(sl.some((l) => l.name === "SessionSet") && (await allowanceOf()) === grant, "setSession stores the policy's gas allowance (0.05 AVAX)");
+  const atGrant = await total();
+  const fld = (o) => fieldsOf({ account: C, to: P[0], amount: E(0.001), deadline: t + 600n, ...o });
+
+  // The pre-M7 exploit: an in-policy 0.001 AVAX payment whose gas fields
+  // (chosen by the session-key holder) send ~6 AVAX to a colluding bundler.
+  const thief = ethers.Wallet.createRandom().address;
+  const greedy = { pvg: 3_000_000n, prio: 1_000_000_000_000n, maxFee: 1_000_000_000_000n };
+  const n0 = await nonceOf(C, agent1);
+  const x = await agentOp(fld({ nonce: n0 }), agent1, { gas: greedy });
+  const xCost = W.userOpMaxGasCost({ verificationGasLimit: 1_500_000n, callGasLimit: 1_500_000n, preVerificationGas: greedy.pvg, maxFeePerGas: greedy.maxFee });
+  check(await mod.maxGasCost(x.op) === xCost && xCost === E(6), "maxGasCost == userOpMaxGasCost (JS) == (vgl + cgl + pvg) * maxFeePerGas = 6 AVAX");
+  let before = await total();
+  await rejects(() => ep.connect(bundler).handleOps([x.op], thief), (c) => c.some((e) => e.name === "GasAllowanceExceeded" && e.args[0] === xCost && e.args[1] === grant),
+    "fee-extraction UserOp refused in validation: GasAllowanceExceeded(6 AVAX, 0.05 AVAX)");
+  check((await total()) === before && (await bal(thief)) === 0n && (await allowanceOf()) === grant, "the account paid nothing, the bundler's beneficiary got nothing, allowance untouched");
+
+  // An honest op: debit == its worst-case prefund; the real charge is lower.
+  const h = await agentOp(fld({ nonce: n0 }), agent1);
+  const hCost = await mod.maxGasCost(h.op);
+  before = await total();
+  const { logs: hl } = await handleOps([h.op]);
+  const ev = hl.find((l) => l.name === "UserOperationEvent" && l.args.sender.toLowerCase() === C);
+  check(ev?.args.success && (await allowanceOf()) === grant - hCost, `honest PAY executed; allowance debited by exactly its max cost (${ethers.formatEther(hCost)} AVAX)`);
+  check(ev.args.actualGasCost <= hCost && before - (await total()) === ev.args.actualGasCost + E(0.001), "the account lost exactly actualGasCost (<= the debit) + the 0.001 payment");
+
+  // Execution-phase reverts still burn the allowance (the debit is a validation
+  // write, which an execution revert does not undo), so a revert loop is bounded.
+  await (await usd.setFailMode(true)).wait();
+  const n1 = await nonceOf(C, agent1);
+  const ft = (o) => fld({ action: "TRANSFER", asset: usd.target, to: P[1], amount: USD(1), nonce: n1, ...o });
+  const loopStart = await total();
+  const left0 = await allowanceOf();
+  let reverted = 0, refused = false;
+  for (let i = 0; i < 12 && !refused; i++) {
+    const op = await agentOp(ft(), agent1);
+    try {
+      const { logs } = await handleOps([op.op]);
+      if (!opOutcome(logs, C).success) reverted++;
+    } catch (e) {
+      refused = chainOf(revertDataOf(e)).some((c) => c.name === "GasAllowanceExceeded");
+    }
+  }
+  await (await usd.setFailMode(false)).wait();
+  check(reverted >= 3 && refused, `revert loop: ${reverted} execution-phase reverts (TokenTransferFailed), then GasAllowanceExceeded`);
+  check(await nonceOf(C, agent1) === n1 && loopStart - (await total()) <= left0, `the loop cost the account ${ethers.formatEther(loopStart - (await total()))} AVAX <= the ${ethers.formatEther(left0)} AVAX left; nonce never consumed`);
+  const lost = atGrant - (await total());
+  check(lost <= grant - (await allowanceOf()) + E(0.001),
+    `since the grant the account lost ${ethers.formatEther(lost)} AVAX <= allowance debited ${ethers.formatEther(grant - (await allowanceOf()))} + the 0.001 payment`);
+
+  // Relayer path is unaffected: the submitter pays its own gas.
+  const r = await relayerSpend(fld({ nonce: n1 }), agent1);
+  check(r.logs.some((l) => l.name === "SpendExecuted"), "with the allowance spent, the relayer path still works (the relayer pays gas, not the account)");
+
+  // Owner controls: set (not add), only for a registered session, only its own account.
+  await rejects(() => ownerModule(C, "setGasAllowance", [agent2.address, E(1)]), (c) => c.some((e) => e.name === "InvalidSessionConfig" && e.args[0] === 1n), "setGasAllowance for an agent without a session: InvalidSessionConfig(1)");
+  await rejects(() => mod.connect(outsider).setGasAllowance(agent1.address, E(1)), (c) => c.some((e) => e.name === "InvalidSessionConfig"), "an outsider's setGasAllowance only touches its own (empty) sessions");
+  const { logs: gl } = await ownerModule(C, "setGasAllowance", [agent1.address, E(0.02)]);
+  const gEv = gl.find((l) => l.name === "GasAllowanceSet");
+  check(gEv && gEv.args.gasAllowance === E(0.02) && (await allowanceOf()) === E(0.02), "owner sets the allowance to 0.02 AVAX (absolute); GasAllowanceSet emitted");
+  const n2 = await nonceOf(C, agent1);
+  const ok2 = await handleOps([(await agentOp(fld({ nonce: n2 }), agent1)).op]);
+  check(opOutcome(ok2.logs, C).success, "agent UserOps work again after the top-up");
+
+  // No paymaster: a sponsor's postOp could charge the account outside the allowance.
+  const pm = ethers.concat([ethers.Wallet.createRandom().address, ethers.toBeHex(100_000n, 16), ethers.toBeHex(100_000n, 16)]);
+  const n3 = await nonceOf(C, agent1);
+  await rejects(async () => handleOps([(await agentOp(fld({ nonce: n3 }), agent1, { paymasterAndData: pm })).op]), "PaymasterNotAllowed", "an agent UserOp with a paymaster: PaymasterNotAllowed");
+
+  // Session expiry is enforced by validUntil = expiresAt - 1, not by an execution revert.
+  const s0 = await allowanceOf();
+  await setTime(expiresAt - 1n); // the next block is at expiresAt
+  before = await total();
+  await rejects(async () => handleOps([(await agentOp(fld({ nonce: n3, deadline: expiresAt }), agent1)).op]), "AA22 expired or not due", "at the session's expiry second the EntryPoint refuses the op (AA22, validUntil)");
+  check((await total()) === before && (await allowanceOf()) === s0, "expired-session op: no gas paid, allowance untouched");
+
+  // Replacing the session resets the allowance to the new policy's value.
+  await ownerModule(C, "setSession", [agent1.address, W.spendSessionConfig({ ...polNoGas, expiresAt: String((await now()) + 3600n) }, { pqFingerprint: FP1 }).config]);
+  check((await allowanceOf()) === 0n, "a replaced session starts with its own policy's allowance (here 0)");
+  const n4 = await nonceOf(C, agent1);
+  await rejects(async () => handleOps([(await agentOp(fld({ nonce: n4, deadline: (await now()) + 600n }), agent1)).op]), "GasAllowanceExceeded", "allowance 0: every agent UserOp is refused in validation");
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

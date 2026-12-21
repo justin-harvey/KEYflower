@@ -64,6 +64,8 @@ if (!MUTANTS_ONLY) {
     ["userop:proposed", "UserOp path creates proposals"],
     ["userop:rejected:AA23", "UserOp validation refuses (time-free policy, AA23)"],
     ["userop:rejected:AA24", "UserOp with a bad signature / no validator is refused (AA24)"],
+    ["userop:rejected:AA22", "UserOp outside the intent's time window is refused in validation, unpaid (M7, AA22)"],
+    ["userop:rejected:gas", "UserOp beyond the session's gas allowance is refused in validation (M7)"],
     ["executeApproved:executed", "approved proposals execute"],
     ["executeApproved:ApprovalVoid", "approved proposals are void after a kill switch / new session"],
     ["executeApproved:ProposalExpired", "approved proposals expire"],

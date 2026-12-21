@@ -164,7 +164,7 @@ function signSpendApprovalLike(fl, intentId, decision = "APPROVE") {
 }
 const policy = {
   kind: W.POLICY_KIND, chainId: CHAIN_ID.toString(), module: M, account: A, agent: sessionKey.address,
-  expiresAt: String((await latest()) + 30n * 86400n), maxIntentTtlSeconds: 3600,
+  expiresAt: String((await latest()) + 30n * 86400n), maxIntentTtlSeconds: 3600, gasAllowance: E(10).toString(),
   assets: [
     { asset: "native", perTx: E(1).toString(), perWindow: E(3).toString(), windowSeconds: 3600, label: "AVAX" },
     { asset: usd.target, perTx: USD(100).toString(), perWindow: USD(250).toString(), windowSeconds: 86400, label: "tUSD" },

@@ -46,7 +46,7 @@ Every check belongs to one link between two components, and every link has two h
 | `desk-chain-gate` | desk sees its bound session on-chain | an unbound identity signing |
 | `relayer-gate` | (no gas spent on refusals) | unpinned identity, re-pointed payee, CRL-revoked desk |
 | `relayer-path` / `userop-path` | executeSpend / UserOp execute | replay of an executed bundle |
-| `entrypoint-module` | session-key UserOp validates | a UserOp signed by another key |
+| `entrypoint-module` | session-key UserOp validates | a UserOp signed by another key; (M7) a session-key UserOp whose worst-case gas exceeds the session's gas allowance |
 | `funds` / `token` | exact value delivered | value moving for a proposal; a token that returns false |
 | `approval-request` | owner sees the proposal; it verifies | a request from an unpinned desk |
 | `owner-decision` | PQ APPROVE relayed, executed, exact amount | an APPROVE signed by the agent's own desk |
@@ -56,7 +56,7 @@ Every check belongs to one link between two components, and every link has two h
 
 ### Live links (a deployed pilot, read-only: no keys, no gas)
 
-`links-live.mjs` takes the `deploy-wallet-fuji.mjs` manifest (+ optional `policy.json` and desk outbox): RPC + chain head freshness, canonical EntryPoint, module installed + initialized + not paused, the deployed module's wire format, session (active, current generation, policyHash == the file, fingerprint not revoked, days to expiry), **what the module would decide for a spend right now** (a 1-wei in-policy PAY must be `allow`, a stranger payee and an over-cap amount must not execute, and all three must equal the M1 JS engine), budget headroom per asset, funds, the owner approval loop (incremental event scan: executed / proposed / decided counts, approval latency, proposals waiting on the owner) and the outbox backlog.
+`links-live.mjs` takes the `deploy-wallet-fuji.mjs` manifest (+ optional `policy.json` and desk outbox): RPC + chain head freshness, canonical EntryPoint, module installed + initialized + not paused, the deployed module's wire format, session (active, current generation, policyHash == the file, fingerprint not revoked, days to expiry, and (M7) that the deployed module bounds agent UserOp gas: a pre-M7 module reports **unsafe**), **what the module would decide for a spend right now** (a 1-wei in-policy PAY must be `allow`, a stranger payee and an over-cap amount must not execute, and all three must equal the M1 JS engine), budget headroom per asset, funds, the owner approval loop (incremental event scan: executed / proposed / decided counts, approval latency, proposals waiting on the owner) and the outbox backlog.
 
 Public RPC notes, both learned on the first live run: the public Fuji endpoint caps `eth_getLogs` at **100 blocks** (the scan adapts to the advertised cap and persists its cursor) and rate-limits bursts (throttling is reported as degraded, never as down; the next run resumes).
 
@@ -66,7 +66,7 @@ Seeded, fully deterministic (one PRNG; the model pins every block's timestamp an
 
 | Invariant | Kind | Checked after every step |
 |---|---|---|
-| `VERDICT_ORACLE` | conformance | M1 JS `evaluateSpend` + shadow liveness == on-chain `previewSpend` == the real outcome, on both paths (incl. the UserOp AA22 / AA23 / AA24 / execution-failure split) |
+| `VERDICT_ORACLE` | conformance | M1 JS `evaluateSpend` + shadow liveness == on-chain `previewSpend` == the real outcome, on both paths (incl. the UserOp AA22 / AA23 / AA24 / gas-allowance / execution-failure split) |
 | `BUDGET_CAP` | safety | an autonomous spend never exceeds perTx nor pushes its window past perWindow |
 | `NO_DEAD_EXECUTION` | safety | nothing executes for a suspended / revoked / paused / uninstalled / replaced / expired session |
 | `VALUE_CONSERVATION` | safety | every wei and token unit that left an account is an executed spend or UserOp gas; every payee got exactly that |
@@ -75,15 +75,16 @@ Seeded, fully deterministic (one PRNG; the model pins every block's timestamp an
 | `ACCOUNT_ISOLATION` | safety | a step on one account never changes another account's module storage or balances; one owner cannot decide for another account |
 | `STATE_RECONCILE` | conformance | every on-chain view (sessions, budgets incl. spent-this-window, nonces, flags, proposals) == the shadow model |
 | `SIM_FIDELITY` | conformance | a pending-block simulation and the mined transaction agree |
+| `GAS_BOUND` | safety (M7) | each included agent UserOp debits exactly its worst-case prefund from the session's gas allowance and costs no more; a rejected one debits nothing; on-chain allowance == the model; agent UserOp gas an account paid <= the allowance ever granted to it |
 
-**Detector self-test (`mutants.mjs`).** A green run only means something if the invariants can go red. Eight realistic bugs are applied to the real module source and compiled with the same solc settings (cached by source hash in `out/wallet-mutants/`): budget never charged, window never resets, pause ignored, nonce not consumed, approved proposals skip the liveness check, budgets not account-scoped, owner signature unchecked, per-tx cap off by one. All eight are caught (see `npm run test:wallet-mutants`). A survivor is reported as a harness blind spot (degraded), never as a pass.
+**Detector self-test (`mutants.mjs`).** A green run only means something if the invariants can go red. Ten realistic bugs are applied to the real module source and compiled with the same solc settings (cached by source hash in `out/wallet-mutants/`): budget never charged, window never resets, pause ignored, nonce not consumed, approved proposals skip the liveness check, budgets not account-scoped, owner signature unchecked, (M7) gas allowance never debited, (M7) UserOp validity window dropped, per-tx cap off by one. All ten are caught (see `npm run test:wallet-mutants`). A survivor is reported as a harness blind spot (degraded), never as a pass.
 
 Every run uses fresh seeds (`h<timestamp>-<n>`), so coverage keeps growing over time; any failing seed replays exactly with `--seed`.
 
 ## Gates
 
-- `npm run test:wallet-invariants`: 3 fixed seeds × 250 steps, every invariant exercised with 0 violations, all 16 on-chain verdict bits, 14 outcome classes on both paths, a balanced verdict mix, deterministic replay (29 checks, ~1 min).
-- `npm run test:wallet-mutants`: all 8 mutants caught (~25 s once compiled).
+- `npm run test:wallet-invariants`: 3 fixed seeds × 250 steps, every invariant exercised with 0 violations, all 16 on-chain verdict bits, 16 outcome classes on both paths (incl. M7 `userop:rejected:AA22` and `userop:rejected:gas`), a balanced verdict mix, deterministic replay (32 checks, ~1 min).
+- `npm run test:wallet-mutants`: all 10 mutants caught (~25 s once compiled).
 - Both are in `npm run test:wallet` / `npm test` here.
 
 ## Running it on a schedule

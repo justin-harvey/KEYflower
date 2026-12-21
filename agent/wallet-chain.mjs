@@ -88,7 +88,10 @@ export function createSpendModuleReader({ module, request = null, url = null } =
     },
 
     async session(account, agent) {
-      const w = words(await call(`0x${SEL.getSession}${addrWord(normalizeAddress(account, "account"))}${addrWord(normalizeAddress(agent, "agent"))}`), 8, "getSession");
+      const raw = await call(`0x${SEL.getSession}${addrWord(normalizeAddress(account, "account"))}${addrWord(normalizeAddress(agent, "agent"))}`);
+      const w = words(raw, 8, "getSession");
+      // M7 modules append gasAllowance (word 9); pre-M7 deployments return 8 words.
+      const w9 = String(raw).replace(/^0x/, "").length >= 9 * 64 ? words(raw, 9, "getSession")[8] : null;
       return {
         serial: asUint(w[0]),
         generation: asUint(w[1]),
@@ -98,6 +101,7 @@ export function createSpendModuleReader({ module, request = null, url = null } =
         active: asBool(w[5]),
         pqFingerprint: asBytes16(w[6]),
         policyHash: asBytes32(w[7]),
+        gasAllowance: w9 === null ? null : asUint(w9),
       };
     },
 

@@ -11,6 +11,7 @@
 //   verify           read-only: every deployment + session check, exit 1 on any failure
 //   sign-decision    OWNER_KEY: sign a `kf wallet approve|deny` decision's SpendDecision typed
 //                    data (stands in for the owner's device; the relayer never needs OWNER_KEY)
+//   gas-allowance    OWNER_KEY: set the agent session's UserOp gas allowance (M7)
 //   kill-switch      OWNER_KEY: --suspend-agent 0x… | --pause | --unpause | --revoke-pq 0x<bytes16>
 //
 // Owner UserOps are self-bundled: the submitter (BUNDLER_KEY, else DEPLOYER_KEY)
@@ -24,7 +25,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ethers } from "ethers";
 import { normalizeSpendPolicy, spendPolicyHash } from "../../agent/wallet.mjs";
-import { ENTRYPOINT_IFACE, explainRevert, walletArtifact } from "./wallet-relay.mjs";
+import { ENTRYPOINT_IFACE, explainRevert, walletArtifact, readSession } from "./wallet-relay.mjs";
 
 export const WALLET_MANIFEST_KIND = "keyflower/agent-wallet-deployment/v1";
 export const FUJI_CHAIN_ID = 43113;
@@ -280,10 +281,19 @@ export async function killSwitch({ manifest, ownerSigner, submitter, suspendAgen
   return ownerUserOp({ manifest, ownerSigner, submitter, callData });
 }
 
+// M7: set (not add) the agent session's remaining UserOp gas allowance.
+export async function setAgentGasAllowance({ manifest, ownerSigner, submitter, agent, avax }) {
+  await checkOwnerKey(manifest, ownerSigner);
+  const wei = ethers.parseEther(String(avax));
+  if (wei >= 1n << 128n) throw new Error("--avax is out of range");
+  return ownerUserOp({ manifest, ownerSigner, submitter, callData: encodeModuleCall(manifest, "setGasAllowance", [addr(agent, "--agent"), wei]) });
+}
+
 // ------------------------------------------------------------------ policy template
 export async function policyTemplate(provider, manifest, {
   agent, payees = [], nativePerTx = "0.01", nativePerWindow = "0.03", nativeWindowSeconds = 3600,
   usdPerTx = "10", usdPerWindow = "25", usdWindowSeconds = 86400, days = 7, maxIntentTtlSeconds = 3600,
+  gasAllowance = "0.05",
 }) {
   const now = BigInt((await provider.getBlock("latest")).timestamp);
   const dec = manifest.stablecoin.decimals;
@@ -291,6 +301,8 @@ export async function policyTemplate(provider, manifest, {
     kind: "keyflower/agent-spend-policy/v1",
     chainId: manifest.chainId, module: manifest.module, account: manifest.account, agent: addr(agent, "--agent"),
     expiresAt: String(now + BigInt(Math.round(days * 86400))), maxIntentTtlSeconds,
+    // M7: worst-case AVAX the agent's UserOps may commit to gas over the whole session
+    gasAllowance: ethers.parseEther(gasAllowance).toString(),
     assets: [
       { asset: "native", perTx: ethers.parseEther(nativePerTx).toString(), perWindow: ethers.parseEther(nativePerWindow).toString(), windowSeconds: nativeWindowSeconds, label: "AVAX" },
       { asset: manifest.stablecoin.address, perTx: ethers.parseUnits(usdPerTx, dec).toString(), perWindow: ethers.parseUnits(usdPerWindow, dec).toString(), windowSeconds: usdWindowSeconds, label: manifest.stablecoin.symbol },
@@ -339,9 +351,13 @@ export async function verifyWalletDeployment(provider, manifest, { policy = null
   let session = null;
   const who = policy ? normalizeSpendPolicy(policy).agent : agent ? addr(agent, "--agent") : null;
   if (who) {
-    const s = await mod.getSession(manifest.account, who);
-    session = { agent: who, active: s.active, nonce: s.nonce.toString(), expiresAt: s.expiresAt.toString(), pqFingerprint: s.pqFingerprint, policyHash: s.policyHash };
+    const s = await readSession(provider, manifest.module, manifest.account, who);
+    session = {
+      agent: who, active: s.active, nonce: s.nonce.toString(), expiresAt: s.expiresAt.toString(), pqFingerprint: s.pqFingerprint, policyHash: s.policyHash,
+      gasAllowance: s.gasAllowance === null ? null : ethers.formatEther(s.gasAllowance),
+    };
     check(`session for ${who} is active`, s.active);
+    check("module bounds agent UserOp gas (M7 gas allowance)", s.gasAllowance !== null, s.gasAllowance === null ? "pre-M7 module: agent UserOp gas is unbounded, redeploy" : `${ethers.formatEther(s.gasAllowance)} AVAX left`);
     if (policy) check("on-chain policyHash matches --policy", s.policyHash.toLowerCase() === spendPolicyHash(normalizeSpendPolicy(policy)), s.policyHash);
   }
   return { ok: checks.every((c) => c.ok), checks, balances: { avax: ethers.formatEther(native), [manifest.stablecoin.symbol]: ethers.formatUnits(usd, manifest.stablecoin.decimals) }, session };
@@ -352,10 +368,11 @@ const USAGE = `usage: node scripts/deploy-wallet-fuji.mjs <command> [options]   
   plan            [--rpc URL] [--entry-point 0x… | --deploy-entry-point] [--stablecoin 0x…] [--fund-avax N]
   deploy          --owner 0x… [--rpc URL] [--deploy-entry-point] [--stablecoin 0x…] [--fund-avax N] [--mint-usd N] --out manifest.json   (DEPLOYER_KEY)
   install         --manifest M [--rpc URL]                                         (OWNER_KEY; BUNDLER_KEY or DEPLOYER_KEY submits)
-  policy-template --manifest M --agent 0x<session key addr> [--payees 0x…,0x…] [--days N] [--out policy.json] [--rpc URL]
+  policy-template --manifest M --agent 0x<session key addr> [--payees 0x…,0x…] [--days N] [--gas-allowance AVAX] [--out policy.json] [--rpc URL]
   session         --manifest M --set-session kf-wallet-policy.json [--rpc URL]     (OWNER_KEY; BUNDLER_KEY or DEPLOYER_KEY submits)
   verify          --manifest M [--policy policy.json | --agent 0x…] [--rpc URL] [--json]
   sign-decision   <decision.json> [--manifest M]                                   (OWNER_KEY)
+  gas-allowance   --manifest M --agent 0x… --avax N [--rpc URL]                     (OWNER_KEY; sets, not adds, the session's UserOp gas allowance)
   kill-switch     --manifest M (--suspend-agent 0x… | --pause | --unpause | --revoke-pq 0x<bytes16>) [--rpc URL]   (OWNER_KEY)
   common: [--allow-chain-id N] for a testnet other than Fuji; mainnet 43114 is always refused`;
 
@@ -425,7 +442,7 @@ async function cli() {
       const m = manifest();
       await chainGuard();
       const payees = (opt("payees") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-      const p = await policyTemplate(provider, m, { agent: env2("agent"), payees, days: Number(opt("days") ?? 7) });
+      const p = await policyTemplate(provider, m, { agent: env2("agent"), payees, days: Number(opt("days") ?? 7), gasAllowance: opt("gas-allowance") ?? undefined });
       if (opt("out")) { writeAtomicJson(opt("out"), p); log(`wrote ${resolve(opt("out"))}`); }
       out(p);
       return;
@@ -445,7 +462,7 @@ async function cli() {
       else {
         for (const c of r.checks) console.log(`  ${c.ok ? "✓" : "✗"} ${c.name}${c.detail ? `  (${c.detail})` : ""}`);
         console.log(`  balances: ${Object.entries(r.balances).map(([k, v]) => `${v} ${k}`).join(", ")}`);
-        if (r.session) console.log(`  session: nonce ${r.session.nonce}, expires ${r.session.expiresAt}, pq ${r.session.pqFingerprint}`);
+        if (r.session) console.log(`  session: nonce ${r.session.nonce}, expires ${r.session.expiresAt}, pq ${r.session.pqFingerprint}, gas allowance ${r.session.gasAllowance ?? "n/a (pre-M7)"} AVAX`);
       }
       if (!r.ok) process.exitCode = 1;
       return;
@@ -456,6 +473,12 @@ async function cli() {
       const d = JSON.parse(readFileSync(resolve(file), "utf8"));
       const m = opt("manifest") ? readManifest(opt("manifest")) : null;
       console.log(await signDecisionFile(d, new ethers.Wallet(env("OWNER_KEY")), m));
+      return;
+    }
+    case "gas-allowance": {
+      const m = manifest();
+      await chainGuard();
+      out(await setAgentGasAllowance({ manifest: m, ownerSigner: owner(), submitter: submitter(), agent: env2("agent"), avax: env2("avax") }));
       return;
     }
     case "kill-switch": {

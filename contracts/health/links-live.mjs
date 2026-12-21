@@ -12,6 +12,7 @@ import { readFileSync, writeFileSync, existsSync, readdirSync, statSync, mkdirSy
 import { join, dirname } from "node:path";
 import * as W from "../../agent/wallet.mjs";
 import { walletArtifact } from "./wallet-fuzz.mjs";
+import { readSession } from "../scripts/wallet-relay.mjs";
 import { LIVE_LINKS, createLinkRecorder, THROTTLED } from "./links.mjs";
 
 export const CANONICAL_ENTRYPOINT_V07 = "0x0000000071727de22e5e9d8baf0edac6f37da032";
@@ -117,20 +118,22 @@ export async function probeLiveLinks({
     for (const id of ["live-session", "live-verdict", "live-budget"]) skip(id, "no spend policy given (--policy)");
   } else {
     await probe("live-session", async (check, met) => {
-      const s = await mod.getSession(m.account, pol.agent);
+      const s = await readSession(provider, m.module, m.account, pol.agent);
       session = s;
+      met.gasAllowanceWei = s.gasAllowance === null ? null : s.gasAllowance.toString();
       met.nonce = s.nonce.toString();
       met.expiresInSec = Number(s.expiresAt - nowSec);
       check("session registered and active", "pass", s.serial !== 0n && s.active, s.active ? "" : "suspended or never set");
       check("session generation is the account's current one", "pass", s.generation === (await mod.accountGeneration(m.account)));
       check("on-chain policyHash == the policy file", "pass", s.policyHash.toLowerCase() === W.spendPolicyHash(pol), s.policyHash);
       check("PQ fingerprint not revoked", "pass", !(await mod.pqRevoked(s.pqFingerprint, m.account)), s.pqFingerprint);
+      check("module refuses agent UserOps beyond a gas allowance (M7)", "refuse", s.gasAllowance !== null, s.gasAllowance === null ? "pre-M7 module: the session key can spend the whole account on gas fees; redeploy" : `${ethers.formatEther(s.gasAllowance)} AVAX left`);
       check("session not expired", "pass", s.expiresAt > nowSec, `expires ${new Date(Number(s.expiresAt) * 1000).toISOString()}`);
       check(`session valid for more than ${Math.round(thresholds.sessionWarnSec / 86400)} days`, "soft", met.expiresInSec > thresholds.sessionWarnSec, `${(met.expiresInSec / 86400).toFixed(1)} days left`);
     });
 
     await probe("live-verdict", async (check, met) => {
-      const s = session ?? await mod.getSession(m.account, pol.agent);
+      const s = session ?? await readSession(provider, m.module, m.account, pol.agent);
       const native = pol.assets.find((a) => a.asset === W.NATIVE_ASSET);
       const payee = pol.payees[0];
       if (!payee || !native) { check("policy has an allowlisted payee and a native budget", "soft", false); return; }

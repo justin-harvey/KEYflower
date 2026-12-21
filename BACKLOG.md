@@ -1,8 +1,11 @@
 # 🌼 KEYflower — Backlog & Handoff
 
-_Last updated: 2026-12-21 (Agent Wallet M7 fuzz/invariants + health harness)_
+_Last updated: 2026-12-21 (Agent Wallet M7 gas bound + threat model)_
 
 ## ▶ NEXT SESSION PICKUP
+
+- **M7 gas bound + threat model (2026-12-21, branch `agent-wallet/m7-gas` off `main` @ `ec034cd`, committed locally, NOT pushed / merged):** writing the threat model found a **critical** hole, now fixed: the agent's UserOp gas fields were unbounded (PoC: an in-policy 0.001 AVAX payment cost the account 3.31 AVAX to a bundler beneficiary the attacker chose), plus a repeatable execution-revert gas drain. Fix = per-session `gasAllowance` debited in validation, paymaster refused, `validAfter`/`validUntil` = the execution time rules. Doc: `AGENT-WALLET-THREAT-MODEL.md` (claims C1-C7, adversaries A1-A9, findings F1-F10). Details: `AGENT-WALLET-PLAN.md` M7 "Gas bound". Verified (Node 24): module 217/217, pipeline 84/84, rehearsal 35/35, invariants 32/32 (10 invariants incl. new GAS_BOUND), mutants 10/10, wallet-agent 196/196, wallet-desk 156/156, health local 14/14 ok.
+- **⚠ The live Fuji pilot module (`0x8e08…046a`) predates M7 and has the fee-drain hole** (testnet, throwaway keys, session still ACTIVE). `npm run health` / `verify` now report it **unsafe**. NEXT: merge `agent-wallet/m7-gas`, then redeploy the pilot with the M7 module (runbook steps 3-8, `policy-template --gas-allowance`), or at least `kill-switch --suspend-agent` the old session. Needs Justin's go-ahead (spends testnet AVAX from `~/fuji-pilot.env`).
 
 - **State (2026-12-21, Agent Wallet M5 session close):** M4 + M5 fast-forward merged into `main` (M5 code `22c71f8`, Fuji run record `d35de98`, plus this backlog commit) and **pushed** to origin together with branches `agent-wallet/m4` and `agent-wallet/m5` (pushing `main` deploys the `site/agent-wallet.html` copy via Netlify; page still `noindex`). Working tree clean. Public repo `https://github.com/justin-harvey/KEYflower`; npm **`keyflower@0.3.1`** (Agent Wallet + ERC-3643 work is unreleased).
 - **Agent Wallet M5 agent side shipped (2026-12-21):** `contracts/scripts/deploy-wallet-fuji.mjs` (plan / deploy / install / policy-template / session / verify / sign-decision / kill-switch), `contracts/test/wallet/PilotStablecoin.sol`, `contracts/WALLET-FUJI-RUNBOOK.md`, `contracts/test/wallet-fuji-rehearsal.test.mjs` (35/35, runbook commands vs a real `hardhat node`), relayer CLI `NonceManager` fix (back-to-back decide + execute reused a nonce). Canonical EntryPoint v0.7 and Circle Fuji USDC confirmed to have code on Fuji; `plan` against live Fuji is ok.
@@ -49,7 +52,9 @@ _Last updated: 2026-12-21 (Agent Wallet M7 fuzz/invariants + health harness)_
   - [x] M0 decisions locked + extracted `agent/intent-core.mjs` from `agent/erc3643.mjs` (zero behavior change; `test/intent-core.mjs` 60/60, `test/erc3643-agent.mjs` 156/156, `contracts` 239/239)
   - [x] M1 `keyflower/agent-spend/v1` intents (PAY / TRANSFER / CALL) + policy preflight, zero-dep vectors (19th ML-DSA-87 domain) (`9fc9ff5`, `test/wallet-agent.mjs`)
   - [x] M2 `KeyflowerSpendModule.sol` (ERC-4337 / ERC-7579 validator + executor module), local-chain E2E tests against real EntryPoint v0.7.0 + OZ 5.4 `AccountERC7579` (2026-12-20, `contracts/test/wallet-module.test.mjs` 176/176)
-    - [ ] M7 follow-ups found in M2: agent gas-burn via execution-phase refusals / proposal spam (owner remedy today: suspend / revoke); real-bundler ERC-7562 trace (M5)
+    - [x] M7 follow-up found in M2: agent gas-burn via execution-phase refusals / proposal spam, FIXED 2026-12-21 (gas allowance + validation time window; UserOp proposal spam now costs the allowance, relayer-path spam costs the relayer)
+    - [ ] real-bundler ERC-7562 trace (M5); now also confirms the M7 allowance write in validation is accepted (STO-021, account-associated storage)
+    - [ ] Threat-model follow-ups (`AGENT-WALLET-THREAT-MODEL.md` F4-F8, F10): scoped module-decision co-signer key (F4); indexer that cross-checks every `SpendExecuted.pqAttestation` against the desk outbox so session-key spends without a PQ doc are detected (F5/F8); paymaster allowlist for sponsored agent ops (F3 follow-up); redeploy the Fuji pilot with the M7 module (F10)
     - [x] fuzz/invariant suite on budgets + isolation (2026-12-21, `contracts/health/wallet-fuzz.mjs`, 9 invariants, 8/8 mutants caught) + persistent health harness (`npm run health`)
     - [ ] Health harness follow-ups: schedule it (cron or a GH Actions workflow; contracts deps are not in CI today); add a desk-side live probe (`kf wallet serve --rpc` status) once a long-running desk exists; feed `wallet` events from the live scan into the M4 wallet event indexer when that is built
   - [x] M3 `kf wallet serve` MCP desk + generalized PQ-gated relayer, full-pipeline test (2026-12-20, `7cdf884`, `test/wallet-desk.mjs` 98/98, `contracts/test/wallet-pipeline.test.mjs` 50/50)
@@ -60,7 +65,7 @@ _Last updated: 2026-12-21 (Agent Wallet M7 fuzz/invariants + health harness)_
     - [x] Funded Fuji run of steps 2-8, all green, no doc changes (2026-12-21, txs in NEXT SESSION PICKUP)
     - [ ] Independent run from the doc alone by someone other than the author; public-bundler ERC-7562 trace of the agent UserOp
     - [ ] M5 follow-ups: owner UserOps sign the raw userOpHash (no hardware-wallet path yet); production should install the module on an audited ERC-7579 account (Safe7579 / Kernel / Nexus) instead of `TestERC7579Account`
-  - [ ] M6 (deferred past v1) single-venue trading adapter · M7 fuzz/invariants, threat model, audit, legal review
+  - [ ] M6 (deferred past v1) single-venue trading adapter · M7: fuzz/invariants DONE, gas bound DONE, threat model DONE (2026-12-21); remaining = third-party audit, legal review (human gates)
 
 ### Recently landed on `main` (2026-12-06 — v0.3.1 Final Narrative & Docs Pass, `c23e04c`..`6ad05d1`)
 

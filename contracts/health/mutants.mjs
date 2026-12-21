@@ -75,6 +75,18 @@ export const MUTANTS = Object.freeze([
     apply: edit("        if (!ok) revert BadOwnerSignature();\n        _decide(account", "        ok;\n        _decide(account"),
   },
   {
+    id: "gas-allowance-not-debited",
+    bug: "validateUserOp checks the gas allowance but never debits it (unbounded agent gas)",
+    expect: ["GAS_BOUND", "VERDICT_ORACLE"],
+    apply: edit("        s.gasAllowance = uint128(left - cost);\n", ""),
+  },
+  {
+    id: "validity-window-dropped",
+    bug: "validateUserOp returns no validAfter (a too-far deadline reverts in execution, paid by the account)",
+    expect: ["VERDICT_ORACLE"],
+    apply: edit("        return (validUntil << 160) | (validAfter << 208); // sigFailed = 0\n", "        validAfter;\n        return validUntil << 160;\n"),
+  },
+  {
     id: "per-tx-cap-off-by-one",
     bug: "per-tx cap compares with >= perTx + 1 (allows perTx + 1)",
     expect: ["BUDGET_CAP", "VERDICT_ORACLE"],

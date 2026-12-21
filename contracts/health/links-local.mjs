@@ -88,7 +88,7 @@ export async function probeLocalLinks({ provider, request, log = () => {} } = {}
     const OWNER_FP = identityFingerprint(ownerFlower);
     const policy = {
       kind: W.POLICY_KIND, chainId: chainId.toString(), module: M, account: A.addr, agent: sessionKey.address,
-      expiresAt: String((await latest()) + 30n * 86400n), maxIntentTtlSeconds: 3600,
+      expiresAt: String((await latest()) + 30n * 86400n), maxIntentTtlSeconds: 3600, gasAllowance: E(1).toString(),
       assets: [
         { asset: "native", perTx: E(1).toString(), perWindow: E(3).toString(), windowSeconds: 3600, label: "AVAX" },
         { asset: usd.target, perTx: USD(100).toString(), perWindow: USD(250).toString(), windowSeconds: 86400, label: "tUSD" },
@@ -200,6 +200,15 @@ export async function probeLocalLinks({ provider, request, log = () => {} } = {}
       op.signature = sessionKey.signingKey.sign(W.spendUserOpDigest({ chainId, module: M }, W.spendDigest(f, att), uoh)).serialized;
       const ok = await expectThrow(() => ep.connect(bundler).handleOps.staticCall([op], bundler.getAddress()));
       check("the same UserOp signed by the session key validates", "pass", !ok.threw, ok.message);
+      // M7: gas fields chosen by the session-key holder are bounded by the session's gas allowance.
+      const greedy = { ...op, preVerificationGas: 3_000_000n, gasFees: u128pair(10_000_000_000_000n, 10_000_000_000_000n) }; // 60 AVAX worst case, allowance 1
+      greedy.signature = sessionKey.signingKey.sign(W.spendUserOpDigest({ chainId, module: M }, W.spendDigest(f, att), await ep.getUserOpHash(greedy))).serialized;
+      let inner = "did not throw";
+      try { await ep.connect(bundler).handleOps.staticCall([greedy], bundler.getAddress()); } catch (e) {
+        const outer = e?.revert?.name === "FailedOpWithRevert" ? e.revert.args : null;
+        inner = outer ? `${outer[1]} ${mod.interface.parseError(outer[2])?.name ?? outer[2]}` : revertName(e) || String(e?.message ?? e).slice(0, 120);
+      }
+      check("a session-key UserOp whose gas fees exceed the gas allowance fails validation (M7)", "refuse", /^AA23 .*GasAllowanceExceeded$/.test(inner), inner);
     });
 
     // --------------------------------------------- relayer path → token

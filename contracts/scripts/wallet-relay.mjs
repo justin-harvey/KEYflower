@@ -53,7 +53,7 @@ import { verifyRelayerBundle, fingerprintToBytes16 } from "../../agent/intent-co
 import {
   verifySpendIntent, spendTypedData, spendUserOpTypedData, spendUserOpDigest, spendActionByName,
   encodeExecuteSpendCalldata, encodeSpendUserOpCallData, normalizeSpendPolicy, spendPolicyHash,
-  evaluateSpend, decisionOfMask, violationsFromMask,
+  evaluateSpend, decisionOfMask, violationsFromMask, userOpMaxGasCost,
   verifySpendApproval, spendDecisionTypedData, encodeDecideBySigCalldata, encodeExecuteApprovedCalldata,
 } from "../../agent/wallet.mjs";
 import {
@@ -81,6 +81,8 @@ const MODULE_ABI = [
   "error SpendRefused(uint256 violations)",
   "error InvalidIntent()",
   "error BadAgentSignature()",
+  "error GasAllowanceExceeded(uint256 maxGasCost, uint256 gasAllowance)",
+  "error PaymasterNotAllowed()",
 ];
 const ENTRYPOINT_ABI = [
   "function getNonce(address sender, uint192 key) view returns (uint256)",
@@ -108,6 +110,7 @@ export function explainRevert(data) {
       const e = iface.parseError(data);
       if (!e) continue;
       if (e.name === "SpendRefused") return `SpendRefused [${violationsFromMask(e.args[0]).join(", ")}]`;
+      if (e.name === "GasAllowanceExceeded") return `GasAllowanceExceeded (UserOp may cost ${e.args[0]} wei, session gas allowance ${e.args[1]} wei; owner: setGasAllowance)`;
       if (e.name === "FailedOpWithRevert") return `${e.args[1]}: ${explainRevert(e.args[2]) ?? e.args[2]}`;
       if (e.name === "FailedOp") return e.args[1];
       return e.name;
@@ -123,6 +126,20 @@ function tupleOf(it, pqAttestation) {
   };
 }
 const u128pair = (hi, lo) => ethers.toBeHex((BigInt(hi) << 128n) | BigInt(lo), 32);
+
+// getSession for any module version: M7 modules append gasAllowance (word 9),
+// pre-M7 deployments (the first Fuji pilot) return 8 words and gasAllowance null.
+export async function readSession(provider, mod, account, agent) {
+  const raw = await provider.call({ to: mod, data: MODULE_IFACE.encodeFunctionData("getSession", [account, agent]) });
+  const [s] = MODULE_IFACE.decodeFunctionResult("getSession", raw);
+  const hex = String(raw).replace(/^0x/, "");
+  return {
+    serial: s.serial, generation: s.generation, expiresAt: s.expiresAt, maxIntentTtl: s.maxIntentTtl, nonce: s.nonce,
+    active: s.active, pqFingerprint: s.pqFingerprint, policyHash: s.policyHash,
+    gasAllowance: hex.length >= 9 * 64 ? BigInt(`0x${hex.slice(8 * 64, 9 * 64)}`) : null,
+  };
+}
+export const sessionGasAllowance = async (...a) => (await readSession(...a)).gasAllowance;
 
 // What happened on-chain, from the module's (and EntryPoint's) logs.
 function outcomeOf(receipt, { module, account, intentId }) {
@@ -234,13 +251,26 @@ export async function relaySpendBundle(
     const maxFee = gas.maxFeePerGas ?? fee.maxFeePerGas ?? fee.gasPrice;
     const maxPriority = gas.maxPriorityFeePerGas ?? fee.maxPriorityFeePerGas ?? maxFee;
     const nonceKey = BigInt(mod) << 32n; // ERC-7579 accounts route validation by the nonce key's top 20 bytes
+    // M7: the module debits the worst-case prefund from the session's gas
+    // allowance in validation; refuse here, before signing, if it cannot cover it.
+    const opGas = {
+      verificationGasLimit: gas.verificationGasLimit ?? DEFAULT_USEROP_GAS.verificationGasLimit,
+      callGasLimit: gas.callGasLimit ?? DEFAULT_USEROP_GAS.callGasLimit,
+      preVerificationGas: gas.preVerificationGas ?? DEFAULT_USEROP_GAS.preVerificationGas,
+      maxFeePerGas: maxFee,
+    };
+    const maxCost = userOpMaxGasCost(opGas);
+    const allowance = await sessionGasAllowance(provider, mod, it.account, it.agent);
+    if (allowance !== null && maxCost > allowance) {
+      throw new Error(`gas allowance: this UserOp may cost up to ${maxCost} wei, the session has ${allowance} wei left (owner: setGasAllowance, or use --mode relayer)`);
+    }
     const op = {
       sender: it.account,
       nonce: await ep.getNonce(it.account, nonceKey),
       initCode: "0x",
       callData: encodeSpendUserOpCallData(it, v.pqAttestation),
-      accountGasLimits: u128pair(gas.verificationGasLimit ?? DEFAULT_USEROP_GAS.verificationGasLimit, gas.callGasLimit ?? DEFAULT_USEROP_GAS.callGasLimit),
-      preVerificationGas: gas.preVerificationGas ?? DEFAULT_USEROP_GAS.preVerificationGas,
+      accountGasLimits: u128pair(opGas.verificationGasLimit, opGas.callGasLimit),
+      preVerificationGas: opGas.preVerificationGas,
       gasFees: u128pair(maxPriority, maxFee),
       paymasterAndData: "0x",
       signature: "0x",

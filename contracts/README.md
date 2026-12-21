@@ -7,10 +7,10 @@ This folder has its own **dev-only** toolchain (solc-js, ethers, ganache, Hardha
 ```bash
 cd contracts
 npm install
-npm test            # compile + 140 gateway + 50 real Tokeny T-REX v4.1.6 + 49 Avalanche L1 ML-DSA-87 precompile + 194 Agent Wallet spend module + 84 Agent Wallet pipeline + 35 Fuji runbook rehearsal checks
-npm run test:wallet # Agent Wallet M2-M5: KeyflowerSpendModule vs real EntryPoint v0.7 + OZ 5.4 AccountERC7579 (194) + full desk → relayer pipeline (84) + Fuji runbook rehearsal (35)
-npm run test:wallet-invariants # Agent Wallet M7: stateful fuzz, 9 invariants, 3 seeds × 250 steps, coverage + determinism (29 checks)
-npm run test:wallet-mutants # Agent Wallet M7: the fuzz catches all 8 deliberately broken module builds (8 checks)
+npm test            # compile + 140 gateway + 50 real Tokeny T-REX v4.1.6 + 49 Avalanche L1 ML-DSA-87 precompile + 217 Agent Wallet spend module + 84 Agent Wallet pipeline + 35 Fuji runbook rehearsal + 32 invariant + 10 mutant checks
+npm run test:wallet # Agent Wallet M2-M5: KeyflowerSpendModule vs real EntryPoint v0.7 + OZ 5.4 AccountERC7579 (217) + full desk → relayer pipeline (84) + Fuji runbook rehearsal (35)
+npm run test:wallet-invariants # Agent Wallet M7: stateful fuzz, 10 invariants (M7 adds GAS_BOUND), 3 seeds × 250 steps, coverage + determinism (32 checks)
+npm run test:wallet-mutants # Agent Wallet M7: the fuzz catches all 10 deliberately broken module builds (10 checks)
 npm run health      # health harness: local link probes + fresh fuzz seeds → health/out/dashboard.html (see health/README.md)
 npm run test:wallet-fuji # Agent Wallet M5 only: WALLET-FUJI-RUNBOOK.md's commands against a real `hardhat node` JSON-RPC (35 checks)
 npm run test:wallet-pipeline # Agent Wallet M3 only: agent → tunnel → kf wallet serve → PQ-gated relayer → module → balance (50 checks)

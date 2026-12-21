@@ -130,8 +130,9 @@ const FIELD_KEYS = new Set([
   "selector", "data", "dataHash", "nonce", "deadline",
 ]);
 const POLICY_KEYS = new Set([
-  "kind", "chainId", "module", "account", "agent", "expiresAt", "maxIntentTtlSeconds", "assets", "payees", "calls",
+  "kind", "chainId", "module", "account", "agent", "expiresAt", "maxIntentTtlSeconds", "gasAllowance", "assets", "payees", "calls",
 ]);
+const UINT128_MAX = (1n << 128n) - 1n;
 const POLICY_ASSET_KEYS = new Set(["asset", "label", "perTx", "perWindow", "windowSeconds"]);
 const POLICY_CALL_KEYS = new Set(["target", "selector", "maxValue", "label"]);
 const LABEL_RE = /^[\x20-\x7e]{1,64}$/;
@@ -654,11 +655,22 @@ export function spendSessionConfig(policy, { pqFingerprint } = {}) {
       expiresAt: pol.expiresAt,
       maxIntentTtl: pol.maxIntentTtlSeconds,
       policyHash: spendPolicyHash(pol),
+      gasAllowance: pol.gasAllowance ?? "0",
       assets: pol.assets.map((a) => ({ asset: a.asset, perTx: a.perTx, perWindow: a.perWindow, windowSeconds: a.windowSeconds })),
       payees: [...pol.payees],
       calls: pol.calls.map((c) => ({ target: c.target, selector: c.selector, maxValue: c.maxValue })),
     },
   };
+}
+
+// M7: the most an agent UserOp can cost the account, exactly as
+// KeyflowerSpendModule.maxGasCost computes it (the EntryPoint v0.7 prefund with
+// no paymaster): (verificationGasLimit + callGasLimit + preVerificationGas) * maxFeePerGas.
+export function userOpMaxGasCost({ verificationGasLimit, callGasLimit, preVerificationGas, maxFeePerGas }) {
+  const g = (v, f, max) => BigInt(normalizeUint(v, f, max));
+  const UINT128 = UINT128_MAX;
+  return (g(verificationGasLimit, "verificationGasLimit", UINT128) + g(callGasLimit, "callGasLimit", UINT128)
+    + g(preVerificationGas, "preVerificationGas", UINT256_MAX)) * g(maxFeePerGas, "maxFeePerGas", UINT128);
 }
 
 // ---------------------------------------------------------------------------
@@ -796,6 +808,11 @@ export function normalizeSpendPolicy(policy) {
     if (out[k] === ZERO_ADDRESS) throw new Error(`policy.${k} must be a non-zero address`);
   }
   if (out.expiresAt === "0") throw new Error("policy.expiresAt must be non-zero");
+  // M7: wei of worst-case EntryPoint prefund the agent's UserOps may commit,
+  // across the whole session (KeyflowerSpendModule debits it in validation).
+  // Omitted = 0 = no agent UserOps (relayer path only). Kept out of the
+  // normalized policy when omitted, so existing policy hashes do not change.
+  if (policy.gasAllowance !== undefined) out.gasAllowance = normalizeUint(policy.gasAllowance, "policy.gasAllowance", UINT128_MAX);
   const ttl = BigInt(out.maxIntentTtlSeconds);
   if (ttl < 1n || ttl > BigInt(MAX_INTENT_TTL_SECONDS)) {
     throw new Error(`policy.maxIntentTtlSeconds must be 1..${MAX_INTENT_TTL_SECONDS}`);
