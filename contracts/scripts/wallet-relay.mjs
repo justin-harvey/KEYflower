@@ -478,7 +478,9 @@ async function cli() {
   const provider = new ethers.JsonRpcProvider(rpc);
   const { chainId } = await provider.getNetwork();
   const sessionSigner = new ethers.Wallet(process.env.SESSION_KEY, provider);
-  const sender = process.env.RELAYER_KEY ? new ethers.Wallet(process.env.RELAYER_KEY, provider) : sessionSigner;
+  // NonceManager: an owner decision sends decideProposalBySig then executeApproved
+  // back to back; a cached pending nonce would make the second one collide.
+  const sender = new ethers.NonceManager(process.env.RELAYER_KEY ? new ethers.Wallet(process.env.RELAYER_KEY, provider) : sessionSigner);
   const ownerFp = opt("owner") ?? null;
   // The owner co-signer: only signs SpendDecision for an owner-PQ-signed document.
   // Leave OWNER_KEY unset when owners sign on their own device (ownerSignature in the bundle).

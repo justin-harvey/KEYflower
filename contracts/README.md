@@ -7,8 +7,9 @@ This folder has its own **dev-only** toolchain (solc-js, ethers, ganache, Hardha
 ```bash
 cd contracts
 npm install
-npm test            # compile + 140 gateway + 50 real Tokeny T-REX v4.1.6 + 49 Avalanche L1 ML-DSA-87 precompile + 176 Agent Wallet spend module + 50 Agent Wallet pipeline checks
-npm run test:wallet # Agent Wallet M2 + M3: KeyflowerSpendModule vs real EntryPoint v0.7 + OZ 5.4 AccountERC7579 (176) + full desk → relayer pipeline (50)
+npm test            # compile + 140 gateway + 50 real Tokeny T-REX v4.1.6 + 49 Avalanche L1 ML-DSA-87 precompile + 194 Agent Wallet spend module + 84 Agent Wallet pipeline + 35 Fuji runbook rehearsal checks
+npm run test:wallet # Agent Wallet M2-M5: KeyflowerSpendModule vs real EntryPoint v0.7 + OZ 5.4 AccountERC7579 (194) + full desk → relayer pipeline (84) + Fuji runbook rehearsal (35)
+npm run test:wallet-fuji # Agent Wallet M5 only: WALLET-FUJI-RUNBOOK.md's commands against a real `hardhat node` JSON-RPC (35 checks)
 npm run test:wallet-pipeline # Agent Wallet M3 only: agent → tunnel → kf wallet serve → PQ-gated relayer → module → balance (50 checks)
 npm run test:trex   # real Tokeny T-REX v4.1.6 + ONCHAINID v2.2.1 integration & Fuji deploy/verify suite (50 checks)
 npm run test:l1     # permissioned Avalanche L1 on-chain ML-DSA-87 precompile (0x0300...0087) + T-REX v4.1.6 suite (49 checks)
@@ -29,6 +30,7 @@ npm run test:l1     # permissioned Avalanche L1 on-chain ML-DSA-87 precompile (0
 | `test/avalanche-l1-pq.test.mjs` | End-to-end permissioned Avalanche L1 (`chainId 431130`) ML-DSA-87 precompile enforcement: pure-PQ, dual-auth, Safe+PQ, quantum-ECDSA forgery defense, adversarial verifiers & real T-REX v4.1.6 (49 checks) |
 | `src/wallet/KeyflowerSpendModule.sol` | Agent Wallet ERC-7579 validator + executor module: per-account agent sessions bound to an ML-DSA-87 fingerprint, per-asset per-tx / per-window caps, payee and call allowlists, nonces, deadlines, write-once owner-approved proposals, suspend / PQ revoke / pause / uninstall |
 | `test/wallet/TestERC7579Account.sol` | Test ERC-7579 account: OpenZeppelin 5.4 `AccountERC7579` + ECDSA owner, pointed at EntryPoint v0.7 |
+| `test/wallet/PilotStablecoin.sol` | Agent Wallet M5 Fuji pilot `tUSD` (6 decimals, owner-only mint, no fail switch, so it cannot be griefed on a public testnet) |
 | `test/wallet/WalletMocks.sol` | Pulls in the real EntryPoint v0.7.0; testnet stablecoin (with a returns-false mode), merchant call target, re-entrant payee |
 | `test/wallet-module.test.mjs` | Agent Wallet M2 end to end on Hardhat EDR (`chainId 43113`, Cancun): JS ≡ Solidity bytes and verdicts, in-limit UserOps, relayer path, budget windows, proposals + ERC-1271 owner approvals, replay, cross-account / cross-agent isolation, tampered bundles, revocation mid-flight, uninstall cleanup (176 checks) |
 | `test/wallet-pipeline.test.mjs` | Agent Wallet M3 full pipeline on Hardhat EDR: MCP host → ML-KEM-1024 ratchet tunnel with a deny-by-default tool policy → real `kf wallet serve --rpc` child → outbox → PQ-gated relayer (`executeSpend`) and bundler (EntryPoint UserOp) → balance changes; over-limit proposal → owner approval; tampered / foreign-identity / revoked / replayed / expired bundles refused before gas; owner suspension stops desk and relayer (50 checks) |
@@ -38,6 +40,9 @@ npm run test:l1     # permissioned Avalanche L1 on-chain ML-DSA-87 precompile (0
 | `scripts/l1-precompile-sim.mjs` | In-process Avalanche L1 EVM simulator registering real OpenSSL 3.5 FIPS 204 ML-DSA-87 + SHA-384 at `0x0300...0087` |
 | `scripts/relay.mjs` | Reference PQ-gated EVM signer/relayer (`relayBundle` `ecdsa`/`pq`/`dual`, `relayApprovalBundle` `sig`/`direct`/`erc1271`/`pq`/`dual`/`erc1271-pq`) and `deployGateway` |
 | `scripts/wallet-relay.mjs` | Agent Wallet PQ-gated relayer / bundler: verifies the ML-DSA-87 spend document (pinned agent fingerprint, CRL, deadline, header match), checks the on-chain session (bound fingerprint, nonce, pause, PQ revocation, optional policyHash) and `previewSpend` before gas, rebuilds the EIP-712 data, submits `executeSpend` (mode `relayer`) or an EntryPoint v0.7 UserOp (mode `userop`); `processWalletOutbox` → `sent/` · `proposed/` · `rejected/` |
+| `scripts/deploy-wallet-fuji.mjs` | Agent Wallet M5 Fuji pilot CLI: `plan` · `deploy` · `install` · `policy-template` · `session` · `verify` · `sign-decision` · `kill-switch`; self-bundled owner UserOps, manifest `keyflower/agent-wallet-deployment/v1`, refuses mainnet `43114` |
+| `test/wallet-fuji-rehearsal.test.mjs` | Agent Wallet M5: runs the runbook's commands as child processes against `hardhat node` (deploy, install, policy, session, in-limit payment, over-limit approval with an owner-device signature, kill switch) |
+| `WALLET-FUJI-RUNBOOK.md` | Agent Wallet Avalanche Fuji pilot runbook (M5) |
 | `scripts/trex.mjs` | Real Tokeny T-REX v4.1.6 proxy suite + ONCHAINID v2.2.1 deployment & investor onboarding library |
 | `scripts/deploy-fuji.mjs` | Avalanche Fuji (`43113`) / Avalanche L1 (`431130`) deployment + read-only `--verify` & `--dry-run` CLI |
 | `FUJI-RUNBOOK.md` | Reproducible Avalanche Fuji deployment, verification, operation & incident-response runbook |

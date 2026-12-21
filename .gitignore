@@ -5,3 +5,12 @@ node_modules/
 *.tgz.sig
 dist/
 contracts/out/
+# Agent Wallet Fuji pilot (contracts/WALLET-FUJI-RUNBOOK.md) working files: identities, keys, manifests, desk state
+contracts/*.flower
+contracts/*.env
+contracts/fuji-wallet.json
+contracts/policy.json
+contracts/set-session.json
+contracts/decision.json
+contracts/desk-state.json
+contracts/outbox/
