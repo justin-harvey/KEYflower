@@ -34,9 +34,12 @@
 //      (Approved is also accepted for a DENY), not past its deadline, and the
 //      owner's PQ identity must not be the agent session's own;
 //   3. takes the owner's EVM signature from the bundle (collected on the owner's
-//      device) or asks `ownerSigner` (a PQ-gated co-signer holding an owner key,
-//      KMS / HSM in production) to sign the SpendDecision typed data REBUILT from
-//      the verified document; simulates decideProposalBySig, then sends it;
+//      device), else asks `coSigner` (F4: the account's scoped decision co-signer,
+//      registered with setDecisionCoSigner; it can deny anything and approve only
+//      within its per-asset allowance, and has no power over the account) to sign
+//      SpendCoSignerDecision, else asks `ownerSigner` (a hot owner key: avoid) to
+//      sign SpendDecision; always over typed data REBUILT from the verified
+//      document; simulates the decide call, then sends it;
 //   4. for APPROVE, executes the spend (executeApproved; a CALL's calldata comes
 //      from the agent's verified spend bundle).
 //           processDecisionOutbox({ outbox, … })  → decisions/done | decisions/rejected
@@ -55,6 +58,7 @@ import {
   encodeExecuteSpendCalldata, encodeSpendUserOpCallData, normalizeSpendPolicy, spendPolicyHash,
   evaluateSpend, decisionOfMask, violationsFromMask, userOpMaxGasCost,
   verifySpendApproval, spendDecisionTypedData, encodeDecideBySigCalldata, encodeExecuteApprovedCalldata,
+  spendCoSignerDecisionTypedData, spendCoSignerDecisionDigest, encodeDecideByCoSignerCalldata,
 } from "../../agent/wallet.mjs";
 import {
   SPEND_BUNDLE_KIND, SPEND_BUNDLE_SUFFIX, OUTBOX_DIRS, DECISION_BUNDLE_KIND, DECISION_BUNDLE_SUFFIX, DECISION_DIRS,
@@ -83,6 +87,12 @@ const MODULE_ABI = [
   "error BadAgentSignature()",
   "error GasAllowanceExceeded(uint256 maxGasCost, uint256 gasAllowance)",
   "error PaymasterNotAllowed()",
+  "function getCoSigner(address account) view returns (address signer, uint64 serial)",
+  "function coSignerAllowance(address account, address asset) view returns (uint256)",
+  "event ProposalDecidedByCoSigner(address indexed account, bytes32 indexed intentId, address indexed signer, uint64 serial, address asset, uint256 allowanceLeft)",
+  "error NoCoSigner(address account)",
+  "error BadCoSignerSignature()",
+  "error CoSignerAllowanceExceeded(address asset, uint256 amount, uint256 allowance)",
 ];
 const ENTRYPOINT_ABI = [
   "function getNonce(address sender, uint192 key) view returns (uint256)",
@@ -335,6 +345,7 @@ export async function relayDecisionBundle(
   bundle,
   {
     ownerSigner = null,
+    coSigner = null,
     sender,
     chainId,
     module,
@@ -394,18 +405,32 @@ export async function relayDecisionBundle(
     throw new Error("the owner's PQ identity is the agent session's own: an agent must never approve its own spends");
   }
 
-  // 3. The account owner's EVM signature over the decision REBUILT from the verified doc.
+  // 3. An EVM signature over the decision REBUILT from the verified doc.
   const approve = ap.decision === "APPROVE";
   let sig = bundle.ownerSignature ?? null;
-  if (sig == null) {
-    if (!ownerSigner) throw new Error("the bundle carries no ownerSignature and no ownerSigner was given");
+  let data;
+  if (sig == null && coSigner) {
+    const cs = await m.getCoSigner(ap.account);
+    const me = (await coSigner.getAddress()).toLowerCase();
+    if (cs.signer.toLowerCase() !== me) throw new Error(`account ${ap.account} has no live co-signer ${me} (on-chain: ${cs.signer.toLowerCase()})`);
+    if (approve) {
+      const left = await m.coSignerAllowance(ap.account, p.asset);
+      if (p.amount > left) throw new Error(`co-signer allowance ${left} for asset ${p.asset.toLowerCase()} cannot cover this ${p.amount} approval; the owner must decide`);
+    }
+    const td = spendCoSignerDecisionTypedData({ chainId: ap.chainId, module: mod, account: ap.account }, ap.intentId, approve, v.pqApprovalAttestation, cs.serial);
+    const csSig = await coSigner.signTypedData(td.domain, td.types, td.message);
+    const digest = spendCoSignerDecisionDigest({ chainId: ap.chainId, module: mod, account: ap.account }, ap.intentId, approve, v.pqApprovalAttestation, cs.serial);
+    if (ethers.recoverAddress(digest, csSig).toLowerCase() !== me) throw new Error("co-signer produced a signature for a different digest");
+    data = encodeDecideByCoSignerCalldata(ap.account, ap.intentId, approve, v.pqApprovalAttestation, csSig);
+  } else if (sig == null) {
+    if (!ownerSigner) throw new Error("the bundle carries no ownerSignature and no coSigner or ownerSigner was given");
     const td = spendDecisionTypedData({ chainId: ap.chainId, module: mod, account: ap.account }, ap.intentId, approve, v.pqApprovalAttestation);
     sig = await ownerSigner.signTypedData(td.domain, td.types, td.message);
     if (ethers.recoverAddress(v.digest, sig).toLowerCase() !== (await ownerSigner.getAddress()).toLowerCase()) {
       throw new Error("owner signer produced a signature for a different digest");
     }
   }
-  const data = encodeDecideBySigCalldata(ap.account, ap.intentId, approve, v.pqApprovalAttestation, sig);
+  data ??= encodeDecideBySigCalldata(ap.account, ap.intentId, approve, v.pqApprovalAttestation, sig);
   const decided = await simulateThenSend(sender, mod, data);
   let decidedEvent = null;
   for (const l of decided.receipt.logs) {
@@ -495,7 +520,7 @@ async function cli() {
   const mode = opt("mode") ?? "relayer", entryPoint = opt("entry-point");
   const crlPath = resolve(opt("crl") ?? defaultCrlPath());
   if (!rpc || !module || !expect || !process.env.SESSION_KEY || (mode === "userop" && !entryPoint)) {
-    console.error("usage: SESSION_KEY=0x… [RELAYER_KEY=0x…] [OWNER_KEY=0x…] node scripts/wallet-relay.mjs --rpc URL --module 0x… --expect FPR --outbox DIR [--mode relayer|userop --entry-point 0x…] [--policy FILE] [--owner FPR] [--crl FILE] [--watch]");
+    console.error("usage: SESSION_KEY=0x… [RELAYER_KEY=0x…] [CO_SIGNER_KEY=0x… | OWNER_KEY=0x…] node scripts/wallet-relay.mjs --rpc URL --module 0x… --expect FPR --outbox DIR [--mode relayer|userop --entry-point 0x…] [--policy FILE] [--owner FPR] [--crl FILE] [--watch]");
     process.exit(2);
   }
   let isRevoked;
@@ -515,6 +540,8 @@ async function cli() {
   // The owner co-signer: only signs SpendDecision for an owner-PQ-signed document.
   // Leave OWNER_KEY unset when owners sign on their own device (ownerSignature in the bundle).
   const ownerSigner = process.env.OWNER_KEY ? new ethers.Wallet(process.env.OWNER_KEY, provider) : null;
+  // F4: prefer a scoped decision co-signer (setDecisionCoSigner) to a hot owner key.
+  const coSigner = process.env.CO_SIGNER_KEY ? new ethers.Wallet(process.env.CO_SIGNER_KEY, provider) : null;
   let running = false;
   const pass = async () => {
     if (running) return;
@@ -523,7 +550,7 @@ async function cli() {
       await processWalletOutbox({ outbox, sessionSigner, sender, chainId: chainId.toString(), module, expectFingerprint: expect, mode, entryPoint, policy, isRevoked });
       // M4: owner decisions, only with a pinned owner identity (--owner).
       if (ownerFp) {
-        await processDecisionOutbox({ outbox, sender, ownerSigner, chainId: chainId.toString(), module, expectOwnerFingerprint: ownerFp, expectAgentFingerprint: expect, isRevoked });
+        await processDecisionOutbox({ outbox, sender, ownerSigner, coSigner, chainId: chainId.toString(), module, expectOwnerFingerprint: ownerFp, expectAgentFingerprint: expect, isRevoked });
       }
     } finally {
       running = false;

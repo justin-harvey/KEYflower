@@ -545,6 +545,91 @@ section("7b. M4: owner decisions that cite a PQ approval (decideProposalWithPq /
 }
 
 // ===========================================================================
+section("7c. F4: scoped decision co-signer (deny always, approve within an allowance, no account power)");
+{
+  const ownerFlower = plant({ label: "wallet-f4-owner" });
+  const coSigner = ethers.Wallet.createRandom();
+  const NATIVE = ethers.ZeroAddress;
+  const where = { chainId: CHAIN_ID, module: M, account: A };
+  const propose = async (amount) => {
+    const f = fieldsOf({ to: P[2], amount, nonce: await nonceOf(A, agent1), deadline: (await now()) + 900n });
+    const r = await relayerSpend(f, agent1);
+    if (!r.logs.some((l) => l.name === "SpendProposed")) throw new Error("expected a proposal");
+    return r.id;
+  };
+  const pq = (id, decision) => W.signSpendApproval(ownerFlower, { chainId: CHAIN_ID, module: M, account: A, agent: agent1.address, intentId: id, decision, deadline: String(Number(T0) + 30 * 86400) }, { now: Date.now() });
+  const csSign = (key, id, approve, att, serial) => key.signingKey.sign(W.spendCoSignerDecisionDigest(where, id, approve, att, serial)).serialized;
+  const decide = (id, approve, att, sig) => relayer.sendTransaction({ to: M, data: W.encodeDecideByCoSignerCalldata(A, id, approve, att, sig) });
+
+  check(await mod.COSIGNER_DECISION_TYPEHASH() === W.SPEND_COSIGNER_DECISION_TYPEHASH, "COSIGNER_DECISION_TYPEHASH == agent/wallet.mjs SPEND_COSIGNER_DECISION_TYPEHASH");
+  const a = await propose(E(0.05));
+  const pa = pq(a, "APPROVE");
+  await rejects(async () => (await decide(a, true, pa.pqApprovalAttestation, csSign(coSigner, a, true, pa.pqApprovalAttestation, 1n))).wait(), "NoCoSigner", "no co-signer registered: refused");
+
+  await rejects(() => mod.connect(outsider).setDecisionCoSigner(coSigner.address, [NATIVE], [E(1)]), "NotInitialized", "only an account with the module installed can register a co-signer");
+  await rejects(() => ownerModule(A, "setDecisionCoSigner", [agent1.address, [NATIVE], [E(1)]]), "InvalidCoSignerConfig", "an agent session key can never be the co-signer");
+  await rejects(() => ownerModule(A, "setDecisionCoSigner", [A, [NATIVE], [E(1)]]), "InvalidCoSignerConfig", "the account itself cannot be its co-signer");
+  await rejects(() => ownerModule(A, "setDecisionCoSigner", [coSigner.address, [NATIVE], []]), "InvalidCoSignerConfig", "assets and allowances must pair up");
+  await rejects(() => ownerModule(A, "setDecisionCoSigner", [coSigner.address, [NATIVE], [0n]]), "InvalidCoSignerConfig", "a zero allowance is refused (remove the asset instead)");
+  await rejects(() => ownerModule(A, "setDecisionCoSigner", [coSigner.address, [NATIVE, NATIVE], [E(1), E(1)]]), "InvalidCoSignerConfig", "a duplicate asset is refused");
+
+  const reg = await ownerModule(A, "setDecisionCoSigner", [coSigner.address, [NATIVE], [E(0.08)]]);
+  const set = reg.logs.find((l) => l.name === "DecisionCoSignerSet");
+  const cs = await mod.getCoSigner(A);
+  const serial = cs.serial;
+  check(set && cs.signer.toLowerCase() === coSigner.address.toLowerCase() && set.args.serial === serial && await mod.coSignerAllowance(A, NATIVE) === E(0.08) && await mod.coSignerAllowance(A, usd.target) === 0n,
+    "owner registers the co-signer with a 0.08 AVAX approval allowance (and none for tUSD)");
+  await rejects(() => ownerModule(A, "setSession", [coSigner.address, W.spendSessionConfig({ ...policyA1, agent: coSigner.address }, { pqFingerprint: FP2 }).config]), "InvalidSessionConfig", "the live co-signer can never become an agent session key");
+
+  check(await mod.hashCoSignerDecision(A, a, true, pa.pqApprovalAttestation, serial) === W.spendCoSignerDecisionDigest(where, a, true, pa.pqApprovalAttestation, serial),
+    "hashCoSignerDecision == the JS SpendCoSignerDecision digest");
+  const td = W.spendCoSignerDecisionTypedData(where, a, true, pa.pqApprovalAttestation, serial);
+  check(ethers.TypedDataEncoder.hash(td.domain, td.types, td.message) === W.spendCoSignerDecisionDigest(where, a, true, pa.pqApprovalAttestation, serial), "the typed data hashes (ethers) to the same digest");
+  await rejects(async () => (await decide(a, true, pa.pqApprovalAttestation, csSign(agent1, a, true, pa.pqApprovalAttestation, serial))).wait(), "BadCoSignerSignature", "the agent's key cannot decide as co-signer");
+  await rejects(async () => (await decide(a, true, pa.pqApprovalAttestation, csSign(ownerA, a, true, pa.pqApprovalAttestation, serial))).wait(), "BadCoSignerSignature", "the co-signer path accepts only the registered co-signer (not even the owner key)");
+  await rejects(async () => (await decide(a, true, pa.pqApprovalAttestation, csSign(coSigner, a, false, pa.pqApprovalAttestation, serial))).wait(), "BadCoSignerSignature", "a DENY signature cannot be replayed as APPROVE");
+  check((() => { try { W.encodeDecideByCoSignerCalldata(A, a, true, ethers.ZeroHash, csSign(coSigner, a, true, pa.pqApprovalAttestation, serial)); return false; } catch { return true; } })(), "the JS encoder refuses a zero PQ attestation before any transaction");
+  await rejects(async () => mod.connect(relayer).decideProposalByCoSigner(A, a, true, ethers.ZeroHash, coSigner.signingKey.sign(await mod.hashCoSignerDecision(A, a, true, ethers.ZeroHash, serial)).serialized), "PqApprovalAttestationMissing", "and so does the module: a co-signer decision must cite a PQ approval");
+
+  const r1 = await (await decide(a, true, pa.pqApprovalAttestation, csSign(coSigner, a, true, pa.pqApprovalAttestation, serial))).wait();
+  const l1 = logsOf(r1);
+  const byCs = l1.find((l) => l.name === "ProposalDecidedByCoSigner");
+  check(l1.some((l) => l.name === "ProposalDecided" && l.args.pqApprovalAttestation === pa.pqApprovalAttestation) && byCs && byCs.args.allowanceLeft === E(0.03) && await mod.coSignerAllowance(A, NATIVE) === E(0.03),
+    "co-signer APPROVE: ProposalDecided (PQ attestation) + ProposalDecidedByCoSigner; allowance 0.08 -> 0.03");
+  const before = await bal(P[2]);
+  await record(await (await relayer.sendTransaction({ to: M, data: W.encodeExecuteApprovedCalldata(A, a) })).wait());
+  check((await bal(P[2])) - before === E(0.05), "the co-signed proposal executes: payee paid 0.05");
+
+  const b = await propose(E(0.05));
+  const pb = pq(b, "APPROVE");
+  await rejects(async () => (await decide(b, true, pb.pqApprovalAttestation, csSign(coSigner, b, true, pb.pqApprovalAttestation, serial))).wait(), "CoSignerAllowanceExceeded", "0.05 over the remaining 0.03: the co-signer cannot approve, the owner must");
+  const pbd = pq(b, "DENY");
+  await (await decide(b, false, pbd.pqApprovalAttestation, csSign(coSigner, b, false, pbd.pqApprovalAttestation, serial))).wait();
+  check((await mod.getProposal(A, b)).status === 3n && await mod.coSignerAllowance(A, NATIVE) === E(0.03), "the co-signer can always DENY, which costs no allowance");
+
+  // Rotation: a new registration voids the old serial's signatures and allowance.
+  const c = await propose(E(0.02));
+  const pc = pq(c, "APPROVE");
+  const oldSig = csSign(coSigner, c, true, pc.pqApprovalAttestation, serial);
+  await ownerModule(A, "setDecisionCoSigner", [coSigner.address, [NATIVE], [E(0.5)]]);
+  const serial2 = (await mod.getCoSigner(A)).serial;
+  await rejects(async () => (await decide(c, true, pc.pqApprovalAttestation, oldSig)).wait(), "BadCoSignerSignature", "after re-registration, a signature over the old serial is void");
+  await (await decide(c, true, pc.pqApprovalAttestation, csSign(coSigner, c, true, pc.pqApprovalAttestation, serial2))).wait();
+  check(serial2 > serial && (await mod.getProposal(A, c)).status === 2n && await mod.coSignerAllowance(A, NATIVE) === E(0.48), "the new serial's signature approves; allowance is the new 0.5 minus 0.02");
+  await (await relayer.sendTransaction({ to: M, data: W.encodeExecuteApprovedCalldata(A, c) })).wait();
+
+  // Removal.
+  await ownerModule(A, "setDecisionCoSigner", [ethers.ZeroAddress, [], []]);
+  const d = await propose(E(0.01));
+  const pd = pq(d, "APPROVE");
+  check((await mod.getCoSigner(A)).signer === ethers.ZeroAddress && await mod.coSignerAllowance(A, NATIVE) === 0n, "owner removes the co-signer");
+  await rejects(async () => (await decide(d, true, pd.pqApprovalAttestation, csSign(coSigner, d, true, pd.pqApprovalAttestation, serial2))).wait(), "NoCoSigner", "a removed co-signer cannot decide");
+  await ownerModule(A, "rejectProposal", [d]);
+  await ownerModule(A, "setDecisionCoSigner", [coSigner.address, [NATIVE], [E(0.1)]]); // for section 14
+  globalThis.f4CoSigner = coSigner.address;
+}
+
+// ===========================================================================
 section("8. Replay protection");
 {
   const t = await now();
@@ -776,6 +861,7 @@ section("14. Uninstall cleanup and reinstall");
   await ownerCall(A, acctA.interface.encodeFunctionData("installModule", [1, M, "0x"]));
   await ownerCall(A, acctA.interface.encodeFunctionData("installModule", [2, M, "0x"]));
   check(await mod.isInitialized(A) && !(await mod.paused(A)), "reinstalled: initialized, not paused");
+  check((await mod.getCoSigner(A)).signer === ethers.ZeroAddress && await mod.coSignerAllowance(A, ethers.ZeroAddress) === 0n, "F4: the pre-uninstall decision co-signer is void after reinstall (generation)");
   check(((await mod.previewSpend(tupleOf(g, ethers.id("x")), "0x")) & bit("NO_SESSION")) !== 0n, "old sessions stay void after reinstall (generation)");
   check(await mod.pqRevoked(FP1, A), "PQ revocations survive uninstall / reinstall");
   const polA2 = { ...policyA1, agent: agent2.address, expiresAt: String((await now()) + 86400n), assets: [{ asset: "native", perTx: E(0.3).toString(), perWindow: E(0.6).toString(), windowSeconds: 3600 }], payees: [P[1]], calls: [] };

@@ -354,6 +354,10 @@ export const SPEND_DECISION_TYPEHASH = eip712TypeHash(SPEND_DECISION_TYPE_STRING
 export const DECIDE_WITH_PQ_SIGNATURE = "decideProposalWithPq(bytes32,bool,bytes32)";
 export const DECIDE_BY_SIG_SIGNATURE = "decideProposalBySig(address,bytes32,bool,bytes32,bytes)";
 export const EXECUTE_APPROVED_SIGNATURE = "executeApproved(address,bytes32,bytes)";
+// F4: the account's scoped decision co-signer (deny always; approve within its allowance).
+export const SPEND_COSIGNER_DECISION_TYPE_STRING = "SpendCoSignerDecision(address account,bytes32 intentId,bool approve,bytes32 pqApprovalAttestation,uint64 coSignerSerial)";
+export const SPEND_COSIGNER_DECISION_TYPEHASH = eip712TypeHash(SPEND_COSIGNER_DECISION_TYPE_STRING);
+export const DECIDE_BY_COSIGNER_SIGNATURE = "decideProposalByCoSigner(address,bytes32,bool,bytes32,bytes)";
 
 const SPEND_TUPLE = "(address,address,uint8,address,address,uint256,bytes4,bytes32,bytes32,uint64,uint64)";
 export const EXECUTE_USEROP_SPEND_SIGNATURE = `executeUserOpSpend(${SPEND_TUPLE},bytes)`;
@@ -519,6 +523,30 @@ export function encodeDecideBySigCalldata(account, intentId, approve, pqApproval
   const sig = normalizeHexBytes(ownerSignature, "ownerSignature", { maxLen: 8 * 1024 });
   if (sig.length === 0) throw new Error("ownerSignature must not be empty");
   return `0x${functionSelector(DECIDE_BY_SIG_SIGNATURE)}${addrWord(m.account)}${m.intentId.slice(2)}${encodeEip712Word("bool", m.approve, "approve")}${m.pqApprovalAttestation.slice(2)}${encodeDynamicTailArgs(4, [sig])}`;
+}
+
+// F4: what the account's decision co-signer signs (plain ECDSA, no ERC-1271).
+const COSIGNER_DECISION_FIELDS = Object.freeze([...DECISION_FIELDS, Object.freeze({ name: "coSignerSerial", type: "uint64" })]);
+function coSignerMessage(account, intentId, approve, pqApprovalAttestation, coSignerSerial) {
+  return { ...decisionMessage(account, intentId, approve, pqApprovalAttestation), coSignerSerial: normalizeUint(coSignerSerial, "coSignerSerial", UINT64_MAX) };
+}
+export function spendCoSignerDecisionDigest({ chainId, module, account }, intentId, approve, pqApprovalAttestation, coSignerSerial) {
+  const msg = coSignerMessage(account, intentId, approve, pqApprovalAttestation, coSignerSerial);
+  return eip712Digest(spendDomainSeparator({ chainId, module }), eip712StructHash("SpendCoSignerDecision", COSIGNER_DECISION_FIELDS, msg));
+}
+export function spendCoSignerDecisionTypedData({ chainId, module, account }, intentId, approve, pqApprovalAttestation, coSignerSerial) {
+  return eip712TypedData({
+    domain: { name: MODULE_NAME, version: MODULE_VERSION, chainId: normalizeUint(chainId, "chainId", UINT256_MAX), verifyingContract: normalizeAddress(module, "module") },
+    primaryType: "SpendCoSignerDecision",
+    fields: COSIGNER_DECISION_FIELDS,
+    message: coSignerMessage(account, intentId, approve, pqApprovalAttestation, coSignerSerial),
+  });
+}
+// module.decideProposalByCoSigner(account, intentId, approve, att, coSignerSignature): anyone relays.
+export function encodeDecideByCoSignerCalldata(account, intentId, approve, pqApprovalAttestation, coSignerSignature) {
+  const m = decisionMessage(account, intentId, approve, pqApprovalAttestation);
+  const sig = normalizeHexBytes(coSignerSignature, "coSignerSignature", { exactLen: 65 });
+  return `0x${functionSelector(DECIDE_BY_COSIGNER_SIGNATURE)}${addrWord(m.account)}${m.intentId.slice(2)}${encodeEip712Word("bool", m.approve, "approve")}${m.pqApprovalAttestation.slice(2)}${encodeDynamicTailArgs(4, [sig])}`;
 }
 
 // module.executeApproved(account, intentId, data): anyone executes an approved proposal.

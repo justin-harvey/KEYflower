@@ -152,7 +152,7 @@ node ../cli.mjs wallet review --submit decision.json --owner-signature $SIG -- "
 relay --owner "$OWNER_FP"
 ```
 
-Expect `APPROVE + executed …`. The payee receives 0.02 AVAX, and the `ProposalDecided` event on Snowtrace cites your ML-DSA-87 approval attestation. `sign-decision` stands in for your device: the relayer never holds `OWNER_KEY`. (Alternative: run the relayer with `OWNER_KEY` as a co-signer and use `kf wallet review --approve <id>` in one step. It's simpler but puts an owner key on the relayer.)
+Expect `APPROVE + executed …`. The payee receives 0.02 AVAX, and the `ProposalDecided` event on Snowtrace cites your ML-DSA-87 approval attestation. `sign-decision` stands in for your device: the relayer never holds `OWNER_KEY`. (Alternative for an always-on relayer: register a scoped decision co-signer, `OWNER_KEY=$OWNER_KEY DEPLOYER_KEY=$DEPLOYER_KEY node scripts/deploy-wallet-fuji.mjs co-signer --manifest fuji-wallet.json --signer <CO_SIGNER address> --avax 0.05`, and run the relayer with `CO_SIGNER_KEY`. It can deny anything and approve only up to that allowance, and it has no power over the account. Avoid running the relayer with `OWNER_KEY`: that puts an owner key on a server.)
 
 ## Incident response
 

@@ -12,6 +12,8 @@
 //   sign-decision    OWNER_KEY: sign a `kf wallet approve|deny` decision's SpendDecision typed
 //                    data (stands in for the owner's device; the relayer never needs OWNER_KEY)
 //   gas-allowance    OWNER_KEY: set the agent session's UserOp gas allowance (M7)
+//   co-signer        OWNER_KEY: register / rotate / remove the decision co-signer (F4): it can
+//                    deny any proposal and approve within a per-asset allowance, nothing else
 //   kill-switch      OWNER_KEY: --suspend-agent 0x… | --pause | --unpause | --revoke-pq 0x<bytes16>
 //
 // Owner UserOps are self-bundled: the submitter (BUNDLER_KEY, else DEPLOYER_KEY)
@@ -289,6 +291,18 @@ export async function setAgentGasAllowance({ manifest, ownerSigner, submitter, a
   return ownerUserOp({ manifest, ownerSigner, submitter, callData: encodeModuleCall(manifest, "setGasAllowance", [addr(agent, "--agent"), wei]) });
 }
 
+// F4: register (or rotate, or with signer 0x0 remove) the account's decision co-signer.
+// `allowances`: { avax?: "0.1", stable?: "50" } in whole units (the stablecoin has 6 decimals).
+export async function setDecisionCoSigner({ manifest, ownerSigner, submitter, signer, avax = null, stable = null }) {
+  await checkOwnerKey(manifest, ownerSigner);
+  const who = addr(signer, "--signer");
+  const assets = [], amounts = [];
+  if (avax != null) { assets.push(ethers.ZeroAddress); amounts.push(ethers.parseEther(String(avax))); }
+  if (stable != null) { assets.push(manifest.stablecoin.address); amounts.push(ethers.parseUnits(String(stable), manifest.stablecoin.decimals ?? 6)); }
+  if (who === ethers.ZeroAddress ? assets.length : !assets.length) throw new Error("co-signer: give --avax and/or --stable for a signer, neither to remove it (--signer 0x0…0)");
+  return ownerUserOp({ manifest, ownerSigner, submitter, callData: encodeModuleCall(manifest, "setDecisionCoSigner", [who, assets, amounts]) });
+}
+
 // ------------------------------------------------------------------ policy template
 export async function policyTemplate(provider, manifest, {
   agent, payees = [], nativePerTx = "0.01", nativePerWindow = "0.03", nativeWindowSeconds = 3600,
@@ -373,6 +387,7 @@ const USAGE = `usage: node scripts/deploy-wallet-fuji.mjs <command> [options]   
   verify          --manifest M [--policy policy.json | --agent 0x…] [--rpc URL] [--json]
   sign-decision   <decision.json> [--manifest M]                                   (OWNER_KEY)
   gas-allowance   --manifest M --agent 0x… --avax N [--rpc URL]                     (OWNER_KEY; sets, not adds, the session's UserOp gas allowance)
+  co-signer       --manifest M --signer 0x… [--avax N] [--stable N] [--rpc URL]      (OWNER_KEY; F4 decision co-signer + approval allowance; --signer 0x000…0 removes)
   kill-switch     --manifest M (--suspend-agent 0x… | --pause | --unpause | --revoke-pq 0x<bytes16>) [--rpc URL]   (OWNER_KEY)
   common: [--allow-chain-id N] for a testnet other than Fuji; mainnet 43114 is always refused`;
 
@@ -479,6 +494,12 @@ async function cli() {
       const m = manifest();
       await chainGuard();
       out(await setAgentGasAllowance({ manifest: m, ownerSigner: owner(), submitter: submitter(), agent: env2("agent"), avax: env2("avax") }));
+      return;
+    }
+    case "co-signer": {
+      const m = manifest();
+      await chainGuard();
+      out(await setDecisionCoSigner({ manifest: m, ownerSigner: owner(), submitter: submitter(), signer: env2("signer"), avax: opt("avax") ?? null, stable: opt("stable") ?? null }));
       return;
     }
     case "kill-switch": {

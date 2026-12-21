@@ -206,6 +206,24 @@ try {
   }
 
   // =========================================================================
+  section("6b. F4: register a decision co-signer instead of putting OWNER_KEY on the relayer");
+  {
+    const keys = { OWNER_KEY: OWNER.privateKey, DEPLOYER_KEY: DEPLOYER.privateKey };
+    const man = JSON.parse(readFileSync(f("manifest.json"), "utf8"));
+    const mod = new ethers.Contract(man.module, ["function getCoSigner(address) view returns (address signer, uint64 serial)", "function coSignerAllowance(address,address) view returns (uint256)"], provider);
+    const cosigner = ethers.Wallet.createRandom().address;
+    const bad = await pilot(["co-signer", "--manifest", f("manifest.json"), "--signer", cosigner], keys);
+    check(bad.status !== 0 && /--avax and\/or --stable/.test(bad.stderr), "co-signer without an allowance is refused before any UserOp");
+    const c = await pilot(["co-signer", "--manifest", f("manifest.json"), "--signer", cosigner, "--avax", "0.01", "--stable", "5"], keys);
+    const cs = await mod.getCoSigner(man.account);
+    check(c.status === 0 && cs.signer.toLowerCase() === cosigner.toLowerCase()
+      && await mod.coSignerAllowance(man.account, ethers.ZeroAddress) === ethers.parseEther("0.01")
+      && await mod.coSignerAllowance(man.account, man.stablecoin.address) === 5_000_000n, `co-signer: registered with 0.01 AVAX + 5 tUSD approval allowance${c.status ? `: ${c.stderr}` : ""}`);
+    const r = await pilot(["co-signer", "--manifest", f("manifest.json"), "--signer", ethers.ZeroAddress], keys);
+    check(r.status === 0 && (await mod.getCoSigner(man.account)).signer === ethers.ZeroAddress, "co-signer --signer 0x0: removed");
+  }
+
+  // =========================================================================
   section("7. Runbook incident response: kill switch");
   {
     const k = await pilot(["kill-switch", "--manifest", f("manifest.json"), "--suspend-agent", SESSION.address], { OWNER_KEY: OWNER.privateKey, DEPLOYER_KEY: DEPLOYER.privateKey });

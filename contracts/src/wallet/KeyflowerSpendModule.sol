@@ -166,6 +166,11 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
     bytes32 public constant APPROVAL_TYPEHASH = keccak256("SpendApproval(address account,bytes32 intentId)");
     bytes32 public constant DECISION_TYPEHASH =
         keccak256("SpendDecision(address account,bytes32 intentId,bool approve,bytes32 pqApprovalAttestation)");
+    /// F4: a decision signed by the account's scoped co-signer. The serial binds
+    /// it to one registration, so rotating the co-signer voids its old signatures.
+    bytes32 public constant COSIGNER_DECISION_TYPEHASH = keccak256(
+        "SpendCoSignerDecision(address account,bytes32 intentId,bool approve,bytes32 pqApprovalAttestation,uint64 coSignerSerial)"
+    );
 
     // Verdict bits: bit i = SPEND_VIOLATIONS[i] in agent/wallet.mjs. Bits 0-3
     // and 8 are off-chain only (chain / module are fixed by the EIP-712 domain,
@@ -213,6 +218,18 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
     mapping(bytes32 serialPayee => mapping(address account => bool)) internal _payees;
     mapping(bytes32 serialCall => mapping(address account => CallPermission)) internal _calls;
     mapping(bytes32 intentId => mapping(address account => Proposal)) internal _proposals;
+
+    /// F4: one decision co-signer per account. It can deny any proposal and
+    /// approve only within a per-asset allowance the owner sets (debited by the
+    /// proposal amount, never refilled except by the owner). It holds no power
+    /// over the account itself, so a server can keep it instead of an owner key.
+    struct CoSigner {
+        address signer;
+        uint64 serial;
+        uint64 generation;
+    }
+    mapping(address account => CoSigner) internal _coSigners;
+    mapping(bytes32 serialAsset => mapping(address account => uint256)) internal _coSignerAllowance;
 
     // ----------------------------------------------------------------- events
 
@@ -264,6 +281,12 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
     event ProposalDecided(
         address indexed account, bytes32 indexed intentId, bool approve, bytes32 pqApprovalAttestation, bool bySignature
     );
+    /// F4: the owner registered (signer != 0) or removed (signer == 0) the co-signer.
+    event DecisionCoSignerSet(address indexed account, address indexed signer, uint64 serial);
+    /// F4: the co-signer decided; `allowanceLeft` is its remaining approval budget for the asset.
+    event ProposalDecidedByCoSigner(
+        address indexed account, bytes32 indexed intentId, address indexed signer, uint64 serial, address asset, uint256 allowanceLeft
+    );
     event ProposalExecuted(
         address indexed account,
         bytes32 indexed intentId,
@@ -293,6 +316,10 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
     error TokenTransferFailed();
     error GasAllowanceExceeded(uint256 maxGasCost, uint256 gasAllowance);
     error PaymasterNotAllowed();
+    error InvalidCoSignerConfig(uint8 code);
+    error NoCoSigner(address account);
+    error BadCoSignerSignature();
+    error CoSignerAllowanceExceeded(address asset, uint256 amount, uint256 allowance);
 
     constructor() EIP712("KEYflower Spend Module", "1") {}
 
@@ -339,6 +366,7 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
         if (cfg.assets.length == 0 || cfg.assets.length > MAX_POLICY_ASSETS) revert InvalidSessionConfig(6);
         if (cfg.payees.length > MAX_POLICY_PAYEES) revert InvalidSessionConfig(11);
         if (cfg.calls.length > MAX_POLICY_CALLS) revert InvalidSessionConfig(14);
+        if (agent == _liveCoSigner(account)) revert InvalidSessionConfig(19); // F4: never both roles
 
         uint64 serial = ++_lastSerial[account];
         Session storage s = _sessions[agent][account];
@@ -394,6 +422,28 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
         if (s.serial == 0) revert InvalidSessionConfig(1);
         s.gasAllowance = gasAllowance;
         emit GasAllowanceSet(msg.sender, agent, s.serial, gasAllowance);
+    }
+
+    /// F4: register (or, with signer == 0 and no assets, remove) the account's
+    /// decision co-signer, with an absolute per-asset approval allowance. Each
+    /// call starts a new serial: earlier allowances and signatures are void.
+    function setDecisionCoSigner(address signer, address[] calldata assets, uint256[] calldata allowances) external {
+        address account = msg.sender;
+        if (!_initialized[account]) revert NotInitialized(account);
+        if (assets.length != allowances.length || assets.length > MAX_POLICY_ASSETS) revert InvalidCoSignerConfig(1);
+        if (signer == address(0) ? assets.length != 0 : assets.length == 0) revert InvalidCoSignerConfig(1);
+        if (signer == account || signer == address(this)) revert InvalidCoSignerConfig(2);
+        if (signer != address(0) && _sessions[signer][account].serial != 0) revert InvalidCoSignerConfig(3); // was an agent
+        uint64 serial = ++_lastSerial[account];
+        _coSigners[account] = CoSigner(signer, serial, accountGeneration[account]);
+        for (uint256 i; i < assets.length; ++i) {
+            if (assets[i] == account || assets[i] == address(this)) revert InvalidCoSignerConfig(4);
+            if (allowances[i] == 0) revert InvalidCoSignerConfig(5);
+            bytes32 k = _key(serial, assets[i]);
+            if (_coSignerAllowance[k][account] != 0) revert InvalidCoSignerConfig(6); // duplicate asset
+            _coSignerAllowance[k][account] = allowances[i];
+        }
+        emit DecisionCoSignerSet(account, signer, serial);
     }
 
     function suspendAgent(address agent) external {
@@ -546,6 +596,32 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
         _decide(account, intentId, approve, pqApprovalAttestation, true);
     }
 
+    /// F4: approve or deny by the account's co-signer (plain ECDSA over
+    /// SpendCoSignerDecision). DENY is always allowed; APPROVE debits the
+    /// proposal amount from the co-signer's allowance for that asset.
+    function decideProposalByCoSigner(
+        address account,
+        bytes32 intentId,
+        bool approve,
+        bytes32 pqApprovalAttestation,
+        bytes calldata signature
+    ) external {
+        CoSigner memory cs = _coSigners[account];
+        if (_liveCoSigner(account) == address(0)) revert NoCoSigner(account);
+        bytes32 digest = hashCoSignerDecision(account, intentId, approve, pqApprovalAttestation, cs.serial);
+        (address rec, ECDSA.RecoverError err,) = ECDSA.tryRecover(digest, signature);
+        if (err != ECDSA.RecoverError.NoError || rec != cs.signer) revert BadCoSignerSignature();
+        _decide(account, intentId, approve, pqApprovalAttestation, true);
+        Proposal storage p = _proposals[intentId][account];
+        uint256 left = _coSignerAllowance[_key(cs.serial, p.asset)][account];
+        if (approve) {
+            if (p.amount == 0 || p.amount > left) revert CoSignerAllowanceExceeded(p.asset, p.amount, left);
+            left -= p.amount;
+            _coSignerAllowance[_key(cs.serial, p.asset)][account] = left;
+        }
+        emit ProposalDecidedByCoSigner(account, intentId, cs.signer, cs.serial, p.asset, left);
+    }
+
     /// Anyone may execute an approved proposal, while the agent's session (the
     /// same one that proposed it) is still live and before its deadline.
     function executeApproved(address account, bytes32 intentId, bytes calldata data) external {
@@ -591,6 +667,37 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
         return _hashTypedDataV4(
             keccak256(abi.encode(DECISION_TYPEHASH, account, intentId_, approve, pqApprovalAttestation))
         );
+    }
+
+    function hashCoSignerDecision(
+        address account,
+        bytes32 intentId_,
+        bool approve,
+        bytes32 pqApprovalAttestation,
+        uint64 coSignerSerial
+    ) public view returns (bytes32) {
+        return _hashTypedDataV4(
+            keccak256(
+                abi.encode(COSIGNER_DECISION_TYPEHASH, account, intentId_, approve, pqApprovalAttestation, coSignerSerial)
+            )
+        );
+    }
+
+    /// F4: the live co-signer (zero if none, or registered before the last uninstall).
+    function getCoSigner(address account) external view returns (address signer, uint64 serial) {
+        signer = _liveCoSigner(account);
+        serial = signer == address(0) ? 0 : _coSigners[account].serial;
+    }
+
+    function coSignerAllowance(address account, address asset) external view returns (uint256) {
+        if (_liveCoSigner(account) == address(0)) return 0;
+        return _coSignerAllowance[_key(_coSigners[account].serial, asset)][account];
+    }
+
+    function _liveCoSigner(address account) internal view returns (address) {
+        CoSigner storage cs = _coSigners[account];
+        if (!_initialized[account] || cs.generation != accountGeneration[account]) return address(0);
+        return cs.signer;
     }
 
     /// The on-chain verdict for an intent right now (bit i = SPEND_VIOLATIONS[i]).

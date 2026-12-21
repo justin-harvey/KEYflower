@@ -461,7 +461,7 @@ const ownerWire = [];
   await rejects(() => relayDecisionBundle({ ...aBundle, pqApprovalAttestation: denyDoc.pqApprovalAttestation }, dopts), /header does not match/, "a header citing another PQ attestation: refused");
   await rejects(() => relayDecisionBundle(aBundle, { ...dopts, isRevoked: (fp) => fp === OWNER_FP }), /revoked/, "owner identity revoked in the CRL: refused");
   await rejects(() => relayDecisionBundle(aBundle, { ...dopts, now: (Number(aBundle.doc.deadline) + 1) * 1000 }), /expired|deadline/, "an expired owner decision: refused");
-  await rejects(() => relayDecisionBundle(aBundle, { ...dopts, ownerSigner: null }), /no ownerSignature and no ownerSigner/, "no owner EVM signature available: refused");
+  await rejects(() => relayDecisionBundle(aBundle, { ...dopts, ownerSigner: null }), /no ownerSignature and no coSigner or ownerSigner/, "no owner EVM signature available: refused");
   await rejects(() => relayDecisionBundle(aBundle, { ...dopts, ownerSigner: ethers.Wallet.createRandom() }), /BadOwnerSignature/, "a co-signer that is not the account's owner: the simulation catches BadOwnerSignature, nothing sent");
   const forged = signSpendApprovalLike(agentFlower, payReq.intentId);
   await rejects(() => relayDecisionBundle(forged, dopts), /expected/, "a decision signed by the agent's tunnel identity: refused");
@@ -515,6 +515,43 @@ const ownerWire = [];
   const bought = rcpt?.logs.map((l) => { try { return merchant.interface.parseLog(l); } catch { return null; } }).find((x) => x?.name === "Bought");
   check(ex?.status === "done" && ex.executed && bought && bought.args.buyer.toLowerCase() === A && bought.args.value === E(0.6) && bought.args.memo === memo,
     "relayer without a co-signer key: the device signature decides, and the approved CALL runs with the agent's calldata (merchant.buy(88) for 0.6 AVAX)");
+}
+
+// ===========================================================================
+section("6c. F4: the decision relayer uses a scoped co-signer, not an owner key");
+{
+  const coSigner = ethers.Wallet.createRandom();
+  await ownerModule("setDecisionCoSigner", [coSigner.address, [ethers.ZeroAddress], [E(0.04)]]);
+  const relayOpts = { sessionSigner: sessionKey, sender: relayer, chainId: CHAIN_ID.toString(), module: M, expectFingerprint: DESK_FP, mode: "relayer", policy, log: () => {}, error: () => {} };
+  const req = await tool("wallet_pay", { to: P[2], amount: E(0.03).toString(), reason: "co-signed: one-off courier" });
+  const big = await tool("wallet_pay", { to: P[2], amount: E(0.05).toString(), reason: "co-signed: over the co-signer allowance" });
+  check(req.decision === "needs-approval" && big.decision === "needs-approval", "two PAYs to a new payee: needs-approval");
+  const moved = await processWalletOutbox({ outbox: OUTBOX, ...relayOpts });
+  check(moved.length === 2 && moved.every((x) => x.status === "proposed"), "both become on-chain proposals");
+  const queue = (id) => {
+    const b = signSpendApprovalLike(ownerFlower, id);
+    const path = join(OUTBOX, DECISION_DIRS.queue, `cosign-${id.slice(2, 10)}.decision.json`);
+    writeFileSync(path, JSON.stringify(b, null, 2));
+    return { b, path };
+  };
+  const copts = { sender: relayer, coSigner, chainId: CHAIN_ID.toString(), module: M, expectOwnerFingerprint: OWNER_FP, expectAgentFingerprint: DESK_FP };
+  const bigBundle = signSpendApprovalLike(ownerFlower, big.intentId);
+  const nonceBefore = await provider.getTransactionCount(await relayer.getAddress());
+  await rejects(() => relayDecisionBundle(bigBundle, copts), /co-signer allowance .* cannot cover/, "0.05 over the 0.04 co-signer allowance: refused before gas, the owner must decide");
+  await rejects(() => relayDecisionBundle(bigBundle, { ...copts, coSigner: ethers.Wallet.createRandom() }), /no live co-signer/, "a key that is not the account's registered co-signer: refused before gas");
+  check((await provider.getTransactionCount(await relayer.getAddress())) === nonceBefore, "neither refusal sent a transaction");
+  const q = queue(req.intentId);
+  const before = await bal(P[2]);
+  const done = await processDecisionOutbox({ outbox: OUTBOX, ...copts, log: () => {}, error: () => {} });
+  const rec = await provider.getTransactionReceipt(done[0].decideTxHash);
+  check(done.length === 1 && done[0].status === "done" && existsSync(join(OUTBOX, DECISION_DIRS.done, basename(q.path))), "decision relayer (CO_SIGNER_KEY, no owner key): the owner's PQ APPROVE lands, bundle -> decisions/done");
+  check((await bal(P[2])) - before === E(0.03) && await mod.coSignerAllowance(A, ethers.ZeroAddress) === E(0.01), "the payee gets 0.03 AVAX; co-signer allowance 0.04 -> 0.01");
+  check(rec.logs.some((l) => { try { return mod.interface.parseLog(l)?.name === "ProposalDecidedByCoSigner"; } catch { return false; } }), "the decision is recorded as ProposalDecidedByCoSigner");
+  // The owner denies the big one with their PQ key; the co-signer may always relay a DENY.
+  writeFileSync(join(OUTBOX, DECISION_DIRS.queue, `cosign-${big.intentId.slice(2, 10)}.decision.json`), JSON.stringify(signSpendApprovalLike(ownerFlower, big.intentId, "DENY"), null, 2));
+  const d2 = await processDecisionOutbox({ outbox: OUTBOX, ...copts, log: () => {}, error: () => {} });
+  check(d2.length === 1 && d2[0].status === "done" && (await mod.getProposal(A, big.intentId)).status === 3n && await mod.coSignerAllowance(A, ethers.ZeroAddress) === E(0.01),
+    "the co-signer relays the owner's PQ DENY for the big one: Rejected, allowance untouched");
 }
 
 // ===========================================================================
