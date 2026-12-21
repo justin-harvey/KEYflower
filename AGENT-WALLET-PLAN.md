@@ -1,6 +1,6 @@
 # KEYflower Agent Wallet: spend-limited agents (milestone plan)
 
-_Status: M0 complete (2026-12-20); ready for M1._
+_Status: M0 and M1 complete (2026-12-20); ready for M2._
 
 ## The idea in one line
 
@@ -59,9 +59,17 @@ Each milestone is one PR with its own tests, kept green alongside `npm test`, `t
 - Actions: `PAY` (native coin), `TRANSFER` (ERC-20, e.g. a stablecoin), `CALL` (allowlisted contract + function selector, with a calldata hash).
 - Policy schema: per-asset per-tx cap, per-window cap, payee allowlist, call allowlist, expiry, mandatory reason.
 - **Done when:** vectors are pinned from ethers, preflight refuses every out-of-policy case, and the tests are in `npm test`.
+- **Shipped (2026-12-20):** `agent/wallet.mjs` (export `./agent/wallet`), `test/wallet-agent.mjs` (126 checks, `npm run test:wallet`, in `npm test` §1). What M2 must mirror exactly:
+  - **EIP-712:** domain `KEYflower Spend Module` / `1` / chainId / module; struct `SpendIntent(address account,address agent,uint8 action,address asset,address to,uint256 amount,bytes4 selector,bytes32 dataHash,bytes32 pqAttestation,uint64 nonce,uint64 deadline)`. `account` is in the struct because one module instance serves many smart accounts.
+  - **Shapes:** `PAY` = native asset, payee, amount > 0, no calldata. `TRANSFER` = ERC-20 asset, payee, amount > 0, executes `transfer(to, amount)`. `CALL` = native value only, target, `selector` = first 4 bytes of calldata, `dataHash` = keccak256(calldata), calldata at most 8 KiB.
+  - **Execution:** ERC-7579 `execute(bytes32(0), abi.encodePacked(target, value, callData))` (single call, default exec type); helpers `executionCall`, `erc7579SingleExecution`, `encodeErc7579ExecuteCalldata`.
+  - **Never agent-callable** (refused in intents and in policies): `approve`, `increaseAllowance`, `setApprovalForAll`, EIP-2612 `permit`, `transferFrom`; any call to the smart account or the module itself; a `CALL` to a budgeted token (must use `TRANSFER`, so caps can't be bypassed).
+  - **Policy verdicts:** `allow` (execute now), `needs-approval` (only approvable violations: `OVER_PER_TX`, `OVER_WINDOW`, `PAYEE_NOT_ALLOWED`, `CALL_VALUE_OVER_MAX`, which become owner proposals), `refuse` (any hard violation: chain/module/account/agent mismatch, session expired, deadline passed or beyond the TTL / session, missing reason, unbudgeted asset, call not allowlisted, nonce mismatch).
+  - **Windows:** fixed and aligned, window index = `floor(t / windowSeconds)`. Cheap to mirror exactly on-chain; the documented worst case is 2 × `perWindow` across one window boundary.
+  - **Policy id:** `spendPolicyHash` = keccak256(canonical(normalized policy)) for the module to commit to.
 
 ### M2: `KeyflowerSpendModule.sol` (ERC-4337 / ERC-7579 on-chain enforcement)
-- An ERC-7579 validator + executor module (compatible with ERC-4337 `EntryPoint` v0.7) that enforces the M1 policy per smart account and per agent session: PQ fingerprint binding, caps, rolling windows, allowlists, sequential nonces, deadlines, and write-once proposals (lesson from the gateway).
+- An ERC-7579 validator + executor module (compatible with ERC-4337 `EntryPoint` v0.7) that enforces the M1 policy per smart account and per agent session: PQ fingerprint binding, caps, fixed aligned windows (M1 semantics), allowlists, sequential nonces, deadlines, and write-once proposals (lesson from the gateway).
 - Over-limit → proposal → owner approval (direct owner tx or ERC-1271 / EIP-712 owner signature) → execute via the smart account.
 - Fail closed: suspend agent, revoke PQ fingerprint, pause account policy, or uninstall module (`onUninstall`).
 - **Done when:** end-to-end tests against a real ERC-4337 `EntryPoint` + ERC-7579 smart account on a local chain cover in-limit UserOp execution, budget exhaustion, replay, cross-account/cross-agent isolation, revocation mid-flight, uninstall cleanup, and tampered bundles.

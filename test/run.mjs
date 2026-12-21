@@ -64,7 +64,7 @@ section("0. Crypto agility (algorithm names only in src/suite.mjs)");
 // ---------------------------------------------------------------------------
 
 section("1. Library, ratchet & living-flower self-tests, known-answer vectors (CRYPTO.md §6)");
-for (const f of ["keyflower.mjs", "ratchet.mjs", "living.mjs", "storage.mjs", "migration.mjs", "garden.mjs", "src/hwkey.mjs", "test/kat.mjs", "test/intent-core.mjs", "test/erc3643-agent.mjs"]) {
+for (const f of ["keyflower.mjs", "ratchet.mjs", "living.mjs", "storage.mjs", "migration.mjs", "garden.mjs", "src/hwkey.mjs", "test/kat.mjs", "test/intent-core.mjs", "test/wallet-agent.mjs", "test/erc3643-agent.mjs"]) {
   const r = spawnSync(process.execPath, [join(ROOT, f)], { encoding: "utf8" });
   check(r.status === 0, `${f} exits clean`);
   if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));

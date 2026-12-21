@@ -1,0 +1,284 @@
+// KEYflower Agent Wallet M1 — spend intents + local spend policy (`npm run test:wallet`).
+//
+// Zero-dependency. Pinned EIP-712 / ABI vectors below were produced
+// independently with ethers v6 (`TypedDataEncoder`, `Interface`,
+// `solidityPacked`) and must never be regenerated from this module's output.
+
+import { plant, identityFingerprint } from "../keyflower.mjs";
+import { suite as getSuite, CURRENT } from "../src/suite.mjs";
+import { pqDocMessage, verifyPqDocument, ZERO_ADDRESS, ZERO_BYTES32 } from "../agent/intent-core.mjs";
+import { verifyAgentIntent } from "../agent/erc3643.mjs";
+import {
+  SPEND_KIND,
+  SPEND_PURPOSE,
+  POLICY_KIND,
+  NATIVE_ASSET,
+  ZERO_SELECTOR,
+  SPEND_TYPE_STRING,
+  SPEND_TYPEHASH,
+  ERC7579_MODE_SINGLE_DEFAULT,
+  SPEND_ACTIONS,
+  spendActionByName,
+  normalizeSpendFields,
+  chargeOf,
+  executionCall,
+  erc7579SingleExecution,
+  encodeErc7579ExecuteCalldata,
+  spendDomainSeparator,
+  spendStructHash,
+  spendDigest,
+  spendTypedData,
+  signSpendIntent,
+  verifySpendIntent,
+  normalizeSpendPolicy,
+  spendPolicyHash,
+  spentInWindow,
+  evaluateSpend,
+  preflightSpend,
+} from "../agent/wallet.mjs";
+
+let pass = 0, fail = 0;
+const check = (cond, msg) => {
+  console.log(`  ${cond ? "✓" : "✗"} ${msg}`);
+  if (cond) pass++; else { fail++; process.exitCode = 1; }
+};
+const section = (t) => console.log(`\n${t}`);
+const throws = (fn, re, msg) => {
+  try { fn(); check(false, `${msg} (did not throw)`); }
+  catch (e) { check(re.test(e.message), `${msg}${re.test(e.message) ? "" : ` (got: ${e.message})`}`); }
+};
+
+const A = (n) => `0x${String(n).repeat(40)}`;
+const ATT = `0x${"ab".repeat(32)}`;
+const CALL_DATA = "0xbb5f44e30000000000000000000000009999999999999999999999999999999999999999000000000000000000000000000000000000000000000000000000000000303900000000000000000000000000000000000000000000000000000000000000600000000000000000000000000000000000000000000000000000000000000004deadbeef00000000000000000000000000000000000000000000000000000000";
+
+const base = { chainId: "43113", module: A(1), account: A(2), agent: A(3) };
+const PAY = { ...base, action: "PAY", to: A(4), amount: "1000000000000000000", nonce: 0, deadline: 1900000000 };
+const TRANSFER = { ...base, action: "TRANSFER", asset: A(5), to: A(4), amount: "25000000", nonce: 1, deadline: 1900000000 };
+const CALL = { ...base, action: "CALL", to: A(6), amount: "5", data: CALL_DATA, nonce: 2, deadline: 1900000000 };
+
+// ---------------------------------------------------------------------------
+section("1. SpendIntent EIP-712 vectors (independent: ethers v6)");
+{
+  check(SPEND_TYPE_STRING === "SpendIntent(address account,address agent,uint8 action,address asset,address to,uint256 amount,bytes4 selector,bytes32 dataHash,bytes32 pqAttestation,uint64 nonce,uint64 deadline)", "SpendIntent type string is the M2 Solidity struct");
+  check(SPEND_TYPEHASH === "0x5bb8e530cd782c92d4d08661a7a0f597a105b8d19b19894765554053c5ee51b7", "SPEND_TYPEHASH matches ethers v6");
+  check(spendDomainSeparator(base) === "0x7b2ede0a3772de493346039954fc7c5d5de403ffb6711a38755d236680e2da48", "spend module domain separator matches ethers v6");
+  check(spendStructHash(PAY, ATT) === "0x3b867f7ca175113283a2988fef85bf04669d8a954d74e29ca6e8645bbe440f26", "PAY struct hash matches ethers v6");
+  check(spendDigest(PAY, ATT) === "0x14b6c8acee6b8ae439ebbb7e059c14c0071b9593beb0f40aff7fc341c87d7c4f", "PAY digest (intent id) matches ethers v6");
+  check(spendStructHash(TRANSFER, ATT) === "0xfb48b36834b096640c417a07e8af485341a7aad0f2d20e89dbb322b818dbe873", "TRANSFER struct hash matches ethers v6");
+  check(spendDigest(TRANSFER, ATT) === "0xe24cb18a7baaab7187a04506406a63ef215c3784fac583bc42f6a2678eaacd2a", "TRANSFER digest matches ethers v6");
+  check(normalizeSpendFields(CALL).dataHash === "0xa6c0401f15b122479b7194a688e23d54a1d84a418dbab6f4d00b40e16b3fe85d", "CALL dataHash = keccak256(calldata) matches ethers v6");
+  check(normalizeSpendFields(CALL).selector === "0xbb5f44e3", "CALL selector derived from calldata");
+  check(spendStructHash(CALL, ATT) === "0x3f2ae7c1e2f16d19c8db6e88a110a7d0499895f88108c074f33f75218b215001", "CALL struct hash matches ethers v6");
+  check(spendDigest(CALL, ATT) === "0x2c1372288c55536c21e2dcc64329185dbe0f8cbd15026331f882e3e967b40f09", "CALL digest matches ethers v6");
+  const td = spendTypedData(CALL, ATT);
+  check(td.primaryType === "SpendIntent" && td.types.SpendIntent.length === 11 && td.message.action === 2 && td.domain.verifyingContract === A(1), "spendTypedData builds the ethers / viem shape");
+  check(spendDigest({ ...PAY, chainId: "43114" }, ATT) !== spendDigest(PAY, ATT), "digest binds chainId");
+  check(spendDigest({ ...PAY, account: A(7) }, ATT) !== spendDigest(PAY, ATT), "digest binds the smart account (singleton module isolation)");
+  check(spendDigest({ ...PAY, agent: A(7) }, ATT) !== spendDigest(PAY, ATT), "digest binds the agent session key");
+  check(spendDigest(PAY, `0x${"cd".repeat(32)}`) !== spendDigest(PAY, ATT), "digest binds pqAttestation");
+  check(SPEND_ACTIONS.map((a) => `${a.id}:${a.name}`).join(",") === "0:PAY,1:TRANSFER,2:CALL", "SpendAction enum order is PAY, TRANSFER, CALL");
+  check(spendActionByName("transfer").id === 1 && spendActionByName(2).name === "CALL", "spendActionByName accepts names and ids");
+  throws(() => spendActionByName("SWAP"), /unknown spend action/, "SWAP is not a v1 action (M6 deferred)");
+}
+
+// ---------------------------------------------------------------------------
+section("2. ERC-7579 execution encoding (independent: ethers v6)");
+{
+  const pay = executionCall(PAY);
+  const tr = executionCall(TRANSFER);
+  const call = executionCall(CALL);
+  check(pay.target === A(4) && pay.value === "1000000000000000000" && pay.data === "0x", "PAY executes as a plain value transfer to the payee");
+  check(tr.target === A(5) && tr.value === "0" && tr.data === "0xa9059cbb000000000000000000000000444444444444444444444444444444444444444400000000000000000000000000000000000000000000000000000000017d7840", "TRANSFER executes ERC-20 transfer(to, amount), matches ethers v6");
+  check(call.target === A(6) && call.value === "5" && call.data === CALL_DATA, "CALL executes the bound calldata with its value");
+  check(erc7579SingleExecution(pay) === "0x44444444444444444444444444444444444444440000000000000000000000000000000000000000000000000de0b6b3a7640000", "ERC-7579 packed single execution (PAY) matches ethers solidityPacked");
+  check(erc7579SingleExecution(tr) === "0x55555555555555555555555555555555555555550000000000000000000000000000000000000000000000000000000000000000a9059cbb000000000000000000000000444444444444444444444444444444444444444400000000000000000000000000000000000000000000000000000000017d7840", "ERC-7579 packed single execution (TRANSFER) matches ethers solidityPacked");
+  check(ERC7579_MODE_SINGLE_DEFAULT === ZERO_BYTES32, "ERC-7579 single/default mode is bytes32(0)");
+  check(encodeErc7579ExecuteCalldata(pay) === "0xe9ae5c5300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000040000000000000000000000000000000000000000000000000000000000000003444444444444444444444444444444444444444440000000000000000000000000000000000000000000000000de0b6b3a7640000000000000000000000000000", "execute(bytes32,bytes) calldata (PAY) matches ethers v6");
+  check(encodeErc7579ExecuteCalldata(tr) === "0xe9ae5c5300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000040000000000000000000000000000000000000000000000000000000000000007855555555555555555555555555555555555555550000000000000000000000000000000000000000000000000000000000000000a9059cbb000000000000000000000000444444444444444444444444444444444444444400000000000000000000000000000000000000000000000000000000017d78400000000000000000", "execute(bytes32,bytes) calldata (TRANSFER) matches ethers v6");
+  check(encodeErc7579ExecuteCalldata(call) === "0xe9ae5c530000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000d866666666666666666666666666666666666666660000000000000000000000000000000000000000000000000000000000000005bb5f44e30000000000000000000000009999999999999999999999999999999999999999000000000000000000000000000000000000000000000000000000000000303900000000000000000000000000000000000000000000000000000000000000600000000000000000000000000000000000000000000000000000000000000004deadbeef000000000000000000000000000000000000000000000000000000000000000000000000", "execute(bytes32,bytes) calldata (CALL) matches ethers v6");
+  const c1 = chargeOf(TRANSFER), c2 = chargeOf(CALL);
+  check(c1.asset === A(5) && c1.amount === "25000000" && c2.asset === NATIVE_ASSET && c2.amount === "5", "chargeOf: TRANSFER charges the token, CALL charges native value");
+}
+
+// ---------------------------------------------------------------------------
+section("3. Spend intent shape checks (fail before signing)");
+{
+  const p = normalizeSpendFields({ ...PAY, asset: "native" });
+  check(p.asset === ZERO_ADDRESS && p.selector === ZERO_SELECTOR && p.dataHash === ZERO_BYTES32 && p.data === "0x", "PAY normalizes to native asset, zero selector / dataHash / data");
+  check(normalizeSpendFields({ ...PAY, to: `0x${"C".repeat(40)}` }).to === A("c"), "addresses are lowercased");
+  throws(() => normalizeSpendFields({ ...PAY, asset: A(5) }), /native/, "PAY refuses an ERC-20 asset");
+  throws(() => normalizeSpendFields({ ...PAY, amount: "0" }), /non-zero amount/, "PAY refuses a zero amount");
+  throws(() => normalizeSpendFields({ ...PAY, data: "0xdeadbeef" }), /calldata/, "PAY refuses calldata");
+  throws(() => normalizeSpendFields({ ...PAY, selector: "0xdeadbeef" }), /selector/, "PAY refuses a selector");
+  throws(() => normalizeSpendFields({ ...TRANSFER, asset: "native" }), /non-zero ERC-20/, "TRANSFER refuses the native asset");
+  throws(() => normalizeSpendFields({ ...TRANSFER, to: A(5) }), /own contract/, "TRANSFER refuses sending a token to itself");
+  throws(() => normalizeSpendFields({ ...CALL, data: "0x" }), /at least 4 bytes/, "CALL refuses empty calldata");
+  throws(() => normalizeSpendFields({ ...CALL, asset: A(5) }), /native value/, "CALL refuses an ERC-20 asset");
+  throws(() => normalizeSpendFields({ ...CALL, selector: "0x12345678" }), /selector does not match/, "CALL refuses a selector that disagrees with calldata");
+  throws(() => normalizeSpendFields({ ...CALL, dataHash: `0x${"11".repeat(32)}` }), /dataHash does not match/, "CALL refuses a dataHash that disagrees with calldata");
+  throws(() => normalizeSpendFields({ ...CALL, data: `0x095ea7b3${"00".repeat(64)}` }), /approve/, "CALL never allows approve()");
+  throws(() => normalizeSpendFields({ ...CALL, data: `0xa22cb465${"00".repeat(64)}` }), /setApprovalForAll/, "CALL never allows setApprovalForAll()");
+  throws(() => normalizeSpendFields({ ...CALL, data: `0x23b872dd${"00".repeat(96)}` }), /transferFrom/, "CALL never allows transferFrom()");
+  throws(() => normalizeSpendFields({ ...CALL, data: `0x${"ab".repeat(8 * 1024 + 1)}` }), /exceeds/, "CALL calldata is size-bounded");
+  throws(() => normalizeSpendFields({ ...PAY, to: A(2) }), /smart account or the spend module/, "no action may target the smart account itself");
+  throws(() => normalizeSpendFields({ ...CALL, to: A(1) }), /smart account or the spend module/, "no action may target the spend module (no self-uninstall)");
+  throws(() => normalizeSpendFields({ ...PAY, agent: A(2) }), /agent session key must differ/, "agent session key may not be the account");
+  throws(() => normalizeSpendFields({ ...PAY, chainId: "0" }), /chainId/, "zero chainId refused");
+  throws(() => normalizeSpendFields({ ...PAY, deadline: 0 }), /deadline/, "zero deadline refused");
+  throws(() => normalizeSpendFields({ ...PAY, nonce: "18446744073709551616" }), /out of range/, "nonce is uint64");
+  throws(() => normalizeSpendFields({ ...PAY, memo: "hi" }), /unknown field "memo"/, "unknown fields refused");
+}
+
+// ---------------------------------------------------------------------------
+section("4. ML-DSA-87 spend intent documents (19th domain keyflower/v2/agent-spend)");
+const flower = plant({ label: "wallet-agent" });
+const FP = identityFingerprint(flower);
+const NOW = 1_800_000_000_000;
+const NOW_S = NOW / 1000;
+const live = (f) => ({ ...f, deadline: NOW_S + 600 });
+{
+  const s = getSuite(CURRENT);
+  check(pqDocMessage(s, SPEND_PURPOSE, {}).toString("utf8").startsWith("keyflower/v2/agent-spend\n"), "spend docs sign under keyflower/v2/agent-spend\\n");
+  check(SPEND_KIND === "keyflower/agent-spend/v1", "spend doc kind is keyflower/agent-spend/v1");
+  throws(() => signSpendIntent(flower, live(PAY), { now: NOW }), /non-empty reason/, "signing refuses a missing reason");
+  throws(() => signSpendIntent(flower, live(PAY), { reason: "   ", now: NOW }), /non-empty reason/, "signing refuses a blank reason");
+
+  const signed = signSpendIntent(flower, live(CALL), { reason: "Top up the API credit vault for this month", now: NOW });
+  check(signed.fingerprint === FP && signed.doc.kind === SPEND_KIND && signed.doc.dataHash === normalizeSpendFields(CALL).dataHash, "signSpendIntent returns doc, fingerprint and derived dataHash");
+  check(signed.digest === spendDigest(live(CALL), signed.pqAttestation), "signed digest commits to the doc's pqAttestation");
+  check(signed.call.target === A(6) && signed.call.data === CALL_DATA, "signed result carries the execution call");
+
+  const v = verifySpendIntent(signed.doc, { expectFingerprint: FP, expectChainId: 43113, expectModule: A(1), expectAccount: A(2), expectAgent: A(3), requireUnexpired: true, now: NOW });
+  check(v.valid && v.digest === signed.digest && v.pqAttestation === signed.pqAttestation && v.action.name === "CALL", "verifySpendIntent round-trips with every pin");
+  check(verifySpendIntent(JSON.stringify(signed.doc)).valid, "verifySpendIntent accepts the JSON wire form");
+
+  const tamper = (patch) => ({ ...signed.doc, ...patch });
+  throws(() => verifySpendIntent(tamper({ amount: "6" })), /invalid/, "tampered amount breaks the PQ signature");
+  throws(() => verifySpendIntent(tamper({ to: A(7) })), /invalid/, "tampered target breaks the PQ signature");
+  throws(() => verifySpendIntent(tamper({ data: `${CALL_DATA.slice(0, -2)}ff` })), /dataHash does not match|canonical/, "tampered calldata is caught by the dataHash binding");
+  throws(() => verifySpendIntent(tamper({ selector: "0xBB5F44E3" })), /canonical/, "non-canonical hex encoding (uppercase selector) rejected");
+  throws(() => verifySpendIntent(tamper({ extra: 1 })), /unknown field "extra"/, "unknown doc field rejected");
+  throws(() => verifySpendIntent(tamper({ kind: "keyflower/erc3643-intent/v1" })), /unexpected spend intent kind/, "wrong kind rejected");
+  throws(() => verifySpendIntent(signed.doc, { isRevoked: (fp) => fp === FP }), /revoked/, "revoked agent rejected");
+  throws(() => verifySpendIntent(signed.doc, { expectFingerprint: identityFingerprint(plant()) }), /expected/, "wrong pinned agent fingerprint rejected");
+  throws(() => verifySpendIntent(signed.doc, { expectAccount: A(7) }), /account/, "wrong account pin rejected");
+  throws(() => verifySpendIntent(signed.doc, { expectAgent: A(7) }), /agent/, "wrong agent pin rejected");
+  throws(() => verifySpendIntent(signed.doc, { expectModule: A(7) }), /module/, "wrong module pin rejected");
+  throws(() => verifySpendIntent(signed.doc, { expectChainId: 43114 }), /chain/, "wrong chain pin rejected");
+  throws(() => verifySpendIntent(signed.doc, { requireUnexpired: true, now: NOW + 601_000 }), /deadline .* has passed/, "expired intent rejected when requireUnexpired");
+
+  // Domain separation: the same doc does not verify under any other purpose,
+  // and an ERC-3643 intent verifier refuses a spend doc outright.
+  throws(() => verifyPqDocument(signed.doc, {
+    kind: SPEND_KIND, purpose: "erc3643-intent",
+    bodyKeys: Object.keys(signed.doc).filter((k) => k !== "sig"),
+    normalizeFields: (b) => { const { v: _v, kind: _k, identity: _i, issuedAt: _t, reason: _r, evidence: _e, ...f } = b; return normalizeSpendFields(f); },
+  }), /invalid/, "spend signature does not verify under the erc3643-intent domain");
+  throws(() => verifyAgentIntent(signed.doc), /unknown field|unexpected/, "ERC-3643 verifier refuses a spend doc");
+
+  // A blank reason cannot be smuggled in by re-signing the body directly.
+  const blank = signSpendIntent(flower, live(PAY), { reason: "x", now: NOW });
+  throws(() => verifySpendIntent({ ...blank.doc, reason: "" }), /invalid|reason/, "verify refuses a doc with an empty reason");
+}
+
+// ---------------------------------------------------------------------------
+section("5. Spend policy schema (owner-authored)");
+const POLICY = {
+  kind: POLICY_KIND,
+  ...base,
+  expiresAt: NOW_S + 30 * 24 * 3600,
+  assets: [
+    { asset: "native", perTx: "1000000000000000000", perWindow: "2000000000000000000", windowSeconds: 86400, label: "AVAX" },
+    { asset: A(5), perTx: "50000000", perWindow: "100000000", windowSeconds: 86400, label: "USDC (Fuji)" },
+  ],
+  payees: [A(4), A(8)],
+  calls: [{ target: A(6), selector: "0xbb5f44e3", maxValue: "10", label: "router.swapExact" }],
+};
+{
+  const n = normalizeSpendPolicy(POLICY);
+  check(n.assets[0].asset === NATIVE_ASSET && n.maxIntentTtlSeconds === "3600" && n.calls[0].maxValue === "10", "policy normalizes (native asset, default TTL, call maxValue)");
+  check(spendPolicyHash(POLICY) === spendPolicyHash(n) && /^0x[0-9a-f]{64}$/.test(spendPolicyHash(POLICY)), "spendPolicyHash is stable across normalization");
+  check(spendPolicyHash({ ...POLICY, payees: [A(4)] }) !== spendPolicyHash(POLICY), "spendPolicyHash changes when the policy changes");
+  const bad = (patch, re, msg) => throws(() => normalizeSpendPolicy({ ...POLICY, ...patch }), re, msg);
+  bad({ kind: "nope" }, /kind/, "wrong policy kind refused");
+  bad({ extra: true }, /unknown field "extra"/, "unknown policy field refused");
+  bad({ assets: [] }, /1\.\.16 assets/, "policy needs at least one asset");
+  bad({ assets: [POLICY.assets[0], POLICY.assets[0]] }, /twice/, "duplicate asset refused");
+  bad({ assets: [{ ...POLICY.assets[0], perTx: "3000000000000000000" }] }, /perTx may not exceed perWindow/, "perTx above perWindow refused");
+  bad({ assets: [{ ...POLICY.assets[0], perTx: "0" }] }, /perTx must be non-zero/, "zero perTx refused");
+  bad({ assets: [{ ...POLICY.assets[0], windowSeconds: 30 }] }, /windowSeconds/, "too-short window refused");
+  bad({ assets: [{ ...POLICY.assets[0], asset: A(2) }] }, /account or module/, "budgeting the account itself refused");
+  bad({ payees: [A(2)] }, /account or the module/, "account as payee refused");
+  bad({ payees: [A(4), A(4)] }, /twice/, "duplicate payee refused");
+  bad({ calls: [{ target: A(5), selector: "0xa9059cbb" }] }, /budgeted asset; use TRANSFER/, "CALL on a budgeted token refused (no budget bypass)");
+  bad({ calls: [{ target: A(9), selector: "0x095ea7b3" }] }, /grants spending power/, "allowlisting approve() refused");
+  bad({ calls: [{ target: A(1), selector: "0xbb5f44e3" }] }, /account or the module/, "allowlisting a call to the module refused");
+  bad({ calls: [{ target: A(6), selector: "0x00000000" }] }, /selector must be non-zero/, "zero selector refused");
+  bad({ maxIntentTtlSeconds: 0 }, /maxIntentTtlSeconds/, "zero intent TTL refused");
+  bad({ expiresAt: 0 }, /expiresAt/, "zero session expiry refused");
+}
+
+// ---------------------------------------------------------------------------
+section("6. Local spend preflight (allow / needs-approval / refuse)");
+{
+  const ev = (fields, opts = {}) => evaluateSpend(fields, POLICY, { reason: "pay the invoice", now: NOW, ...opts });
+  const codes = (v) => v.violations.map((x) => x.code).sort().join(",");
+
+  const ok = ev(live(PAY));
+  check(ok.decision === "allow" && ok.violations.length === 0 && ok.budget.remaining === "2000000000000000000", "in-limit PAY to a listed payee is allowed");
+  check(ev(live(TRANSFER)).decision === "allow", "in-limit TRANSFER of the budgeted stablecoin is allowed");
+  check(ev(live(CALL)).decision === "allow", "allowlisted CALL with value under its max is allowed");
+  check(preflightSpend(live(PAY), POLICY, { reason: "ok", now: NOW }).decision === "allow", "preflightSpend returns the verdict when allowed");
+
+  // approvable (owner proposal) cases
+  const overTx = ev({ ...live(PAY), amount: "1500000000000000000" });
+  check(overTx.decision === "needs-approval" && codes(overTx) === "OVER_PER_TX", "over the per-tx cap needs owner approval");
+  const spent = [
+    { asset: "native", amount: "900000000000000000", at: NOW_S - 60 },
+    { asset: "native", amount: "900000000000000000", at: NOW_S - 120 },
+  ];
+  const overWin = ev(live(PAY), { spent });
+  check(overWin.decision === "needs-approval" && codes(overWin) === "OVER_WINDOW" && overWin.budget.spent === "1800000000000000000", "over the window cap (with earlier spends) needs owner approval");
+  const yesterday = [{ asset: "native", amount: "1900000000000000000", at: NOW_S - 86400 }];
+  check(ev(live(PAY), { spent: yesterday }).decision === "allow", "spends from the previous aligned window do not count");
+  check(ev(live(PAY), { spent: [{ asset: A(5), amount: "99999999", at: NOW_S }] }).decision === "allow", "spends of another asset do not count");
+  check(spentInWindow(spent, "native", 86400, NOW_S) === 1800000000000000000n, "spentInWindow sums the current aligned window");
+  const newPayee = ev({ ...live(TRANSFER), to: A(9) });
+  check(newPayee.decision === "needs-approval" && codes(newPayee) === "PAYEE_NOT_ALLOWED", "a new payee needs owner approval");
+  const callValue = ev({ ...live(CALL), amount: "11" });
+  check(callValue.decision === "needs-approval" && codes(callValue) === "CALL_VALUE_OVER_MAX", "call value over its max needs owner approval");
+  check(ev({ ...live(PAY), to: A(9), amount: "1500000000000000000" }).decision === "needs-approval", "several approvable violations stay needs-approval");
+
+  // hard refusals
+  const refuse = (fields, opts, code, msg) => {
+    const v = ev(fields, opts);
+    check(v.decision === "refuse" && v.violations.some((x) => x.code === code && !x.approvable), `${msg} → refuse (${code})`);
+  };
+  refuse(live(PAY), { reason: "" }, "REASON_REQUIRED", "missing reason");
+  refuse({ ...live(PAY), account: A(7) }, {}, "ACCOUNT_MISMATCH", "intent for another smart account");
+  refuse({ ...live(PAY), agent: A(7) }, {}, "AGENT_MISMATCH", "intent from another agent session");
+  refuse({ ...live(PAY), module: A(7) }, {}, "MODULE_MISMATCH", "intent for another module");
+  refuse({ ...live(PAY), chainId: 43114 }, {}, "CHAINID_MISMATCH", "intent for another chain");
+  refuse(live(PAY), { now: (POLICY.expiresAt + 1) * 1000 }, "SESSION_EXPIRED", "expired agent session");
+  refuse({ ...live(PAY), deadline: NOW_S - 1 }, {}, "DEADLINE_PASSED", "past intent deadline");
+  refuse({ ...live(PAY), deadline: NOW_S + 3601 }, {}, "DEADLINE_TOO_FAR", "intent deadline beyond the TTL");
+  refuse({ ...live(TRANSFER), asset: A(9) }, {}, "ASSET_NOT_ALLOWED", "unbudgeted token");
+  refuse({ ...live(CALL), to: A(9) }, {}, "CALL_NOT_ALLOWED", "call target not on the allowlist");
+  refuse({ ...live(CALL), data: `0x12345678${"00".repeat(32)}` }, {}, "CALL_NOT_ALLOWED", "call selector not on the allowlist");
+  refuse(live(PAY), { expectNonce: 5 }, "NONCE_MISMATCH", "out-of-order nonce");
+  const mixed = ev({ ...live(PAY), amount: "1500000000000000000" }, { reason: "" });
+  check(mixed.decision === "refuse", "a hard violation wins over approvable ones");
+
+  const noNative = { ...POLICY, assets: [POLICY.assets[1]] };
+  check(evaluateSpend(live(CALL), noNative, { reason: "r", now: NOW }).violations.some((x) => x.code === "ASSET_NOT_ALLOWED"), "CALL value needs a native budget");
+  check(evaluateSpend({ ...live(CALL), amount: "0" }, noNative, { reason: "r", now: NOW }).decision === "allow", "zero-value CALL needs no native budget");
+
+  try { preflightSpend({ ...live(PAY), amount: "1500000000000000000" }, POLICY, { reason: "r", now: NOW }); check(false, "preflightSpend throws on needs-approval"); }
+  catch (e) { check(/needs owner approval/.test(e.message) && e.verdict?.decision === "needs-approval", "preflightSpend throws on needs-approval and carries the verdict"); }
+  throws(() => preflightSpend({ ...live(PAY), agent: A(7) }, POLICY, { reason: "r", now: NOW }), /refused: AGENT_MISMATCH/, "preflightSpend throws on refuse");
+  throws(() => evaluateSpend(live(PAY), POLICY, { reason: "r", now: NOW, spent: [{ asset: "native", amount: "-1", at: NOW_S }] }), /amount/, "malformed ledger entries are rejected, not ignored");
+}
+
+console.log(`\nwallet-agent: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

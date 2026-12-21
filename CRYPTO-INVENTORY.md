@@ -65,7 +65,7 @@ mode or with `KEYFLOWER_REQUIRE_CNSA2=1`, suite **v1** is **refused everywhere**
 
 ## 3. Complete Domain-Separation Registry
 
-### 3.1 Signature Domains (ML-DSA-87, Suite v2 — 18 Disjoint Contexts)
+### 3.1 Signature Domains (ML-DSA-87, Suite v2 — 19 Disjoint Contexts)
 
 Every ML-DSA-87 signature signs `UTF-8("<prefix>\n" + <payload>)` (or `<prefix>\n || <fixed binary fields>` for Avalanche L1 on-chain precompile auth). No prefix can
 collide with another.
@@ -90,6 +90,7 @@ collide with another.
 | `keyflower/v2/erc3643-approval\n` | `canonical(body)` | `agent/erc3643.mjs` | ERC-3643 guardian PQ approval / veto document (`kf erc3643 approve`, `ERC3643-AGENT.md`) |
 | `keyflower/v2/erc3643-l1-intent\n` | `intentId (32B) \|\| operator (20B) \|\| pqFp (16B)` | `agent/erc3643.mjs` | Avalanche L1 on-chain ML-DSA-87 operator intent auth (`submitPq`/`submitWithPq`, `contracts/AVALANCHE-L1-MLDSA87.md`) |
 | `keyflower/v2/erc3643-l1-approval\n` | `approvalDigest (32B) \|\| guardian (20B) \|\| pqFp (16B)` | `agent/erc3643.mjs` | Avalanche L1 on-chain ML-DSA-87 guardian approval/veto auth (`approveByPqSig`/`approveBySigWithPq`, `contracts/AVALANCHE-L1-MLDSA87.md`) |
+| `keyflower/v2/agent-spend\n` | `canonical(body)` | `agent/wallet.mjs` | Agent Wallet spend intent document (`PAY`/`TRANSFER`/`CALL`, kind `keyflower/agent-spend/v1`, committed on-chain as `pqAttestation` in the EIP-712 `SpendIntent`, `AGENT-WALLET-PLAN.md`) |
 
 ### 3.2 HKDF Info & Salt Domains
 

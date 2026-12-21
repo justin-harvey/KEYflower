@@ -319,7 +319,7 @@ the file (it is a file — it can be copied):
   *are* used — ML-KEM for online pairing (`handshake.mjs`) and the self-healing
   root ratchet (`ratchet.mjs`), and ML-DSA for signing pollen, prekey bundles,
   identity/CRL artifacts, handshake phases, releases, and ERC-3643 agent intents/approvals
-  (18 disjoint domains in suite v2) — they are standardized post-quantum lattice algorithms (FIPS 203
+  (19 disjoint domains in suite v2) — they are standardized post-quantum lattice algorithms (FIPS 203
   ML-KEM-1024 and FIPS 204 ML-DSA-87), never RSA or classical ECC/DH.
 
 The optional **X25519 + ML-KEM hybrid** (`kf chat start --hybrid`) concatenates
