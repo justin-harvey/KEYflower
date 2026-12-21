@@ -32,6 +32,7 @@ import * as W from "../../agent/wallet.mjs";
 import { createWalletDesk, OUTBOX_DIRS, DECISION_DIRS, DECISION_BUNDLE_KIND } from "../../agent/wallet-mcp.mjs";
 import { signOwnerDecision, verifyApprovalRequest, mcpClientFromStreams } from "../../agent/wallet-owner.mjs";
 import { createSpendModuleReader } from "../../agent/wallet-chain.mjs";
+import { runWalletAudit, WALLET_EVENTS } from "../../agent/wallet-audit.mjs";
 import { createMcpPolicy, POLICY_DENIED_CODE } from "../../tunnel/mcp-policy.mjs";
 import {
   createResponderBridgeSession, createInitiatorBridgeSession, startHostBridge, startResponderBridge,
@@ -538,6 +539,64 @@ section("8. `kf wallet serve --rpc` fails fast on a session that does not match"
   writeFileSync(drift, JSON.stringify({ ...policy, payees: [P[0]] }));
   const r = await kfAsync(["wallet", "serve", "--policy", drift, "--rpc", RPC_URL, "-f", deskFlowerFile, "--state", join(tmp, "s3.json"), "--outbox", join(tmp, "o3")]);
   check(r.status === 1 && /does not match this desk/.test(r.stderr) && r.stdout === "", "a desk started with a policy the owner never registered exits before serving MCP");
+}
+
+// ===========================================================================
+section("9. F5/F8 audit: every on-chain spend cross-checked against the PQ outbox");
+{
+  const rpc = (method, params) => hre.network.provider.request({ method, params });
+  const abiEvents = mod.interface.fragments.filter((f) => f.type === "event" && f.name !== "EIP712DomainChanged"); // OZ EIP712 base, never emitted
+  check(abiEvents.length === WALLET_EVENTS.length && abiEvents.every((f) => WALLET_EVENTS.some((e) => e.name === f.name && e.topic0 === f.topicHash)),
+    `the zero-dep indexer knows all ${abiEvents.length} module events with the compiled ABI's topic hashes`);
+  const store = join(tmp, "audit", "events.jsonl");
+  const base = { rpc, chainId: CHAIN_ID.toString(), module: M, account: A, outbox: OUTBOX, store, deskFingerprint: DESK_FP, ownerFingerprint: OWNER_FP };
+  const clean = await runWalletAudit({ ...base, fromBlock: 0, span: 7 });
+  const decided = clean.records.filter((r) => r.name === "ProposalDecided");
+  const direct = clean.warnings.filter((w) => w.code === "APPROVED_WITHOUT_PQ_DECISION");
+  check(clean.clean && clean.spends >= 5 && clean.attestedSpends === clean.spends - 1,
+    `audit of the whole pipeline is clean: ${clean.attestedSpends}/${clean.spends} executed spends fully attested by ML-DSA-87 documents`);
+  check(direct.length === 1 && direct[0].args.intentId === proposal.intentId,
+    "the one exception is section 4's owner approval made directly as the account (no PQ decision document): a warning, not an alert");
+  check(decided.length >= 1 && decided.every((r) => r.code === "ATTESTED"), "every on-chain owner decision matches a verified ML-DSA-87 owner decision document");
+  check(clean.records.filter((r) => r.name === "ProposalExecuted").every((r) => r.code === "EXECUTED_AFTER_APPROVAL" || (r.code === "APPROVED_WITHOUT_PQ_DECISION" && r.args.intentId === proposal.intentId)),
+    "every executed proposal follows an on-chain approval");
+  check(clean.scan.caughtUp && clean.scan.newEvents === clean.records.length && existsSync(store), "scan walked the chain in 7-block chunks into the append-only event cache");
+
+  // Threat model F5: a leaked session key spends with no PQ document at all.
+  const r = kf("wallet", "policy", policyFile, "-f", deskFlowerFile, "--json");
+  const out = JSON.parse(r.stdout);
+  await ownerModule("setSession", [out.setSession.agent, out.setSession.config]); // owner re-enables the agent
+  const rd = createSpendModuleReader({ module: M, request: (a) => hre.network.provider.request(a) });
+  const nonce = (await rd.session(A, sessionKey.address)).nonce;
+  const fields = { chainId: CHAIN_ID.toString(), module: M, account: A, agent: sessionKey.address, action: "PAY", asset: "native", to: P[1], amount: E(0.001).toString(), nonce, deadline: String((await latest()) + 600n) };
+  const fakeAttestation = ethers.hexlify(ethers.randomBytes(32)); // non-zero is all the module checks
+  const td = W.spendTypedData(W.normalizeSpendFields(fields), fakeAttestation);
+  const sig = await sessionKey.signTypedData(td.domain, td.types, td.message);
+  const before = await bal(P[1]);
+  await (await outsider.sendTransaction({ to: M, data: W.encodeExecuteSpendCalldata(W.normalizeSpendFields(fields), fakeAttestation, sig) })).wait();
+  check(await bal(P[1]) - before === E(0.001), "attack: the leaked session key alone moved 0.001 AVAX (in budget, so the chain accepts it)");
+
+  const after = await runWalletAudit(base);
+  check(!after.clean && after.alerts.length === 1 && after.alerts[0].code === "UNATTESTED_SPEND" && after.alerts[0].args.pqAttestation === fakeAttestation,
+    "incremental audit flags exactly that spend: UNATTESTED_SPEND, citing the fake attestation");
+  check(after.scan.newEvents >= 2 && after.records.length === clean.records.length + after.scan.newEvents, "incremental run resumed from the cursor and reused the cached events");
+
+  // A document with tampered fields is not accepted as cover for an event.
+  const victim = clean.records.find((x) => x.name === "SpendExecuted");
+  const docPath = join(OUTBOX, victim.document);
+  const original = readFileSync(docPath, "utf8");
+  const tampered = JSON.parse(original);
+  tampered.doc.amount = (BigInt(tampered.doc.amount) + 1n).toString();
+  writeFileSync(docPath, JSON.stringify(tampered));
+  const t = await runWalletAudit(base);
+  check(t.alerts.some((x) => x.code === "UNATTESTED_SPEND" && x.eventKey === victim.eventKey) && t.warnings.some((w) => w.code === "OUTBOX_DOCUMENT_INVALID"),
+    "a tampered outbox document fails ML-DSA-87 verification: its spend turns into an alert, the file into a warning");
+  writeFileSync(docPath, original);
+
+  // CLI: exit 2 while the alert stands, JSON summary for cron / health.
+  const c = await kfAsync(["wallet", "audit", "--rpc", RPC_URL, "--policy", policyFile, "--outbox", OUTBOX, "--expect", DESK_FP, "--owner", OWNER_FP, "--store", join(tmp, "audit-cli.jsonl"), "--from", "0", "--json"]);
+  const cj = JSON.parse(c.stdout || "{}");
+  check(c.status === 2 && cj.clean === false && cj.alerts?.length === 1 && cj.alerts[0].code === "UNATTESTED_SPEND", "kf wallet audit --json exits 2 and reports the one UNATTESTED_SPEND");
 }
 
 // ----------------------------------------------------------------- teardown

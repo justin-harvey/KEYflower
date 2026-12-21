@@ -521,7 +521,7 @@ function parse(argv) {
   const boolFlags = new Set([
     "force", "hybrid", "help", "no-reconnect", "json", "strict", "epoch", "bind", "repl", "scrub",
     "tls", "tls-request-cert", "tls-insecure",
-    "own-passphrase", "no-garden-policy", "allow-batch", "allow-expired", "prepare", "veto", "watch", "l1",
+    "own-passphrase", "no-garden-policy", "allow-batch", "allow-expired", "prepare", "veto", "watch", "l1", "full",
   ]);
   const multiFlags = new Set(["claim", "evidence", "docs"]);
   for (let i = 0; i < argv.length; i++) {

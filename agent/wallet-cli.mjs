@@ -12,6 +12,7 @@ import {
 import { createWalletDesk, serveWalletStdio, DEFAULT_TTL_SEC, SPEND_BUNDLE_KIND, DECISION_BUNDLE_KIND } from "./wallet-mcp.mjs";
 import { signOwnerDecision, verifyApprovalRequest, describeRequest, spawnMcpClient, DEFAULT_DECISION_TTL_SEC } from "./wallet-owner.mjs";
 import { createSpendModuleReader } from "./wallet-chain.mjs";
+import { runWalletAudit, defaultAuditStorePath } from "./wallet-audit.mjs";
 
 export const WALLET_USAGE = `
 Agent Wallet (an AI agent spends from your ERC-4337 / ERC-7579 smart account, within your limits):
@@ -30,6 +31,12 @@ Agent Wallet (an AI agent spends from your ERC-4337 / ERC-7579 smart account, wi
                                                             flower + policy; nonce, budgets from the chain)
   kf wallet status --policy FILE [--rpc URL] [--state FILE] [--outbox DIR] [-f FLOWER] [--json]
                                                             remaining budgets, next nonce, pending approvals
+  kf wallet audit --rpc URL (--policy FILE | --module 0x.. [--account 0x..]) [--outbox DIR] [--expect FPR|@alias]
+                  [--owner FPR|@alias] [--from BLOCK] [--to BLOCK] [--span N] [--store FILE] [--crl FILE] [--json]
+                                                            index the module's events and check every on-chain
+                                                            spend and owner decision against a verified ML-DSA-87
+                                                            document in the outbox; exit 2 on any alert (a spend
+                                                            with no PQ document = leaked session key)
   kf wallet verify <bundle.json|doc.json> [--expect FPR|@alias] [--policy FILE] [--crl FILE] [--json]
                                                             verify an ML-DSA-87 spend intent or owner decision
                                                             (and its bundle header)
@@ -251,6 +258,54 @@ export async function runWallet(sub, { opts, pos, extra = [], file, home, loadFl
       } finally {
         await client.close();
       }
+      return;
+    }
+
+    case "audit": {
+      if (!opts.rpc) die("wallet audit needs --rpc URL");
+      let chainId = null, module = opts.module, account = opts.account ?? null;
+      if (opts.policy) ({ chainId, module, account } = loadPolicy());
+      if (!module) die("wallet audit needs --policy FILE or --module 0x.. [--account 0x..]");
+      const desk = resolveCliExpect(opts, "sign")?.fingerprint ?? null;
+      const ownerFp = opts.owner ? resolveCliExpect({ ...opts, expect: opts.owner }, "sign").fingerprint : null;
+      const { isRevoked } = cliRevocationChecker(opts);
+      const intOpt = (k) => {
+        if (opts[k] === undefined) return null;
+        const n = Number(opts[k]);
+        if (!Number.isInteger(n) || n < 0) die(`--${k} must be a non-negative integer`);
+        return n;
+      };
+      let report;
+      try {
+        const remote = opts["chain-id"] ?? chainId;
+        report = await runWalletAudit({
+          rpc: { url: opts.rpc }, chainId: remote, module, account, outbox,
+          store: opts.store ?? defaultAuditStorePath(home, { chainId: remote ?? "chain", module, account }),
+          fromBlock: intOpt("from"), toBlock: intOpt("to"), span: intOpt("span") ?? undefined,
+          deskFingerprint: desk, ownerFingerprint: ownerFp, isRevoked,
+        });
+      } catch (e) {
+        return die(`wallet audit: ${e?.message ?? e}`);
+      }
+      if (opts.json) {
+        const { records, ...summary } = report;
+        console.log(JSON.stringify(opts.full ? report : summary, null, 2));
+      } else {
+        const s = report.scan;
+        (report.clean ? ok : (m) => console.log(`⚠  ${m}`))(
+          report.clean
+            ? `wallet audit clean: ${report.attestedSpends}/${report.spends} executed spends match a verified ML-DSA-87 document`
+            : `wallet audit found ${report.alerts.length} alert(s): spends or decisions with no matching ML-DSA-87 document`,
+        );
+        console.log(`  module ${report.module} on chain ${report.chainId}${report.account ? `, account ${report.account}` : ""}`);
+        console.log(`  scanned blocks ${s.from}..${s.to} (head ${s.head}${s.caughtUp ? "" : ", NOT caught up, run again"}${s.throttled ? `, RPC throttled: ${s.throttled}` : ""}), ${s.newEvents} new events`);
+        console.log(`  outbox ${report.outbox.path}: ${report.outbox.spends} spend + ${report.outbox.decisions} decision documents verified, ${report.outbox.invalid} invalid`);
+        if (!desk) console.log("  note: no --expect pin; spend documents are checked against the session's on-chain PQ fingerprint only");
+        if (!ownerFp) console.log("  note: no --owner pin; any validly signed decision document counts");
+        for (const r of report.alerts) console.log(`  ALERT ${r.code} ${r.name} block ${r.blockNumber} tx ${r.txHash}\n        ${r.detail}`);
+        for (const r of report.warnings) console.log(`  warn  ${r.code}${r.blockNumber != null ? ` block ${r.blockNumber}` : ""}${r.document ? ` ${r.document}` : ""}: ${r.detail}`);
+      }
+      if (!report.clean) process.exitCode = 2;
       return;
     }
 

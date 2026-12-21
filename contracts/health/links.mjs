@@ -59,6 +59,7 @@ export const LIVE_LINKS = Object.freeze([
   { id: "live-funds", from: "account", to: "token", label: "account funded (native + stablecoin)" },
   { id: "live-owner-loop", from: "module", to: "owner", label: "proposals get decided (no stale queue)" },
   { id: "live-outbox", from: "desk", to: "relayer", label: "desk outbox drains (no stuck bundles)" },
+  { id: "live-pq-attestation", from: "module", to: "desk", label: "every on-chain spend cites a verified ML-DSA-87 document" },
 ]);
 
 // Graph layout (SVG coordinates) for the dashboard.

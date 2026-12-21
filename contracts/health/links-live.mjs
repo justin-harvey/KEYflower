@@ -13,6 +13,7 @@ import { join, dirname } from "node:path";
 import * as W from "../../agent/wallet.mjs";
 import { walletArtifact } from "./wallet-fuzz.mjs";
 import { readSession } from "../scripts/wallet-relay.mjs";
+import { runWalletAudit } from "../../agent/wallet-audit.mjs";
 import { LIVE_LINKS, createLinkRecorder, THROTTLED } from "./links.mjs";
 
 export const CANONICAL_ENTRYPOINT_V07 = "0x0000000071727de22e5e9d8baf0edac6f37da032";
@@ -246,5 +247,29 @@ export async function probeLiveLinks({
   });
 
   await probeOutbox();
+
+  // Threat model F5/F8: the module does not verify ML-DSA-87 on-chain, so a
+  // leaked session key could spend with no PQ document. Cross-check every
+  // spend and owner decision against the desk outbox (agent/wallet-audit.mjs).
+  if (!outbox) skip("live-pq-attestation", "no desk outbox given (--outbox)");
+  else {
+    await probe("live-pq-attestation", async (check, met) => {
+      const store = stateDir ? join(stateDir, `audit-${m.chainId}-${m.module}-${m.account}.events.jsonl`.toLowerCase()) : null;
+      const firstRun = !store || !existsSync(`${store}.state.json`);
+      const a = await runWalletAudit({
+        rpc: (method, params) => provider.send(method, params), chainId: m.chainId, module: m.module, account: m.account,
+        outbox, store, fromBlock: firstRun ? Number(m.deployedAtBlock ?? head.number - 10_000) : null, span: LOG_CHUNK,
+      });
+      met.spends = a.spends;
+      met.attestedSpends = a.attestedSpends;
+      met.alerts = a.alerts.map((r) => ({ code: r.code, tx: r.txHash, block: r.blockNumber }));
+      met.invalidOutboxDocs = a.outbox.invalid;
+      met.behindBlocks = Math.max(0, a.scan.head - a.scan.to);
+      check("every on-chain spend and owner decision cites a verified ML-DSA-87 document", "refuse", a.clean,
+        a.clean ? `${a.attestedSpends}/${a.spends} spends attested` : a.alerts.map((r) => `${r.code} ${r.txHash}`).join("; "));
+      check("every outbox document verifies", "soft", a.outbox.invalid === 0, `${a.outbox.invalid} invalid`);
+      check("attestation scan caught up with the chain head", "soft", a.scan.caughtUp, `${met.behindBlocks} blocks behind${a.scan.throttled ? " (RPC throttled)" : ""}`);
+    });
+  }
   return { links: rec.finish(), facts };
 }
