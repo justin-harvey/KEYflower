@@ -107,6 +107,8 @@
   .path-rep { color: var(--ink-muted); font-size: 13px !important; }
   .path-rep i { font-style: normal; font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold); margin-right: 4px; }
   .path .btn { margin-top: auto; align-self: flex-start; }
+  .pay-lede { max-width: 720px; margin: 10px 0 0; }
+  .pay-status { margin-top: 14px; font-size: 14px; }
 
   /* ---------- FIG. 01 (wide screens only) ---------- */
   .schematic-box {
@@ -291,6 +293,43 @@
           <a class="btn primary" href="files.html">Keys &amp; files &rarr;</a>
         </article>
       </div>
+    </section>
+
+    <!-- ===================== Agentic payments ===================== -->
+    <section id="payments">
+      <p class="kicker">Agentic payments · preview</p>
+      <h2>Let an agent pay, <span class="lead">inside limits you set</span></h2>
+      <p class="pay-lede">Your AI agent never holds a wallet key. It sends a
+        post-quantum signed spend intent with a reason, and a module on your own
+        <span class="term" tabindex="0" data-tip="ERC-4337 account abstraction with an ERC-7579 modular smart account: you own the account and install small modules that add rules, such as per-agent spending limits.">smart account</span>
+        decides what happens on-chain.</p>
+      <div class="paths">
+        <article class="path">
+          <p class="path-k">Within limits</p>
+          <h3>Pays right away</h3>
+          <p>Native coin, stablecoin transfers and allowlisted contract calls
+            under the per-payment cap, rolling budget and payee list execute in
+            one step.</p>
+        </article>
+        <article class="path">
+          <p class="path-k">Over the limit</p>
+          <h3>Waits for you</h3>
+          <p>New payees and bigger amounts become proposals that reach you over
+            your KEYflower tunnel and run only after your
+            <span class="term" tabindex="0" data-tip="NIST FIPS 204 post-quantum digital signature (Category 5), the same key that signs your KEYflower identity.">ML-DSA-87</span>
+            approval.</p>
+        </article>
+        <article class="path">
+          <p class="path-k">Anytime</p>
+          <h3>Kill switch</h3>
+          <p>Suspend an agent, revoke its key or uninstall the module. Even gas
+            is capped per session, so a prompt-injected agent can't drain the
+            account through fees.</p>
+        </article>
+      </div>
+      <p class="pay-status muted">Pilot ran end to end on the Avalanche Fuji
+        testnet. Unaudited, testnet only, not in the npm release yet.
+        <a href="agent-wallet.html">How the Agent Wallet works &rarr;</a></p>
     </section>
 
     <!-- ===================== Architecture (wide screens) ===================== -->
