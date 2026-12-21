@@ -88,7 +88,7 @@
     </div>
   </nav>
 
-  <div class="preview-band">In progress, not released. Spend intents, the local spend policy (M1) and the on-chain spend module (M2, local-chain tested) are on main; the wallet desk, CLI commands and testnet pilot are not built yet (AGENT-WALLET-PLAN.md).</div>
+  <div class="preview-band">In progress, not released. Spend intents and the local spend policy (M1), the on-chain spend module (M2) and the <code>kf wallet</code> desk with its post-quantum gated relayer (M3) are on main, tested end to end on a local chain; owner approvals over the tunnel (M4) and the testnet pilot (M5) are not built yet (AGENT-WALLET-PLAN.md).</div>
 
   <main class="wrap">
 
@@ -212,7 +212,7 @@
       <h2>Read this before you plan around it</h2>
       <div class="honest plate">
         <ul>
-          <li><b>M0 to M2 done; no desk, CLI or testnet deployment yet.</b> M0 decisions are locked (ERC-4337 / ERC-7579 session-key module, Avalanche Fuji testnet, native coin plus one testnet stablecoin, packaged under <code>agent/</code>, payments-only v1 with M6 swaps deferred). The spend module contract is tested on a local chain against a real EntryPoint v0.7 and an OpenZeppelin ERC-7579 account; it is not deployed or audited, and the <code>kf wallet</code> desk and relayer are not built yet.</li>
+          <li><b>M0 to M3 done; no testnet deployment or owner approvals over the tunnel yet.</b> M0 decisions are locked (ERC-4337 / ERC-7579 session-key module, Avalanche Fuji testnet, native coin plus one testnet stablecoin, packaged under <code>agent/</code>, payments-only v1 with M6 swaps deferred). The spend module, the <code>kf wallet serve</code> desk and the post-quantum gated relayer are tested end to end on a local chain against a real EntryPoint v0.7 and an OpenZeppelin ERC-7579 account. Nothing is deployed or audited, and today the owner approves over-limit spends on-chain directly (approvals signed with the owner's post-quantum key and sent over the tunnel are M4).</li>
           <li><b>Third-party audit required before real funds.</b> M7 gates any mainnet use behind fuzz and invariant tests (budgets never exceeded, no execution after revoke), a threat-model doc, and an independent audit.</li>
           <li><b>Legal review for non-personal use.</b> Owner-operated self-custody of your own funds is the target. Spending other people's money, or trading on their behalf, can trigger money-transmission, custody, or investment-adviser rules.</li>
         </ul>

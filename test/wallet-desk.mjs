@@ -1,0 +1,412 @@
+// KEYflower Agent Wallet M3 — the wallet desk (`npm run test:wallet-desk`).
+//
+// Zero-dependency. Covers the MCP tool surface, M1 verdicts at the desk
+// (refuse signs nothing and keeps the nonce; needs-approval is signed and
+// queued), nonce recovery from the relayer's outbox folders, the strict
+// on-chain session gate (with a scripted chain reader), the JSON-RPC reader's
+// decoding, MCP JSON-RPC handling, the tunnel tool policy, and the real
+// `kf wallet` CLI including `kf wallet serve` over stdio. The EVM end-to-end
+// pipeline (tunnel → desk → relayer → module → balance) is
+// contracts/test/wallet-pipeline.test.mjs.
+
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, dirname, basename } from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawnSync, spawn } from "node:child_process";
+import { plant, identityFingerprint } from "../keyflower.mjs";
+import { fingerprintToBytes16, functionSelector, ZERO_ADDRESS } from "../agent/intent-core.mjs";
+import { createMcpPolicy } from "../tunnel/mcp-policy.mjs";
+import {
+  POLICY_KIND, NATIVE_ASSET, SPEND_ACTIONS, SPEND_VIOLATIONS, spendDigest, verifySpendIntent, spendPolicyHash,
+  decisionOfMask, encodePreviewSpendCalldata, spendUserOpTypedData, spendUserOpDigest, APPROVABLE_VIOLATION_MASK,
+} from "../agent/wallet.mjs";
+import {
+  createWalletDesk, walletTools, handleWalletRpc, SPEND_BUNDLE_KIND, OUTBOX_DIRS, WALLET_DESK_SERVER_NAME,
+} from "../agent/wallet-mcp.mjs";
+import { createSpendModuleReader, READER_SELECTORS } from "../agent/wallet-chain.mjs";
+import { eip712Digest, eip712DomainSeparator, eip712StructHash } from "../agent/intent-core.mjs";
+
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+const CLI = join(ROOT, "cli.mjs");
+
+let pass = 0, fail = 0;
+const check = (cond, msg) => {
+  console.log(`  ${cond ? "✓" : "✗"} ${msg}`);
+  if (cond) pass++; else { fail++; process.exitCode = 1; }
+};
+const section = (t) => console.log(`\n${t}`);
+async function rejects(fn, re, msg) {
+  try { await fn(); check(false, `${msg} (did not throw)`); return null; } catch (e) {
+    const ok = re.test(e?.message ?? "");
+    check(ok, `${msg}${ok ? "" : ` (got: ${e?.message})`}`);
+    return e;
+  }
+}
+
+const A = (n) => `0x${n.toString(16).padStart(40, "0")}`;
+const MODULE = A(0x5157), ACCOUNT = A(0xacc7), AGENT = A(0xa6e7), TOKEN = A(0x70c3), TOKEN2 = A(0x70c4), MERCHANT = A(0x3e7c);
+const PAYEE1 = A(0xb001), PAYEE2 = A(0xb002), STRANGER = A(0xb0ff);
+const BUY = `0x${functionSelector("buy(uint256,bytes)")}`;
+const APPROVE = `0x${functionSelector("approve(address,uint256)")}`;
+const E18 = 10n ** 18n;
+const dir = mkdtempSync(join(tmpdir(), "kf-wallet-desk-"));
+const T0 = 1_900_000_800; // seconds; 800 s into an hour window
+let clockMs = T0 * 1000;
+const now = () => clockMs;
+
+const flower = plant({ label: "wallet-desk-agent" });
+const other = plant({ label: "someone-else" });
+const FP = identityFingerprint(flower);
+const FP16 = fingerprintToBytes16(FP);
+
+const policy = {
+  kind: POLICY_KIND, chainId: "43113", module: MODULE, account: ACCOUNT, agent: AGENT,
+  expiresAt: String(T0 + 7 * 86400), maxIntentTtlSeconds: 3600,
+  assets: [
+    { asset: "native", perTx: (1n * E18).toString(), perWindow: (3n * E18).toString(), windowSeconds: 3600, label: "AVAX" },
+    { asset: TOKEN, perTx: "100000000", perWindow: "250000000", windowSeconds: 86400, label: "tUSD" },
+  ],
+  payees: [PAYEE1, PAYEE2],
+  calls: [{ target: MERCHANT, selector: BUY, maxValue: (E18 / 2n).toString(), label: "merchant.buy" }],
+};
+const POLICY_HASH = spendPolicyHash(policy);
+const buyData = (n) => `${BUY}${n.toString(16).padStart(64, "0")}${(64).toString(16).padStart(64, "0")}${"0".repeat(64)}`;
+
+function newDesk(name, extra = {}) {
+  const d = join(dir, name);
+  return createWalletDesk({ flower, policy, statePath: join(d, "state.json"), outbox: join(d, "outbox"), now, ...extra });
+}
+const readBundle = (p) => JSON.parse(readFileSync(p, "utf8"));
+const state = (name) => JSON.parse(readFileSync(join(dir, name, "state.json"), "utf8"));
+function relayerMoves(name, bundlePath, to) {
+  const d = join(dir, name, "outbox", to);
+  mkdirSync(d, { recursive: true });
+  renameSync(bundlePath, join(d, basename(bundlePath)));
+}
+
+// ===========================================================================
+section("1. MCP tool surface");
+{
+  const tools = walletTools();
+  const names = tools.map((t) => t.name);
+  check(names.join(",") === "wallet_pay,wallet_transfer,wallet_call,wallet_status", `four tools: ${names.join(", ")}`);
+  check(SPEND_ACTIONS.every((a) => names.includes(a.tool)), "every SPEND_ACTIONS tool is served");
+  check(tools.filter((t) => t.name !== "wallet_status").every((t) => t.inputSchema.required.includes("reason") && t.inputSchema.additionalProperties === false),
+    "every spend tool requires a reason and rejects unknown arguments (schema)");
+  check(!tools.some((t) => JSON.stringify(t.inputSchema).includes("nonce")), "no tool lets the agent pick its nonce");
+}
+
+// ===========================================================================
+section("2. In-limit spends are signed and queued (PAY / TRANSFER by label / CALL)");
+{
+  const desk = newDesk("d2");
+  const r = await desk.callTool("wallet_pay", { to: PAYEE1, amount: (E18 / 2n).toString(), reason: "pay invoice INV-7", evidence: [{ label: "invoice", content: "INV-7: 0.5 AVAX" }] });
+  check(r.status === "signed" && r.decision === "allow" && r.nonce === "0" && r.violations.length === 0, "wallet_pay 0.5 AVAX to an allowlisted payee: allow, nonce 0");
+  const b = readBundle(r.bundlePath);
+  check(b.kind === SPEND_BUNDLE_KIND && b.policyHash === POLICY_HASH && b.intentId === r.intentId && b.evidenceContent[0].content === "INV-7: 0.5 AVAX",
+    "bundle written to the outbox with kind, policyHash, evidence content");
+  const v = verifySpendIntent(b.doc, { expectFingerprint: FP, expectModule: MODULE, expectAccount: ACCOUNT, expectAgent: AGENT, expectChainId: 43113 });
+  check(v.digest === r.intentId && v.pqAttestation === r.pqAttestation && v.reason === "pay invoice INV-7" && v.evidence[0].label === "invoice",
+    "the bundle's ML-DSA-87 doc verifies (pinned) and binds the same intent id + reason + evidence digest");
+  check(spendDigest(v.intent, v.pqAttestation) === r.intentId, "intentId == spendDigest(intent, pqAttestation) (the module's intent id)");
+  check(BigInt(r.deadline) === BigInt(T0 + 300), "default deadline = now + 300 s");
+
+  const r2 = await desk.callTool("wallet_transfer", { asset: "tusd", to: PAYEE2, amount: "40000000", reason: "pay supplier" });
+  check(r2.decision === "allow" && r2.asset === TOKEN && r2.nonce === "1", "wallet_transfer by policy label (case-insensitive) resolves the token; nonce 1");
+  const r3 = await desk.callTool("wallet_call", { target: MERCHANT, data: buyData(42), value: (E18 / 10n).toString(), reason: "buy item 42" });
+  check(r3.decision === "allow" && r3.action === "CALL" && r3.nonce === "2", "wallet_call merchant.buy with 0.1 AVAX: allow, nonce 2");
+  const r4 = await desk.callTool("wallet_pay", { to: PAYEE1, amount: "1", reason: "tip", ttlSeconds: 3600 });
+  check(BigInt(r4.deadline) === BigInt(T0 + 3600), "ttlSeconds up to the policy cap sets the deadline");
+  check(state("d2").nextNonce === "4" && state("d2").bundles.length === 4, "state: nextNonce 4, four bundles tracked");
+}
+
+// ===========================================================================
+section("3. Out-of-policy: refuse signs nothing; over-limit is signed as needs-approval");
+{
+  const desk = newDesk("d3");
+  const e1 = await rejects(() => desk.callTool("wallet_transfer", { asset: TOKEN2, to: PAYEE1, amount: "1", reason: "x" }), /refused: ASSET_NOT_ALLOWED/, "unbudgeted token: refused (ASSET_NOT_ALLOWED)");
+  check(e1?.verdict?.decision === "refuse", "refusal carries the verdict");
+  await rejects(() => desk.callTool("wallet_call", { target: MERCHANT, data: "0x12345678", reason: "x" }), /CALL_NOT_ALLOWED/, "non-allowlisted selector: refused (CALL_NOT_ALLOWED)");
+  await rejects(() => desk.callTool("wallet_call", { target: MERCHANT, data: `${APPROVE}${"0".repeat(128)}`, reason: "x" }), /never grant spending power/, "approve() calldata: refused before any policy check");
+  await rejects(() => desk.callTool("wallet_pay", { to: PAYEE1, amount: "1", reason: "  " }), /reason/, "blank reason: refused");
+  await rejects(() => desk.callTool("wallet_pay", { to: PAYEE1, amount: "1" }), /needs "reason"/, "missing reason: refused");
+  await rejects(() => desk.callTool("wallet_pay", { to: PAYEE1, amount: "1", reason: "x", nonce: "9" }), /does not take "nonce"/, "agent-supplied nonce: refused");
+  await rejects(() => desk.callTool("wallet_pay", { to: PAYEE1, amount: "1e18", reason: "x" }), /decimal string/, "non-decimal amount: refused");
+  await rejects(() => desk.callTool("wallet_pay", { to: PAYEE1, amount: "0", reason: "x" }), /non-zero amount/, "zero amount: refused");
+  await rejects(() => desk.callTool("wallet_pay", { to: ZERO_ADDRESS, amount: "1", reason: "x" }), /non-zero address/, "zero payee: refused");
+  await rejects(() => desk.callTool("wallet_pay", { to: ACCOUNT, amount: "1", reason: "x" }), /may not target the smart account/, "paying the account itself: refused");
+  await rejects(() => desk.callTool("wallet_pay", { to: PAYEE1, amount: "1", reason: "x", ttlSeconds: 7200 }), /ttlSeconds must be 30\.\.3600/, "ttl beyond the policy cap: refused");
+  await rejects(() => desk.callTool("wallet_transfer", { asset: "native", to: PAYEE1, amount: "1", reason: "x" }), /use wallet_pay/, "wallet_transfer of the native coin: refused");
+  await rejects(() => desk.callTool("wallet_freeze", {}), /unknown tool/, "unknown tool: refused");
+  check(!existsSync(join(dir, "d3", "state.json")), "nothing signed, no nonce consumed by any refusal");
+
+  const r1 = await desk.callTool("wallet_pay", { to: PAYEE1, amount: (2n * E18).toString(), reason: "deposit" });
+  check(r1.decision === "needs-approval" && r1.violations.includes("OVER_PER_TX") && r1.nonce === "0", "PAY 2 AVAX (over per-tx 1): signed as needs-approval [OVER_PER_TX]");
+  const r2 = await desk.callTool("wallet_pay", { to: STRANGER, amount: "5", reason: "new vendor" });
+  check(r2.decision === "needs-approval" && r2.violations.join() === "PAYEE_NOT_ALLOWED" && r2.nonce === "1", "PAY a new payee: needs-approval [PAYEE_NOT_ALLOWED]");
+  const r3 = await desk.callTool("wallet_call", { target: MERCHANT, data: buyData(1), value: (E18).toString(), reason: "big order" });
+  check(r3.decision === "needs-approval" && r3.violations.join() === "CALL_VALUE_OVER_MAX", "CALL with value over the call max: needs-approval [CALL_VALUE_OVER_MAX]");
+  const st = await desk.status();
+  check(st.pendingApprovals.length === 3 && st.pendingApprovals.every((p) => p.fate === "queued"), "wallet_status lists the 3 queued approvals");
+  check(st.budgets[0].spent === "0", "needs-approval spends are not charged to the window");
+}
+
+// ===========================================================================
+section("4. Window budgets accumulate at the desk; wallet_status reports them");
+{
+  const desk = newDesk("d4");
+  for (let i = 0; i < 3; i++) await desk.callTool("wallet_pay", { to: PAYEE1, amount: E18.toString(), reason: `rent part ${i}` });
+  let st = await desk.status();
+  const nat = st.budgets.find((b) => b.label === "AVAX");
+  check(st.source === "local" && nat.spent === (3n * E18).toString() && nat.remaining === "0" && nat.maxNextSpend === "0", "three 1-AVAX payments: window spent 3/3, remaining 0");
+  check(nat.windowEndsAt === String(Math.floor(T0 / 3600) * 3600 + 3600), "windowEndsAt is the aligned hour boundary");
+  const r = await desk.callTool("wallet_pay", { to: PAYEE1, amount: "1", reason: "one more wei" });
+  check(r.decision === "needs-approval" && r.violations.join() === "OVER_WINDOW", "a 4th payment in the same hour: needs-approval [OVER_WINDOW]");
+  clockMs = (Math.floor(T0 / 3600) * 3600 + 3600 + 5) * 1000; // next window
+  const r2 = await desk.callTool("wallet_pay", { to: PAYEE1, amount: E18.toString(), reason: "next hour" });
+  check(r2.decision === "allow", "the next aligned window resets the budget: allow");
+  st = await desk.status();
+  check(st.budgets[0].spent === E18.toString(), "status in the new window: spent 1");
+  clockMs = T0 * 1000;
+}
+
+// ===========================================================================
+section("5. Nonce recovery from the relayer's outbox folders (no chain)");
+{
+  const desk = newDesk("d5");
+  const b0 = await desk.callTool("wallet_pay", { to: PAYEE1, amount: "10", reason: "a" });
+  const b1 = await desk.callTool("wallet_pay", { to: PAYEE1, amount: "11", reason: "b" });
+  const b2 = await desk.callTool("wallet_pay", { to: PAYEE1, amount: "12", reason: "c" });
+  relayerMoves("d5", b0.bundlePath, OUTBOX_DIRS.sent);
+  relayerMoves("d5", b1.bundlePath, OUTBOX_DIRS.rejected);
+  const r = await desk.callTool("wallet_pay", { to: PAYEE1, amount: "13", reason: "d" });
+  check(r.nonce === "1", "nonce 0 executed, nonce 1 rejected by the relayer: the next spend reuses nonce 1 (2 can never land)");
+  check(state("d5").bundles.filter((x) => x.nonce === "1").length === 1 && state("d5").nextNonce === "2", "the dead nonce's entry is replaced; nextNonce 2");
+  let st = await desk.status();
+  check(st.recent.find((x) => x.nonce === "0").fate === "executed" && st.recent.find((x) => x.nonce === "2").fate === "queued", "status shows each bundle's fate (executed / queued)");
+  check(st.budgets[0].spent === String(10 + 13 + 12), "dead bundles drop out of the local window ledger");
+  relayerMoves("d5", r.bundlePath, OUTBOX_DIRS.sent);
+  clockMs = (T0 + 400) * 1000; // b2 (nonce 2, 300 s TTL) has now expired unsubmitted
+  const r2 = await desk.callTool("wallet_pay", { to: PAYEE1, amount: "14", reason: "e" });
+  check(r2.nonce === "2", "an expired, never-submitted bundle's nonce is reused");
+  st = await desk.status();
+  check(st.recent.filter((x) => x.nonce === "2").length === 1 && st.recent.find((x) => x.nonce === "2").fate === "queued", "status replaced the expired bundle with the new one");
+  clockMs = T0 * 1000;
+  check(existsSync(b2.bundlePath), "the expired bundle file itself is left for the relayer to reject");
+}
+
+// ===========================================================================
+section("6. On-chain session gate (scripted chain reader)");
+function fakeChain(over = {}) {
+  const calls = [];
+  const s = { session: { serial: "1", generation: "1", expiresAt: policy.expiresAt, maxIntentTtl: "3600", nonce: "7", active: true, pqFingerprint: FP16, policyHash: POLICY_HASH }, paused: false, pqRevoked: false, mask: 0n, spent: {}, proposals: {}, ...over };
+  return {
+    s, calls,
+    module: MODULE,
+    async session(acct, agent) { calls.push(["session", acct, agent]); return { ...s.session }; },
+    async paused() { return s.paused; },
+    async pqRevoked(fp16) { calls.push(["pqRevoked", fp16]); return s.pqRevoked; },
+    async budget(acct, agent, asset) { return { perTx: "0", perWindow: "0", windowSeconds: "0", spentThisWindow: s.spent[asset] ?? "0" }; },
+    async proposal(acct, id) { return { status: s.proposals[id] ?? "None" }; },
+    async previewSpend(fields) { calls.push(["preview", fields.nonce]); return s.mask; },
+  };
+}
+{
+  const chain = fakeChain();
+  const desk = newDesk("d6", { chain });
+  const r = await desk.callTool("wallet_pay", { to: PAYEE1, amount: "100", reason: "chain nonce" });
+  check(r.nonce === "7" && r.decision === "allow", "nonce comes from the chain (session nonce 7)");
+  check(chain.calls.some((c) => c[0] === "pqRevoked" && c[1] === FP16), "the desk asks the module whether its own PQ fingerprint is revoked");
+  const r2 = await desk.callTool("wallet_pay", { to: PAYEE1, amount: "100", reason: "queued behind 7" });
+  check(r2.nonce === "8" && chain.calls.filter((c) => c[0] === "preview").every((c) => c[1] === "7"), "a queued bundle advances the desk to 8; the module preview runs at the chain's nonce (7)");
+  chain.s.session.nonce = "9"; // relayer landed both
+  check((await desk.callTool("wallet_pay", { to: PAYEE1, amount: "1", reason: "after landing" })).nonce === "9", "after both land on-chain the desk continues at 9");
+
+  chain.s.spent[NATIVE_ASSET] = (3n * E18 - 50n).toString();
+  const r3 = await desk.callTool("wallet_pay", { to: PAYEE1, amount: "100", reason: "near cap" });
+  check(r3.decision === "needs-approval" && r3.violations.includes("OVER_WINDOW"), "on-chain window spend counts: 100 wei over the remaining 50 → needs-approval [OVER_WINDOW]");
+  chain.s.spent[NATIVE_ASSET] = "0";
+  chain.s.proposals[r3.intentId] = "Pending";
+  const st = await desk.status();
+  check(st.source === "chain" && st.onChain.fingerprintMatches && st.onChain.policyHashMatches && st.onChain.nonce === "9", "status: source chain, fingerprint + policyHash match");
+  check(st.pendingApprovals.length === 1 && st.pendingApprovals[0].onChainStatus === "Pending", "status: pending approval with its on-chain proposal status");
+
+  chain.s.mask = 1n << BigInt(SPEND_VIOLATIONS.find((v) => v.code === "ACCOUNT_PAUSED").bit);
+  await rejects(() => desk.callTool("wallet_pay", { to: PAYEE1, amount: "1", reason: "paused" }), /ACCOUNT_PAUSED/, "module verdict ACCOUNT_PAUSED: refused at the desk");
+  chain.s.mask = 0n;
+  chain.s.session.pqFingerprint = fingerprintToBytes16(identityFingerprint(other));
+  await rejects(() => desk.callTool("wallet_pay", { to: PAYEE1, amount: "1", reason: "x" }), /bound to PQ fingerprint .* refusing to sign/, "on-chain session bound to another PQ identity: refused before signing");
+  chain.s.session.pqFingerprint = FP16;
+  chain.s.session.policyHash = `0x${"ab".repeat(32)}`;
+  await rejects(() => desk.callTool("wallet_pay", { to: PAYEE1, amount: "1", reason: "x" }), /commits to policy/, "on-chain session commits to a different policy: refused");
+  const st2 = await desk.status();
+  check(st2.onChain.policyHashMatches === false, "status still answers (and reports the policy mismatch)");
+  chain.s.session.policyHash = POLICY_HASH;
+  chain.s.session.active = false;
+  await rejects(() => desk.callTool("wallet_pay", { to: PAYEE1, amount: "1", reason: "x" }), /no active on-chain session/, "suspended / unregistered session: refused");
+  const nonceBefore = state("d6").nextNonce;
+  check(nonceBefore === "11", "refusals at the chain gate consumed no nonce");
+
+  const revoked = newDesk("d6r", { isRevoked: (fp) => fp === FP });
+  await rejects(() => revoked.callTool("wallet_pay", { to: PAYEE1, amount: "1", reason: "x" }), /revoked/, "desk whose own identity is in the CRL refuses to sign");
+  let threw = null;
+  try { newDesk("d6m", { chain: { ...fakeChain(), module: A(0xdead) } }); } catch (e) { threw = e.message; }
+  check(/chain reader is bound to module/.test(threw ?? ""), "a reader bound to another module is rejected at startup");
+}
+
+// ===========================================================================
+section("7. State file binding");
+{
+  const d = join(dir, "d7");
+  mkdirSync(d, { recursive: true });
+  writeFileSync(join(d, "state.json"), JSON.stringify({ v: 1, kind: "keyflower/wallet-desk-state/v1", chainId: "43113", module: MODULE, account: A(0xbad), agent: AGENT, nextNonce: "5", bundles: [] }));
+  const desk = createWalletDesk({ flower, policy, statePath: join(d, "state.json"), outbox: join(d, "outbox"), now });
+  await rejects(() => desk.callTool("wallet_pay", { to: PAYEE1, amount: "1", reason: "x" }), /refusing to reuse its nonces/, "a state file from another account is never reused");
+  let threw = null;
+  try { createWalletDesk({ flower, policy: { ...policy, maxIntentTtlSeconds: 10 }, statePath: join(d, "s2.json"), outbox: join(d, "o2"), now }); } catch (e) { threw = e.message; }
+  check(/below the desk minimum/.test(threw ?? ""), "a policy whose TTL cap is below the desk minimum is rejected");
+}
+
+// ===========================================================================
+section("8. JSON-RPC reader decoding + new wallet.mjs helpers");
+{
+  const words = (...ws) => `0x${ws.map((w) => w.padStart(64, "0")).join("")}`;
+  const seen = [];
+  const request = async ({ method, params }) => {
+    seen.push({ method, params });
+    if (method === "eth_chainId") return "0xa869";
+    if (method === "eth_getBlockByNumber") return { timestamp: "0x713fb340" };
+    const data = params[0].data;
+    if (data.startsWith(`0x${READER_SELECTORS.getSession}`)) return words("3", "2", (T0 + 100).toString(16), "e10", "2a", "1", `${FP16.slice(2)}${"0".repeat(32)}`, POLICY_HASH.slice(2));
+    if (data.startsWith(`0x${READER_SELECTORS.getBudget}`)) return words("de0b6b3a7640000", "29a2241af62c0000", "e10", "6f05b59d3b20000");
+    if (data.startsWith(`0x${READER_SELECTORS.getProposal}`)) return words("1", "0", "64", "3", AGENT.slice(2), "0", PAYEE1.slice(2), "5", "0", "1000");
+    if (data.startsWith(`0x${READER_SELECTORS.paused}`)) return words("1");
+    return words("0");
+  };
+  const rd = createSpendModuleReader({ module: MODULE, request });
+  check(await rd.chainId() === "43113" && await rd.blockTimestamp() === String(0x713fb340), "eth_chainId and the latest block timestamp");
+  const s = await rd.session(ACCOUNT, AGENT);
+  check(s.nonce === "42" && s.active === true && s.pqFingerprint === FP16 && s.policyHash === POLICY_HASH && s.maxIntentTtl === "3600" && s.serial === "3",
+    "getSession: 8 words → serial, nonce, active, bytes16 fingerprint, policyHash");
+  check(seen.at(-1).params[0].to === MODULE && seen.at(-1).params[1] === "latest" && seen.at(-1).params[0].data.length === 2 + 8 + 128, "eth_call is addressed to the module at latest, with 2 ABI words");
+  const b = await rd.budget(ACCOUNT, AGENT, NATIVE_ASSET);
+  check(b.perTx === E18.toString() && b.perWindow === (3n * E18).toString() && b.spentThisWindow === (E18 / 2n).toString(), "getBudget: perTx / perWindow / spentThisWindow");
+  const p = await rd.proposal(ACCOUNT, `0x${"11".repeat(32)}`);
+  check(p.status === "Pending" && p.agent === AGENT && p.to === PAYEE1 && p.amount === "5", "getProposal: status Pending, agent, payee, amount");
+  check(await rd.paused(ACCOUNT) === true && await rd.pqRevoked(FP16, ACCOUNT) === false, "paused / pqRevoked booleans");
+  const bad = createSpendModuleReader({ module: MODULE, request: async () => "0x" });
+  await rejects(() => bad.session(ACCOUNT, AGENT), /short or malformed/, "an empty eth_call result (no contract) is an error, not a zero session");
+  let threw = null;
+  try { createSpendModuleReader({ module: MODULE, url: "ftp://x" }); } catch (e) { threw = e.message; }
+  check(/http\(s\) URL/.test(threw ?? ""), "only http(s) RPC URLs are accepted");
+
+  check(decisionOfMask(0n) === "allow" && decisionOfMask(APPROVABLE_VIOLATION_MASK) === "needs-approval" && decisionOfMask(APPROVABLE_VIOLATION_MASK | 1n << 9n) === "refuse",
+    "decisionOfMask: 0 → allow, approvable bits → needs-approval, any hard bit → refuse");
+  const f = { chainId: "43113", module: MODULE, account: ACCOUNT, agent: AGENT, action: "PAY", asset: "native", to: PAYEE1, amount: "1", nonce: "0", deadline: "99" };
+  const cd = encodePreviewSpendCalldata(f, `0x${"22".repeat(32)}`);
+  check(cd.startsWith(`0x${functionSelector("previewSpend((address,address,uint8,address,address,uint256,bytes4,bytes32,bytes32,uint64,uint64),bytes)")}`) && (cd.length - 10) / 64 === 11 + 2,
+    "encodePreviewSpendCalldata: previewSpend selector, 11 tuple words + empty bytes");
+  const id = `0x${"33".repeat(32)}`, uoh = `0x${"44".repeat(32)}`;
+  const td = spendUserOpTypedData({ chainId: 43113, module: MODULE }, id, uoh);
+  const dom = eip712DomainSeparator({ name: td.domain.name, version: td.domain.version, chainId: td.domain.chainId, verifyingContract: td.domain.verifyingContract });
+  const viaTd = eip712Digest(dom, eip712StructHash(td.primaryType, td.types.SpendUserOperation, td.message));
+  check(viaTd === spendUserOpDigest({ chainId: 43113, module: MODULE }, id, uoh), "spendUserOpTypedData hashes to spendUserOpDigest");
+}
+
+// ===========================================================================
+section("9. MCP JSON-RPC + tunnel tool policy");
+{
+  const desk = newDesk("d9");
+  const init = await handleWalletRpc(desk, { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } });
+  check(init.result.serverInfo.name === WALLET_DESK_SERVER_NAME && init.result.capabilities.tools, "initialize: keyflower-wallet with tools capability");
+  const list = await handleWalletRpc(desk, { jsonrpc: "2.0", id: 2, method: "tools/list" });
+  check(list.result.tools.length === 4, "tools/list: 4 tools");
+  const okCall = await handleWalletRpc(desk, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "wallet_pay", arguments: { to: PAYEE1, amount: "5", reason: "rpc" } } });
+  check(okCall.result.isError === false && okCall.result.structuredContent.decision === "allow", "tools/call wallet_pay: structured result, isError false");
+  const bad = await handleWalletRpc(desk, { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "wallet_call", arguments: { target: MERCHANT, data: "0x12345678", reason: "x" } } });
+  check(bad.result.isError === true && /refused/.test(bad.result.content[0].text) && bad.result.structuredContent.violations.includes("CALL_NOT_ALLOWED"),
+    "a refused spend: isError true with the violation codes");
+  check(await handleWalletRpc(desk, { jsonrpc: "2.0", method: "notifications/initialized" }) === null, "notifications get no reply");
+  check((await handleWalletRpc(desk, { jsonrpc: "2.0", id: 5, method: "resources/list" })).error.code === -32601, "unknown method: -32601");
+
+  const host = identityFingerprint(other);
+  const pol = createMcpPolicy({ v: 1, default: "deny", peers: { [host.replace(/ /g, "")]: { label: "shopping-agent", methods: ["initialize", "notifications/*", "tools/list", "tools/call"], tools: ["wallet_status", "wallet_pay"] } } });
+  const ask = (tool) => pol.authorize(host, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: tool, arguments: {} } }).allowed;
+  check(ask("wallet_status") && ask("wallet_pay"), "policy: this agent may read status and pay");
+  check(!ask("wallet_call") && !ask("wallet_transfer"), "policy: wallet_call / wallet_transfer denied before reaching the desk");
+  check(!pol.authorize(FP, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "wallet_status" } }).allowed, "policy: an unknown peer gets nothing (deny by default)");
+}
+
+// ===========================================================================
+section("10. CLI: kf wallet info | policy | serve (stdio MCP) | status | verify");
+{
+  const home = join(dir, "home");
+  const env = { ...process.env, KEYFLOWER_PASSPHRASE: "wallet desk test passphrase", KEYFLOWER_HOME: home, KEYFLOWER_NEW_PASSPHRASE: undefined };
+  const kf = (...args) => spawnSync(process.execPath, [CLI, ...args], { env, encoding: "utf8" });
+  const ff = join(dir, "agent.flower");
+  check(kf("plant", "-f", ff, "--label", "wallet-agent").status === 0, "kf plant");
+  const info = kf("wallet", "info", "-f", ff, "--json");
+  const io = JSON.parse(info.stdout || "{}");
+  check(info.status === 0 && /^0x[0-9a-f]{32}$/.test(io.pqFingerprintBytes16) && io.tools.length === 4, "kf wallet info --json: bytes16 fingerprint + 4 tools");
+  const pf = join(dir, "policy.json");
+  const livePolicy = { ...policy, expiresAt: String(Math.floor(Date.now() / 1000) + 86400) };
+  writeFileSync(pf, JSON.stringify(livePolicy));
+  const pr = kf("wallet", "policy", pf, "-f", ff, "--json");
+  const po = JSON.parse(pr.stdout || "{}");
+  check(pr.status === 0 && po.policyHash === spendPolicyHash(livePolicy) && po.setSession.config.pqFingerprint === io.pqFingerprintBytes16 && po.setSession.agent === AGENT,
+    "kf wallet policy: policyHash + setSession(agent, config) bound to the flower's fingerprint");
+  const pr2 = kf("wallet", "policy", pf, "--pq-fingerprint", `0x${"0a".repeat(16)}`, "--json");
+  check(pr2.status === 0 && JSON.parse(pr2.stdout).setSession.config.pqFingerprint === `0x${"0a".repeat(16)}`, "kf wallet policy --pq-fingerprint (no passphrase needed)");
+  writeFileSync(join(dir, "bad-policy.json"), JSON.stringify({ ...policy, calls: [{ target: MERCHANT, selector: APPROVE }] }));
+  const pr3 = kf("wallet", "policy", join(dir, "bad-policy.json"), "--pq-fingerprint", `0x${"0a".repeat(16)}`);
+  check(pr3.status === 1 && /never agent-callable/.test(pr3.stderr), "kf wallet policy rejects a policy that allowlists approve()");
+
+  // kf wallet serve over stdio, driven like an MCP host.
+  const child = spawn(process.execPath, [CLI, "wallet", "serve", "--policy", pf, "-f", ff], { env, stdio: ["pipe", "pipe", "pipe"] });
+  let out = "", err = "";
+  child.stdout.on("data", (c) => { out += c; });
+  child.stderr.on("data", (c) => { err += c; });
+  const msgs = [
+    { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", clientInfo: { name: "t", version: "0" } } },
+    { jsonrpc: "2.0", method: "notifications/initialized" },
+    { jsonrpc: "2.0", id: 2, method: "tools/list" },
+    { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "wallet_pay", arguments: { to: PAYEE1, amount: "1000", reason: "cli serve pay" } } },
+    { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "wallet_pay", arguments: { to: PAYEE1, amount: "1001", reason: "same burst, next nonce" } } },
+    { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "wallet_status", arguments: {} } },
+  ];
+  child.stdin.write(msgs.map((m) => JSON.stringify(m)).join("\n") + "\n");
+  child.stdin.end();
+  const code = await new Promise((r) => child.on("close", r));
+  const replies = out.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  const byId = new Map(replies.map((r) => [r.id, r]));
+  check(code === 0 && replies.length === 5, `kf wallet serve answered 5 requests and exited cleanly (code ${code})`);
+  check(/desk for .*\(local policy only/.test(err) && !out.includes("desk for"), "diagnostics on stderr only; stdout carries just JSON-RPC");
+  const pay = byId.get(3)?.result?.structuredContent;
+  const pay2 = byId.get(4)?.result?.structuredContent;
+  check(pay?.decision === "allow" && pay.nonce === "0" && pay2?.nonce === "1", "two pipelined wallet_pay calls get nonces 0 and 1 (serialized, no race)");
+  const st = byId.get(5)?.result?.structuredContent;
+  check(st?.budgets?.[0]?.spent === "2001" && st.nextNonce === "2", "wallet_status over stdio: spent 2001 wei, next nonce 2");
+
+  const ver = kf("wallet", "verify", pay.bundlePath, "--expect", io.pqFingerprintBytes16.slice(2), "--policy", pf, "--json");
+  const vo = JSON.parse(ver.stdout || "{}");
+  check(ver.status === 0 && vo.intentId === pay.intentId && vo.reason === "cli serve pay" && vo.agent === AGENT, "kf wallet verify (pinned, against the policy)");
+  const raw = readBundle(pay.bundlePath);
+  writeFileSync(join(dir, "tampered.json"), JSON.stringify({ ...raw, doc: { ...raw.doc, amount: "999999" } }));
+  const tv = kf("wallet", "verify", join(dir, "tampered.json"), "--expect", io.pqFingerprintBytes16.slice(2));
+  check(tv.status === 1 && /signature is invalid/.test(tv.stderr), "kf wallet verify rejects an edited amount");
+  writeFileSync(join(dir, "hdr.json"), JSON.stringify({ ...raw, intentId: `0x${"00".repeat(32)}` }));
+  const hv = kf("wallet", "verify", join(dir, "hdr.json"));
+  check(hv.status === 1 && /header does not match/.test(hv.stderr), "kf wallet verify rejects a bundle whose header lies about its document");
+  const sj = kf("wallet", "status", "--policy", pf, "-f", ff, "--json");
+  check(sj.status === 0 && JSON.parse(sj.stdout).nextNonce === "2", "kf wallet status --json reads the same desk state");
+  const noPass = spawnSync(process.execPath, [CLI, "wallet", "serve", "--policy", pf, "-f", ff], { env: { ...env, KEYFLOWER_PASSPHRASE: undefined }, encoding: "utf8", input: "" });
+  check(noPass.status === 1 && /needs KEYFLOWER_PASSPHRASE/.test(noPass.stderr), "kf wallet serve without KEYFLOWER_PASSPHRASE fails closed (never prompts on the MCP channel)");
+  const noPol = kf("wallet", "serve", "-f", ff);
+  check(noPol.status === 1 && /needs --policy/.test(noPol.stderr), "kf wallet serve without --policy fails closed");
+  const help = kf("help");
+  check(/kf wallet serve --policy FILE/.test(help.stdout + help.stderr), "kf help documents kf wallet");
+}
+
+rmSync(dir, { recursive: true, force: true });
+console.log(`\nwallet-desk: ${pass} passed, ${fail} failed`);

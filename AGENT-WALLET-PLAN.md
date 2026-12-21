@@ -1,6 +1,6 @@
 # KEYflower Agent Wallet: spend-limited agents (milestone plan)
 
-_Status: M0, M1 and M2 complete (2026-12-20); ready for M3._
+_Status: M0, M1, M2 and M3 complete (2026-12-20); ready for M4._
 
 ## The idea in one line
 
@@ -88,6 +88,15 @@ Each milestone is one PR with its own tests, kept green alongside `npm test`, `t
 - `kf wallet serve` exposes `wallet_pay`, `wallet_transfer`, `wallet_call`, and `wallet_status` (remaining budget, pending approvals) as MCP tools, behind `kf mcp serve` tunnel policy.
 - Outbox bundles + the PQ-gated relayer/bundler helper, generalized from the ERC-3643 relayer.
 - **Done when:** a full-pipeline test (agent → tunnel → desk → relayer → module → smart-account balance change) passes.
+
+- **Shipped (2026-12-20):** zero-dep `agent/wallet-mcp.mjs` (desk + async stdio MCP, export `./agent/wallet-mcp`), `agent/wallet-chain.mjs` (read-only JSON-RPC view of the module, export `./agent/wallet-chain`), `agent/wallet-cli.mjs` (`kf wallet info | policy | serve | status | verify`), and the ethers dev-tool relayer `contracts/scripts/wallet-relay.mjs`. Tests: `test/wallet-desk.mjs` (98 checks, `npm run test:wallet-desk`, in `npm test` §1) and `contracts/test/wallet-pipeline.test.mjs` (50 checks, `cd contracts && npm run test:wallet-pipeline`, also in `npm run test:wallet` and `npm test` there).
+  - **Who holds what.** The LLM agent holds no key. The desk (`kf wallet serve -f agent.flower --policy policy.json`) holds the agent's ML-DSA-87 identity, the one bound on-chain as the session's `pqFingerprint`. The relayer holds the EVM session key (KMS / HSM in production) and signs EIP-712 only for a document it has verified. Same split as the ERC-3643 desk + relayer.
+  - **Desk verdicts are M1's.** `refuse` signs nothing and consumes no nonce. `needs-approval` (only approvable violations) is signed and queued, and becomes a write-once proposal when relayed. `allow` is signed and queued for immediate execution. The agent never chooses its nonce. `wallet_status` reports per-asset spent / remaining / max next spend, window end, payees, calls, pending approvals (with on-chain proposal status) and recent bundles with their fate.
+  - **On-chain gate (`--rpc`).** Before signing, the desk requires the on-chain session to be active, bound to this desk's bytes16 fingerprint and committed to this exact `spendPolicyHash`. It takes the nonce from the chain and merges the module's `previewSpend` verdict (pause, PQ revocation, real window spend) with the local one. `kf wallet serve --rpc` exits before serving MCP if the session does not match. The preview runs at the chain's nonce with a placeholder attestation, so nothing is signed for a spend that is then refused.
+  - **Nonces without a chain.** The relayer leaves each bundle in `outbox/sent`, `outbox/proposed` or `outbox/rejected`. A bundle that can never land (rejected, or expired while unsubmitted) blocks every later nonce, so the desk reuses the first dead nonce. With `--rpc` it walks forward from the chain's nonce over still-live queued bundles.
+  - **Relayer gate order (all before gas):** ML-DSA-87 doc vs the pinned agent fingerprint, chain, module, the session key's address, deadline and a live CRL (`verifyRelayerBundle`), plus a header match. Then the on-chain session: active, same bytes16 fingerprint, not paused, not PQ-revoked, nonce equal, and optionally the policyHash of a given policy file. Then `previewSpend`, which must not be `refuse`. Only after that does it rebuild the EIP-712 data, sign and submit (`executeSpend`, or a UserOp whose `SpendUserOperation` signature binds the gas fields). Two modes: `relayer` (the relayer pays gas) and `userop` (the account pays through the EntryPoint).
+  - **The tunnel decides which tools a peer even sees work.** The pipeline test gives the agent `wallet_status` / `wallet_pay` / `wallet_transfer` and denies `wallet_call` in `kf mcp serve --policy`. The denial never reaches the desk, and no reason text or payee address crosses the wire in the clear.
+  - **Known limits (carried forward):** the desk and the relayer share the outbox directory (same host or a synced folder). The ERC-3643 desk still has its own sync MCP stdio loop (a candidate to fold into the wallet desk's async one). Over-limit approvals today are the owner's on-chain `approveProposal` / `approveProposalBySig` (PQ-signed approvals over the tunnel are M4). Real-bundler ERC-7562 tracing stays with M5.
 
 ### M4: Owner approvals over the tunnel (PQ-signed)
 - Over-limit proposals reach the owner as KEYflower messages; the owner approves with a PQ signature over the spend intent id (reusing the `erc3643-approval` PQ approval pattern shipped for ERC-3643 roadmap item 1).

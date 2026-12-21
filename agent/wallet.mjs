@@ -418,6 +418,32 @@ export function spendUserOpDigest({ chainId, module }, intentId, userOpHash) {
   return eip712Digest(spendDomainSeparator({ chainId, module }), struct);
 }
 
+// The same SpendUserOperation as EIP-712 typed data, for signers that only take
+// typed data (KMS / HSM / hardware wallets): the relayer never signs a raw hash.
+export function spendUserOpTypedData({ chainId, module }, intentId, userOpHash) {
+  const cid = normalizeUint(chainId, "chainId", UINT256_MAX);
+  return eip712TypedData({
+    domain: { name: MODULE_NAME, version: MODULE_VERSION, chainId: cid, verifyingContract: normalizeAddress(module, "module") },
+    primaryType: "SpendUserOperation",
+    fields: [{ name: "intentId", type: "bytes32" }, { name: "userOpHash", type: "bytes32" }],
+    message: { intentId: assertBytes32(intentId, "intentId"), userOpHash: assertBytes32(userOpHash, "userOpHash") },
+  });
+}
+
+// module.previewSpend(intent, data): the on-chain verdict bitmask, read with eth_call.
+export const PREVIEW_SPEND_SIGNATURE = `previewSpend(${SPEND_TUPLE},bytes)`;
+export function encodePreviewSpendCalldata(fields, pqAttestation) {
+  const it = normalizeSpendFields(fields);
+  return `0x${functionSelector(PREVIEW_SPEND_SIGNATURE)}${spendTupleWords(it, pqAttestation)}${encodeDynamicTailArgs(SPEND_EIP712_FIELDS.length, [it.data.slice(2)])}`;
+}
+
+// The decision a verdict mask means: 0 = allow, only approvable bits = needs-approval, else refuse.
+export function decisionOfMask(mask) {
+  const m = BigInt(mask);
+  if (m === 0n) return "allow";
+  return (m & ~APPROVABLE_VIOLATION_MASK) === 0n ? "needs-approval" : "refuse";
+}
+
 // What the account owner signs (through the account's ERC-1271) to approve a proposal.
 export function spendApprovalDigest({ chainId, module, account }, intentId) {
   const struct = eip712StructHash("SpendApproval", [

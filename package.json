@@ -63,6 +63,8 @@
     "./tunnel/lifecycle": "./tunnel/lifecycle.mjs",
     "./agent/intent-core": "./agent/intent-core.mjs",
     "./agent/wallet": "./agent/wallet.mjs",
+    "./agent/wallet-mcp": "./agent/wallet-mcp.mjs",
+    "./agent/wallet-chain": "./agent/wallet-chain.mjs",
     "./agent/erc3643": "./agent/erc3643.mjs",
     "./agent/erc3643-mcp": "./agent/erc3643-mcp.mjs",
     "./agent/erc3643-audit": "./agent/erc3643-audit.mjs",
@@ -143,10 +145,12 @@
     "bench:quick": "node bench/run.mjs --quick --check",
     "test:intent-core": "node test/intent-core.mjs",
     "test:wallet": "node test/wallet-agent.mjs",
+    "test:wallet-desk": "node test/wallet-desk.mjs",
     "test:erc3643": "node test/erc3643-agent.mjs",
     "test:erc3643-evm": "cd contracts && npm install --no-audit --no-fund && npm test",
     "test:erc3643-trex": "cd contracts && npm install --no-audit --no-fund && npm run test:trex",
     "test:erc3643-l1": "cd contracts && npm install --no-audit --no-fund && npm run test:l1",
-    "test:wallet-evm": "cd contracts && npm install --no-audit --no-fund && npm run test:wallet"
+    "test:wallet-evm": "cd contracts && npm install --no-audit --no-fund && npm run test:wallet",
+    "test:wallet-pipeline": "cd contracts && npm install --no-audit --no-fund && npm run test:wallet-pipeline"
   }
 }

@@ -1,0 +1,310 @@
+// Reference PQ-gated relayer / bundler for KEYflower Agent Wallet spend bundles
+// (Agent Wallet M3; dev toolchain: uses ethers, KEYflower itself stays
+// dependency-free). Generalized from the ERC-3643 relayer (scripts/relay.mjs):
+// same fail-closed gate (agent/intent-core.mjs verifyRelayerBundle), wallet profile.
+//
+// The relayer holds the agent's EVM SESSION key (swap in a KMS/HSM signer in
+// prod). The session key is leashed on-chain by KeyflowerSpendModule, and the
+// relayer adds a post-quantum gate in front of it. For each bundle it:
+//   1. verifies the ML-DSA-87 spend document against the PINNED agent
+//      fingerprint, chain, module, the session key's address, the deadline and
+//      a live CRL, and that every bundle header matches the signed document;
+//   2. reads the on-chain session: it must be active, bound to that same PQ
+//      fingerprint (bytes16), not paused / PQ-revoked, and expect this nonce
+//      (optionally: committed to a given policy file's policyHash);
+//   3. asks the module for its verdict (previewSpend) and refuses any hard
+//      violation BEFORE spending gas (allow and needs-approval go through:
+//      the module executes the first and writes an owner proposal for the second);
+//   4. REBUILDS the EIP-712 data from the verified document (it never signs the
+//      bundle's own typedData) and submits either
+//        mode "relayer": module.executeSpend(intent, data, sig(SpendIntent)), or
+//        mode "userop":  EntryPoint.handleOps([UserOp]) with the session key's
+//                        sig(SpendUserOperation(intentId, userOpHash)), which binds
+//                        the gas fields so the bundler cannot inflate fees.
+//
+// Library:  relaySpendBundle(bundle, { sessionSigner, sender, chainId, module, expectFingerprint, mode, entryPoint, … })
+//           processWalletOutbox({ outbox, … })  → sent/ | proposed/ | rejected/
+// CLI:      SESSION_KEY=0x… [RELAYER_KEY=0x…] node scripts/wallet-relay.mjs \
+//             --rpc https://api.avax-test.network/ext/bc/C/rpc --module 0x… \
+//             --expect "<kf fingerprint>" --outbox ~/.keyflower/wallet-outbox \
+//             [--mode relayer|userop --entry-point 0x…] [--policy FILE] [--crl FILE] [--watch]
+
+import { readFileSync, readdirSync, renameSync, mkdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { ethers } from "ethers";
+import { verifyRelayerBundle, fingerprintToBytes16 } from "../../agent/intent-core.mjs";
+import {
+  verifySpendIntent, spendTypedData, spendUserOpTypedData, spendUserOpDigest, spendActionByName,
+  encodeExecuteSpendCalldata, encodeSpendUserOpCallData, normalizeSpendPolicy, spendPolicyHash,
+  evaluateSpend, decisionOfMask, violationsFromMask,
+} from "../../agent/wallet.mjs";
+import { SPEND_BUNDLE_KIND, SPEND_BUNDLE_SUFFIX, OUTBOX_DIRS } from "../../agent/wallet-mcp.mjs";
+import { createLiveCrlChecker, defaultCrlPath } from "./relay.mjs";
+
+const ARTIFACTS = resolve(fileURLToPath(new URL("../out/wallet", import.meta.url)));
+const MODULE_ABI = [
+  "function getSession(address account, address agent) view returns ((uint64 serial, uint64 generation, uint64 expiresAt, uint64 maxIntentTtl, uint64 nonce, bool active, bytes16 pqFingerprint, bytes32 policyHash))",
+  "function paused(address account) view returns (bool)",
+  "function pqRevoked(bytes16 pqFingerprint, address account) view returns (bool)",
+  "function previewSpend((address account, address agent, uint8 action, address asset, address to, uint256 amount, bytes4 selector, bytes32 dataHash, bytes32 pqAttestation, uint64 nonce, uint64 deadline) it, bytes data) view returns (uint256)",
+  "event SpendExecuted(address indexed account, address indexed agent, bytes32 indexed intentId, bytes16 pqFingerprint, uint8 action, address asset, address to, uint256 amount, bytes32 pqAttestation, uint64 nonce)",
+  "event SpendProposed(address indexed account, address indexed agent, bytes32 indexed intentId, bytes16 pqFingerprint, uint256 violations, uint8 action, address asset, address to, uint256 amount, bytes32 pqAttestation, uint64 nonce, uint64 deadline)",
+  "error SpendRefused(uint256 violations)",
+  "error InvalidIntent()",
+  "error BadAgentSignature()",
+];
+const ENTRYPOINT_ABI = [
+  "function getNonce(address sender, uint192 key) view returns (uint256)",
+  "function getUserOpHash((address sender, uint256 nonce, bytes initCode, bytes callData, bytes32 accountGasLimits, uint256 preVerificationGas, bytes32 gasFees, bytes paymasterAndData, bytes signature) userOp) view returns (bytes32)",
+  "function handleOps((address sender, uint256 nonce, bytes initCode, bytes callData, bytes32 accountGasLimits, uint256 preVerificationGas, bytes32 gasFees, bytes paymasterAndData, bytes signature)[] ops, address beneficiary)",
+  "event UserOperationEvent(bytes32 indexed userOpHash, address indexed sender, address indexed paymaster, uint256 nonce, bool success, uint256 actualGasCost, uint256 actualGasUsed)",
+  "event UserOperationRevertReason(bytes32 indexed userOpHash, address indexed sender, uint256 nonce, bytes revertReason)",
+  "error FailedOp(uint256 opIndex, string reason)",
+  "error FailedOpWithRevert(uint256 opIndex, string reason, bytes inner)",
+];
+export const MODULE_IFACE = new ethers.Interface(MODULE_ABI);
+export const ENTRYPOINT_IFACE = new ethers.Interface(ENTRYPOINT_ABI);
+
+export const DEFAULT_USEROP_GAS = Object.freeze({
+  verificationGasLimit: 1_500_000n,
+  callGasLimit: 1_500_000n,
+  preVerificationGas: 60_000n,
+});
+
+// Why a spend reverted, in M1 vocabulary where possible.
+export function explainRevert(data) {
+  if (typeof data !== "string" || data.length < 10) return null;
+  for (const iface of [MODULE_IFACE, ENTRYPOINT_IFACE]) {
+    try {
+      const e = iface.parseError(data);
+      if (!e) continue;
+      if (e.name === "SpendRefused") return `SpendRefused [${violationsFromMask(e.args[0]).join(", ")}]`;
+      if (e.name === "FailedOpWithRevert") return `${e.args[1]}: ${explainRevert(e.args[2]) ?? e.args[2]}`;
+      if (e.name === "FailedOp") return e.args[1];
+      return e.name;
+    } catch {}
+  }
+  return null;
+}
+
+function tupleOf(it, pqAttestation) {
+  return {
+    account: it.account, agent: it.agent, action: spendActionByName(it.action).id, asset: it.asset, to: it.to,
+    amount: it.amount, selector: it.selector, dataHash: it.dataHash, pqAttestation, nonce: it.nonce, deadline: it.deadline,
+  };
+}
+const u128pair = (hi, lo) => ethers.toBeHex((BigInt(hi) << 128n) | BigInt(lo), 32);
+
+// What happened on-chain, from the module's (and EntryPoint's) logs.
+function outcomeOf(receipt, { module, account, intentId }) {
+  let executed = null, proposed = null, opFailed = null;
+  for (const l of receipt.logs) {
+    const addr = l.address.toLowerCase();
+    if (addr === module) {
+      let p = null;
+      try { p = MODULE_IFACE.parseLog(l); } catch {}
+      if (p?.name === "SpendExecuted" && p.args.intentId === intentId) executed = p.args;
+      if (p?.name === "SpendProposed" && p.args.intentId === intentId) proposed = p.args;
+      continue;
+    }
+    let p = null;
+    try { p = ENTRYPOINT_IFACE.parseLog(l); } catch {}
+    if (p?.name === "UserOperationEvent" && p.args.sender.toLowerCase() === account && !p.args.success) opFailed = opFailed ?? "UserOp execution reverted";
+    if (p?.name === "UserOperationRevertReason" && p.args.sender.toLowerCase() === account) opFailed = explainRevert(p.args.revertReason) ?? p.args.revertReason;
+  }
+  if (executed) return { status: "executed", event: executed };
+  if (proposed) return { status: "proposed", event: proposed, violations: violationsFromMask(proposed.violations) };
+  return { status: "failed", reason: opFailed ?? "no SpendExecuted / SpendProposed event for this intent" };
+}
+
+export async function relaySpendBundle(
+  bundle,
+  {
+    sessionSigner,
+    sender = sessionSigner,
+    chainId,
+    module,
+    expectFingerprint,
+    mode = "relayer",
+    entryPoint = null,
+    beneficiary = null,
+    policy = null,
+    isRevoked = null,
+    crlPath = null,
+    gas = {},
+    now = null,
+  },
+) {
+  if (!bundle || bundle.kind !== SPEND_BUNDLE_KIND) throw new Error("not a KEYflower Agent Wallet spend bundle");
+  if (!expectFingerprint) throw new Error("refusing to relay without a pinned agent fingerprint");
+  if (mode !== "relayer" && mode !== "userop") throw new Error(`unknown relay mode "${mode}" (expected "relayer" or "userop")`);
+  if (!sessionSigner) throw new Error("relaySpendBundle needs sessionSigner (the agent's EVM session key)");
+  if (!sender) throw new Error("relaySpendBundle needs sender (an EVM account that pays gas)");
+  if (mode === "userop" && !entryPoint) throw new Error('mode "userop" needs entryPoint (the ERC-4337 EntryPoint v0.7 address)');
+  const provider = sender.provider ?? sessionSigner.provider;
+  if (!provider) throw new Error("sender has no provider");
+  let checkRevoked = isRevoked;
+  if (crlPath) {
+    const crlCheck = createLiveCrlChecker(crlPath);
+    checkRevoked = checkRevoked ? (fp) => Boolean(isRevoked(fp)) || crlCheck(fp) : crlCheck;
+  }
+  const agent = (await sessionSigner.getAddress()).toLowerCase();
+  const mod = String(module).toLowerCase();
+  const chainNowMs = now ?? Number((await provider.getBlock("latest")).timestamp) * 1000;
+
+  // 1. Post-quantum gate (never reaches the EVM signer on failure).
+  const v = verifyRelayerBundle(bundle, {
+    expectedKind: SPEND_BUNDLE_KIND,
+    expectFingerprint,
+    label: "KEYflower Agent Wallet spend bundle",
+    signerRole: "agent",
+    verifyDoc: (doc) => verifySpendIntent(doc, {
+      expectFingerprint, expectChainId: chainId, expectModule: mod, expectAgent: agent,
+      requireUnexpired: true, isRevoked: checkRevoked, now: chainNowMs,
+    }),
+    headerMatches: (ver) => [
+      [bundle.intentId, ver.digest],
+      [bundle.pqAttestation, ver.pqAttestation],
+    ],
+  });
+  const it = v.intent;
+  const fp16 = fingerprintToBytes16(v.fingerprint);
+
+  // 2. On-chain session gate.
+  const m = new ethers.Contract(mod, MODULE_ABI, provider);
+  const s = await m.getSession(it.account, it.agent);
+  if (!s.active) throw new Error(`no active session for agent ${it.agent} on account ${it.account}`);
+  if (s.pqFingerprint.toLowerCase() !== fp16) {
+    throw new Error(`on-chain session is bound to PQ fingerprint ${s.pqFingerprint}, the document is signed by ${fp16}`);
+  }
+  if (await m.paused(it.account)) throw new Error(`account ${it.account} has paused its agents`);
+  if (await m.pqRevoked(fp16, it.account)) throw new Error(`PQ fingerprint ${fp16} is revoked on account ${it.account}`);
+  if (s.nonce !== BigInt(it.nonce)) throw new Error(`session expects nonce ${s.nonce}, bundle has nonce ${it.nonce}`);
+  if (policy) {
+    const pol = normalizeSpendPolicy(policy);
+    if (s.policyHash.toLowerCase() !== spendPolicyHash(pol)) throw new Error(`on-chain session commits to policy ${s.policyHash}, not the one this relayer was given`);
+    const local = evaluateSpend(it, pol, { reason: v.reason, now: chainNowMs });
+    if (local.decision === "refuse") throw new Error(`local policy refuses: ${local.violations.map((x) => x.code).join(", ")}`);
+  }
+
+  // 3. The module's verdict, before any gas is spent.
+  const mask = await m.previewSpend(tupleOf(it, v.pqAttestation), it.data);
+  const decision = decisionOfMask(mask);
+  if (decision === "refuse") throw new Error(`module would refuse: ${violationsFromMask(mask).join(", ")}`);
+
+  // 4. Rebuild, sign, submit.
+  let tx, sig, userOpHash = null;
+  if (mode === "relayer") {
+    const td = spendTypedData(it, v.pqAttestation); // rebuilt, never taken from the bundle
+    sig = await sessionSigner.signTypedData(td.domain, td.types, td.message);
+    if (ethers.recoverAddress(v.digest, sig).toLowerCase() !== agent) throw new Error("session signer produced a signature for a different digest");
+    tx = await sender.sendTransaction({ to: mod, data: encodeExecuteSpendCalldata(it, v.pqAttestation, sig) });
+  } else {
+    const ep = new ethers.Contract(entryPoint, ENTRYPOINT_ABI, sender);
+    const fee = await provider.getFeeData();
+    const maxFee = gas.maxFeePerGas ?? fee.maxFeePerGas ?? fee.gasPrice;
+    const maxPriority = gas.maxPriorityFeePerGas ?? fee.maxPriorityFeePerGas ?? maxFee;
+    const nonceKey = BigInt(mod) << 32n; // ERC-7579 accounts route validation by the nonce key's top 20 bytes
+    const op = {
+      sender: it.account,
+      nonce: await ep.getNonce(it.account, nonceKey),
+      initCode: "0x",
+      callData: encodeSpendUserOpCallData(it, v.pqAttestation),
+      accountGasLimits: u128pair(gas.verificationGasLimit ?? DEFAULT_USEROP_GAS.verificationGasLimit, gas.callGasLimit ?? DEFAULT_USEROP_GAS.callGasLimit),
+      preVerificationGas: gas.preVerificationGas ?? DEFAULT_USEROP_GAS.preVerificationGas,
+      gasFees: u128pair(maxPriority, maxFee),
+      paymasterAndData: "0x",
+      signature: "0x",
+    };
+    userOpHash = await ep.getUserOpHash(op);
+    const td = spendUserOpTypedData({ chainId: it.chainId, module: mod }, v.digest, userOpHash);
+    sig = await sessionSigner.signTypedData(td.domain, td.types, td.message);
+    const want = spendUserOpDigest({ chainId: it.chainId, module: mod }, v.digest, userOpHash);
+    if (ethers.recoverAddress(want, sig).toLowerCase() !== agent) throw new Error("session signer produced a UserOp signature for a different digest");
+    op.signature = sig;
+    tx = await ep.handleOps([op], beneficiary ?? (await sender.getAddress()));
+  }
+  const receipt = await tx.wait();
+  const out = outcomeOf(receipt, { module: mod, account: it.account, intentId: v.digest });
+  return { verified: v, mode, decision, sig, userOpHash, txHash: tx.hash, receipt, ...out };
+}
+
+// Process every *.spend.json in the outbox, in nonce order:
+//   executed → sent/, proposal written → proposed/, anything else → rejected/ (+ .why).
+// The wallet desk reads these folders to know which nonces are consumed.
+export async function processWalletOutbox({ outbox, log = console.log, error = console.error, ...opts }) {
+  const dir = resolve(outbox);
+  for (const d of Object.values(OUTBOX_DIRS)) mkdirSync(join(dir, d), { recursive: true });
+  const results = [];
+  for (const f of readdirSync(dir).filter((n) => n.endsWith(SPEND_BUNDLE_SUFFIX)).sort()) {
+    const p = join(dir, f);
+    try {
+      const r = await relaySpendBundle(JSON.parse(readFileSync(p, "utf8")), opts);
+      if (r.status === "failed") throw new Error(`submitted (${r.txHash}) but did not execute: ${r.reason}`);
+      const to = r.status === "executed" ? OUTBOX_DIRS.sent : OUTBOX_DIRS.proposed;
+      renameSync(p, join(dir, to, f));
+      writeFileSync(join(dir, to, `${f}.tx`), `${r.txHash}\n`);
+      log(`${r.status} ${f} → ${r.txHash}`);
+      results.push({ file: f, status: r.status, txHash: r.txHash, intentId: r.verified.digest });
+    } catch (e) {
+      const reason = explainRevert(e?.data ?? e?.info?.error?.data) ?? e.shortMessage ?? e.message;
+      renameSync(p, join(dir, OUTBOX_DIRS.rejected, f));
+      writeFileSync(join(dir, OUTBOX_DIRS.rejected, `${f}.why`), `${reason}\n`);
+      error(`rejected ${f}: ${reason}`);
+      results.push({ file: f, status: "rejected", reason });
+    }
+  }
+  return results;
+}
+
+export function walletArtifact(name) {
+  return JSON.parse(readFileSync(join(ARTIFACTS, `${name}.json`), "utf8"));
+}
+
+// ---------------------------------------------------------------- CLI
+async function cli() {
+  const args = process.argv.slice(2);
+  const opt = (k) => {
+    const i = args.indexOf(`--${k}`);
+    if (i < 0) return undefined;
+    const v = args[i + 1];
+    if (v === undefined || v.startsWith("--")) {
+      console.error(`--${k} requires a value`);
+      process.exit(2);
+    }
+    return v;
+  };
+  const rpc = opt("rpc"), module = opt("module"), expect = opt("expect"), outbox = resolve(opt("outbox") ?? ".");
+  const mode = opt("mode") ?? "relayer", entryPoint = opt("entry-point");
+  const crlPath = resolve(opt("crl") ?? defaultCrlPath());
+  if (!rpc || !module || !expect || !process.env.SESSION_KEY || (mode === "userop" && !entryPoint)) {
+    console.error("usage: SESSION_KEY=0x… [RELAYER_KEY=0x…] node scripts/wallet-relay.mjs --rpc URL --module 0x… --expect FPR --outbox DIR [--mode relayer|userop --entry-point 0x…] [--policy FILE] [--crl FILE] [--watch]");
+    process.exit(2);
+  }
+  let isRevoked;
+  try { isRevoked = createLiveCrlChecker(crlPath); } catch (e) {
+    console.error(`invalid CRL at ${crlPath}: ${e.message}`);
+    process.exit(1);
+  }
+  const policyFile = opt("policy");
+  const policy = policyFile ? JSON.parse(readFileSync(resolve(policyFile), "utf8")) : null;
+  const provider = new ethers.JsonRpcProvider(rpc);
+  const { chainId } = await provider.getNetwork();
+  const sessionSigner = new ethers.Wallet(process.env.SESSION_KEY, provider);
+  const sender = process.env.RELAYER_KEY ? new ethers.Wallet(process.env.RELAYER_KEY, provider) : sessionSigner;
+  let running = false;
+  const pass = async () => {
+    if (running) return;
+    running = true;
+    try {
+      await processWalletOutbox({ outbox, sessionSigner, sender, chainId: chainId.toString(), module, expectFingerprint: expect, mode, entryPoint, policy, isRevoked });
+    } finally {
+      running = false;
+    }
+  };
+  await pass();
+  if (args.includes("--watch")) setInterval(pass, 3000);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) cli();

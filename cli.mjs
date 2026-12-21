@@ -132,6 +132,7 @@ import { loadLivePolicyFile, MCP_HANDSHAKE_METHODS } from "./tunnel/mcp-policy.m
 import { DEFAULT_PAD_BUCKET, validatePadBucket } from "./tunnel/padding.mjs";
 import { rotateTaskEpoch } from "./tunnel/lifecycle.mjs";
 import { runErc3643, ERC3643_USAGE } from "./agent/erc3643-cli.mjs";
+import { runWallet, WALLET_USAGE } from "./agent/wallet-cli.mjs";
 import { deriveRelayRoom } from "./handshake.mjs";
 import {
   createRelayServer,
@@ -791,7 +792,7 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
                                                             manage the fail-closed local CRL (revoked.json, 0600;
                                                             revoked fingerprints override trusted.json, garden.json,
                                                             and --expect across all kf commands)
-${ERC3643_USAGE}  kf passwd [-f FILE]                                       re-wrap under a new passphrase
+${ERC3643_USAGE}${WALLET_USAGE}  kf passwd [-f FILE]                                       re-wrap under a new passphrase
   kf migrate [-f FILE]                                      upgrade a v1 flower to suite v2 (CNSA 2.0)
   kf reseal <file.kf>... [-o OUT] [-f FILE]                 re-encrypt sealed files under the current storage key
   kf storage [list|rotate|prune --force] [-f FILE]          manage the stable storage keys files are sealed under
@@ -3814,6 +3815,14 @@ async function main() {
     case "erc3643": {
       await runErc3643(pos[0], {
         opts, pos: ["erc3643", ...pos], file, home: HOME, loadFlower, promptHidden, die, ok,
+        resolveCliExpect, cliRevocationChecker,
+      });
+      return;
+    }
+
+    case "wallet": {
+      await runWallet(pos[0], {
+        opts, pos: ["wallet", ...pos], file, home: HOME, loadFlower, promptHidden, die, ok,
         resolveCliExpect, cliRevocationChecker,
       });
       return;
