@@ -127,7 +127,7 @@ This is the strongest on-chain adversary short of the owner key.
 | F7 | ERC-7562: the M7 allowance write in validation is to account-associated storage (`_sessions[agent][account]`, allowed by STO-021 for a deployed sender), but no public bundler has traced the module yet. | Medium (liveness) | Open: M5 public-bundler trace (needs a Pimlico / Alchemy key) |
 | F8 | No wallet event indexer cross-checks `SpendExecuted.pqAttestation` against the desk outbox. | Low | Open (M4 follow-up) |
 | F9 | Fixed aligned windows allow 2 × `perWindow` across one boundary. | Low (documented since M1) | Accepted |
-| F10 | The live Fuji pilot module (`0x8e08…046a`, deployed 2026-12-21 before M7) has F1 and F2. | Testnet only | Open: redeploy the pilot with the M7 module; `npm run health` reports it `unsafe` until then |
+| F10 | The first Fuji pilot module (`0x8e08…046a`, deployed 2026-12-21 before M7) has F1 and F2. | Testnet only | **Closed 2026-12-21**: its agent session is suspended (tx `0x4a7060f4…`); the pilot was redeployed with the M7 module (`0x9c272d0b…1e66`) and re-run, see BACKLOG.md |
 
 ## 6. Gas allowance: how to size it
 
