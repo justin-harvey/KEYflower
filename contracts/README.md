@@ -1,13 +1,14 @@
-# KEYflower Agent Gateway contracts
+# KEYflower Agent Gateway & Agent Wallet contracts
 
-Solidity side of the ERC-3643 agent gateway. Design, use cases and limits: [../ERC3643-AGENT.md](../ERC3643-AGENT.md).
+Solidity side of the ERC-3643 agent gateway (design, use cases and limits: [../ERC3643-AGENT.md](../ERC3643-AGENT.md)) and of the Agent Wallet spend module (ERC-4337 / ERC-7579, [../AGENT-WALLET-PLAN.md](../AGENT-WALLET-PLAN.md)).
 
-This folder has its own **dev-only** toolchain (solc-js, ethers, ganache). KEYflower itself keeps zero runtime dependencies.
+This folder has its own **dev-only** toolchain (solc-js, ethers, ganache, Hardhat Network for the wallet suite). KEYflower itself keeps zero runtime dependencies.
 
 ```bash
 cd contracts
 npm install
-npm test            # compile + 140 gateway + 50 real Tokeny T-REX v4.1.6 + 49 Avalanche L1 ML-DSA-87 precompile checks
+npm test            # compile + 140 gateway + 50 real Tokeny T-REX v4.1.6 + 49 Avalanche L1 ML-DSA-87 precompile + 176 Agent Wallet spend module checks
+npm run test:wallet # Agent Wallet M2: KeyflowerSpendModule vs real EntryPoint v0.7 + OZ 5.4 AccountERC7579 (176 checks)
 npm run test:trex   # real Tokeny T-REX v4.1.6 + ONCHAINID v2.2.1 integration & Fuji deploy/verify suite (50 checks)
 npm run test:l1     # permissioned Avalanche L1 on-chain ML-DSA-87 precompile (0x0300...0087) + T-REX v4.1.6 suite (49 checks)
 ```
@@ -25,7 +26,13 @@ npm run test:l1     # permissioned Avalanche L1 on-chain ML-DSA-87 precompile (0
 | `test/gateway.test.mjs` | Hash agreement JS ≡ Solidity ≡ ethers, all tiers, budgets, kill switches, PQ approvals, Safe ERC-1271 guardians, full desk → relayer → chain → audit indexer & `zgres` pipeline (140 checks) |
 | `test/trex-integration.test.mjs` | End-to-end integration against real `@tokenysolutions/t-rex@4.1.6` + `@onchain-id/solidity@2.2.1` (`SupplyLimitModule`, `CountryAllowModule`, signed KYC claims, all 10 actions, ONCHAINID recovery, audit indexer & Fuji deploy/verify CLI, 50 checks) |
 | `test/avalanche-l1-pq.test.mjs` | End-to-end permissioned Avalanche L1 (`chainId 431130`) ML-DSA-87 precompile enforcement: pure-PQ, dual-auth, Safe+PQ, quantum-ECDSA forgery defense, adversarial verifiers & real T-REX v4.1.6 (49 checks) |
-| `scripts/compile.mjs` | solc 0.8.24, `evmVersion: paris`, optimizer + viaIR → `out/*.json` |
+| `src/wallet/KeyflowerSpendModule.sol` | Agent Wallet ERC-7579 validator + executor module: per-account agent sessions bound to an ML-DSA-87 fingerprint, per-asset per-tx / per-window caps, payee and call allowlists, nonces, deadlines, write-once owner-approved proposals, suspend / PQ revoke / pause / uninstall |
+| `test/wallet/TestERC7579Account.sol` | Test ERC-7579 account: OpenZeppelin 5.4 `AccountERC7579` + ECDSA owner, pointed at EntryPoint v0.7 |
+| `test/wallet/WalletMocks.sol` | Pulls in the real EntryPoint v0.7.0; testnet stablecoin (with a returns-false mode), merchant call target, re-entrant payee |
+| `test/wallet-module.test.mjs` | Agent Wallet M2 end to end on Hardhat EDR (`chainId 43113`, Cancun): JS ≡ Solidity bytes and verdicts, in-limit UserOps, relayer path, budget windows, proposals + ERC-1271 owner approvals, replay, cross-account / cross-agent isolation, tampered bundles, revocation mid-flight, uninstall cleanup (176 checks) |
+| `scripts/compile.mjs` | solc 0.8.24, `evmVersion: paris`, optimizer + viaIR → `out/*.json` (skips `wallet/`) |
+| `scripts/compile-wallet.mjs` | solc 0.8.28, `evmVersion: cancun` (OZ 5.4 accounts need `MCOPY`; Avalanche C-Chain has Cancun since Etna) → `out/wallet/*.json` |
+| `hardhat.config.cjs` | In-process Hardhat Network for the wallet suite only (chainId 43113, hardfork cancun) |
 | `scripts/l1-precompile-sim.mjs` | In-process Avalanche L1 EVM simulator registering real OpenSSL 3.5 FIPS 204 ML-DSA-87 + SHA-384 at `0x0300...0087` |
 | `scripts/relay.mjs` | Reference PQ-gated EVM signer/relayer (`relayBundle` `ecdsa`/`pq`/`dual`, `relayApprovalBundle` `sig`/`direct`/`erc1271`/`pq`/`dual`/`erc1271-pq`) and `deployGateway` |
 | `scripts/trex.mjs` | Real Tokeny T-REX v4.1.6 proxy suite + ONCHAINID v2.2.1 deployment & investor onboarding library |

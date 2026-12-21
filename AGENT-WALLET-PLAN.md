@@ -1,6 +1,6 @@
 # KEYflower Agent Wallet: spend-limited agents (milestone plan)
 
-_Status: M0 and M1 complete (2026-12-20); ready for M2._
+_Status: M0, M1 and M2 complete (2026-12-20); ready for M3._
 
 ## The idea in one line
 
@@ -73,6 +73,16 @@ Each milestone is one PR with its own tests, kept green alongside `npm test`, `t
 - Over-limit → proposal → owner approval (direct owner tx or ERC-1271 / EIP-712 owner signature) → execute via the smart account.
 - Fail closed: suspend agent, revoke PQ fingerprint, pause account policy, or uninstall module (`onUninstall`).
 - **Done when:** end-to-end tests against a real ERC-4337 `EntryPoint` + ERC-7579 smart account on a local chain cover in-limit UserOp execution, budget exhaustion, replay, cross-account/cross-agent isolation, revocation mid-flight, uninstall cleanup, and tampered bundles.
+
+- **Shipped (2026-12-20):** `contracts/src/wallet/KeyflowerSpendModule.sol` (15,558 B runtime), `contracts/test/wallet-module.test.mjs` (176 checks, `cd contracts && npm run test:wallet`, also in `cd contracts && npm test`; root `npm run test:wallet-evm`), M2 wire helpers in `agent/wallet.mjs` (pinned ethers vectors: `test/wallet-agent.mjs` §7, 150/150).
+  - **Test stack (decided):** the real, unmodified ERC-4337 **EntryPoint v0.7.0** (`@account-abstraction/contracts@0.7.0`) + **OpenZeppelin Contracts 5.4 `AccountERC7579`** as the independent ERC-7579 account (`contracts/test/wallet/TestERC7579Account.sol`; only owner-side adaptations: v0.7 `entryPoint()`, ECDSA owner as native signer). OZ 5.4 needs solc >= 0.8.26 and Cancun (`MCOPY`), so the wallet stack builds with solc 0.8.28 / `evmVersion: cancun` (`scripts/compile-wallet.mjs`, `npm:solc@0.8.28` alias) and runs on in-process **Hardhat Network (EDR)**, chainId 43113, hardfork cancun (`contracts/hardhat.config.cjs`). Avalanche C-Chain runs the Cancun opcodes since Etna (ACP-131). The gateway keeps solc 0.8.24 / paris / Ganache unchanged.
+  - **Two spend paths, one policy check (`_spend`).** ERC-4337: UserOp `callData` = `account.execute(0, module ‖ 0 ‖ executeUserOpSpend(intent, data))`; the session key signs EIP-712 `SpendUserOperation(bytes32 intentId, bytes32 userOpHash)` so the gas fields are bound (a bundler cannot inflate fees against the account's prefund). Relayer: anyone submits `executeSpend(intent, data, sig)` with the agent's signature over the `SpendIntent` digest. Execution goes through `executeFromExecutor` with the M1 single-call encoding.
+  - **ERC-7562-shaped validation.** `validateUserOp` reads only account-associated storage (account is always the innermost mapping key) and never reads `TIMESTAMP`: it checks the session, nonce, attestation, allowlists and per-tx caps, and returns `validUntil = min(deadline, session expiry)`. TTL and window caps run in the execution phase. Hard violations revert in validation, so the account pays nothing for them.
+  - **Verdicts are M1's.** `previewSpend` returns a bitmask with bit i = `SPEND_VIOLATIONS[i]` (16 on-chain codes; the module adds `NO_SESSION`, `SESSION_SUSPENDED`, `PQ_REVOKED`, `ACCOUNT_PAUSED`, `PQ_ATTESTATION_MISSING`). `APPROVABLE_MASK` == M1's approvable set. The test runs 13 scenarios through both `evaluateSpend` and `previewSpend` and requires identical masks and decisions.
+  - **Proposals:** approvable violations write a write-once proposal (nonce consumed, nothing moves). The owner approves as the account (`approveProposal`) or by EIP-712 `SpendApproval(account, intentId)` checked through the account's ERC-1271 (`approveProposalBySig`); anyone then calls `executeApproved`. Approved spends count against the window. A proposal is void if its session was re-registered, suspended, PQ-revoked, paused or uninstalled, or its deadline passed.
+  - **Kill switches:** `suspendAgent`, `revokePqFingerprint` (permanent per account, survives reinstall), `setPaused`, and `onUninstall` (bumps the account generation: every session and approved proposal is void, even with the executor still installed). Agent nonces survive re-registration and uninstall, so no old intent can replay.
+  - **Session keys never sign for the account:** `isValidSignatureWithSender` always returns `0xffffffff` (no Permit2 / off-chain approval escapes).
+  - **Known limits (carried to M7):** an agent can still burn the account's gas with UserOps that pass validation but fail a time rule at execution (TTL, expiry race) or that create proposals; the owner's answer is suspend / revoke. ERC-7562 compliance is by construction, not yet traced by a real bundler (M5 on Fuji). `ProposalExists` is unreachable while nonces are sequential (kept as defense in depth). Fixed windows allow up to 2 × `perWindow` across a boundary (as documented in M1).
 
 ### M3: Wallet desk + MCP tools
 - `kf wallet serve` exposes `wallet_pay`, `wallet_transfer`, `wallet_call`, and `wallet_status` (remaining budget, pending approvals) as MCP tools, behind `kf mcp serve` tunnel policy.

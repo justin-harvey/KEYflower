@@ -38,10 +38,12 @@ import {
   normalizeAddress,
   normalizeUint,
   assertBytes32,
+  assertSig65,
   normalizeHexBytes,
   encodeDynamicTailArgs,
   eip712TypeString,
   eip712TypeHash,
+  encodeEip712Word,
   eip712DomainSeparator,
   eip712StructHash,
   eip712Digest,
@@ -319,6 +321,130 @@ export function spendTypedData(fields, pqAttestation) {
     fields: SPEND_EIP712_FIELDS,
     message: spendMessageStruct(it, pqAttestation),
   });
+}
+
+// ---------------------------------------------------------------------------
+// KeyflowerSpendModule wire surface (Agent Wallet M2)
+// ---------------------------------------------------------------------------
+//
+// ERC-4337 path: the UserOp callData routes the account back into the module
+//   account.execute(0, abi.encodePacked(module, 0, executeUserOpSpend(intent, data)))
+// and the agent session key signs EIP-712 SpendUserOperation(intentId, userOpHash),
+// which binds the gas fields (a bundler cannot inflate fees against the account).
+// Relayer path: anyone submits executeSpend(intent, data, sig) with the agent's
+// signature over spendDigest. Owner approvals: EIP-712 SpendApproval(account,
+// intentId), checked through the account's ERC-1271.
+
+export const SPEND_USEROP_TYPE_STRING = "SpendUserOperation(bytes32 intentId,bytes32 userOpHash)";
+export const SPEND_USEROP_TYPEHASH = eip712TypeHash(SPEND_USEROP_TYPE_STRING);
+export const SPEND_APPROVAL_TYPE_STRING = "SpendApproval(address account,bytes32 intentId)";
+export const SPEND_APPROVAL_TYPEHASH = eip712TypeHash(SPEND_APPROVAL_TYPE_STRING);
+
+const SPEND_TUPLE = "(address,address,uint8,address,address,uint256,bytes4,bytes32,bytes32,uint64,uint64)";
+export const EXECUTE_USEROP_SPEND_SIGNATURE = `executeUserOpSpend(${SPEND_TUPLE},bytes)`;
+export const EXECUTE_SPEND_SIGNATURE = `executeSpend(${SPEND_TUPLE},bytes,bytes)`;
+
+// On-chain verdict bits: bit i = SPEND_VIOLATIONS[i] (KeyflowerSpendModule V_* constants).
+// `onChain: false` codes are enforced elsewhere: chain + module by the EIP-712
+// domain, account + agent by msg.sender and the signature, the reason by the
+// relayer through the PQ document that pqAttestation commits to.
+export const SPEND_VIOLATIONS = Object.freeze([
+  ["CHAINID_MISMATCH", false, false], ["MODULE_MISMATCH", false, false],
+  ["ACCOUNT_MISMATCH", false, false], ["AGENT_MISMATCH", false, false],
+  ["SESSION_EXPIRED", false, true], ["DEADLINE_PASSED", false, true],
+  ["DEADLINE_TOO_FAR", false, true], ["DEADLINE_AFTER_SESSION", false, true],
+  ["REASON_REQUIRED", false, false], ["NONCE_MISMATCH", false, true],
+  ["CALL_NOT_ALLOWED", false, true], ["CALL_VALUE_OVER_MAX", true, true],
+  ["PAYEE_NOT_ALLOWED", true, true], ["ASSET_NOT_ALLOWED", false, true],
+  ["OVER_PER_TX", true, true], ["OVER_WINDOW", true, true],
+  ["NO_SESSION", false, true], ["SESSION_SUSPENDED", false, true],
+  ["PQ_REVOKED", false, true], ["ACCOUNT_PAUSED", false, true],
+  ["PQ_ATTESTATION_MISSING", false, true],
+].map(([code, approvable, onChain], bit) => Object.freeze({ bit, code, approvable, onChain })));
+const VIOLATION_BY_CODE = new Map(SPEND_VIOLATIONS.map((v) => [v.code, v]));
+export const APPROVABLE_VIOLATION_MASK = SPEND_VIOLATIONS
+  .filter((v) => v.approvable).reduce((m, v) => m | (1n << BigInt(v.bit)), 0n);
+
+// Bitmask of a verdict's (or a code list's) violations, as the module reports them.
+export function violationMask(verdictOrCodes, { onChainOnly = false } = {}) {
+  const codes = Array.isArray(verdictOrCodes) ? verdictOrCodes : verdictOrCodes?.violations?.map((v) => v.code);
+  if (!Array.isArray(codes)) throw new TypeError("violationMask takes a verdict or an array of codes");
+  let m = 0n;
+  for (const c of codes) {
+    const v = VIOLATION_BY_CODE.get(c);
+    if (!v) throw new Error(`unknown spend violation code "${c}"`);
+    if (!onChainOnly || v.onChain) m |= 1n << BigInt(v.bit);
+  }
+  return m;
+}
+
+export function violationsFromMask(mask) {
+  const m = BigInt(mask);
+  if (m < 0n || m >> BigInt(SPEND_VIOLATIONS.length) !== 0n) throw new RangeError(`unknown bits in violation mask ${m}`);
+  return SPEND_VIOLATIONS.filter((v) => (m >> BigInt(v.bit)) & 1n).map((v) => v.code);
+}
+
+// The ABI words of the SpendIntent tuple (all static: encoded inline).
+function spendTupleWords(it, pqAttestation) {
+  const msg = spendMessageStruct(it, pqAttestation);
+  return SPEND_EIP712_FIELDS.map((f) => encodeEip712Word(f.type, msg[f.name], `SpendIntent.${f.name}`)).join("");
+}
+
+// module.executeUserOpSpend(intent, data): what the account calls on the module.
+export function encodeExecuteUserOpSpendCalldata(fields, pqAttestation) {
+  const it = normalizeSpendFields(fields);
+  return `0x${functionSelector(EXECUTE_USEROP_SPEND_SIGNATURE)}${spendTupleWords(it, pqAttestation)}${encodeDynamicTailArgs(SPEND_EIP712_FIELDS.length, [it.data.slice(2)])}`;
+}
+
+// The complete UserOp callData: account.execute(0, encodePacked(module, 0, executeUserOpSpend(...))).
+export function encodeSpendUserOpCallData(fields, pqAttestation) {
+  const it = normalizeSpendFields(fields);
+  return encodeErc7579ExecuteCalldata({ target: it.module, value: "0", data: encodeExecuteUserOpSpendCalldata(it, pqAttestation) });
+}
+
+// module.executeSpend(intent, data, agentSignature): the relayer path.
+export function encodeExecuteSpendCalldata(fields, pqAttestation, agentSignature) {
+  const it = normalizeSpendFields(fields);
+  const sig = assertSig65(String(agentSignature).toLowerCase(), "agentSignature").slice(2);
+  return `0x${functionSelector(EXECUTE_SPEND_SIGNATURE)}${spendTupleWords(it, pqAttestation)}${encodeDynamicTailArgs(SPEND_EIP712_FIELDS.length, [it.data.slice(2), sig])}`;
+}
+
+// What the agent's session key signs for a UserOp (EIP-712, module domain).
+export function spendUserOpDigest({ chainId, module }, intentId, userOpHash) {
+  const struct = eip712StructHash("SpendUserOperation", [
+    { name: "intentId", type: "bytes32" },
+    { name: "userOpHash", type: "bytes32" },
+  ], { intentId: assertBytes32(intentId, "intentId"), userOpHash: assertBytes32(userOpHash, "userOpHash") });
+  return eip712Digest(spendDomainSeparator({ chainId, module }), struct);
+}
+
+// What the account owner signs (through the account's ERC-1271) to approve a proposal.
+export function spendApprovalDigest({ chainId, module, account }, intentId) {
+  const struct = eip712StructHash("SpendApproval", [
+    { name: "account", type: "address" },
+    { name: "intentId", type: "bytes32" },
+  ], { account: normalizeAddress(account, "account"), intentId: assertBytes32(intentId, "intentId") });
+  return eip712Digest(spendDomainSeparator({ chainId, module }), struct);
+}
+
+// Turn an M1 policy into KeyflowerSpendModule.setSession(agent, cfg) arguments.
+// The module stores policyHash as the owner's commitment to this exact policy.
+export function spendSessionConfig(policy, { pqFingerprint } = {}) {
+  const pol = normalizeSpendPolicy(policy);
+  const fp = `0x${normalizeHexBytes(pqFingerprint, "pqFingerprint", { exactLen: 16 })}`;
+  if (/^0x0+$/.test(fp)) throw new Error("pqFingerprint must be non-zero");
+  return {
+    agent: pol.agent,
+    config: {
+      pqFingerprint: fp,
+      expiresAt: pol.expiresAt,
+      maxIntentTtl: pol.maxIntentTtlSeconds,
+      policyHash: spendPolicyHash(pol),
+      assets: pol.assets.map((a) => ({ asset: a.asset, perTx: a.perTx, perWindow: a.perWindow, windowSeconds: a.windowSeconds })),
+      payees: [...pol.payees],
+      calls: pol.calls.map((c) => ({ target: c.target, selector: c.selector, maxValue: c.maxValue })),
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------

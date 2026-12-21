@@ -8,7 +8,9 @@ import { fileURLToPath } from "node:url";
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) =>
   e.isDirectory() ? walk(join(d, e.name)) : e.name.endsWith(".sol") ? [join(d, e.name)] : []);
-const files = [...walk(join(ROOT, "src")), ...walk(join(ROOT, "test"))];
+// src/wallet + test/wallet need solc >= 0.8.26 + Cancun (OZ 5.4 accounts): scripts/compile-wallet.mjs
+const notWallet = (f) => !relative(ROOT, f).split(/[\\/]/).includes("wallet");
+const files = [...walk(join(ROOT, "src")), ...walk(join(ROOT, "test"))].filter(notWallet);
 const sources = Object.fromEntries(files.map((f) => [relative(ROOT, f), { content: readFileSync(f, "utf8") }]));
 
 const input = {

@@ -88,7 +88,7 @@
     </div>
   </nav>
 
-  <div class="preview-band">In progress, not released. Spend intents and the local spend policy (M1) are on main; the on-chain spend module and CLI commands are not built yet (AGENT-WALLET-PLAN.md).</div>
+  <div class="preview-band">In progress, not released. Spend intents, the local spend policy (M1) and the on-chain spend module (M2, local-chain tested) are on main; the wallet desk, CLI commands and testnet pilot are not built yet (AGENT-WALLET-PLAN.md).</div>
 
   <main class="wrap">
 
@@ -212,7 +212,7 @@
       <h2>Read this before you plan around it</h2>
       <div class="honest plate">
         <ul>
-          <li><b>M0 underway; spend module not shipped yet.</b> M0 decisions are locked (ERC-4337 / ERC-7579 session-key module, Avalanche Fuji testnet, native coin plus one testnet stablecoin, packaged under <code>agent/</code>, payments-only v1 with M6 swaps deferred). No spend module contract, relayer profile, or <code>kf wallet</code> CLI commands have been implemented yet.</li>
+          <li><b>M0 to M2 done; no desk, CLI or testnet deployment yet.</b> M0 decisions are locked (ERC-4337 / ERC-7579 session-key module, Avalanche Fuji testnet, native coin plus one testnet stablecoin, packaged under <code>agent/</code>, payments-only v1 with M6 swaps deferred). The spend module contract is tested on a local chain against a real EntryPoint v0.7 and an OpenZeppelin ERC-7579 account; it is not deployed or audited, and the <code>kf wallet</code> desk and relayer are not built yet.</li>
           <li><b>Third-party audit required before real funds.</b> M7 gates any mainnet use behind fuzz and invariant tests (budgets never exceeded, no execution after revoke), a threat-model doc, and an independent audit.</li>
           <li><b>Legal review for non-personal use.</b> Owner-operated self-custody of your own funds is the target. Spending other people's money, or trading on their behalf, can trigger money-transmission, custody, or investment-adviser rules.</li>
         </ul>

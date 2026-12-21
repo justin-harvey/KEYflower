@@ -35,7 +35,22 @@ import {
   spentInWindow,
   evaluateSpend,
   preflightSpend,
+  SPEND_USEROP_TYPE_STRING,
+  SPEND_USEROP_TYPEHASH,
+  SPEND_APPROVAL_TYPE_STRING,
+  SPEND_APPROVAL_TYPEHASH,
+  SPEND_VIOLATIONS,
+  APPROVABLE_VIOLATION_MASK,
+  violationMask,
+  violationsFromMask,
+  encodeExecuteUserOpSpendCalldata,
+  encodeSpendUserOpCallData,
+  encodeExecuteSpendCalldata,
+  spendUserOpDigest,
+  spendApprovalDigest,
+  spendSessionConfig,
 } from "../agent/wallet.mjs";
+import { keccak256 } from "../src/suite.mjs";
 
 let pass = 0, fail = 0;
 const check = (cond, msg) => {
@@ -278,6 +293,45 @@ section("6. Local spend preflight (allow / needs-approval / refuse)");
   catch (e) { check(/needs owner approval/.test(e.message) && e.verdict?.decision === "needs-approval", "preflightSpend throws on needs-approval and carries the verdict"); }
   throws(() => preflightSpend({ ...live(PAY), agent: A(7) }, POLICY, { reason: "r", now: NOW }), /refused: AGENT_MISMATCH/, "preflightSpend throws on refuse");
   throws(() => evaluateSpend(live(PAY), POLICY, { reason: "r", now: NOW, spent: [{ asset: "native", amount: "-1", at: NOW_S }] }), /amount/, "malformed ledger entries are rejected, not ignored");
+}
+
+// ---------------------------------------------------------------------------
+section("7. KeyflowerSpendModule wire surface (Agent Wallet M2; independent: ethers v6)");
+{
+  const kh = (hex) => `0x${keccak256(Buffer.from(hex.slice(2), "hex")).toString("hex")}`;
+  const SIG = `0x${"11".repeat(32)}${"22".repeat(32)}1b`;
+  const UOH = `0x${"5a".repeat(32)}`;
+  const PAY_ID = spendDigest(PAY, ATT);
+  check(SPEND_USEROP_TYPE_STRING === "SpendUserOperation(bytes32 intentId,bytes32 userOpHash)" && SPEND_USEROP_TYPEHASH === "0xe39dbb73fb601c4793c35084f6be1b15c532a6b10b9ae11e52698710a92f6990", "SpendUserOperation typehash matches ethers v6");
+  check(SPEND_APPROVAL_TYPE_STRING === "SpendApproval(address account,bytes32 intentId)" && SPEND_APPROVAL_TYPEHASH === "0x091b091e5dd1f023e2389c8b760959a0ec9aab447ee4fdcba94b5bef13ee9012", "SpendApproval typehash matches ethers v6");
+  check(spendUserOpDigest(base, PAY_ID, UOH) === "0x7df8bb08b56c62f9dabed76daf09f85a73eff83c52933bdd3f05a46f14612a2d", "UserOp session-key digest (binds intent id + userOpHash) matches ethers TypedDataEncoder");
+  check(spendApprovalDigest({ ...base }, PAY_ID) === "0x58bf4986990cdd77e1b107942f55ae0b6cda886e977b07381651cea26ba0c747", "owner SpendApproval digest matches ethers TypedDataEncoder");
+  check(spendUserOpDigest(base, PAY_ID, `0x${"5b".repeat(32)}`) !== spendUserOpDigest(base, PAY_ID, UOH), "UserOp digest binds the userOpHash (gas fields), not just the intent");
+  check(spendApprovalDigest({ ...base, account: A(7) }, PAY_ID) !== spendApprovalDigest(base, PAY_ID), "approval digest binds the account");
+  const payInner = encodeExecuteUserOpSpendCalldata(PAY, ATT);
+  check(payInner.length === 2 + 420 * 2 && kh(payInner) === "0x92be47d70e7875ea1a803a58487a4522874031b4967fb7a8fc7631cc0466f94d", "executeUserOpSpend(PAY) calldata matches ethers Interface");
+  check(kh(encodeSpendUserOpCallData(PAY, ATT)) === "0x605128e1ecc9c803273f820d26a8a07c2f9cd67aa8533b9e7aae4e6571fefcc2", "UserOp callData account.execute(0, module ‖ 0 ‖ executeUserOpSpend) matches ethers");
+  check(kh(encodeExecuteUserOpSpendCalldata(CALL, ATT)) === "0x88ba43e7f4b371f08fad5946d7143dc0381c75ea6962ba15a32b81f0547d4f6d", "executeUserOpSpend(CALL, data) calldata matches ethers Interface");
+  check(kh(encodeExecuteSpendCalldata(PAY, ATT, SIG)) === "0xc965c36a6929db6b195e3cdcccfc5d800d0d3b2712449246fc7837f356a19685", "relayer executeSpend(PAY, 0x, sig) calldata matches ethers Interface");
+  check(kh(encodeExecuteSpendCalldata(CALL, ATT, SIG)) === "0xf6f4bf208820aac691ad01fe91c57a5523758f45d1c59bc3569ff0dcf09e98cf", "relayer executeSpend(CALL, data, sig) calldata matches ethers Interface");
+  throws(() => encodeExecuteSpendCalldata(PAY, ATT, "0x1234"), /65-byte/, "relayer calldata refuses a malformed agent signature");
+
+  check(SPEND_VIOLATIONS.length === 21 && SPEND_VIOLATIONS.every((v, i) => v.bit === i), "21 verdict codes, bit = index (KeyflowerSpendModule V_* constants)");
+  check(SPEND_VIOLATIONS.slice(0, 16).map((v) => v.code).join(",") === "CHAINID_MISMATCH,MODULE_MISMATCH,ACCOUNT_MISMATCH,AGENT_MISMATCH,SESSION_EXPIRED,DEADLINE_PASSED,DEADLINE_TOO_FAR,DEADLINE_AFTER_SESSION,REASON_REQUIRED,NONCE_MISMATCH,CALL_NOT_ALLOWED,CALL_VALUE_OVER_MAX,PAYEE_NOT_ALLOWED,ASSET_NOT_ALLOWED,OVER_PER_TX,OVER_WINDOW", "the 16 M1 verdict codes keep their order");
+  check(APPROVABLE_VIOLATION_MASK === 0xd800n, "approvable mask = CALL_VALUE_OVER_MAX | PAYEE_NOT_ALLOWED | OVER_PER_TX | OVER_WINDOW (0xd800)");
+  const v = evaluateSpend({ ...live(PAY), to: A(8), amount: "1500000000000000000" }, POLICY, { reason: "r", now: NOW });
+  check(violationsFromMask(violationMask(v)).join(",") === v.violations.map((x) => x.code).join(","), "violationMask / violationsFromMask round-trip a verdict");
+  check(violationMask(["REASON_REQUIRED", "OVER_PER_TX"], { onChainOnly: true }) === 1n << 14n, "onChainOnly drops codes the module cannot see (REASON_REQUIRED)");
+  throws(() => violationsFromMask(1n << 21n), /unknown bits/, "unknown verdict bits are rejected");
+  throws(() => violationMask(["NOPE"]), /unknown spend violation/, "unknown verdict codes are rejected");
+
+  const FP16 = `0x${"ab".repeat(16)}`;
+  const sc = spendSessionConfig(POLICY, { pqFingerprint: FP16 });
+  check(sc.agent === A(3) && sc.config.pqFingerprint === FP16 && sc.config.policyHash === spendPolicyHash(POLICY), "spendSessionConfig binds agent, PQ fingerprint and spendPolicyHash");
+  check(sc.config.assets.length === POLICY.assets.length && sc.config.assets.every((a) => !("label" in a)) && sc.config.calls.every((c) => !("label" in c)), "labels stay off-chain; budgets and call rules carry over 1:1");
+  check(String(sc.config.maxIntentTtl) === String(normalizeSpendPolicy(POLICY).maxIntentTtlSeconds), "maxIntentTtl carries over");
+  throws(() => spendSessionConfig(POLICY, { pqFingerprint: `0x${"00".repeat(16)}` }), /non-zero/, "a zero PQ fingerprint is refused");
+  throws(() => spendSessionConfig(POLICY, {}), /pqFingerprint/, "a session needs a PQ fingerprint");
 }
 
 console.log(`\nwallet-agent: ${pass} passed, ${fail} failed`);
