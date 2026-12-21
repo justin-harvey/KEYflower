@@ -10,11 +10,16 @@
     "test:trex": "node scripts/compile.mjs && node test/trex-integration.test.mjs",
     "test:l1": "node scripts/compile.mjs && node test/avalanche-l1-pq.test.mjs",
     "build:wallet": "node scripts/compile-wallet.mjs",
-    "test:wallet": "node scripts/compile-wallet.mjs && node test/wallet-module.test.mjs && node test/wallet-pipeline.test.mjs && node test/wallet-fuji-rehearsal.test.mjs",
+    "test:wallet": "node scripts/compile-wallet.mjs && node test/wallet-module.test.mjs && node test/wallet-pipeline.test.mjs && node test/wallet-fuji-rehearsal.test.mjs && node test/wallet-invariants.test.mjs",
     "test:wallet-pipeline": "node scripts/compile-wallet.mjs && node test/wallet-pipeline.test.mjs",
-    "test": "node scripts/compile.mjs && node test/gateway.test.mjs && node test/trex-integration.test.mjs && node test/avalanche-l1-pq.test.mjs && node scripts/compile-wallet.mjs && node test/wallet-module.test.mjs && node test/wallet-pipeline.test.mjs && node test/wallet-fuji-rehearsal.test.mjs",
+    "test": "node scripts/compile.mjs && node test/gateway.test.mjs && node test/trex-integration.test.mjs && node test/avalanche-l1-pq.test.mjs && node scripts/compile-wallet.mjs && node test/wallet-module.test.mjs && node test/wallet-pipeline.test.mjs && node test/wallet-fuji-rehearsal.test.mjs && node test/wallet-invariants.test.mjs && node test/wallet-invariants.test.mjs --mutants",
     "test:wallet-fuji": "node scripts/compile-wallet.mjs && node test/wallet-fuji-rehearsal.test.mjs",
-    "wallet:fuji": "node scripts/deploy-wallet-fuji.mjs"
+    "wallet:fuji": "node scripts/deploy-wallet-fuji.mjs",
+    "test:wallet-invariants": "node scripts/compile-wallet.mjs && node test/wallet-invariants.test.mjs",
+    "test:wallet-mutants": "node scripts/compile-wallet.mjs && node test/wallet-invariants.test.mjs --mutants",
+    "health": "node health/run.mjs",
+    "health:full": "node health/run.mjs --full",
+    "health:fuji": "node health/run.mjs --no-local --no-fuzz"
   },
   "devDependencies": {
     "@account-abstraction/contracts": "0.7.0",

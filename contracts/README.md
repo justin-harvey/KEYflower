@@ -9,6 +9,9 @@ cd contracts
 npm install
 npm test            # compile + 140 gateway + 50 real Tokeny T-REX v4.1.6 + 49 Avalanche L1 ML-DSA-87 precompile + 194 Agent Wallet spend module + 84 Agent Wallet pipeline + 35 Fuji runbook rehearsal checks
 npm run test:wallet # Agent Wallet M2-M5: KeyflowerSpendModule vs real EntryPoint v0.7 + OZ 5.4 AccountERC7579 (194) + full desk → relayer pipeline (84) + Fuji runbook rehearsal (35)
+npm run test:wallet-invariants # Agent Wallet M7: stateful fuzz, 9 invariants, 3 seeds × 250 steps, coverage + determinism (29 checks)
+npm run test:wallet-mutants # Agent Wallet M7: the fuzz catches all 8 deliberately broken module builds (8 checks)
+npm run health      # health harness: local link probes + fresh fuzz seeds → health/out/dashboard.html (see health/README.md)
 npm run test:wallet-fuji # Agent Wallet M5 only: WALLET-FUJI-RUNBOOK.md's commands against a real `hardhat node` JSON-RPC (35 checks)
 npm run test:wallet-pipeline # Agent Wallet M3 only: agent → tunnel → kf wallet serve → PQ-gated relayer → module → balance (50 checks)
 npm run test:trex   # real Tokeny T-REX v4.1.6 + ONCHAINID v2.2.1 integration & Fuji deploy/verify suite (50 checks)
@@ -41,6 +44,8 @@ npm run test:l1     # permissioned Avalanche L1 on-chain ML-DSA-87 precompile (0
 | `scripts/relay.mjs` | Reference PQ-gated EVM signer/relayer (`relayBundle` `ecdsa`/`pq`/`dual`, `relayApprovalBundle` `sig`/`direct`/`erc1271`/`pq`/`dual`/`erc1271-pq`) and `deployGateway` |
 | `scripts/wallet-relay.mjs` | Agent Wallet PQ-gated relayer / bundler: verifies the ML-DSA-87 spend document (pinned agent fingerprint, CRL, deadline, header match), checks the on-chain session (bound fingerprint, nonce, pause, PQ revocation, optional policyHash) and `previewSpend` before gas, rebuilds the EIP-712 data, submits `executeSpend` (mode `relayer`) or an EntryPoint v0.7 UserOp (mode `userop`); `processWalletOutbox` → `sent/` · `proposed/` · `rejected/` |
 | `scripts/deploy-wallet-fuji.mjs` | Agent Wallet M5 Fuji pilot CLI: `plan` · `deploy` · `install` · `policy-template` · `session` · `verify` · `sign-decision` · `kill-switch`; self-bundled owner UserOps, manifest `keyflower/agent-wallet-deployment/v1`, refuses mainnet `43114` |
+| `test/wallet-invariants.test.mjs` | Agent Wallet M7: fuzz / invariant gate over `health/wallet-fuzz.mjs` (shadow model + M1 JS verdict oracle); `--mutants` runs the detector self-test (`health/mutants.mjs`) |
+| `health/` | Agent Wallet health harness: link probes (local pipeline + read-only live pilot), fuzz, mutants, persistent history + dashboard ([health/README.md](health/README.md)) |
 | `test/wallet-fuji-rehearsal.test.mjs` | Agent Wallet M5: runs the runbook's commands as child processes against `hardhat node` (deploy, install, policy, session, in-limit payment, over-limit approval with an owner-device signature, kill switch) |
 | `WALLET-FUJI-RUNBOOK.md` | Agent Wallet Avalanche Fuji pilot runbook (M5) |
 | `scripts/trex.mjs` | Real Tokeny T-REX v4.1.6 proxy suite + ONCHAINID v2.2.1 deployment & investor onboarding library |
