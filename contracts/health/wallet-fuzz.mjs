@@ -25,6 +25,10 @@
 //   SIM_FIDELITY       a pending-block simulation and the mined transaction agree
 //   GAS_BOUND          (M7) each agent UserOp debits exactly its worst-case prefund from the session's
 //                      gas allowance and costs no more; agent UserOp gas an account paid <= allowance granted
+//   COSIGNER_BOUND     (F4) a co-signer decision lands iff the shadow model says it may (live signer,
+//                      current serial, PQ attestation, FSM, allowance); what one co-signer serial approved
+//                      per asset never exceeds the allowance it was granted; the on-chain co-signer and
+//                      allowance views == the model; no agent is ever both an agent and the co-signer
 //
 // Used by contracts/test/wallet-invariants.test.mjs (the M7 gate) and by the
 // health harness (contracts/health/run.mjs), which also runs it against
@@ -38,7 +42,7 @@ import * as W from "../../agent/wallet.mjs";
 const CONTRACTS = dirname(dirname(fileURLToPath(import.meta.url)));
 export const INVARIANTS = Object.freeze([
   "VERDICT_ORACLE", "BUDGET_CAP", "NO_DEAD_EXECUTION", "VALUE_CONSERVATION", "NONCE_MONOTONIC",
-  "PROPOSAL_FSM", "ACCOUNT_ISOLATION", "STATE_RECONCILE", "SIM_FIDELITY", "GAS_BOUND",
+  "PROPOSAL_FSM", "ACCOUNT_ISOLATION", "STATE_RECONCILE", "SIM_FIDELITY", "GAS_BOUND", "COSIGNER_BOUND",
 ]);
 const ON_CHAIN_BITS = W.SPEND_VIOLATIONS.filter((v) => v.onChain);
 const BIT = Object.fromEntries(W.SPEND_VIOLATIONS.map((v) => [v.code, 1n << BigInt(v.bit)]));
@@ -130,6 +134,7 @@ export async function deployWorld(provider, { moduleArtifact = null, chainId = 4
   return {
     provider, chainId, ep, mod, M: lc(mod.target), accounts, usd, usd2, merchant, deployer, bundler, relayer,
     agents: [0, 1, 2].map((i) => key(`agent-${i}`)),
+    coSigners: [0, 1].map((i) => key(`cosigner-${i}`)),
     payees: [0, 1, 2, 3, 4].map((i) => lc(key(`payee-${i}`).address)),
     BUY: merchant.interface.getFunction("buy").selector,
   };
@@ -229,7 +234,7 @@ export async function runWalletFuzz({
   // ---------------------------------------------------------- shadow model
   // Account-level storage mirrors; sessions keyed `${account}|${agent}` (storage, not liveness).
   const model = {
-    acct: Object.fromEntries(accts.map((a) => [a.addr, { initialized: false, generation: 0n, paused: false, lastSerial: 0n, revoked: new Set(), native: 0n, usd: 0n, usd2: 0n, gasGranted: 0n, agentGasPaid: 0n }])),
+    acct: Object.fromEntries(accts.map((a) => [a.addr, { initialized: false, generation: 0n, paused: false, lastSerial: 0n, revoked: new Set(), native: 0n, usd: 0n, usd2: 0n, gasGranted: 0n, agentGasPaid: 0n, cs: null, csHistory: [] }])),
     sessions: new Map(), // key -> { serial, generation, expiresAt, maxIntentTtl, nonce, active, fp, policyHash, policy, ledger: [] }
     budgets: new Map(), // `${account}|${serial}|${asset}` -> { perTx, perWindow, windowSeconds, charges: [{amount, at}] }
     proposals: new Map(), // `${account}|${id}` -> { ... }
@@ -256,6 +261,12 @@ export async function runWalletFuzz({
     }
     if (a.paused) v |= BIT.ACCOUNT_PAUSED;
     return v;
+  };
+  // F4: the account's decision co-signer, or null when none is live (removed,
+  // never set, module uninstalled since: a reinstall does not revive it).
+  const liveCoSigner = (account) => {
+    const a = model.acct[account];
+    return a.cs && a.cs.signer && a.initialized && a.cs.generation === a.generation ? a.cs : null;
   };
   const accountValue = async (addr) => (await provider.getBalance(addr)) + (await ep.balanceOf(addr));
 
@@ -378,12 +389,17 @@ export async function runWalletFuzz({
     const a = model.acct[acct.addr];
     const ag = lc(agent.address);
     let fp = model.agentFp.get(ag);
+    if (!fp) { fp = R.bytes(16); model.agentFp.set(ag, fp); } // a co-signer key probed as an agent
     if (a.revoked.has(fp) && !reuseRevoked) { fp = R.bytes(16); model.agentFp.set(ag, fp); }
     const policy = randomPolicy(acct, agent);
     const { config } = W.spendSessionConfig(policy, { pqFingerprint: fp });
     const r = await ownerModule(acct, "setSession", [agent.address, config]);
-    const expect = a.initialized && !a.revoked.has(fp);
+    const expect = a.initialized && !a.revoked.has(fp) && liveCoSigner(acct.addr)?.signer !== ag;
     ok("STATE_RECONCILE", r.success === expect, () => `setSession expected ${expect ? "success" : "failure"}, got ${r.success ? "success" : errName(r.chain)}`);
+    if (liveCoSigner(acct.addr)?.signer === ag) {
+      ok("COSIGNER_BOUND", !r.success, () => `setSession made the live co-signer ${ag} an agent`);
+      bump(stats.outcomes, `setSession:coSigner:${r.success ? "ACCEPTED" : "refused"}`);
+    }
     if (r.success) {
       const prev = sessionOf(acct.addr, ag);
       const serial = ++a.lastSerial;
@@ -505,7 +521,7 @@ export async function runWalletFuzz({
 
   async function agentSpend(path) {
     const { acct, agent, fields, att } = randomIntent(path);
-    const badSig = R.chance(0.05);
+    const badSig = R.chance(path === "userop" ? 0.1 : 0.05);
     const signer = badSig ? R.pick(w.agents.filter((a) => a !== agent)) : agent;
     const tuple = tupleOf(fields, att);
     const data = W.normalizeSpendFields(fields).data;
@@ -658,12 +674,16 @@ export async function runWalletFuzz({
   }
   async function decide(force = {}) {
     const roll = R.next();
-    const p = force.p ?? (roll < 0.7 ? pickProposal((x) => x.status === "Pending" && clock <= x.deadline) : null)
+    const how = force.how ?? R.weighted([["direct", 1], ["bySig", 1], ["pq", 1], ["pqSig", 1], ["crossAccount", 1.5]]);
+    // A forged cross-account decision is aimed at a proposal that could really be
+    // decided, so a module that skips the signer check is caught, not masked by the FSM.
+    const decidable = (x) => x.status === "Pending" && clock <= x.deadline;
+    let p = force.p ?? (how === "crossAccount" ? pickProposal(decidable) : null)
+      ?? (roll < 0.7 ? pickProposal(decidable) : null)
       ?? pickProposal((x) => (roll < 0.9 ? x.status === "Pending" || x.status === "Approved" : true));
     if (!p) return { acct: accts[0] };
     const acct = accts.find((a) => a.addr === p.account);
-    const approve = force.approve ?? R.chance(0.65);
-    const how = force.how ?? R.pick(["direct", "bySig", "pq", "pqSig", "crossAccount"]);
+    const approve = force.approve ?? (how === "crossAccount" && decidable(p) ? true : R.chance(0.65));
     const att = R.bytes(32);
     const from = p.status;
     const expectOk = approve ? from === "Pending" && clock <= p.deadline : from === "Pending" || from === "Approved";
@@ -808,6 +828,142 @@ export async function runWalletFuzz({
     return { acct };
   }
 
+  // ------------------------------------------------- F4 decision co-signer
+  // Owner registers, replaces or removes the account's co-signer. Candidates:
+  // two dedicated keys plus agent2 (refused while it has ever held a session on
+  // this account; once registered, setSession for it must be refused).
+  const wallets = new Map([...w.agents, ...w.coSigners].map((k) => [lc(k.address), k]));
+  const CS_ASSETS = () => [ethers.ZeroAddress, lc(usd.target), lc(usd2.target)];
+  const CS_AMOUNT = { [ethers.ZeroAddress]: () => E(R.pick([0.05, 0.3, 0.6, 1, 5])), usd: () => USD(R.pick([5, 30, 120, 200])) };
+  async function setCoSigner(force = {}) {
+    const acct = force.acct ?? R.pick(accts);
+    const a = model.acct[acct.addr];
+    const kind = force.kind ?? R.weighted([["register", 6], ["remove", 1], ["badConfig", 1]]);
+    curAction = `coSet:${kind}`;
+    let signer = ethers.ZeroAddress, assets = [], allowances = [], valid = true;
+    if (kind !== "remove") {
+      signer = lc(force.signer ?? R.weighted([[w.coSigners[0].address, 4], [w.coSigners[1].address, 3], [w.agents[2].address, 1.5], [w.agents[0].address, 0.7]]));
+      assets = CS_ASSETS().filter(() => R.chance(0.6));
+      if (!assets.length) assets.push(ethers.ZeroAddress);
+      allowances = assets.map((as) => (as === ethers.ZeroAddress ? CS_AMOUNT[as]() : CS_AMOUNT.usd()));
+      if (kind === "badConfig") {
+        const bad = R.pick(["zeroAllowance", "duplicate", "selfAsset", "lengths"]);
+        curAction = `coSet:badConfig:${bad}`;
+        if (bad === "zeroAllowance") allowances[0] = 0n;
+        else if (bad === "duplicate") { assets.push(assets[0]); allowances.push(1n); }
+        else if (bad === "selfAsset") { assets.push(acct.addr); allowances.push(1n); }
+        else allowances.push(1n);
+        valid = false;
+      }
+    }
+    const wasAgent = signer !== ethers.ZeroAddress && sessionOf(acct.addr, signer).serial !== 0n;
+    const expect = a.initialized && valid && !wasAgent;
+    const r = await ownerModule(acct, "setDecisionCoSigner", [signer, assets, allowances]);
+    ok("COSIGNER_BOUND", r.success === expect, () => `setDecisionCoSigner(${kind}${wasAgent ? ", signer was an agent" : ""}) expected ${expect ? "success" : "failure"}, got ${r.success ? "success" : errName(r.chain)}`);
+    bump(stats.outcomes, `coSet:${kind}${wasAgent ? ":wasAgent" : ""}:${r.success ? "ok" : "refused"}`);
+    if (r.success) {
+      const serial = ++a.lastSerial;
+      const left = Object.fromEntries(assets.map((as, i) => [as, allowances[i]]));
+      a.cs = { signer: signer === ethers.ZeroAddress ? null : signer, serial, generation: a.generation, left, granted: { ...left }, approved: {} };
+      if (a.cs.signer) a.csHistory.push({ signer, serial });
+      // Cross-role probe: the new co-signer is now offered a session (must be refused).
+      if (a.cs.signer && !force.noProbe && R.chance(0.4)) await setSession(acct, wallets.get(signer));
+    }
+    return { acct };
+  }
+
+  // The relayer submits a co-signer decision. Variants: the live co-signer
+  // (good), a key that is not it, a stale (key, serial) from before a
+  // replacement, the right key over the wrong serial, and a zero PQ attestation.
+  async function coSignerDecide() {
+    const roll = R.next();
+    const p = (roll < 0.6 ? pickProposal((x) => x.status === "Pending" && clock <= x.deadline && liveCoSigner(x.account)) : null)
+      ?? (roll < 0.8 ? pickProposal((x) => x.status === "Pending" && clock <= x.deadline) : null) ?? pickProposal();
+    if (!p) return setCoSigner();
+    const acct = accts.find((a) => a.addr === p.account);
+    const a = model.acct[acct.addr];
+    // The owner usually repairs a missing co-signer first (else NoCoSigner swamps the run).
+    if (!liveCoSigner(acct.addr) && a.initialized && R.chance(0.6)) await setCoSigner({ acct, kind: "register", noProbe: true });
+    curAction = "cosign";
+    const cs = liveCoSigner(acct.addr);
+    const approve = R.chance(0.7);
+    const variant = R.weighted([["good", 12], ["badKey", 1], ["stale", 1], ["wrongSerial", 1], ["zeroAtt", 0.5]]);
+    curAction = `cosign:${approve ? "approve" : "deny"}:${variant}`;
+    const cur = cs ?? a.cs ?? { signer: lc(w.coSigners[0].address), serial: 0n };
+    let key = wallets.get(cur.signer ?? lc(w.coSigners[0].address)), serial = cur.serial;
+    if (variant === "badKey") key = R.pick([...wallets.values()].filter((k) => lc(k.address) !== cur.signer));
+    else if (variant === "stale") {
+      const old = a.csHistory.filter((h) => h.serial !== cur.serial);
+      if (old.length) { const h = R.pick(old); key = wallets.get(h.signer); serial = h.serial; } else serial = cur.serial + 1n;
+    } else if (variant === "wrongSerial") serial = cur.serial > 0n && R.chance(0.5) ? cur.serial - 1n : cur.serial + BigInt(R.pick([1, 7]));
+    const att = variant === "zeroAtt" ? ethers.ZeroHash : R.bytes(32);
+    const where = { chainId, module: M, account: acct.addr };
+    // The JS digest helper refuses a zero attestation; the contract's own hash serves that fault.
+    const digest = att === ethers.ZeroHash
+      ? await mod.hashCoSignerDecision(acct.addr, p.id, approve, att, serial)
+      : W.spendCoSignerDecisionDigest(where, p.id, approve, att, serial);
+    const sig = key.signingKey.sign(digest).serialized;
+    const data = mod.interface.encodeFunctionData("decideProposalByCoSigner", [acct.addr, p.id, approve, att, sig]);
+    const from = p.status;
+    const left = cs ? (cs.left[p.asset] ?? 0n) : 0n;
+    const sigOk = cs && lc(key.address) === cs.signer && serial === cs.serial;
+    const fsmOk = approve ? from === "Pending" && clock <= p.deadline : from === "Pending" || from === "Approved";
+    const want = !cs ? "NoCoSigner" : !sigOk ? "BadCoSignerSignature" : att === ethers.ZeroHash ? "PqApprovalAttestationMissing"
+      : !fsmOk ? (approve && from === "Pending" ? "ProposalExpired" : "ProposalNotPending")
+        : approve && (p.amount === 0n || p.amount > left) ? "CoSignerAllowanceExceeded" : "ok";
+    const r = await simThenSend({ signer: relayer, from: await relayer.getAddress(), to: M, data }, "decideProposalByCoSigner");
+    const outcome = r.rcpt.status === 1 ? "ok" : errName(r.sim.chain);
+    ok("COSIGNER_BOUND", outcome === want, () => `co-signer ${approve ? "approve" : "deny"} (${variant}) on ${from} ${p.amount} of ${p.asset.slice(0, 8)} (left ${left}): outcome ${outcome}, model ${want}`);
+    bump(stats.outcomes, `cosign:${approve ? "approve" : "deny"}:${outcome}`);
+    applyEvents(r.logs, lastTs);
+    if (outcome === "ok") {
+      const ev = r.logs.find((l) => l.name === "ProposalDecidedByCoSigner");
+      if (approve) {
+        cs.left[p.asset] = left - p.amount;
+        cs.approved[p.asset] = (cs.approved[p.asset] ?? 0n) + p.amount;
+        stats.coSignerApproved = (stats.coSignerApproved ?? 0n) + p.amount;
+      }
+      ok("COSIGNER_BOUND", ev && lc(ev.args.signer) === cs.signer && ev.args.serial === cs.serial && ev.args.allowanceLeft === (cs.left[p.asset] ?? 0n),
+        () => `ProposalDecidedByCoSigner (${ev?.args.signer}, ${ev?.args.serial}, left ${ev?.args.allowanceLeft}) != model (${cs.signer}, ${cs.serial}, ${cs.left[p.asset] ?? 0n})`);
+      ok("COSIGNER_BOUND", (cs.approved[p.asset] ?? 0n) <= (cs.granted[p.asset] ?? 0n),
+        () => `co-signer serial ${cs.serial} approved ${cs.approved[p.asset]} of ${p.asset.slice(0, 8)}, only ${cs.granted[p.asset] ?? 0n} granted`);
+      if (approve && R.chance(0.6)) await executeApproved({ p });
+    }
+    return { acct };
+  }
+
+  // Macro action (F4 twin of raceKill): with a live co-signer on the account,
+  // the owner voids it (replace, remove, or uninstall + reinstall the module),
+  // then the old co-signer signs a decision on a pending proposal with its old
+  // serial. It must bounce: a voided co-signer never decides again.
+  async function coRace() {
+    const p = pickProposal((x) => x.status === "Pending" && clock + 3n <= x.deadline);
+    if (!p) return agentSpend("relayer");
+    const acct = accts.find((a) => a.addr === p.account);
+    const a = model.acct[acct.addr];
+    if (!a.initialized) return { acct };
+    if (!liveCoSigner(acct.addr)) await setCoSigner({ acct, kind: "register", noProbe: true });
+    const old = liveCoSigner(acct.addr);
+    if (!old) return { acct };
+    const kind = R.weighted([["reinstall", 2], ["replace", 2], ["remove", 1]]);
+    if (kind === "reinstall") {
+      await killSwitch({ acct, kind: "uninstall" });
+      await killSwitch({ acct, kind: "install" });
+    } else await setCoSigner({ acct, kind: kind === "replace" ? "register" : "remove", noProbe: true });
+    curAction = `coRace:${kind}`;
+    const att = R.bytes(32);
+    const sig = wallets.get(old.signer).signingKey.sign(W.spendCoSignerDecisionDigest({ chainId, module: M, account: acct.addr }, p.id, true, att, old.serial)).serialized;
+    const cs = liveCoSigner(acct.addr);
+    const r = await simThenSend({ signer: relayer, from: await relayer.getAddress(), to: M, data: mod.interface.encodeFunctionData("decideProposalByCoSigner", [acct.addr, p.id, true, att, sig]) }, "coRace");
+    const outcome = r.rcpt.status === 1 ? "ACCEPTED" : errName(r.sim.chain);
+    // A pending proposal of an uninstalled generation is dead too, but the co-signer must fail first.
+    const want = cs ? "BadCoSignerSignature" : "NoCoSigner";
+    ok("COSIGNER_BOUND", outcome === want, () => `voided co-signer (${kind}, serial ${old.serial}) decided: outcome ${outcome}, model ${want}`);
+    bump(stats.outcomes, `coRace:${kind}:${outcome === want ? "refused" : outcome}`);
+    applyEvents(r.logs, lastTs);
+    return { acct };
+  }
+
   function warp() {
     const kind = R.weighted([["small", 5], ["boundary", 3], ["big", 1]]);
     curAction = `warp:${kind}`;
@@ -823,8 +979,10 @@ export async function runWalletFuzz({
   // ---------------------------------------------------- reconciliation
   const ASSETS = [ethers.ZeroAddress, lc(usd.target), lc(usd2.target)];
   async function snapshot(acct, { all = false } = {}) {
-    const out = { a: [], s: [], b: [], p: [], bal: [] };
+    const out = { a: [], s: [], b: [], p: [], bal: [], c: [] };
     out.a.push(await mod.isInitialized(acct.addr), await mod.accountGeneration(acct.addr), await mod.paused(acct.addr));
+    const [cSigner, cSerial] = await mod.getCoSigner(acct.addr);
+    out.c.push(lc(cSigner), cSerial, ...(await Promise.all(ASSETS.map((as) => mod.coSignerAllowance(acct.addr, as)))));
     out.bal.push(await accountValue(acct.addr), await usd.balanceOf(acct.addr), await usd2.balanceOf(acct.addr));
     for (const ag of w.agents) {
       const s = await mod.getSession(acct.addr, ag.address);
@@ -837,12 +995,20 @@ export async function runWalletFuzz({
     return out;
   }
   // Time-independent digest of one account's module storage view + balances (for isolation).
-  const isoDigest = (snap, ids) => JSON.stringify([snap.a, snap.s, snap.b.map((b) => [b.perTx, b.perWindow, b.windowSeconds]), snap.p.filter(([id]) => ids.has(id)), snap.bal], (_, v) => (typeof v === "bigint" ? v.toString() : v));
+  const isoDigest = (snap, ids) => JSON.stringify([snap.a, snap.c, snap.s, snap.b.map((b) => [b.perTx, b.perWindow, b.windowSeconds]), snap.p.filter(([id]) => ids.has(id)), snap.bal], (_, v) => (typeof v === "bigint" ? v.toString() : v));
 
   async function reconcile(acct, snap) {
     const a = model.acct[acct.addr];
     const [init, gen, paused] = snap.a;
     ok("STATE_RECONCILE", init === a.initialized && gen === a.generation && paused === a.paused, () => `${acct.name} flags chain (${init},${gen},${paused}) model (${a.initialized},${a.generation},${a.paused})`);
+    const cs = liveCoSigner(acct.addr);
+    const wantC = [cs ? cs.signer : lc(ethers.ZeroAddress), cs ? cs.serial : 0n, ...ASSETS.map((as) => (cs ? cs.left[as] ?? 0n : 0n))];
+    ok("COSIGNER_BOUND", JSON.stringify(snap.c, (_, v) => (typeof v === "bigint" ? v.toString() : v)) === JSON.stringify(wantC, (_, v) => (typeof v === "bigint" ? v.toString() : v)),
+      () => `${acct.name} co-signer view chain ${snap.c} model ${wantC}`);
+    if (cs) {
+      const s = sessionOf(acct.addr, cs.signer);
+      ok("COSIGNER_BOUND", !(s.serial !== 0n && s.generation === a.generation && a.initialized), () => `${acct.name}: ${cs.signer} is both the live co-signer and holds a live-generation session`);
+    }
     const [native, tusd, tusd2] = snap.bal;
     ok("VALUE_CONSERVATION", native === a.native, () => `${acct.name} native+deposit ${native} != model ${a.native} (diff ${native - a.native})`);
     ok("VALUE_CONSERVATION", tusd === a.usd && tusd2 === a.usd2, () => `${acct.name} tokens (${tusd},${tusd2}) != model (${a.usd},${a.usd2})`);
@@ -878,11 +1044,12 @@ export async function runWalletFuzz({
   await setSession(accts[0], w.agents[0]);
   await setSession(accts[1], w.agents[0]);
   await setSession(accts[0], w.agents[1]);
+  await setCoSigner({ acct: accts[0], kind: "register", signer: w.coSigners[0].address, noProbe: true }); // F4: A starts with a co-signer, B without
   let snaps = Object.fromEntries(await Promise.all(accts.map(async (a) => [a.addr, await snapshot(a)])));
   for (const a of accts) await reconcile(a, snaps[a.addr]);
 
   for (stepNo = 1; stepNo <= steps; stepNo++) {
-    const kind = R.weighted([["spend", 50], ["decide", 9], ["execute", 7], ["kill", 12], ["warp", 14], ["replay", 3], ["malformed", 2], ["race", 3]]);
+    const kind = R.weighted([["spend", 50], ["decide", 9], ["execute", 7], ["kill", 12], ["warp", 14], ["replay", 3], ["malformed", 2], ["race", 3], ["cosign", 11], ["coSet", 2], ["coRace", 2]]);
     curAction = kind;
     bump(stats.actions, kind);
     const before = snaps;
@@ -894,6 +1061,9 @@ export async function runWalletFuzz({
     else if (kind === "replay") res = await replay();
     else if (kind === "malformed") res = await malformed();
     else if (kind === "race") res = await raceKill();
+    else if (kind === "cosign") res = await coSignerDecide();
+    else if (kind === "coSet") res = await setCoSigner();
+    else if (kind === "coRace") res = await coRace();
     else res = warp();
 
     snaps = Object.fromEntries(await Promise.all(accts.map(async (a) => [a.addr, await snapshot(a)])));
@@ -928,7 +1098,7 @@ export async function runWalletFuzz({
     coverage: {
       actions: stats.actions, outcomes: stats.outcomes, decisions: stats.decisions, verdictBitCounts: stats.bitCounts, paths: stats.paths, txs: stats.txs, proposals: stats.proposals,
       verdictBitsSeen: bitsSeen, verdictBitsTotal: ON_CHAIN_BITS.length,
-      executedNativeWei: stats.executedNative.toString(), executedTokenUnits: stats.executedToken.toString(), agentGasDebitedWei: stats.gasDebited.toString(),
+      executedNativeWei: stats.executedNative.toString(), executedTokenUnits: stats.executedToken.toString(), agentGasDebitedWei: stats.gasDebited.toString(), coSignerApproved: (stats.coSignerApproved ?? 0n).toString(),
     },
   };
 }

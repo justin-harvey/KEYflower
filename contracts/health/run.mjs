@@ -102,14 +102,12 @@ if (o.fuzz) {
 // 3. mutants
 const mutantResults = [];
 if (o.mutants) {
-  const { MUTANTS, compileMutant } = await import("./mutants.mjs");
+  const { MUTANTS, huntMutant } = await import("./mutants.mjs");
   const { runWalletFuzz } = await import("./wallet-fuzz.mjs");
   for (const m of MUTANTS) {
-    const art = compileMutant(m);
-    const r = await runWalletFuzz({ provider, seed: `mutant-${m.id}`, steps: 250, moduleArtifact: art, stopAfterFailures: 1 });
-    const firedBy = Object.entries(r.invariants).filter(([, v]) => v.violations).map(([k]) => k);
-    mutantResults.push({ id: m.id, bug: m.bug, killed: firedBy.length > 0, firedBy, atStep: r.stepsRun, evidence: r.failures[0]?.detail ?? null, expected: m.expect });
-    say(`  mutant ${m.id.padEnd(32)} ${firedBy.length ? `killed at step ${r.stepsRun} by ${firedBy.join(",")}` : "SURVIVED (blind spot)"}`);
+    const r = await huntMutant(m, { provider, runWalletFuzz });
+    mutantResults.push({ id: m.id, bug: m.bug, killed: r.killed, firedBy: r.firedBy, atStep: r.atStep, seed: r.seed, evidence: r.evidence, expected: m.expect });
+    say(`  mutant ${m.id.padEnd(32)} ${r.killed ? `killed at step ${r.atStep} (seed ${r.seedsTried}/3) by ${r.firedBy.join(",")}` : "SURVIVED 3 seeds (blind spot)"}`);
   }
 }
 

@@ -62,7 +62,7 @@ Public RPC notes, both learned on the first live run: the public Fuji endpoint c
 
 ## Design conformance: the M7 stateful fuzz (`wallet-fuzz.mjs`)
 
-Seeded, fully deterministic (one PRNG; the model pins every block's timestamp and previews run at the `pending` block). Two accounts, three agent session keys, both spend paths, owner decisions (direct, ERC-1271, M4 PQ-cited, cross-account forgeries), every kill switch, session replacement, uninstall / reinstall, a failing token, window-boundary and expiry time jumps, malformed and forbidden-selector intents, replays, and an approve → kill → execute race. Clean intents dominate, with at most one injected fault each, and an owner that repairs things about half the time, so every link is exercised broken and restored.
+Seeded, fully deterministic (one PRNG; the model pins every block's timestamp and previews run at the `pending` block). Two accounts, three agent session keys, both spend paths, owner decisions (direct, ERC-1271, M4 PQ-cited, cross-account forgeries), every kill switch, session replacement, uninstall / reinstall, a failing token, window-boundary and expiry time jumps, malformed and forbidden-selector intents, replays, an approve → kill → execute race, and (F4) the decision co-signer: register / replace / remove with per-asset allowances, co-signer approvals and denials (good, wrong key, stale serial, zero PQ attestation), cross-role probes, and a void → old-co-signer-signs race. Clean intents dominate, with at most one injected fault each, and an owner that repairs things about half the time, so every link is exercised broken and restored.
 
 | Invariant | Kind | Checked after every step |
 |---|---|---|
@@ -75,16 +75,17 @@ Seeded, fully deterministic (one PRNG; the model pins every block's timestamp an
 | `ACCOUNT_ISOLATION` | safety | a step on one account never changes another account's module storage or balances; one owner cannot decide for another account |
 | `STATE_RECONCILE` | conformance | every on-chain view (sessions, budgets incl. spent-this-window, nonces, flags, proposals) == the shadow model |
 | `SIM_FIDELITY` | conformance | a pending-block simulation and the mined transaction agree |
+| `COSIGNER_BOUND` | safety (F4) | a co-signer decision lands iff the model says it may (live signer, current serial, PQ attestation, FSM, allowance); what one co-signer serial approved per asset never exceeds its allowance; the event's `allowanceLeft` and the on-chain `getCoSigner` / `coSignerAllowance` views == the model; a voided co-signer (replaced, removed, module reinstalled) never decides again; no key is both the live co-signer and an agent |
 | `GAS_BOUND` | safety (M7) | each included agent UserOp debits exactly its worst-case prefund from the session's gas allowance and costs no more; a rejected one debits nothing; on-chain allowance == the model; agent UserOp gas an account paid <= the allowance ever granted to it |
 
-**Detector self-test (`mutants.mjs`).** A green run only means something if the invariants can go red. Ten realistic bugs are applied to the real module source and compiled with the same solc settings (cached by source hash in `out/wallet-mutants/`): budget never charged, window never resets, pause ignored, nonce not consumed, approved proposals skip the liveness check, budgets not account-scoped, owner signature unchecked, (M7) gas allowance never debited, (M7) UserOp validity window dropped, per-tx cap off by one. All ten are caught (see `npm run test:wallet-mutants`). A survivor is reported as a harness blind spot (degraded), never as a pass.
+**Detector self-test (`mutants.mjs`).** A green run only means something if the invariants can go red. Thirteen realistic bugs are applied to the real module source and compiled with the same solc settings (cached by source hash in `out/wallet-mutants/`): budget never charged, window never resets, pause ignored, nonce not consumed, approved proposals skip the liveness check, budgets not account-scoped, owner signature unchecked, (M7) gas allowance never debited, (M7) UserOp validity window dropped, (F4) co-signer allowance never debited, (F4) co-signer survives an uninstall + reinstall, (F4) the live co-signer accepted as an agent, per-tx cap off by one. All thirteen are caught (see `npm run test:wallet-mutants`). Each mutant gets up to 3 independent seeds × 250 steps and stops at the first kill, so a rare-path bug does not hinge on one random stream; one that survives all three is reported as a harness blind spot (degraded), never as a pass.
 
 Every run uses fresh seeds (`h<timestamp>-<n>`), so coverage keeps growing over time; any failing seed replays exactly with `--seed`.
 
 ## Gates
 
-- `npm run test:wallet-invariants`: 3 fixed seeds × 250 steps, every invariant exercised with 0 violations, all 16 on-chain verdict bits, 16 outcome classes on both paths (incl. M7 `userop:rejected:AA22` and `userop:rejected:gas`), a balanced verdict mix, deterministic replay (32 checks, ~1 min).
-- `npm run test:wallet-mutants`: all 10 mutants caught (~25 s once compiled).
+- `npm run test:wallet-invariants`: 3 fixed seeds × 250 steps, every invariant exercised with 0 violations, all 16 on-chain verdict bits, 24 outcome classes on both paths (incl. M7 `userop:rejected:AA22` and `userop:rejected:gas`, and 8 F4 co-signer classes), a balanced verdict mix, deterministic replay (41 checks, ~1 min).
+- `npm run test:wallet-mutants`: all 13 mutants caught (~1 min once compiled).
 - Both are in `npm run test:wallet` / `npm test` here.
 
 ## Running it on a schedule

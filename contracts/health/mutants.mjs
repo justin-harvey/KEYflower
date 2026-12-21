@@ -87,6 +87,24 @@ export const MUTANTS = Object.freeze([
     apply: edit("        return (validUntil << 160) | (validAfter << 208); // sigFailed = 0\n", "        validAfter;\n        return validUntil << 160;\n"),
   },
   {
+    id: "cosigner-allowance-not-debited",
+    bug: "a co-signer APPROVE checks its allowance but never debits it (unbounded co-signer approvals)",
+    expect: ["COSIGNER_BOUND"],
+    apply: edit("            _coSignerAllowance[_key(cs.serial, p.asset)][account] = left;\n", ""),
+  },
+  {
+    id: "cosigner-survives-reinstall",
+    bug: "the co-signer is not tied to the account generation (an uninstall + reinstall revives it)",
+    expect: ["COSIGNER_BOUND"],
+    apply: edit("        if (!_initialized[account] || cs.generation != accountGeneration[account]) return address(0);\n", "        if (!_initialized[account]) return address(0);\n"),
+  },
+  {
+    id: "cosigner-may-be-agent",
+    bug: "setSession accepts the live co-signer as an agent (one key holds both roles)",
+    expect: ["COSIGNER_BOUND", "STATE_RECONCILE"],
+    apply: edit("        if (agent == _liveCoSigner(account)) revert InvalidSessionConfig(19); // F4: never both roles\n", ""),
+  },
+  {
     id: "per-tx-cap-off-by-one",
     bug: "per-tx cap compares with >= perTx + 1 (allows perTx + 1)",
     expect: ["BUDGET_CAP", "VERDICT_ORACLE"],
@@ -123,4 +141,21 @@ export function compileMutant(m) {
   mkdirSync(OUT, { recursive: true });
   writeFileSync(file, JSON.stringify(art));
   return { ...art, cached: false };
+}
+
+// Run the fuzz against one mutant until an invariant fires: up to `seeds`
+// independent seeds of `steps` each, stopping at the first kill. A rare-path
+// bug then does not hinge on one random stream; a mutant that survives every
+// seed is a genuine blind spot. Returns { killed, firedBy, seed, atStep, evidence }.
+export async function huntMutant(m, { provider, runWalletFuzz, seeds = 3, steps = 250 }) {
+  const moduleArtifact = compileMutant(m);
+  let last = null;
+  for (let i = 0; i < seeds; i++) {
+    const seed = i === 0 ? `mutant-${m.id}` : `mutant-${m.id}-${i}`;
+    const r = await runWalletFuzz({ provider, seed, steps, moduleArtifact, stopAfterFailures: 1 });
+    const firedBy = Object.entries(r.invariants).filter(([, v]) => v.violations).map(([k]) => k);
+    last = { killed: firedBy.length > 0, firedBy, seed, seedsTried: i + 1, atStep: r.stepsRun, evidence: r.failures[0]?.detail ?? null };
+    if (last.killed) return last;
+  }
+  return last;
 }

@@ -8,7 +8,7 @@
 //   1. fixed seeds: zero violations of every invariant, each invariant exercised
 //   2. coverage: every on-chain verdict bit, both spend paths, every outcome class
 //   3. determinism: the same seed replays to the same result
-//   4. (--mutants) every deliberately broken module build is caught
+//   4. (--mutants) every deliberately broken module build is caught (up to 3 seeds × 250 steps each)
 //
 // Env: KF_M7_SEEDS=a,b,c  KF_M7_STEPS=N  (defaults: 3 fixed seeds × 250 steps).
 import { ethers } from "ethers";
@@ -72,8 +72,17 @@ if (!MUTANTS_ONLY) {
     ["malformed:InvalidIntent", "malformed / forbidden-selector intents are refused"],
     ["replay:refused", "replays at a spent nonce are refused"],
     ["decide:crossAccount:refused", "one account's owner cannot decide for another"],
+    ["cosign:approve:ok", "the F4 co-signer approves within its allowance"],
+    ["cosign:deny:ok", "the co-signer denies"],
+    ["cosign:approve:CoSignerAllowanceExceeded", "a co-signer approval past its allowance is refused"],
+    [/^cosign:.*:BadCoSignerSignature$/, "a wrong key / stale serial co-signer signature is refused"],
+    [/^cosign:.*:NoCoSigner$/, "no live co-signer (never set, removed, or module reinstalled) means no co-signer decision"],
+    ["coSet:register:wasAgent:refused", "an address that held a session cannot become the co-signer"],
+    ["setSession:coSigner:refused", "the live co-signer cannot be given a session"],
+    [/^coRace:.*:refused$/, "a voided co-signer (replaced, removed, module reinstalled) never decides again"],
   ];
-  for (const [k, msg] of need) check((outcomes[k] ?? 0) > 0, `${msg} (${outcomes[k] ?? 0}× ${k})`);
+  const count = (k) => (typeof k === "string" ? outcomes[k] ?? 0 : Object.entries(outcomes).filter(([o]) => k.test(o)).reduce((s, [, v]) => s + v, 0));
+  for (const [k, msg] of need) check(count(k) > 0, `${msg} (${count(k)}× ${k})`);
   const dec = {};
   for (const r of runs) for (const [k, v] of Object.entries(r.coverage.decisions)) dec[k] = (dec[k] ?? 0) + v;
   const n = (dec.allow ?? 0) + (dec["needs-approval"] ?? 0) + (dec.refuse ?? 0);
@@ -88,12 +97,10 @@ if (!MUTANTS_ONLY) {
   }
 } else {
   section("4. Detector self-test: every deliberately broken module build is caught");
-  const { MUTANTS, compileMutant } = await import("../health/mutants.mjs");
+  const { MUTANTS, huntMutant } = await import("../health/mutants.mjs");
   for (const m of MUTANTS) {
-    const art = compileMutant(m);
-    const r = await runWalletFuzz({ provider, seed: `mutant-${m.id}`, steps: 250, moduleArtifact: art, stopAfterFailures: 1 });
-    const fired = Object.entries(r.invariants).filter(([, v]) => v.violations).map(([k]) => k);
-    check(fired.length > 0, `${m.id} (${m.bug}): ${fired.length ? `caught at step ${r.stepsRun} by ${fired.join(", ")}` : "SURVIVED 250 steps (blind spot)"}`);
+    const r = await huntMutant(m, { provider, runWalletFuzz });
+    check(r.killed, `${m.id} (${m.bug}): ${r.killed ? `caught at step ${r.atStep} (seed ${r.seedsTried}/3) by ${r.firedBy.join(", ")}` : "SURVIVED 3 seeds × 250 steps (blind spot)"}`);
   }
 }
 
