@@ -65,6 +65,7 @@ const EVENT_DEFS = [
   ["ProposalDecided", [["account", "address", 1], ["intentId", "bytes32", 1],
     ["approve", "bool"], ["pqApprovalAttestation", "bytes32"], ["bySignature", "bool"]]],
   ["DecisionCoSignerSet", [["account", "address", 1], ["signer", "address", 1], ["serial", "uint64"]]],
+  ["AgentPaymasterSet", [["account", "address", 1], ["paymaster", "address", 1], ["allowed", "bool"]]],
   ["ProposalDecidedByCoSigner", [["account", "address", 1], ["intentId", "bytes32", 1], ["signer", "address", 1],
     ["serial", "uint64"], ["asset", "address"], ["allowanceLeft", "uint256"]]],
   ["ProposalExecuted", [["account", "address", 1], ["intentId", "bytes32", 1], ["agent", "address", 1],

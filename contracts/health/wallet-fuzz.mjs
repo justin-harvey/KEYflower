@@ -25,6 +25,9 @@
 //   SIM_FIDELITY       a pending-block simulation and the mined transaction agree
 //   GAS_BOUND          (M7) each agent UserOp debits exactly its worst-case prefund from the session's
 //                      gas allowance and costs no more; agent UserOp gas an account paid <= allowance granted
+//   (F3) sponsored agent UserOps: only through a paymaster the owner allowed on that account
+//        (VERDICT_ORACLE), the account pays no gas and the sponsor's deposit pays exactly the
+//        ops it sponsored (VALUE_CONSERVATION), the allowance still debits the full prefund (GAS_BOUND)
 //   COSIGNER_BOUND     (F4) a co-signer decision lands iff the shadow model says it may (live signer,
 //                      current serial, PQ attestation, FSM, allowance); what one co-signer serial approved
 //                      per asset never exceeds the allowance it was granted; the on-chain co-signer and
@@ -126,13 +129,20 @@ export async function deployWorld(provider, { moduleArtifact = null, chainId = 4
   const usd = await deploy(walletArtifact("MockStablecoin"), []);
   const usd2 = await deploy(walletArtifact("MockStablecoin"), []);
   const merchant = await deploy(walletArtifact("MockMerchant"), []);
+  // F3: two sponsoring paymasters; owners allow / disallow them per account.
+  const paymasters = [];
+  for (let i = 0; i < 2; i++) {
+    const p = await deploy(walletArtifact("MockSponsorPaymaster"), [ep.target]);
+    await (await p.deposit({ value: E(1_000) })).wait();
+    paymasters.push(p);
+  }
   for (const a of accounts) {
     await (await deployer.sendTransaction({ to: a.addr, value: E(10_000) })).wait();
     await (await usd.mint(a.addr, USD(1e9))).wait();
     await (await usd2.mint(a.addr, USD(1e9))).wait();
   }
   return {
-    provider, chainId, ep, mod, M: lc(mod.target), accounts, usd, usd2, merchant, deployer, bundler, relayer,
+    provider, chainId, ep, mod, M: lc(mod.target), accounts, usd, usd2, merchant, paymasters, deployer, bundler, relayer,
     agents: [0, 1, 2].map((i) => key(`agent-${i}`)),
     coSigners: [0, 1].map((i) => key(`cosigner-${i}`)),
     payees: [0, 1, 2, 3, 4].map((i) => lc(key(`payee-${i}`).address)),
@@ -234,14 +244,17 @@ export async function runWalletFuzz({
   // ---------------------------------------------------------- shadow model
   // Account-level storage mirrors; sessions keyed `${account}|${agent}` (storage, not liveness).
   const model = {
-    acct: Object.fromEntries(accts.map((a) => [a.addr, { initialized: false, generation: 0n, paused: false, lastSerial: 0n, revoked: new Set(), native: 0n, usd: 0n, usd2: 0n, gasGranted: 0n, agentGasPaid: 0n, cs: null, csHistory: [] }])),
+    acct: Object.fromEntries(accts.map((a) => [a.addr, { initialized: false, generation: 0n, paused: false, lastSerial: 0n, revoked: new Set(), native: 0n, usd: 0n, usd2: 0n, gasGranted: 0n, agentGasPaid: 0n, cs: null, csHistory: [], paymasters: new Map() }])),
     sessions: new Map(), // key -> { serial, generation, expiresAt, maxIntentTtl, nonce, active, fp, policyHash, policy, ledger: [] }
     budgets: new Map(), // `${account}|${serial}|${asset}` -> { perTx, perWindow, windowSeconds, charges: [{amount, at}] }
     proposals: new Map(), // `${account}|${id}` -> { ... }
     recipients: new Map(), // address -> expected native balance delta
     agentFp: new Map(w.agents.map((a) => [lc(a.address), R.bytes(16)])),
     tokenFail: { [lc(usd.target)]: false, [lc(usd2.target)]: false },
+    sponsorDeposit: new Map(), // paymaster -> expected EntryPoint deposit
   };
+  // F3: a paymaster is allowed iff the owner allowed it in the account's current generation.
+  const pmAllowed = (account, pm) => model.acct[account].initialized && model.acct[account].paymasters.get(lc(pm)) === model.acct[account].generation;
   const sKey = (account, agent) => `${account}|${lc(agent)}`;
   const sessionOf = (account, agent) => model.sessions.get(sKey(account, agent)) ?? { serial: 0n, generation: 0n, expiresAt: 0n, maxIntentTtl: 0n, nonce: 0n, active: false, fp: `0x${"00".repeat(16)}`, policyHash: ethers.ZeroHash, policy: null, gasAllowance: 0n };
   const budgetOf = (account, serial, asset) => model.budgets.get(`${account}|${serial}|${lc(asset)}`);
@@ -276,12 +289,15 @@ export async function runWalletFuzz({
     model.acct[a.addr].usd = await usd.balanceOf(a.addr);
     model.acct[a.addr].usd2 = await usd2.balanceOf(a.addr);
   }
+  for (const p of w.paymasters) model.sponsorDeposit.set(lc(p.target), await ep.balanceOf(p.target));
   const recipientBase = new Map();
   for (const p of [...w.payees, lc(merchant.target)]) recipientBase.set(p, await provider.getBalance(p));
 
   // ------------------------------------------------------------ owner ops
   const MODULE_NONCE_KEY = BigInt(M) << 32n;
   const AGENT_OP_COST = W.userOpMaxGasCost({ verificationGasLimit: 1_500_000n, callGasLimit: 1_500_000n, preVerificationGas: 60_000n, maxFeePerGas: 3_000_000_000n });
+  const PM_GAS = { verificationGasLimit: 120_000n, postOpGasLimit: 40_000n };
+  const SPONSORED_OP_COST = W.userOpMaxGasCost({ verificationGasLimit: 1_500_000n, callGasLimit: 1_500_000n, preVerificationGas: 60_000n, maxFeePerGas: 3_000_000_000n, paymasterVerificationGasLimit: PM_GAS.verificationGasLimit, paymasterPostOpGasLimit: PM_GAS.postOpGasLimit });
   async function makeOp(sender, callData, nonceKey) {
     return {
       sender, nonce: await ep.getNonce(sender, nonceKey), initCode: "0x", callData,
@@ -290,11 +306,13 @@ export async function runWalletFuzz({
     };
   }
   // Charges every UserOperationEvent's actualGasCost to its sender in the model.
+  // F3: a sponsored op is charged to its paymaster's deposit, never the account.
   function chargeGas(logs) {
     for (const l of logs) {
       if (l.name === "UserOperationEvent") {
-        const s = lc(l.args.sender);
-        if (model.acct[s]) model.acct[s].native -= l.args.actualGasCost;
+        const s = lc(l.args.sender), pm = lc(l.args.paymaster);
+        if (pm !== lc(ethers.ZeroAddress)) model.sponsorDeposit.set(pm, (model.sponsorDeposit.get(pm) ?? 0n) - l.args.actualGasCost);
+        else if (model.acct[s]) model.acct[s].native -= l.args.actualGasCost;
       }
     }
   }
@@ -567,6 +585,10 @@ export async function runWalletFuzz({
     } else {
       stats.paths.userop++;
       const op = await makeOp(acct.addr, enc.userOp(), MODULE_NONCE_KEY);
+      // F3: some ops go through a paymaster (allowed on this account or not).
+      const pm = R.chance(0.4) ? lc(R.pick(w.paymasters).target) : null;
+      if (pm) op.paymasterAndData = W.encodePaymasterAndData({ paymaster: pm, ...PM_GAS });
+      const opCost = pm ? SPONSORED_OP_COST : AGENT_OP_COST;
       const uoh = await ep.getUserOpHash(op);
       op.signature = signer.signingKey.sign(W.spendUserOpDigest({ chainId, module: M }, id, uoh)).serialized;
       const r = await simThenSend({ signer: bundler, from: await bundler.getAddress(), to: ep.target, data: ep.interface.encodeFunctionData("handleOps", [[op], await bundler.getAddress()]) }, "handleOps(agent)");
@@ -592,25 +614,28 @@ export async function runWalletFuzz({
       const validAfter = dl > s.maxIntentTtl ? dl - s.maxIntentTtl : 0n;
       let want;
       if (!validatorInstalled) want = "rejected:AA24";
+      else if (pm && !pmAllowed(acct.addr, pm)) want = "rejected:AA23";
       else if ((vMask & ~APPROVABLE) !== 0n) want = "rejected:AA23";
       else if (badSig) want = "rejected:AA24";
-      else if ((s.gasAllowance ?? 0n) < AGENT_OP_COST) want = "rejected:gas";
+      else if ((s.gasAllowance ?? 0n) < opCost) want = "rejected:gas";
       else if (ts > validUntil || ts < validAfter) want = "rejected:AA22";
       else if (decisionOf(expect) === "refuse") want = "failed";
       else if (decisionOf(expect) === "allow") want = tokenFails ? "failed" : "executed";
       else want = "proposed";
-      ok("VERDICT_ORACLE", outcome === want, () => `userop ${fields.action}: outcome ${outcome}, oracle ${want} [${W.violationsFromMask(expect).join(",") || "-"}]`);
+      ok("VERDICT_ORACLE", outcome === want, () => `userop${pm ? " (sponsored)" : ""} ${fields.action}: outcome ${outcome}, oracle ${want} [${W.violationsFromMask(expect).join(",") || "-"}]`);
       bump(stats.outcomes, `userop:${outcome}`);
+      if (pm) bump(stats.outcomes, `sponsored:${pmAllowed(acct.addr, pm) ? "allowed" : "notAllowed"}:${outcome}`);
       // GAS_BOUND: an included op debited exactly its max cost and cost no more;
       // a rejected one (the whole handleOps reverts) debited nothing.
       const ev = r.logs.find((l) => l.name === "UserOperationEvent" && lc(l.args.sender) === acct.addr);
       const chainAllowance = (await mod.getSession(acct.addr, agent.address)).gasAllowance;
       const a = model.acct[acct.addr];
       if (ev) {
-        s.gasAllowance = (s.gasAllowance ?? 0n) - AGENT_OP_COST;
-        a.agentGasPaid += ev.args.actualGasCost;
-        ok("GAS_BOUND", ev.args.actualGasCost <= AGENT_OP_COST, () => `agent UserOp cost ${ev.args.actualGasCost} > its max ${AGENT_OP_COST}`);
-        stats.gasDebited += AGENT_OP_COST;
+        s.gasAllowance = (s.gasAllowance ?? 0n) - opCost;
+        if (!pm) a.agentGasPaid += ev.args.actualGasCost;
+        ok("GAS_BOUND", ev.args.actualGasCost <= opCost, () => `agent UserOp cost ${ev.args.actualGasCost} > its max ${opCost}`);
+        ok("VALUE_CONSERVATION", lc(ev.args.paymaster) === (pm ?? lc(ethers.ZeroAddress)), () => `UserOp paid by ${ev.args.paymaster}, model ${pm ?? "the account"}`);
+        stats.gasDebited += opCost;
       }
       if (s.serial) ok("GAS_BOUND", chainAllowance === (s.gasAllowance ?? 0n), () => `gas allowance chain ${chainAllowance} model ${s.gasAllowance} after ${outcome}`);
       ok("GAS_BOUND", a.agentGasPaid <= a.gasGranted, () => `${acct.name} paid ${a.agentGasPaid} wei of agent UserOp gas, only ${a.gasGranted} was ever granted`);
@@ -757,7 +782,7 @@ export async function runWalletFuzz({
     const failingToken = [usd, usd2].find((t) => model.tokenFail[lc(t.target)]);
     const heal = !a.initialized ? "install" : a.paused ? "unpause" : failingToken ? "tokenFail" : deadAgents.length >= 2 ? "setSession" : null;
     const kind = force.kind ? force.kind : heal && R.chance(0.6) ? heal
-      : R.weighted([["suspend", 2], ["revoke", 1.5], ["pause", 1.5], ["unpause", 1], ["uninstall", 0.7], ["install", 1], ["setSession", 5], ["tokenFail", 1], ["gasTopUp", 1.5]]);
+      : R.weighted([["suspend", 2], ["revoke", 1.5], ["pause", 1.5], ["unpause", 1], ["uninstall", 0.7], ["install", 1], ["setSession", 5], ["tokenFail", 1], ["gasTopUp", 1.5], ["paymaster", 1.5]]);
     curAction = `kill:${kind}`;
     if (kind === "suspend") {
       const ag = force.agent ?? R.pick(w.agents);
@@ -797,6 +822,12 @@ export async function runWalletFuzz({
       const expect = !!s && s.serial !== 0n;
       ok("STATE_RECONCILE", r.success === expect, () => `setGasAllowance expected ${expect ? "success" : "InvalidSessionConfig"}, got ${r.success ? "success" : errName(r.chain)}`);
       if (r.success) { s.gasAllowance = amt; a.gasGranted += amt; }
+    } else if (kind === "paymaster") {
+      const pm = lc((force.pm ?? R.pick(w.paymasters)).target);
+      const allow = force.allow ?? R.chance(0.7);
+      const r = await ownerModule(acct, "setAgentPaymaster", [pm, allow]);
+      ok("STATE_RECONCILE", r.success === a.initialized, () => `setAgentPaymaster expected ${a.initialized ? "success" : "NotInitialized"}, got ${r.success ? "success" : errName(r.chain)}`);
+      if (r.success) { if (allow) a.paymasters.set(pm, a.generation); else a.paymasters.delete(pm); }
     } else if (kind === "setSession") {
       const dead = w.agents.filter((ag) => liveMask(acct.addr, ag.address) !== 0n || clock >= sessionOf(acct.addr, ag.address).expiresAt);
       await setSession(acct, force.agent ?? (dead.length && R.chance(0.8) ? R.pick(dead) : R.pick(w.agents)), { reuseRevoked: R.chance(0.1) });
@@ -834,7 +865,7 @@ export async function runWalletFuzz({
   // this account; once registered, setSession for it must be refused).
   const wallets = new Map([...w.agents, ...w.coSigners].map((k) => [lc(k.address), k]));
   const CS_ASSETS = () => [ethers.ZeroAddress, lc(usd.target), lc(usd2.target)];
-  const CS_AMOUNT = { [ethers.ZeroAddress]: () => E(R.pick([0.05, 0.3, 0.6, 1, 5])), usd: () => USD(R.pick([5, 30, 120, 200])) };
+  const CS_AMOUNT = { [ethers.ZeroAddress]: () => E(R.pick([0.3, 1, 2, 5, 20])), usd: () => USD(R.pick([30, 120, 400, 1000])) };
   async function setCoSigner(force = {}) {
     const acct = force.acct ?? R.pick(accts);
     const a = model.acct[acct.addr];
@@ -877,7 +908,9 @@ export async function runWalletFuzz({
   // replacement, the right key over the wrong serial, and a zero PQ attestation.
   async function coSignerDecide() {
     const roll = R.next();
-    const p = (roll < 0.6 ? pickProposal((x) => x.status === "Pending" && clock <= x.deadline && liveCoSigner(x.account)) : null)
+    const fits = (x) => { const c = liveCoSigner(x.account); return c && x.amount > 0n && x.amount <= (c.left[x.asset] ?? 0n); };
+    const p = (roll < 0.45 ? pickProposal((x) => x.status === "Pending" && clock <= x.deadline && fits(x)) : null)
+      ?? (roll < 0.6 ? pickProposal((x) => x.status === "Pending" && clock <= x.deadline && liveCoSigner(x.account)) : null)
       ?? (roll < 0.8 ? pickProposal((x) => x.status === "Pending" && clock <= x.deadline) : null) ?? pickProposal();
     if (!p) return setCoSigner();
     const acct = accts.find((a) => a.addr === p.account);
@@ -949,8 +982,10 @@ export async function runWalletFuzz({
     if (kind === "reinstall") {
       await killSwitch({ acct, kind: "uninstall" });
       await killSwitch({ acct, kind: "install" });
-    } else await setCoSigner({ acct, kind: kind === "replace" ? "register" : "remove", noProbe: true });
+    } else await setCoSigner({ acct, kind: kind === "replace" ? "register" : "remove", signer: kind === "replace" ? R.pick(w.coSigners).address : undefined, noProbe: true });
     curAction = `coRace:${kind}`;
+    const now = liveCoSigner(acct.addr);
+    if (now && now.serial === old.serial) { bump(stats.outcomes, `coRace:${kind}:notVoided`); return { acct }; }
     const att = R.bytes(32);
     const sig = wallets.get(old.signer).signingKey.sign(W.spendCoSignerDecisionDigest({ chainId, module: M, account: acct.addr }, p.id, true, att, old.serial)).serialized;
     const cs = liveCoSigner(acct.addr);
@@ -983,6 +1018,7 @@ export async function runWalletFuzz({
     out.a.push(await mod.isInitialized(acct.addr), await mod.accountGeneration(acct.addr), await mod.paused(acct.addr));
     const [cSigner, cSerial] = await mod.getCoSigner(acct.addr);
     out.c.push(lc(cSigner), cSerial, ...(await Promise.all(ASSETS.map((as) => mod.coSignerAllowance(acct.addr, as)))));
+    out.pm = await Promise.all(w.paymasters.map((p) => mod.isAgentPaymaster(acct.addr, p.target)));
     out.bal.push(await accountValue(acct.addr), await usd.balanceOf(acct.addr), await usd2.balanceOf(acct.addr));
     for (const ag of w.agents) {
       const s = await mod.getSession(acct.addr, ag.address);
@@ -995,12 +1031,14 @@ export async function runWalletFuzz({
     return out;
   }
   // Time-independent digest of one account's module storage view + balances (for isolation).
-  const isoDigest = (snap, ids) => JSON.stringify([snap.a, snap.c, snap.s, snap.b.map((b) => [b.perTx, b.perWindow, b.windowSeconds]), snap.p.filter(([id]) => ids.has(id)), snap.bal], (_, v) => (typeof v === "bigint" ? v.toString() : v));
+  const isoDigest = (snap, ids) => JSON.stringify([snap.a, snap.c, snap.pm, snap.s, snap.b.map((b) => [b.perTx, b.perWindow, b.windowSeconds]), snap.p.filter(([id]) => ids.has(id)), snap.bal], (_, v) => (typeof v === "bigint" ? v.toString() : v));
 
   async function reconcile(acct, snap) {
     const a = model.acct[acct.addr];
     const [init, gen, paused] = snap.a;
     ok("STATE_RECONCILE", init === a.initialized && gen === a.generation && paused === a.paused, () => `${acct.name} flags chain (${init},${gen},${paused}) model (${a.initialized},${a.generation},${a.paused})`);
+    const wantPm = w.paymasters.map((p) => pmAllowed(acct.addr, p.target));
+    ok("STATE_RECONCILE", snap.pm.every((v, i) => v === wantPm[i]), () => `${acct.name} paymaster allowlist chain ${snap.pm} model ${wantPm}`);
     const cs = liveCoSigner(acct.addr);
     const wantC = [cs ? cs.signer : lc(ethers.ZeroAddress), cs ? cs.serial : 0n, ...ASSETS.map((as) => (cs ? cs.left[as] ?? 0n : 0n))];
     ok("COSIGNER_BOUND", JSON.stringify(snap.c, (_, v) => (typeof v === "bigint" ? v.toString() : v)) === JSON.stringify(wantC, (_, v) => (typeof v === "bigint" ? v.toString() : v)),
@@ -1045,6 +1083,8 @@ export async function runWalletFuzz({
   await setSession(accts[1], w.agents[0]);
   await setSession(accts[0], w.agents[1]);
   await setCoSigner({ acct: accts[0], kind: "register", signer: w.coSigners[0].address, noProbe: true }); // F4: A starts with a co-signer, B without
+  await killSwitch({ acct: accts[0], kind: "paymaster", pm: w.paymasters[0], allow: true }); // F3: A allows sponsor 0, B sponsor 1
+  await killSwitch({ acct: accts[1], kind: "paymaster", pm: w.paymasters[1], allow: true });
   let snaps = Object.fromEntries(await Promise.all(accts.map(async (a) => [a.addr, await snapshot(a)])));
   for (const a of accts) await reconcile(a, snaps[a.addr]);
 
@@ -1075,6 +1115,10 @@ export async function runWalletFuzz({
         ok("ACCOUNT_ISOLATION", isoDigest(before[a.addr], ids) === isoDigest(snaps[a.addr], ids),
           () => `step on ${res.acct.name} changed account ${a.name}'s module storage or balances`);
       }
+    }
+    for (const [pm, want] of model.sponsorDeposit) {
+      const dep = await ep.balanceOf(pm);
+      ok("VALUE_CONSERVATION", dep === want, () => `sponsor ${pm.slice(0, 10)} deposit ${dep}, model ${want} (it may pay only for ops it validated on an allowing account)`);
     }
     for (const [addr, base] of recipientBase) {
       const bal = await provider.getBalance(addr);

@@ -105,6 +105,18 @@ export const MUTANTS = Object.freeze([
     apply: edit("        if (agent == _liveCoSigner(account)) revert InvalidSessionConfig(19); // F4: never both roles\n", ""),
   },
   {
+    id: "paymaster-allowlist-ignored",
+    bug: "validateUserOp accepts any paymaster (F3 allowlist not enforced)",
+    expect: ["VERDICT_ORACLE"],
+    apply: edit("(pmLen < 52 || !isAgentPaymaster(account, address(bytes20(userOp.paymasterAndData[0:20]))))", "(pmLen < 52)"),
+  },
+  {
+    id: "paymaster-gas-uncounted",
+    bug: "maxGasCost ignores the paymaster's gas limits (a sponsored op under-debits the allowance)",
+    expect: ["GAS_BOUND"],
+    apply: edit("            gas += uint128(bytes16(userOp.paymasterAndData[20:36])) + uint128(bytes16(userOp.paymasterAndData[36:52]));\n", ""),
+  },
+  {
     id: "per-tx-cap-off-by-one",
     bug: "per-tx cap compares with >= perTx + 1 (allows perTx + 1)",
     expect: ["BUDGET_CAP", "VERDICT_ORACLE"],

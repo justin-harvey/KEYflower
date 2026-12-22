@@ -46,7 +46,7 @@
 // CLI:      SESSION_KEY=0x… [RELAYER_KEY=0x…] node scripts/wallet-relay.mjs \
 //             --rpc https://api.avax-test.network/ext/bc/C/rpc --module 0x… \
 //             --expect "<kf fingerprint>" --outbox ~/.keyflower/wallet-outbox \
-//             [--mode relayer|userop --entry-point 0x…] [--policy FILE] [--crl FILE] [--watch]
+//             [--mode relayer|userop --entry-point 0x… [--paymaster 0x… [--paymaster-data 0x…] [--paymaster-gas V,P]]] [--policy FILE] [--crl FILE] [--watch]
 
 import { readFileSync, readdirSync, renameSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -56,7 +56,7 @@ import { verifyRelayerBundle, fingerprintToBytes16 } from "../../agent/intent-co
 import {
   verifySpendIntent, spendTypedData, spendUserOpTypedData, spendUserOpDigest, spendActionByName,
   encodeExecuteSpendCalldata, encodeSpendUserOpCallData, normalizeSpendPolicy, spendPolicyHash,
-  evaluateSpend, decisionOfMask, violationsFromMask, userOpMaxGasCost,
+  evaluateSpend, decisionOfMask, violationsFromMask, userOpMaxGasCost, encodePaymasterAndData,
   verifySpendApproval, spendDecisionTypedData, encodeDecideBySigCalldata, encodeExecuteApprovedCalldata,
   spendCoSignerDecisionTypedData, spendCoSignerDecisionDigest, encodeDecideByCoSignerCalldata,
 } from "../../agent/wallet.mjs";
@@ -87,6 +87,8 @@ const MODULE_ABI = [
   "error BadAgentSignature()",
   "error GasAllowanceExceeded(uint256 maxGasCost, uint256 gasAllowance)",
   "error PaymasterNotAllowed()",
+  "error InvalidPaymaster()",
+  "function isAgentPaymaster(address account, address paymaster) view returns (bool)",
   "function getCoSigner(address account) view returns (address signer, uint64 serial)",
   "function coSignerAllowance(address account, address asset) view returns (uint256)",
   "event ProposalDecidedByCoSigner(address indexed account, bytes32 indexed intentId, address indexed signer, uint64 serial, address asset, uint256 allowanceLeft)",
@@ -111,6 +113,8 @@ export const DEFAULT_USEROP_GAS = Object.freeze({
   callGasLimit: 1_500_000n,
   preVerificationGas: 60_000n,
 });
+// F3: default paymaster gas limits for a sponsored agent UserOp (a verifying sponsor).
+export const DEFAULT_PAYMASTER_GAS = Object.freeze({ verificationGasLimit: 150_000n, postOpGasLimit: 50_000n });
 
 // Why a spend reverted, in M1 vocabulary where possible.
 export function explainRevert(data) {
@@ -188,6 +192,7 @@ export async function relaySpendBundle(
     isRevoked = null,
     crlPath = null,
     gas = {},
+    paymaster = null, // F3: { address, verificationGasLimit?, postOpGasLimit?, data? } (userop mode)
     now = null,
   },
 ) {
@@ -197,6 +202,7 @@ export async function relaySpendBundle(
   if (!sessionSigner) throw new Error("relaySpendBundle needs sessionSigner (the agent's EVM session key)");
   if (!sender) throw new Error("relaySpendBundle needs sender (an EVM account that pays gas)");
   if (mode === "userop" && !entryPoint) throw new Error('mode "userop" needs entryPoint (the ERC-4337 EntryPoint v0.7 address)');
+  if (paymaster && mode !== "userop") throw new Error('a paymaster only applies to mode "userop" (the relayer path pays its own gas)');
   const provider = sender.provider ?? sessionSigner.provider;
   if (!provider) throw new Error("sender has no provider");
   let checkRevoked = isRevoked;
@@ -269,6 +275,19 @@ export async function relaySpendBundle(
       preVerificationGas: gas.preVerificationGas ?? DEFAULT_USEROP_GAS.preVerificationGas,
       maxFeePerGas: maxFee,
     };
+    // F3: a sponsored op only through a paymaster the owner allowed on this account.
+    let paymasterAndData = "0x";
+    if (paymaster) {
+      const pm = String(paymaster.address ?? "").toLowerCase();
+      let allowed;
+      try { allowed = await m.isAgentPaymaster(it.account, pm); } catch {
+        throw new Error("this module predates the F3 paymaster allowlist (no isAgentPaymaster): agent UserOps cannot use a paymaster");
+      }
+      if (!allowed) throw new Error(`paymaster ${pm} is not allowed for agent UserOps on account ${it.account} (owner: setAgentPaymaster)`);
+      opGas.paymasterVerificationGasLimit = paymaster.verificationGasLimit ?? DEFAULT_PAYMASTER_GAS.verificationGasLimit;
+      opGas.paymasterPostOpGasLimit = paymaster.postOpGasLimit ?? DEFAULT_PAYMASTER_GAS.postOpGasLimit;
+      paymasterAndData = encodePaymasterAndData({ paymaster: pm, verificationGasLimit: opGas.paymasterVerificationGasLimit, postOpGasLimit: opGas.paymasterPostOpGasLimit, data: paymaster.data ?? "0x" });
+    }
     const maxCost = userOpMaxGasCost(opGas);
     const allowance = await sessionGasAllowance(provider, mod, it.account, it.agent);
     if (allowance !== null && maxCost > allowance) {
@@ -282,7 +301,7 @@ export async function relaySpendBundle(
       accountGasLimits: u128pair(opGas.verificationGasLimit, opGas.callGasLimit),
       preVerificationGas: opGas.preVerificationGas,
       gasFees: u128pair(maxPriority, maxFee),
-      paymasterAndData: "0x",
+      paymasterAndData,
       signature: "0x",
     };
     userOpHash = await ep.getUserOpHash(op);
@@ -518,9 +537,12 @@ async function cli() {
   };
   const rpc = opt("rpc"), module = opt("module"), expect = opt("expect"), outbox = resolve(opt("outbox") ?? ".");
   const mode = opt("mode") ?? "relayer", entryPoint = opt("entry-point");
+  // F3: --paymaster 0x… [--paymaster-data 0x…] [--paymaster-gas VERIFICATION,POSTOP] (userop mode)
+  const pmAddr = opt("paymaster"), pmGas = opt("paymaster-gas")?.split(",").map((x) => BigInt(x.trim()));
+  const paymaster = pmAddr ? { address: pmAddr, data: opt("paymaster-data") ?? "0x", ...(pmGas ? { verificationGasLimit: pmGas[0], postOpGasLimit: pmGas[1] ?? 0n } : {}) } : null;
   const crlPath = resolve(opt("crl") ?? defaultCrlPath());
   if (!rpc || !module || !expect || !process.env.SESSION_KEY || (mode === "userop" && !entryPoint)) {
-    console.error("usage: SESSION_KEY=0x… [RELAYER_KEY=0x…] [CO_SIGNER_KEY=0x… | OWNER_KEY=0x…] node scripts/wallet-relay.mjs --rpc URL --module 0x… --expect FPR --outbox DIR [--mode relayer|userop --entry-point 0x…] [--policy FILE] [--owner FPR] [--crl FILE] [--watch]");
+    console.error("usage: SESSION_KEY=0x… [RELAYER_KEY=0x…] [CO_SIGNER_KEY=0x… | OWNER_KEY=0x…] node scripts/wallet-relay.mjs --rpc URL --module 0x… --expect FPR --outbox DIR [--mode relayer|userop --entry-point 0x… [--paymaster 0x… [--paymaster-data 0x…] [--paymaster-gas V,P]]] [--policy FILE] [--owner FPR] [--crl FILE] [--watch]");
     process.exit(2);
   }
   let isRevoked;
@@ -547,7 +569,7 @@ async function cli() {
     if (running) return;
     running = true;
     try {
-      await processWalletOutbox({ outbox, sessionSigner, sender, chainId: chainId.toString(), module, expectFingerprint: expect, mode, entryPoint, policy, isRevoked });
+      await processWalletOutbox({ outbox, sessionSigner, sender, chainId: chainId.toString(), module, expectFingerprint: expect, mode, entryPoint, paymaster, policy, isRevoked });
       // M4: owner decisions, only with a pinned owner identity (--owner).
       if (ownerFp) {
         await processDecisionOutbox({ outbox, sender, ownerSigner, coSigner, chainId: chainId.toString(), module, expectOwnerFingerprint: ownerFp, expectAgentFingerprint: expect, isRevoked });

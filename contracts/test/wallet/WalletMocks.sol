@@ -4,6 +4,9 @@ pragma solidity ^0.8.24;
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 // Pulls the real, unmodified ERC-4337 EntryPoint v0.7.0 (eth-infinitism) into the build.
 import {EntryPoint} from "@account-abstraction/contracts/core/EntryPoint.sol";
+import {IPaymaster} from "@account-abstraction/contracts/interfaces/IPaymaster.sol";
+import {IEntryPoint} from "@account-abstraction/contracts/interfaces/IEntryPoint.sol";
+import {PackedUserOperation} from "@account-abstraction/contracts/interfaces/PackedUserOperation.sol";
 
 /// Testnet stablecoin stand-in (6 decimals). `setFailMode(true)` makes transfer
 /// return false without reverting, to prove the module checks ERC-20 results.
@@ -58,5 +61,33 @@ contract ReentrantPayee {
             (bool ok,) = target.call(payload);
             reentrySucceeded = ok;
         }
+    }
+}
+
+/// F3 test sponsor: pays every UserOp from its EntryPoint deposit and charges
+/// the account nothing (empty context, so no postOp).
+contract MockSponsorPaymaster is IPaymaster {
+    IEntryPoint public immutable entryPoint;
+    uint256 public sponsored;
+
+    constructor(IEntryPoint ep) {
+        entryPoint = ep;
+    }
+
+    function deposit() external payable {
+        entryPoint.depositTo{value: msg.value}(address(this));
+    }
+
+    function validatePaymasterUserOp(PackedUserOperation calldata, bytes32, uint256)
+        external
+        returns (bytes memory context, uint256 validationData)
+    {
+        require(msg.sender == address(entryPoint), "only EntryPoint");
+        sponsored++;
+        return ("", 0);
+    }
+
+    function postOp(PostOpMode, bytes calldata, uint256, uint256) external view {
+        require(msg.sender == address(entryPoint), "only EntryPoint");
     }
 }

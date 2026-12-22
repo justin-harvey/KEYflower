@@ -691,14 +691,31 @@ export function spendSessionConfig(policy, { pqFingerprint } = {}) {
   };
 }
 
-// M7: the most an agent UserOp can cost the account, exactly as
-// KeyflowerSpendModule.maxGasCost computes it (the EntryPoint v0.7 prefund with
-// no paymaster): (verificationGasLimit + callGasLimit + preVerificationGas) * maxFeePerGas.
-export function userOpMaxGasCost({ verificationGasLimit, callGasLimit, preVerificationGas, maxFeePerGas }) {
+// M7: the most an agent UserOp can cost, exactly as
+// KeyflowerSpendModule.maxGasCost computes it (the EntryPoint v0.7 required
+// prefund): (verificationGasLimit + callGasLimit + preVerificationGas
+// [+ paymasterVerificationGasLimit + paymasterPostOpGasLimit]) * maxFeePerGas.
+// F3: the paymaster limits apply only to a sponsored op (paymasterAndData set).
+export function userOpMaxGasCost({ verificationGasLimit, callGasLimit, preVerificationGas, maxFeePerGas, paymasterVerificationGasLimit = 0, paymasterPostOpGasLimit = 0 }) {
   const g = (v, f, max) => BigInt(normalizeUint(v, f, max));
   const UINT128 = UINT128_MAX;
   return (g(verificationGasLimit, "verificationGasLimit", UINT128) + g(callGasLimit, "callGasLimit", UINT128)
-    + g(preVerificationGas, "preVerificationGas", UINT256_MAX)) * g(maxFeePerGas, "maxFeePerGas", UINT128);
+    + g(preVerificationGas, "preVerificationGas", UINT256_MAX)
+    + g(paymasterVerificationGasLimit, "paymasterVerificationGasLimit", UINT128) + g(paymasterPostOpGasLimit, "paymasterPostOpGasLimit", UINT128))
+    * g(maxFeePerGas, "maxFeePerGas", UINT128);
+}
+
+// F3: ERC-4337 v0.7 paymasterAndData = paymaster (20) || paymasterVerificationGasLimit (16)
+// || paymasterPostOpGasLimit (16) || paymasterData. The module accepts it on an agent
+// UserOp only for a paymaster the owner allowed (setAgentPaymaster).
+export function encodePaymasterAndData({ paymaster, verificationGasLimit, postOpGasLimit, data = "0x" }) {
+  const u128 = (v, f) => BigInt(normalizeUint(v, f, UINT128_MAX)).toString(16).padStart(32, "0");
+  const d = normalizeHexBytes(data, "paymasterData", { maxLen: MAX_CALL_DATA_BYTES });
+  return `0x${normalizeAddress(paymaster, "paymaster").slice(2)}${u128(verificationGasLimit, "paymasterVerificationGasLimit")}${u128(postOpGasLimit, "paymasterPostOpGasLimit")}${d}`;
+}
+export const SET_AGENT_PAYMASTER_SIGNATURE = "setAgentPaymaster(address,bool)";
+export function encodeSetAgentPaymasterCalldata(paymaster, allowed) {
+  return `0x${functionSelector(SET_AGENT_PAYMASTER_SIGNATURE)}${addrWord(normalizeAddress(paymaster, "paymaster"))}${encodeEip712Word("bool", Boolean(allowed), "allowed")}`;
 }
 
 // ---------------------------------------------------------------------------

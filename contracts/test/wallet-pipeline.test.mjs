@@ -385,6 +385,30 @@ section("6. CALL from a local stdio session of the same desk, relayed as a UserO
 }
 
 // ===========================================================================
+section("6a. F3: a sponsored agent UserOp, only through a paymaster the owner allowed");
+{
+  const sponsor = await deploy("MockSponsorPaymaster", [ep.target], deployer);
+  await (await sponsor.deposit({ value: E(1) })).wait();
+  const PM = sponsor.target.toLowerCase();
+  const b = await tool("wallet_pay", { to: P[0], amount: E(0.01).toString(), reason: "sponsored micro-payment" });
+  check(b.decision === "allow" && existsSync(b.bundlePath), "wallet_pay 0.01 AVAX over the tunnel: allow, signed bundle");
+  const bundle = JSON.parse(readFileSync(b.bundlePath, "utf8"));
+  const opts = { sessionSigner: sessionKey, sender: bundler, chainId: CHAIN_ID.toString(), module: M, expectFingerprint: DESK_FP, mode: "userop", entryPoint: EP, paymaster: { address: PM } };
+  await rejects(() => relaySpendBundle(bundle, opts), /paymaster .* is not allowed .*setAgentPaymaster/, "relayer refuses a paymaster the owner has not allowed, before signing or gas");
+  await rejects(() => relaySpendBundle(bundle, { ...opts, mode: "relayer" }), /only applies to mode "userop"/, "a paymaster on the relayer path is refused (the relayer pays its own gas)");
+  await ownerModule("setAgentPaymaster", [PM, true]);
+  const acctBefore = (await bal(A)) + (await ep.balanceOf(A));
+  const pmBefore = await ep.balanceOf(PM);
+  const payeeBefore = await bal(P[0]);
+  const r = await relaySpendBundle(bundle, opts);
+  const ev = r.receipt.logs.map((l) => { try { return ep.interface.parseLog(l); } catch { return null; } }).find((x) => x?.name === "UserOperationEvent");
+  check(r.status === "executed" && ev?.args.paymaster.toLowerCase() === PM && (await bal(P[0])) - payeeBefore === E(0.01), "sponsored UserOp executed through the allowed paymaster; payee +0.01 AVAX");
+  check(acctBefore - ((await bal(A)) + (await ep.balanceOf(A))) === E(0.01) && pmBefore - (await ep.balanceOf(PM)) === ev.args.actualGasCost,
+    "the account paid only the 0.01 AVAX; the sponsor's deposit paid the gas");
+  await ownerModule("setAgentPaymaster", [PM, false]);
+}
+
+// ===========================================================================
 section("6b. M4: owner approves / denies over their own tunnel; PQ-gated decision relayer");
 let ownerHostIn, ownerBridges = [];
 const ownerWire = [];

@@ -14,6 +14,7 @@
 //   gas-allowance    OWNER_KEY: set the agent session's UserOp gas allowance (M7)
 //   co-signer        OWNER_KEY: register / rotate / remove the decision co-signer (F4): it can
 //                    deny any proposal and approve within a per-asset allowance, nothing else
+//   paymaster        OWNER_KEY: allow / disallow a sponsoring paymaster for agent UserOps (F3)
 //   kill-switch      OWNER_KEY: --suspend-agent 0x… | --pause | --unpause | --revoke-pq 0x<bytes16>
 //
 // Owner UserOps are self-bundled: the submitter (BUNDLER_KEY, else DEPLOYER_KEY)
@@ -303,6 +304,17 @@ export async function setDecisionCoSigner({ manifest, ownerSigner, submitter, si
   return ownerUserOp({ manifest, ownerSigner, submitter, callData: encodeModuleCall(manifest, "setDecisionCoSigner", [who, assets, amounts]) });
 }
 
+// F3: allow (or with remove, disallow) a paymaster for the account's agent UserOps.
+// Allow only a pure sponsor: its postOp could otherwise charge the account.
+export async function setAgentPaymaster({ manifest, ownerSigner, submitter, paymaster, remove = false }) {
+  await checkOwnerKey(manifest, ownerSigner);
+  const pm = addr(paymaster, "--address");
+  if (pm === ethers.ZeroAddress) throw new Error("paymaster: --address must be the paymaster contract");
+  const code = await submitter.provider.getCode(pm);
+  if (!remove && code === "0x") throw new Error(`paymaster: no contract at ${pm} on this chain`);
+  return ownerUserOp({ manifest, ownerSigner, submitter, callData: encodeModuleCall(manifest, "setAgentPaymaster", [pm, !remove]) });
+}
+
 // ------------------------------------------------------------------ policy template
 export async function policyTemplate(provider, manifest, {
   agent, payees = [], nativePerTx = "0.01", nativePerWindow = "0.03", nativeWindowSeconds = 3600,
@@ -388,6 +400,7 @@ const USAGE = `usage: node scripts/deploy-wallet-fuji.mjs <command> [options]   
   sign-decision   <decision.json> [--manifest M]                                   (OWNER_KEY)
   gas-allowance   --manifest M --agent 0x… --avax N [--rpc URL]                     (OWNER_KEY; sets, not adds, the session's UserOp gas allowance)
   co-signer       --manifest M --signer 0x… [--avax N] [--stable N] [--rpc URL]      (OWNER_KEY; F4 decision co-signer + approval allowance; --signer 0x000…0 removes)
+  paymaster       --manifest M --address 0x… [--remove] [--rpc URL]                 (OWNER_KEY; F3 allow / disallow a sponsoring paymaster for agent UserOps)
   kill-switch     --manifest M (--suspend-agent 0x… | --pause | --unpause | --revoke-pq 0x<bytes16>) [--rpc URL]   (OWNER_KEY)
   common: [--allow-chain-id N] for a testnet other than Fuji; mainnet 43114 is always refused`;
 
@@ -500,6 +513,12 @@ async function cli() {
       const m = manifest();
       await chainGuard();
       out(await setDecisionCoSigner({ manifest: m, ownerSigner: owner(), submitter: submitter(), signer: env2("signer"), avax: opt("avax") ?? null, stable: opt("stable") ?? null }));
+      return;
+    }
+    case "paymaster": {
+      const m = manifest();
+      await chainGuard();
+      out(await setAgentPaymaster({ manifest: m, ownerSigner: owner(), submitter: submitter(), paymaster: env2("address"), remove: args.includes("--remove") }));
       return;
     }
     case "kill-switch": {

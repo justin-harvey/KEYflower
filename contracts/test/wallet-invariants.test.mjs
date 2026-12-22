@@ -72,6 +72,8 @@ if (!MUTANTS_ONLY) {
     ["malformed:InvalidIntent", "malformed / forbidden-selector intents are refused"],
     ["replay:refused", "replays at a spent nonce are refused"],
     ["decide:crossAccount:refused", "one account's owner cannot decide for another"],
+    ["sponsored:allowed:executed", "F3: a sponsored agent UserOp executes through an allowed paymaster"],
+    ["sponsored:notAllowed:rejected:AA23", "F3: a paymaster the owner did not allow is refused in validation"],
     ["cosign:approve:ok", "the F4 co-signer approves within its allowance"],
     ["cosign:deny:ok", "the co-signer denies"],
     ["cosign:approve:CoSignerAllowanceExceeded", "a co-signer approval past its allowance is refused"],

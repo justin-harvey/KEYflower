@@ -224,6 +224,24 @@ try {
   }
 
   // =========================================================================
+  section("6c. F3: allow a sponsoring paymaster for agent UserOps");
+  {
+    const keys = { OWNER_KEY: OWNER.privateKey, DEPLOYER_KEY: DEPLOYER.privateKey };
+    const man = JSON.parse(readFileSync(f("manifest.json"), "utf8"));
+    const mod = new ethers.Contract(man.module, ["function isAgentPaymaster(address,address) view returns (bool)"], provider);
+    const a = JSON.parse(readFileSync(join(ROOT, "out", "wallet", "MockSponsorPaymaster.json"), "utf8"));
+    const pm = await new ethers.ContractFactory(a.abi, a.bytecode, DEPLOYER.connect(provider)).deploy(man.entryPoint);
+    await pm.waitForDeployment();
+    const PM = pm.target.toLowerCase();
+    const none = await pilot(["paymaster", "--manifest", f("manifest.json"), "--address", ethers.Wallet.createRandom().address], keys);
+    check(none.status !== 0 && /no contract at/.test(none.stderr), "paymaster --address <an EOA>: refused before any UserOp");
+    const on = await pilot(["paymaster", "--manifest", f("manifest.json"), "--address", PM], keys);
+    check(on.status === 0 && (await mod.isAgentPaymaster(man.account, PM)), `paymaster: allowed for agent UserOps${on.status ? `: ${on.stderr}` : ""}`);
+    const off = await pilot(["paymaster", "--manifest", f("manifest.json"), "--address", PM, "--remove"], keys);
+    check(off.status === 0 && !(await mod.isAgentPaymaster(man.account, PM)), "paymaster --remove: disallowed again");
+  }
+
+  // =========================================================================
   section("7. Runbook incident response: kill switch");
   {
     const k = await pilot(["kill-switch", "--manifest", f("manifest.json"), "--suspend-agent", SESSION.address], { OWNER_KEY: OWNER.privateKey, DEPLOYER_KEY: DEPLOYER.privateKey });

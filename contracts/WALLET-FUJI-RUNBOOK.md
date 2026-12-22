@@ -154,6 +154,8 @@ relay --owner "$OWNER_FP"
 
 Expect `APPROVE + executed …`. The payee receives 0.02 AVAX, and the `ProposalDecided` event on Snowtrace cites your ML-DSA-87 approval attestation. `sign-decision` stands in for your device: the relayer never holds `OWNER_KEY`. (Alternative for an always-on relayer: register a scoped decision co-signer, `OWNER_KEY=$OWNER_KEY DEPLOYER_KEY=$DEPLOYER_KEY node scripts/deploy-wallet-fuji.mjs co-signer --manifest fuji-wallet.json --signer <CO_SIGNER address> --avax 0.05`, and run the relayer with `CO_SIGNER_KEY`. It can deny anything and approve only up to that allowance, and it has no power over the account. Avoid running the relayer with `OWNER_KEY`: that puts an owner key on a server.)
 
+Optional, sponsored agent UserOps (F3): allow a sponsoring paymaster for the account with `OWNER_KEY=$OWNER_KEY DEPLOYER_KEY=$DEPLOYER_KEY node scripts/deploy-wallet-fuji.mjs paymaster --manifest fuji-wallet.json --address <PAYMASTER>` (`--remove` disallows it), then run the relayer in UserOp mode with `--paymaster <PAYMASTER>`. The account then pays no gas, and the session's gas allowance still caps each op. Allow only a pure sponsor: a paymaster's `postOp` can charge the account. The relayer refuses before signing if the paymaster is not allowed on that account.
+
 ## Incident response
 
 ```bash

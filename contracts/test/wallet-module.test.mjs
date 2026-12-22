@@ -1003,5 +1003,85 @@ section("16. M7 gas allowance: the session key cannot spend the account on gas")
   await rejects(async () => handleOps([(await agentOp(fld({ nonce: n4, deadline: (await now()) + 600n }), agent1)).op]), "GasAllowanceExceeded", "allowance 0: every agent UserOp is refused in validation");
 }
 
+section("17. F3 paymaster allowlist: sponsored agent UserOps only through a paymaster the owner allowed");
+{
+  const acctD = await deploy("TestERC7579Account", [ep.target, ownerB.address], deployer);
+  const D = acctD.target.toLowerCase();
+  OWNER[D] = ownerB;
+  await (await deployer.sendTransaction({ to: D, value: E(5) })).wait();
+  for (const ty of [1, 2]) await ownerCall(D, acctA.interface.encodeFunctionData("installModule", [ty, M, "0x"]));
+  const sponsor = await deploy("MockSponsorPaymaster", [ep.target], deployer);
+  const rogue = await deploy("MockSponsorPaymaster", [ep.target], deployer);
+  for (const p of [sponsor, rogue]) await (await p.deposit({ value: E(5) })).wait();
+  const SP = sponsor.target.toLowerCase();
+  const total = async () => (await bal(D)) + (await ep.balanceOf(D));
+  const t = await now();
+  const grant = E(0.05);
+  const polD = { ...policyA1, account: D, agent: agent1.address, expiresAt: String(t + 7200n), gasAllowance: grant.toString(), payees: [P[0]], calls: [] };
+  await ownerModule(D, "setSession", [agent1.address, W.spendSessionConfig(polD, { pqFingerprint: FP1 }).config]);
+  const allowanceOf = async () => (await mod.getSession(D, agent1.address)).gasAllowance;
+  const fld = (o) => fieldsOf({ account: D, to: P[0], amount: E(0.001), deadline: t + 600n, ...o });
+  const pad = (pm, o = {}) => W.encodePaymasterAndData({ paymaster: pm, verificationGasLimit: o.pvgl ?? 100_000n, postOpGasLimit: o.ppogl ?? 50_000n, data: o.data ?? "0x" });
+
+  // Not allowed yet: refused in validation, before any gas is charged.
+  check(!(await mod.isAgentPaymaster(D, SP)), "a fresh account allows no paymaster");
+  let n = await nonceOf(D, agent1);
+  let before = await total();
+  await rejects(async () => handleOps([(await agentOp(fld({ nonce: n }), agent1, { paymasterAndData: pad(SP) })).op]), "PaymasterNotAllowed", "agent UserOp through a paymaster the owner never allowed: PaymasterNotAllowed");
+  check((await total()) === before && (await allowanceOf()) === grant, "refused op: no gas paid, allowance untouched");
+
+  // Owner config: only as the account, only real addresses, only while installed.
+  await rejects(() => ownerModule(D, "setAgentPaymaster", [ethers.ZeroAddress, true]), "InvalidPaymaster", "setAgentPaymaster(0): InvalidPaymaster");
+  await rejects(() => ownerModule(D, "setAgentPaymaster", [D, true]), "InvalidPaymaster", "the account itself as a paymaster: InvalidPaymaster");
+  await rejects(() => ownerModule(D, "setAgentPaymaster", [M, true]), "InvalidPaymaster", "the module as a paymaster: InvalidPaymaster");
+  await rejects(() => mod.connect(outsider).setAgentPaymaster(SP, true), "NotInitialized", "an outsider (no module installed) cannot allow paymasters");
+  const { logs: al } = await ownerModule(D, "setAgentPaymaster", [SP, true]);
+  const aEv = al.find((l) => l.name === "AgentPaymasterSet");
+  check(aEv && aEv.args.account.toLowerCase() === D && aEv.args.paymaster.toLowerCase() === SP && aEv.args.allowed === true && (await mod.isAgentPaymaster(D, SP)), "owner allows the sponsor; AgentPaymasterSet emitted; isAgentPaymaster true");
+  check(!(await mod.isAgentPaymaster(A, SP)), "the allowance is per account (account A does not inherit it)");
+  check(W.encodeSetAgentPaymasterCalldata(SP, true) === mod.interface.encodeFunctionData("setAgentPaymaster", [SP, true]), "JS encodeSetAgentPaymasterCalldata == ABI encoding");
+
+  // Sponsored: the account pays nothing; the allowance is debited incl. the paymaster gas limits.
+  const s = await agentOp(fld({ nonce: n }), agent1, { paymasterAndData: pad(SP) });
+  const sCost = await mod.maxGasCost(s.op);
+  const jsCost = W.userOpMaxGasCost({ verificationGasLimit: 1_500_000n, callGasLimit: 1_500_000n, preVerificationGas: 60_000n, maxFeePerGas: 3_000_000_000n, paymasterVerificationGasLimit: 100_000n, paymasterPostOpGasLimit: 50_000n });
+  check(sCost === jsCost && sCost === (3_060_000n + 150_000n) * 3_000_000_000n, "maxGasCost counts the paymaster's verification + postOp limits (== JS userOpMaxGasCost)");
+  before = await total();
+  const spBefore = await ep.balanceOf(SP);
+  const { logs: sl } = await handleOps([s.op]);
+  const ev = sl.find((l) => l.name === "UserOperationEvent" && l.args.sender.toLowerCase() === D);
+  check(ev?.args.success && ev.args.paymaster.toLowerCase() === SP && sl.some((l) => l.name === "SpendExecuted"), "sponsored agent PAY executed through the allowed paymaster");
+  check(before - (await total()) === E(0.001), "the account lost exactly the 0.001 payment: no gas");
+  check(spBefore - (await ep.balanceOf(SP)) === ev.args.actualGasCost && ev.args.actualGasCost <= sCost, "the sponsor's deposit paid actualGasCost (<= the debit)");
+  check((await allowanceOf()) === grant - sCost, "the session's gas allowance was still debited by the op's max cost (a leaked key cannot drain the sponsor either)");
+
+  // Malformed / other paymasters.
+  n = await nonceOf(D, agent1);
+  await rejects(async () => handleOps([(await agentOp(fld({ nonce: n }), agent1, { paymasterAndData: pad(rogue.target) })).op]), "PaymasterNotAllowed", "a different (not allowed) paymaster: PaymasterNotAllowed");
+  {
+    const short = await agentOp(fld({ nonce: n }), agent1, { paymasterAndData: SP });
+    let reason = "";
+    try { await handleOps([short.op]); } catch (e) {
+      const d = revertDataOf(e);
+      try { reason = ethers.AbiCoder.defaultAbiCoder().decode(["string"], ethers.dataSlice(d, 4))[0]; } catch { reason = e.shortMessage ?? e.message; }
+    }
+    check(/AA93/.test(reason), `a 20-byte paymasterAndData (no gas limits): the EntryPoint refuses it (${reason || "no revert"})`);
+    await rejects(() => provider.call({ from: D, to: M, data: mod.interface.encodeFunctionData("validateUserOp", [short.op, short.userOpHash]) }), "PaymasterNotAllowed", "and the module itself refuses a paymasterAndData shorter than 52 bytes: PaymasterNotAllowed");
+  }
+  const greedy = await agentOp(fld({ nonce: n }), agent1, { paymasterAndData: pad(SP, { pvgl: 20_000_000n }) });
+  await rejects(() => handleOps([greedy.op]), (c) => c.some((e) => e.name === "GasAllowanceExceeded"), "a greedy paymaster gas limit counts against the allowance: GasAllowanceExceeded");
+
+  // Disallow, then re-allow; uninstall + reinstall voids it.
+  await ownerModule(D, "setAgentPaymaster", [SP, false]);
+  check(!(await mod.isAgentPaymaster(D, SP)), "owner disallows the sponsor");
+  await rejects(async () => handleOps([(await agentOp(fld({ nonce: n }), agent1, { paymasterAndData: pad(SP) })).op]), "PaymasterNotAllowed", "after disallowing: PaymasterNotAllowed");
+  await ownerModule(D, "setAgentPaymaster", [SP, true]);
+  for (const ty of [1, 2]) await ownerCall(D, acctA.interface.encodeFunctionData("uninstallModule", [ty, M, "0x"]));
+  check(!(await mod.isAgentPaymaster(D, SP)), "uninstall voids the paymaster allowance");
+  for (const ty of [1, 2]) await ownerCall(D, acctA.interface.encodeFunctionData("installModule", [ty, M, "0x"]));
+  check(!(await mod.isAgentPaymaster(D, SP)), "a reinstall does not revive it (generation-bound)");
+  check((await sponsor.sponsored()) === 1n && (await rogue.sponsored()) === 0n, "the sponsor validated exactly one op; the rogue paymaster none");
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);

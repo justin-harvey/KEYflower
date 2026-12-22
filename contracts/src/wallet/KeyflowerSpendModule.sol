@@ -230,6 +230,8 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
     }
     mapping(address account => CoSigner) internal _coSigners;
     mapping(bytes32 serialAsset => mapping(address account => uint256)) internal _coSignerAllowance;
+    /// F3: paymasters the owner allows for agent UserOps (value = generation + 1).
+    mapping(address paymaster => mapping(address account => uint64)) internal _agentPaymasters;
 
     // ----------------------------------------------------------------- events
 
@@ -283,6 +285,8 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
     );
     /// F4: the owner registered (signer != 0) or removed (signer == 0) the co-signer.
     event DecisionCoSignerSet(address indexed account, address indexed signer, uint64 serial);
+    /// F3: the owner allowed (or disallowed) a paymaster for agent UserOps.
+    event AgentPaymasterSet(address indexed account, address indexed paymaster, bool allowed);
     /// F4: the co-signer decided; `allowanceLeft` is its remaining approval budget for the asset.
     event ProposalDecidedByCoSigner(
         address indexed account, bytes32 indexed intentId, address indexed signer, uint64 serial, address asset, uint256 allowanceLeft
@@ -316,6 +320,7 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
     error TokenTransferFailed();
     error GasAllowanceExceeded(uint256 maxGasCost, uint256 gasAllowance);
     error PaymasterNotAllowed();
+    error InvalidPaymaster();
     error InvalidCoSignerConfig(uint8 code);
     error NoCoSigner(address account);
     error BadCoSignerSignature();
@@ -446,6 +451,24 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
         emit DecisionCoSignerSet(account, signer, serial);
     }
 
+    /// F3: allow (or disallow) a paymaster for this account's agent UserOps.
+    /// Allow only a pure sponsor: a paymaster's postOp can charge the account
+    /// outside every spend budget (for example an ERC-20 paymaster pulling a
+    /// token allowance the owner granted elsewhere). Sponsored ops still debit
+    /// the session's gas allowance (incl. the paymaster's gas limits), so a
+    /// leaked session key cannot drain the sponsor either. Uninstall voids it.
+    function setAgentPaymaster(address paymaster, bool allowed) external {
+        address account = msg.sender;
+        if (!_initialized[account]) revert NotInitialized(account);
+        if (paymaster == address(0) || paymaster == account || paymaster == address(this)) revert InvalidPaymaster();
+        _agentPaymasters[paymaster][account] = allowed ? accountGeneration[account] + 1 : 0;
+        emit AgentPaymasterSet(account, paymaster, allowed);
+    }
+
+    function isAgentPaymaster(address account, address paymaster) public view returns (bool) {
+        return _initialized[account] && _agentPaymasters[paymaster][account] == accountGeneration[account] + 1;
+    }
+
     function suspendAgent(address agent) external {
         Session storage s = _sessions[agent][msg.sender];
         s.active = false;
@@ -467,9 +490,9 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
 
     /// M7: the agent's UserOp is paid by the account, and its gas fields are
     /// chosen by whoever holds the session key. So validation also (a) refuses a
-    /// paymaster, (b) debits the worst-case prefund
-    /// (verificationGasLimit + callGasLimit + preVerificationGas) * maxFeePerGas
-    /// from the session's gas allowance, a write to account-associated storage
+    /// paymaster the owner did not allow (F3: setAgentPaymaster), (b) debits the
+    /// worst-case prefund (maxGasCost: every gas limit incl. the paymaster's,
+    /// times maxFeePerGas) from the session's gas allowance, a write to account-associated storage
     /// that persists even when execution later reverts, and (c) returns a
     /// validAfter / validUntil window equal to the execution-phase TTL and
     /// session-expiry checks, so an op those would refuse fails validation
@@ -480,7 +503,10 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
     {
         address account = msg.sender;
         if (userOp.sender != account) revert NotAccount();
-        if (userOp.paymasterAndData.length != 0) revert PaymasterNotAllowed();
+        uint256 pmLen = userOp.paymasterAndData.length;
+        if (pmLen != 0 && (pmLen < 52 || !isAgentPaymaster(account, address(bytes20(userOp.paymasterAndData[0:20]))))) {
+            revert PaymasterNotAllowed();
+        }
         (SpendIntent memory it, bytes memory data) = _decodeUserOpSpend(userOp.callData);
         if (it.account != account) revert NotAccount();
         if (!_shapeOk(it, data)) revert InvalidIntent();
@@ -515,11 +541,15 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
         return (validUntil << 160) | (validAfter << 208); // sigFailed = 0
     }
 
-    /// M7: the most an agent UserOp can cost the account (the EntryPoint
-    /// prefund; the actual charge is never higher). No paymaster is allowed.
+    /// M7: the most an agent UserOp can cost (the EntryPoint v0.7 required
+    /// prefund; the actual charge is never higher). F3: with a paymaster the
+    /// sponsor pays it, and its verification + postOp gas limits count too.
     function maxGasCost(PackedUserOperation calldata userOp) public pure returns (uint256) {
         uint256 limits = uint256(userOp.accountGasLimits);
         uint256 gas = (limits >> 128) + uint128(limits) + userOp.preVerificationGas;
+        if (userOp.paymasterAndData.length >= 52) {
+            gas += uint128(bytes16(userOp.paymasterAndData[20:36])) + uint128(bytes16(userOp.paymasterAndData[36:52]));
+        }
         return gas * uint128(uint256(userOp.gasFees));
     }
 
