@@ -1,10 +1,11 @@
 # 🌼 KEYflower — Backlog & Handoff
 
-_Last updated: 2026-12-22 (W5 deployed; W6 setup portal + bug pass on `wiki/w6`, merge needs Justin's OK)_
+_Last updated: 2026-12-22 (W5 deployed; W6 + bug pass on `wiki/w6`; ALL MERGES ON HOLD per Justin, Netlify overwhelmed)_
 
 ## ▶ NEXT SESSION PICKUP
 
-- **▶ START HERE NEXT SESSION: W6 (setup portal) is BUILT on branch `wiki/w6`, pushed, NOT merged. Merging to `main` = Netlify deploy, so it needs Justin's OK.** Steps once he says yes:
+- **▶ START HERE NEXT SESSION: MERGES ON HOLD (Justin, 2026-12-22): "too many merges are overwhelming Netlify". Do NOT merge `wiki/w6` (or anything) to `main` until Justin lifts the hold; when he does, batch the work into one deploy instead of one merge per milestone.** W6 (setup portal) + the W6 bug pass are done on `wiki/w6` @ `5d07164` (on GitHub as a branch, not on `main`, not deployed). This backlog update is committed locally only, not pushed. Justin is moving on to other work; ask him what's next rather than starting W7 on your own.
+- **W6 merge steps (only after Justin lifts the hold and says to merge):**
   1. `nvm use 24`. Fetch with the Push recipe and explicit refspecs (`main:refs/remotes/origin/main`, `wiki/w6:refs/remotes/origin/wiki/w6`).
   2. On `wiki/w6` re-run the gates: `npm run setup:check`, `npm run test:setup` (41), `npm run wiki:check`, `npm run test:wiki` (188), `npm run test:site` (142), `npm test` (205).
   3. `git checkout main && git merge --ff-only wiki/w6`, push `main`.
