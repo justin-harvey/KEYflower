@@ -4,8 +4,9 @@ _Last updated: 2026-12-21 (wiki W0 shipped: engine + skeleton)_
 
 ## ▶ NEXT SESSION PICKUP
 
-- **▶ FIRST THING NEXT SESSION: deploy W1.** Branch `wiki/w1` (W1 commit `7da29c7` + this backlog commit) is LOCAL ONLY, not on origin. Steps: `nvm use 24`, re-run `npm run wiki:check` + `npm run test:wiki` (expect 77/77), push `wiki/w1` (Push recipe, token in `.session-tokens.env`), then with Justin's OK fast-forward `main` to `wiki/w1` and push `main` (= Netlify deploy: the 7 W1 pages go live on keyf1ower.netlify.app), eyeball `/wiki/security-model.html` + `/wiki/audit-pack.html` live. Then cut `wiki/w2` from the merged `main`.
-- **▶ START HERE NEXT SESSION: wiki milestone W2** (Concepts pages copied from marketing long-form: Why post-quantum, Flower mechanics, Key roles, Architecture, Gardens, Start here). **W1 shipped 2026-12-21** on branch `wiki/w1` (cut from `main` @ `7879e82`, which now holds W0 and is deployed). W2 to W5 stay independent. Gates at W1 close (Node 24): `test:wiki` 77/77, `wiki:check` ok, `test:site` 111/111, root `npm test` 203/203.
+- **▶ FIRST THING NEXT SESSION: deploy W1 + W2 (needs Justin's OK).** `wiki/w1` was pushed to origin on 2026-12-21 (gates re-run first: 77/77, `wiki:check` ok). `wiki/w2` was cut from `wiki/w1` and holds W1 + W2, so ONE fast-forward of `main` to `wiki/w2` deploys both (= Netlify: 13 live wiki pages on keyf1ower.netlify.app). Steps: `nvm use 24`, `git fetch` (Push recipe), confirm `origin/main` is still `7879e82` (else rebase), re-run `npm run wiki:check` + `npm run test:wiki` (expect 94/94), push `wiki/w2`, then with Justin's OK `git checkout main && git merge --ff-only wiki/w2` and push `main`. Eyeball live: `/wiki/` (Start here), `/wiki/flower-mechanics.html`, `/wiki/architecture.html`, `/wiki/security-model.html`. Then cut `wiki/w3` from the merged `main`.
+- **▶ START HERE NEXT SESSION: wiki milestone W3** (Feature pages: Keys & files, Hardware binding, Living keys, Key health, Pairing transports, Agent tunnels, Tool policy reference, Relay). **W2 shipped 2026-12-21** on branch `wiki/w2` (see "W2 landed" under the milestone list). W3 to W5 stay independent. Gates at W2 close (Node 24): `test:wiki` 94/94, `wiki:check` ok, `test:site` 111/111, root `npm test` 203/203. W2 pages already link every W3 page by slug, so they light up as W3 flips them live.
+- **Previous START HERE: wiki milestone W2** (done). W1 shipped 2026-12-21 on `wiki/w1`, pushed to origin the same day, not yet merged to `main`.
 - **Previous START HERE: wiki milestone W1** (done, see the W1 landed note under the milestone list). W0 was pushed + fast-forward merged to `main` @ `7879e82` on 2026-12-21 (Justin OK).
 - **Previous START HERE (2026-12-21 close): Site split, milestone W0.** Plan = `SITE-WIKI-SPLIT.md` (every marketing block mapped to KEEP / WIKI / PORTAL, decisions recorded). Milestones W0 to W9 are in the section **"Wiki + setup portal milestones"** just below. Justin accepted all recommendations: wiki = static `site/wiki/` built from repo markdown by a zero-dep script, portal = `site/setup/`, Wallet + Gateway stay as short marketing preview pages, order = build + copy (no deletes) → plain rewrite → flip tests. `main` @ `6b099fa`, pushed, tree clean. Push token: `.session-tokens.env` (gitignored, see Push recipe). Always `nvm use 24`.
 - **Previous START HERE (Agent Wallet, session close 2026-12-21):** `main` @ `4f53e9e`, pushed, working tree clean. Branches pushed: `agent-wallet/indexer`, `agent-wallet/cosigner`, `agent-wallet/cosigner-fuzz`, `agent-wallet/paymaster`, `agent-wallet/relay-cli`. Shipped this session: landing `#payments` section, F5/F8 PQ-attestation indexer (`kf wallet audit`), F4 scoped decision co-signer, co-signer in the fuzz model (`COSIGNER_BOUND`, 3-seed mutant hunt), F3 paymaster allowlist (sponsored agent UserOps), `kf wallet relay`. Last full verification (Node 24): root 201, CNSA-only 191, wallet-agent 196, wallet-desk 156, gateway 140, T-REX 50, L1 49, module 267, pipeline 113, rehearsal 41, invariants 43, mutants 15/15; runtime 20,250 B. Live Fuji health: all ok except the two log-scan probes the public RPC throttles (degraded, expected).
@@ -218,13 +219,36 @@ SEO flip). W1 to W5 are independent of each other once W0 lands.
     and this fails until the merged page has it); stub/flip checks now pick
     the first remaining stub dynamically; `test:site` identity check now
     asserts a rendered live page.
-- [ ] **W2: Concepts pages** (copied from marketing long-form):
+- [x] **W2: Concepts pages** ✅ SHIPPED 2026-12-21 on branch `wiki/w2` (see "W2 landed" below) (copied from marketing long-form):
   `Why post-quantum` (landing security section), `The flower metaphor &
   mechanics` (bouquet.html Mechanic 01 to N incl. formulas + the two lessons),
   `Key roles` (bouquet role cards), `Architecture` (landing FIG. 01 + 14
   signing domains), `Gardens & topologies` (garden concepts + agents card 06),
   `Start here` (one-page overview). **Done when:** all six real, each links to
   the matching feature and portal pages.
+  - **W2 landed (2026-12-21):** 6 pages live, all hand-written in
+    `wiki/pages/` (`index.md` = Start here, `why-post-quantum.md`,
+    `flower-mechanics.md`, `key-roles.md`, `architecture.md`, `gardens.md`),
+    each ending in a "Where next" block that links its feature pages and a
+    hands-on page (today `../bouquet.html` / `../garden.html` /
+    `../pollinate.html`; repoint to `setup/...` in W6). Facts were checked
+    against code, not only copied: grow/plant/pollinate formulas match
+    `keyflower.mjs` (`ratchet/<n+1>` label, `root ‖ tap` ikm, genome digest
+    salt; shared root = HKDF over sorted SHA-384 body digests), pollen is
+    described as a **secret** (CRYPTO.md §8: whoever holds both grains derives
+    the root), 14 shipped + 5 preview = 19 signature domains per ID-DESIGN.md
+    §3, topologies incl. `none` per `garden-view.mjs`. **Marketing fix:**
+    `site/bouquet.html` Mechanic 02 formulas said `n-1` (subscript minus) and
+    the label `keyflower/v2/grow`; now `n+1` and
+    `HKDF-SHA384(rootₙ ‖ tap, genome, "keyflower/v2/ratchet/n+1")`. Engine: a
+    hand-written page can link a sibling wiki page by slug (`relay.md`) even
+    while it is a stub (`makeResolver`, unknown slugs still flagged broken).
+    Tests: `test:wiki` section 2 (+2 sibling-link cases) and new section 7
+    (W2 pages live, each links >=1 feature page + >=1 hands-on page, six
+    mechanics + both lessons, grow formula steps n+1 and matches `grow()`,
+    pollen-is-secret wording, four roles, domain count derived from
+    ID-DESIGN.md = 14, four planes, four topologies, Start here keeps the wiki
+    map + limits): 94 checks.
 - [ ] **W3: Feature pages** (the mechanism text behind each marketing card):
   `Keys & files`, `Hardware binding` (TPM), `Living keys`, `Key health`
   (view tag + cryptoperiod), `Pairing transports` (QR fountain / LAN / sound /

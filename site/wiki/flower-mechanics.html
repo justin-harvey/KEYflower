@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="flower-mechanics" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="flower-mechanics" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -61,15 +61,15 @@
       <nav class="wiki-nav" aria-label="Wiki pages (compact)">
       <p class="wiki-side-title">Start here</p>
       <ul>
-        <li><a href="index.html">Start here</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="index.html">Start here</a></li>
       </ul>
       <p class="wiki-side-title">Concepts</p>
       <ul>
-        <li><a href="why-post-quantum.html">Why post-quantum</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="flower-mechanics.html" aria-current="page">The flower metaphor &amp; mechanics</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-roles.html">Key roles</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="architecture.html">Architecture</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="gardens.html">Gardens &amp; topologies</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="why-post-quantum.html">Why post-quantum</a></li>
+        <li><a href="flower-mechanics.html" aria-current="page">The flower metaphor &amp; mechanics</a></li>
+        <li><a href="key-roles.html">Key roles</a></li>
+        <li><a href="architecture.html">Architecture</a></li>
+        <li><a href="gardens.html">Gardens &amp; topologies</a></li>
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
@@ -119,15 +119,15 @@
       <nav class="wiki-nav" aria-label="Wiki pages">
       <p class="wiki-side-title">Start here</p>
       <ul>
-        <li><a href="index.html">Start here</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="index.html">Start here</a></li>
       </ul>
       <p class="wiki-side-title">Concepts</p>
       <ul>
-        <li><a href="why-post-quantum.html">Why post-quantum</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="flower-mechanics.html" aria-current="page">The flower metaphor &amp; mechanics</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-roles.html">Key roles</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="architecture.html">Architecture</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="gardens.html">Gardens &amp; topologies</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="why-post-quantum.html">Why post-quantum</a></li>
+        <li><a href="flower-mechanics.html" aria-current="page">The flower metaphor &amp; mechanics</a></li>
+        <li><a href="key-roles.html">Key roles</a></li>
+        <li><a href="architecture.html">Architecture</a></li>
+        <li><a href="gardens.html">Gardens &amp; topologies</a></li>
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
@@ -175,14 +175,195 @@
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
-</div>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#the-vocabulary">The vocabulary</a></li>
+  <li><a href="#the-six-mechanics-at-a-glance">The six mechanics at a glance</a></li>
+  <li><a href="#mechanic-1-the-genome-is-a-mixer-the-taps-are-the-secret">Mechanic 1: the genome is a mixer, the taps are the secret</a></li>
+  <li><a href="#mechanic-2-forward-only-never-back-up-the-tree">Mechanic 2: forward only, never back up the tree</a></li>
+  <li><a href="#mechanic-3-key-separation">Mechanic 3: key separation</a></li>
+  <li><a href="#mechanic-4-off-wire-pollination">Mechanic 4: off-wire pollination</a></li>
+  <li><a href="#mechanic-5-self-healing-sessions--timed-migration">Mechanic 5: self-healing sessions &amp; timed migration</a></li>
+  <li><a href="#mechanic-6-genome-driven-rendering--wilting">Mechanic 6: genome-driven rendering &amp; wilting</a></li>
+  <li><a href="#the-two-lessons">The two lessons</a></li>
+  <li><a href="#about-the-browser-demo">About the browser demo</a></li>
+  <li><a href="#where-next">Where next</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/flower-mechanics.md">
+<p>The hard part of encryption was never the lock. It was agreeing on the key,
+and keeping it moving after you do. KEYflower tells that story with a
+botanical metaphor: a <strong>flower</strong> is your encrypted keyfile, <strong>pollen</strong> is a
+signed pairing bundle you hand to someone in person, and a <strong>garden</strong> is a workspace of
+many flowers. Under the metaphor every step is standard, vetted cryptography
+from the CNSA 2.0 suite.</p>
+<p>This page walks through the six mechanics that make up the whole system, then
+the two design lessons that explain why it is built this way.</p>
+<h2 id="the-vocabulary">The vocabulary<a class="anchor" href="#the-vocabulary" aria-label="Link to this section">#</a></h2>
+<div class="wiki-table"><table>
+<thead><tr><th>Word</th><th>What it really is</th></tr></thead>
+<tbody>
+<tr><td>Flower</td><td>A local keyfile, sealed with your passphrase (<code>0600</code> on disk), holding an identity key, a ratcheting root key and a storage keyring</td></tr>
+<tr><td>Seed / genome</td><td>Public, deterministic input from an artificial-life simulation. It shapes how the flower grows and looks. It is <strong>not</strong> secret</td></tr>
+<tr><td>Entropy taps</td><td>Fresh randomness from the operating system, folded in at every step. <strong>This is the secret</strong></td></tr>
+<tr><td>Grow</td><td>Move the root key one irreversible step forward</td></tr>
+<tr><td>Pollen</td><td>A signed pairing bundle (genome + public identity key). Whoever holds <strong>both</strong> grains can derive the shared key, so pollen is a secret: it is written <code>0600</code> and handed over off the internet only</td></tr>
+<tr><td>Pollinate</td><td>Combine your pollen and a peer's into one shared root</td></tr>
+<tr><td>Wilting</td><td>The visual sign that a storage key is nearing the end of its planned lifetime</td></tr>
+<tr><td>Garden / plot</td><td>Many flowers in one workspace, one plot per tenant, agent or task. See <a href="gardens.html">Gardens &amp; topologies</a></td></tr>
+</tbody>
+</table></div>
+<h2 id="the-six-mechanics-at-a-glance">The six mechanics at a glance<a class="anchor" href="#the-six-mechanics-at-a-glance" aria-label="Link to this section">#</a></h2>
+<ol>
+<li><strong>Plant:</strong> start a key nobody can guess. The public seed is kept apart from
+the secret randomness, which is mixed in with HKDF-SHA384.</li>
+<li><strong>Grow:</strong> move forward so old keys cannot be recovered. <code>kf grow</code> does it
+on demand; <code>kf live</code> does it on a timer in memory.</li>
+<li><strong>Separate:</strong> your files stay readable. Stored files use their own storage
+keyring, so growing never locks you out.</li>
+<li><strong>Pollinate:</strong> pair without sending a key. Two peers trade signed pollen
+off the wire and both derive the same root.</li>
+<li><strong>Heal:</strong> a leak fixes itself. Each turn of a conversation runs a fresh
+ML-KEM-1024 step, so a stolen session goes stale after one round.</li>
+<li><strong>Seal:</strong> the flower is locked with your password, and optionally with the
+security chip in your computer.</li>
+</ol>
+<p>The sections below take each one in turn.</p>
+<h2 id="mechanic-1-the-genome-is-a-mixer-the-taps-are-the-secret">Mechanic 1: the genome is a mixer, the taps are the secret<a class="anchor" href="#mechanic-1-the-genome-is-a-mixer-the-taps-are-the-secret" aria-label="Link to this section">#</a></h2>
+<p>A KEYflower genome comes from an artificial-life field simulation: a small
+recurrent neural controller plus a few chemistry parameters that evolve
+across generations. The flowers drawn on the <a href="../bouquet.html">mechanics page</a>
+are its visual phenotype, so when the genome mutates, the bouquet changes
+with it.</p>
+<p>Planting runs a deterministic sequence, so the same seed always grows the same
+generation-0 ancestor. That is <strong>lesson one</strong> in plain sight: the genome and
+its chaotic dynamics are worth zero bits of secrecy. Anyone who learns your
+seed can regrow the exact same genome byte for byte and still cannot derive a
+single key.</p>
+<p>The real secret is the <strong>entropy taps</strong>: fresh randomness from the operating
+system's secure random generator, folded in at every plant, grow, living tick
+and pollination. The taps never appear in the seed.</p>
+<div class="wiki-code" id="code-1"><button class="copy" type="button" data-copy-target="code-1">Copy</button><pre><code>root₀ = HKDF-SHA384(
+  ikm  = entropy,
+  salt = digest(genome₀),
+  info = &quot;keyflower/v2/root&quot; )</code></pre></div>
+<h2 id="mechanic-2-forward-only-never-back-up-the-tree">Mechanic 2: forward only, never back up the tree<a class="anchor" href="#mechanic-2-forward-only-never-back-up-the-tree" aria-label="Link to this section">#</a></h2>
+<p>Each grow mutates the genome, draws a fresh tap, and pushes the root one way:</p>
+<div class="wiki-code" id="code-2"><button class="copy" type="button" data-copy-target="code-2">Copy</button><pre><code>rootₙ₊₁ = HKDF-SHA384(
+  ikm  = rootₙ ‖ tap,
+  salt = digest(genomeₙ₊₁),
+  info = &quot;keyflower/v2/ratchet/n+1&quot; )</code></pre></div>
+<p>HKDF is one-way, so you can step forward forever and never rewind to an
+earlier root. That gives <strong>forward secrecy</strong> for epoch keys: a root stolen
+today cannot unlock anything sealed under an earlier one.</p>
+<p>A <strong>living flower</strong> (<code>kf live</code>, <code>living.mjs</code>) keeps ticking on a timer in
+memory and never writes its root to disk. A stolen memory snapshot holds the
+current epoch key at the moment of theft, then goes permanently stale on the
+very next tick, because the thief never sees the new tap. See
+<a href="living-keys.html">Living keys</a>.</p>
+<h2 id="mechanic-3-key-separation">Mechanic 3: key separation<a class="anchor" href="#mechanic-3-key-separation" aria-label="Link to this section">#</a></h2>
+<p>Two design rules govern how keys leave a flower.</p>
+<p><strong>Never use raw genome bytes as key material.</strong> Controller weights are
+structured and leak statistical patterns between slices. Every usable key is
+an HKDF-SHA384 expansion with its own domain-separated label, for example
+<code>keyₙ = HKDF(rootₙ, salt, &quot;keyflower/v2/msgkey&quot;)</code>. This is <strong>lesson two</strong>.</p>
+<p><strong>Keep stored files off the ratcheting root.</strong> If the root keeps advancing,
+sealing long-lived files directly under it would lock you out of your own
+data. Suite v2 keeps a dedicated 256-bit <strong>storage keyring</strong> (<code>storage.mjs</code>)
+inside the passphrase-wrapped flower. Each <code>.kf</code> file gets its own one-time
+AES-256-GCM key, derived from the storage key plus a random 32-byte file salt,
+and the file header (including the key id) is authenticated as GCM additional
+data. Files survive growth. Storage keys rotate on a 365-day schedule with
+<code>kf storage rotate</code>, <code>kf reseal</code> and <code>kf storage prune --force</code>. See
+<a href="keys-and-files.html">Keys &amp; files</a> and <a href="key-health.html">Key health</a>.</p>
+<p>If you specifically want a disposable file that the next grow destroys for
+good, <code>kf encrypt --epoch</code> seals it under the ratcheting root instead.</p>
+<p><strong>Honest trade-off:</strong> the storage keyring lives inside the flower file, so
+anyone who steals both the file and its passphrase can open stored files,
+unless the flower is bound to the computer's TPM 2.0 chip with <code>kf bind</code>. See
+<a href="hardware-binding.html">Hardware binding</a>.</p>
+<h2 id="mechanic-4-off-wire-pollination">Mechanic 4: off-wire pollination<a class="anchor" href="#mechanic-4-off-wire-pollination" aria-label="Link to this section">#</a></h2>
+<p>Two flowers agree on a shared secret by exchanging signed pollen grains out of
+band: by QR code, over the local network, or by sound, never across the
+internet. The grains themselves are the shared secret (anyone who holds both
+can compute the root), which is why the hand-over happens off the wire. Each side verifies the peer's ML-DSA-87 signature, checks it against a
+pinned SHA-384 fingerprint (<code>--expect</code>), then mixes both grains in a fixed
+sorted order:</p>
+<div class="wiki-code" id="code-3"><button class="copy" type="button" data-copy-target="code-3">Copy</button><pre><code>shared = HKDF-SHA384(
+  ikm  = sort(H(body_A), H(body_B)),
+  salt = &quot;keyflower/v2/pair&quot;,
+  info = &quot;keyflower/v2/shared-root&quot; )</code></pre></div>
+<p><code>H</code> is SHA-384 over each grain's signed body (not the signature, which is
+randomized). Sorting makes the derivation <strong>commutative</strong>: A-then-B and B-then-A land on
+the exact same shared root and the same shared storage key, so files either
+side seals open on both, even after either flower grows. No classical
+Diffie-Hellman transcript ever crosses a public network, so there is nothing
+for a harvest-now, decrypt-later attacker to record. The signature does not
+make pollen safe to publish; it proves the grain was not altered, and the
+fingerprint check proves whose it is. See
+<a href="why-post-quantum.html">Why post-quantum</a> and
+<a href="pairing-transports.html">Pairing transports</a>.</p>
+<h2 id="mechanic-5-self-healing-sessions--timed-migration">Mechanic 5: self-healing sessions &amp; timed migration<a class="anchor" href="#mechanic-5-self-healing-sessions--timed-migration" aria-label="Link to this section">#</a></h2>
+<p>Once two flowers share a root, live two-way communication runs a
+post-quantum <strong>double ratchet</strong> (<code>ratchet.mjs</code>):</p>
 <ul>
-  <li><a href="../bouquet.html">Mechanics page</a></li>
+<li>every message advances a symmetric HKDF-SHA384 chain key (forward secrecy);</li>
+<li>every change of direction encapsulates a fresh ML-KEM-1024 secret (plus
+X25519 when <code>--hybrid</code> is on) into the root key (healing after a leak).</li>
 </ul>
+<p>Chat (<code>kf chat live</code>) and agent tunnels (<code>kf tunnel</code>, <code>kf mcp</code>) wrap
+stdin/stdout, Unix sockets or TCP streams with this ratchet, plus fast
+encrypted checkpoints, replay of unacknowledged messages after a reconnect,
+deny-by-default tool access keyed to the verified peer, and optional
+fixed-size padding. See <a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a> and
+<a href="agent-tunnels.html">Agent tunnels</a>.</p>
+<p>Healing only happens when fresh KEM steps actually run. For flowers that sit
+idle, <strong>timed migration</strong> (<code>migration.mjs</code>) has paired flowers trade
+ML-DSA-87-signed migrants on a timer, taking strict turns over a shared folder
+or channel, and feed a domain-separated export key back into both living
+flowers. A thief holding a full stolen session is locked out after one round.
+This implementation is not yet independently audited.</p>
+<h2 id="mechanic-6-genome-driven-rendering--wilting">Mechanic 6: genome-driven rendering &amp; wilting<a class="anchor" href="#mechanic-6-genome-driven-rendering--wilting" aria-label="Link to this section">#</a></h2>
+<p>In the simulation these genomes come from, cells had to earn teamwork:
+sticking to their offspring as one body, sharing energy, signalling
+neighbours, and budding only once the body had enough reserve. The bouquet
+renderer mirrors that lineage by drawing every species the genome expresses
+together in one tied frame.</p>
+<p>Rendering is fully deterministic from a flower's public <strong>view tag</strong>: 16
+bytes of HKDF-SHA384 output under the dedicated <code>living/epoch/view</code> label,
+never a slice of any key. Separately, the storage key's age drives continuous
+<strong>wilting</strong> (drooping stems, muted colours, tighter petals), so a key that is
+due for rotation is obvious at a glance. <code>kf view</code> prints the public tag and a
+viewer link for any v2 flower. See <a href="key-health.html">Key health</a>.</p>
+<h2 id="the-two-lessons">The two lessons<a class="anchor" href="#the-two-lessons" aria-label="Link to this section">#</a></h2>
+<p>The construction looks the way it does because of two lessons, measured and
+written up in the <a href="audit-pack.html#5-the-two-design-lessons-why-the-construction-looks-the-way-it-does">audit pack</a>:</p>
+<ol>
+<li><strong>The pattern is public; the randomness is the secret.</strong> Mutation rate,
+growth speed and the whole chaotic trajectory are a deterministic function
+of the seed. The genome is only mixing material for HKDF; the entropy taps
+are the key. A seed-replay attacker regrows the genome identically and
+still cannot decrypt.</li>
+<li><strong>We never use the flower itself as the key.</strong> Raw weight slices leak each
+other (measured at 7.36 bits per byte, next byte guessable about 18 times
+above chance). An HKDF expansion measures 8.00 bits per byte, with the next
+byte at chance. Every key is an expansion, never a slice.</li>
+</ol>
+<h2 id="about-the-browser-demo">About the browser demo<a class="anchor" href="#about-the-browser-demo" aria-label="Link to this section">#</a></h2>
+<p>The <a href="../bouquet.html">mechanics page</a> runs a lightweight WebCrypto
+SHA-256 sketch with no hidden taps, so you can check determinism and the
+one-way steps in the page itself. It is a picture of the idea, not the real
+encryption: the Node keystore uses the CNSA 2.0 suite (SHA-384, ML-KEM-1024,
+ML-DSA-87) and fresh secure randomness on every step. A pasted view tag is a
+public output and reveals nothing about any key.</p>
+<h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>The jobs each key does:</strong> <a href="key-roles.html">Key roles</a>.</li>
+<li><strong>How the pieces fit:</strong> <a href="architecture.html">Architecture</a>.</li>
+<li><strong>Try it:</strong> plant, grow and cross-pollinate on the
+<a href="../bouquet.html">mechanics page</a>, or exchange real pollen between
+two devices on the <a href="../pollinate.html">pollination demo</a>.</li>
+</ul>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/flower-mechanics.md" rel="noopener"><code>wiki/pages/flower-mechanics.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="why-post-quantum.html"><span>Previous</span>Why post-quantum</a>

@@ -528,8 +528,8 @@
           a one-way derivation combining the previous root, the mutated genome,
           the generation counter, and fresh CSPRNG entropy:</p>
         <ul>
-          <li>Visual sketch: <code>child&#8345;&#8331;&#8321; = SHA-256(parent&#8345; &#8214; n+1)</code></li>
-          <li>Real suite v2: <code>root&#8345;&#8331;&#8321; = HKDF-SHA384(root&#8345;, genome &#8214; tap, "keyflower/v2/grow")</code></li>
+          <li>Visual sketch: <code>child&#8345;&#8330;&#8321; = SHA-256(parent&#8345; &#8214; n+1)</code></li>
+          <li>Real suite v2: <code>root&#8345;&#8330;&#8321; = HKDF-SHA384(root&#8345; &#8214; tap, genome, "keyflower/v2/ratchet/n+1")</code></li>
         </ul>
         <p>Because HKDF is one-way, you can step forward forever and never rewind
           to an earlier root. That gives <b>forward secrecy</b> for epoch keys.

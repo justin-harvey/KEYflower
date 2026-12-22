@@ -95,6 +95,10 @@ export function makeResolver(sourcePath, manifest, linkMap = buildLinkMap(manife
     const target = posix.normalize(posix.join(posix.dirname(sourcePath), decodeURIComponent(path))).replace(/\/$/, "");
     if (target.startsWith("..")) { broken.push(href); return href; }
     if (linkMap.has(target)) return pageFile(linkMap.get(target)) + hash;
+    // A hand-written page may link a sibling wiki page by its slug
+    // (`keys-and-files.md`) before that page has a source file of its own.
+    const sibling = /^wiki\/pages\/([a-z0-9-]+)\.md$/.exec(target);
+    if (sibling && pagesOf(manifest).some((p) => p.slug === sibling[1])) return pageFile(sibling[1]) + hash;
     const abs = join(root, target);
     if (!existsSync(abs)) { broken.push(href); return `${base}/blob/${branch}/${target}${hash}`; }
     if (target.startsWith("site/") && statSync(abs).isFile()) return `../${target.slice(5)}${hash}`;

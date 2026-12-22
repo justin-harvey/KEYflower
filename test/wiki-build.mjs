@@ -93,6 +93,10 @@ console.log("\n2. Link rewriting");
   check("repo folder → GitHub tree", r("./contracts/") === "https://github.com/justin-harvey/KEYflower/tree/main/contracts");
   check("file served from site/ → relative site link", r("./site/BRAND-GUIDE.md") === "../BRAND-GUIDE.md");
   check("absolute URLs and #anchors untouched", r("https://x.test/a.md") === "https://x.test/a.md" && r("#top") === "#top");
+  const hand = makeResolver("wiki/pages/index.md", manifest);
+  check("hand-written page links a sibling page by slug, even a stub", hand.resolve("relay.md#top") === "relay.html#top" && hand.broken.length === 0);
+  hand.resolve("not-a-page.md");
+  check("an unknown sibling slug is still reported as broken", hand.broken.includes("not-a-page.md"));
   const bad = makeResolver("README.md", manifest);
   bad.resolve("./NOPE.md");
   check("missing targets are reported as broken", bad.broken.includes("./NOPE.md"));
@@ -276,6 +280,45 @@ console.log("\n6. W1: security + crypto pages");
     }
   }
   check(`security model covers every marketing boundary bullet (${leads} bullets)`, leads >= 20 && missing.length === 0, missing.join("; "));
+}
+
+// ---------------------------------------------------------------------------
+console.log("\n7. W2: concepts pages");
+{
+  const manifest = loadManifest();
+  const pages = pagesOf(manifest);
+  const { files } = buildWiki();
+  const w2 = ["index", "why-post-quantum", "flower-mechanics", "key-roles", "architecture", "gardens"];
+  check("all six W2 pages are live", w2.every((s) => pages.find((p) => p.slug === s)?.status === "live"),
+    w2.filter((s) => pages.find((p) => p.slug === s)?.status !== "live").join(", "));
+  // Done-when for W2: each links to the matching feature pages and to a
+  // hands-on page (the site tools today, the setup portal once W6 lands).
+  const features = new Set(manifest.sections.find((s) => s.title === "Features").pages.map((p) => `${p.slug}.html`));
+  const body = (h) => h.slice(h.indexOf('<main'), h.indexOf('<nav class="wiki-pager"') > 0 ? h.indexOf('<nav class="wiki-pager"') : undefined);
+  for (const slug of w2) {
+    const hrefs = [...body(files.get(`${slug}.html`) || "").matchAll(/href="([^"]+)"/g)].map((m) => m[1].split("#")[0]);
+    const feat = hrefs.filter((h) => features.has(h));
+    const tool = hrefs.filter((h) => /^\.\.\/(setup\/[\w-]+|bouquet|garden|pollinate)\.html$/.test(h));
+    check(`${slug} links feature pages (${new Set(feat).size}) and a hands-on page (${new Set(tool).size})`, feat.length >= 1 && tool.length >= 1);
+  }
+  const fm = files.get("flower-mechanics.html");
+  check("mechanics page carries all six mechanics and both lessons",
+    [1, 2, 3, 4, 5, 6].every((n) => fm.includes(`Mechanic ${n}:`)) && fm.includes("The pattern is public; the randomness is the secret") && fm.includes("We never use the flower itself as the key"));
+  check("mechanics grow formula steps forward (n+1), matching keyflower.mjs grow()",
+    fm.includes("root\u2099\u208a\u2081 = HKDF-SHA384(") && fm.includes("keyflower/v2/ratchet/n+1") && readFileSync(join(ROOT, "keyflower.mjs"), "utf8").includes("`ratchet/${flower.generation + 1}`"));
+  check("mechanics page says pollen is a secret, not a public bundle", /pollen is a secret/.test(fm));
+  check("key roles page covers the four roles from the mechanics page",
+    ["Role 1: Identity", "Role 2: Ratcheting root", "Role 3: Storage keyring", "Role 4: Session ratchet"].every((t) => files.get("key-roles.html").includes(t)));
+  // The architecture page's domain count must match the identity spec's
+  // shipped (non-"unreleased") registry rows.
+  const reg = readFileSync(join(ROOT, "ID-DESIGN.md"), "utf8").split("## 3.")[1].split("\n---")[0];
+  const shipped = [...reg.matchAll(/^\| [^\n]*`(?:\$\{s\.domain\}|keyflower)\/[^`]+\\n`[^\n]*$/gm)].filter((m) => !/unreleased/.test(m[0])).length;
+  const arch = files.get("architecture.html");
+  check(`architecture page domain count matches ID-DESIGN.md (${shipped} shipped)`, shipped === 14 && arch.includes(`<strong>${shipped}</strong> domains`));
+  check("architecture page names all four planes", ["01 Bootstrap", "02 Keystore", "03 Channels", "04 Identity"].every((t) => arch.includes(t)));
+  check("gardens page covers ring, star, mesh and none", ["ring", "star", "mesh", "none"].every((t) => files.get("gardens.html").includes(`<code>${t}</code>`)));
+  const home = files.get("index.html");
+  check("start here keeps the wiki map and the honest limits", home.includes('id="wiki-map"') && home.includes("Not yet independently audited"));
 }
 
 console.log(`\nwiki-build: ${pass} passed, ${fail} failed`);

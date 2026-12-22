@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Key roles · KEYflower wiki</title>
-<meta name="description" content="The different jobs a key does in KEYflower (identity, storage, session, living) and why they are kept apart." />
+<meta name="description" content="The four jobs a key does in KEYflower (identity, ratcheting root, storage keyring, session ratchet) and why they are kept apart." />
 <meta name="generator" content="scripts/build-wiki.mjs (do not edit by hand, run npm run wiki:build)" />
 <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
 <link rel="stylesheet" href="../brand.css" />
@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="key-roles" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="key-roles" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -51,7 +51,7 @@
     <div class="page-hero-inner">
       <p class="crumb"><a href="../index.html">KEYflower</a> / <a href="index.html">Wiki</a> / Concepts</p>
       <h1>Key roles</h1>
-      <p class="lede">The different jobs a key does in KEYflower (identity, storage, session, living) and why they are kept apart.</p>
+      <p class="lede">The four jobs a key does in KEYflower (identity, ratcheting root, storage keyring, session ratchet) and why they are kept apart.</p>
     </div>
   </header>
 
@@ -61,15 +61,15 @@
       <nav class="wiki-nav" aria-label="Wiki pages (compact)">
       <p class="wiki-side-title">Start here</p>
       <ul>
-        <li><a href="index.html">Start here</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="index.html">Start here</a></li>
       </ul>
       <p class="wiki-side-title">Concepts</p>
       <ul>
-        <li><a href="why-post-quantum.html">Why post-quantum</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-roles.html" aria-current="page">Key roles</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="architecture.html">Architecture</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="gardens.html">Gardens &amp; topologies</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="why-post-quantum.html">Why post-quantum</a></li>
+        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a></li>
+        <li><a href="key-roles.html" aria-current="page">Key roles</a></li>
+        <li><a href="architecture.html">Architecture</a></li>
+        <li><a href="gardens.html">Gardens &amp; topologies</a></li>
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
@@ -119,15 +119,15 @@
       <nav class="wiki-nav" aria-label="Wiki pages">
       <p class="wiki-side-title">Start here</p>
       <ul>
-        <li><a href="index.html">Start here</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="index.html">Start here</a></li>
       </ul>
       <p class="wiki-side-title">Concepts</p>
       <ul>
-        <li><a href="why-post-quantum.html">Why post-quantum</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-roles.html" aria-current="page">Key roles</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="architecture.html">Architecture</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="gardens.html">Gardens &amp; topologies</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="why-post-quantum.html">Why post-quantum</a></li>
+        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a></li>
+        <li><a href="key-roles.html" aria-current="page">Key roles</a></li>
+        <li><a href="architecture.html">Architecture</a></li>
+        <li><a href="gardens.html">Gardens &amp; topologies</a></li>
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
@@ -175,14 +175,113 @@
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
-</div>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#role-1-identity-who-you-are">Role 1: Identity (who you are)</a></li>
+  <li><a href="#role-2-ratcheting-root-the-forward-only-epoch">Role 2: Ratcheting root (the forward-only epoch)</a></li>
+  <li><a href="#role-3-storage-keyring-durable-files">Role 3: Storage keyring (durable files)</a></li>
+  <li><a href="#role-4-session-ratchet-the-self-healing-wire">Role 4: Session ratchet (the self-healing wire)</a></li>
+  <li><a href="#why-keep-them-apart">Why keep them apart</a></li>
+  <li><a href="#where-next">Where next</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/key-roles.md">
+<p>One flower file holds several keys, and each one does exactly one job. Keeping
+them apart is what lets a flower grow forward without locking you out of your
+files, and lets a chat heal after a leak without touching your identity.</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Role</th><th>Plain job</th><th>Algorithm</th><th>Changes when</th><th>If it leaks</th></tr></thead>
+<tbody>
+<tr><td>Identity</td><td>Proves who you are and signs things</td><td>ML-DSA-87 (FIPS 204)</td><td>You rotate it on purpose</td><td>Someone can sign as you until you revoke it</td></tr>
+<tr><td>Ratcheting root</td><td>The forward-moving epoch key</td><td>HKDF-SHA384</td><td>Every grow, or every tick of a living flower</td><td>Exposes the current epoch only, not earlier ones</td></tr>
+<tr><td>Storage keyring</td><td>Locks your stored files</td><td>AES-256-GCM, per-file HKDF-SHA384 keys</td><td>You rotate it, about once a year</td><td>Exposes files sealed under that slot</td></tr>
+<tr><td>Session ratchet</td><td>Locks a live conversation or tunnel</td><td>ML-KEM-1024 + HKDF-SHA384 chain</td><td>Every message, and every change of direction</td><td>Heals after one round of fresh keys</td></tr>
+</tbody>
+</table></div>
+<p>The flower also publishes a <strong>view tag</strong>: a 16-byte public value used to draw
+the flower and show its health. It is not a key and reveals nothing about any
+of the four roles.</p>
+<h2 id="role-1-identity-who-you-are">Role 1: Identity (who you are)<a class="anchor" href="#role-1-identity-who-you-are" aria-label="Link to this section">#</a></h2>
+<p>An ML-DSA-87 key pair, created when the flower is planted. The public half
+goes out on a zero-secret identity card (<code>*.id.json</code>); the private half stays
+inside the passphrase-wrapped flower.</p>
+<p>It is used to:</p>
 <ul>
-  <li><a href="../bouquet.html">Mechanics page, role cards</a></li>
+<li>sign your pollen and ratchet prekeys, so a peer can tell they were not
+altered;</li>
+<li>sign files and streams into detached signatures (<code>*.kfsig</code>);</li>
+<li>answer live challenges that prove you hold the key right now;</li>
+<li>sign rotation and revocation certificates.</li>
 </ul>
+<p>Peers pin your identity by its SHA-384 fingerprint under a local alias
+(<code>@alias</code>) with explicit scopes, in <code>trusted.json</code>. A local revocation list,
+<code>revoked.json</code>, fails closed and overrides every pin. Each use has its own
+signing domain, 14 of them in the core, so a signature made for one job never
+verifies as another.</p>
+<p>The identity key does <strong>not</strong> feed the root key: the secret behind your
+encryption is still the entropy taps. Details: <a href="identity.html">Identity</a>.</p>
+<h2 id="role-2-ratcheting-root-the-forward-only-epoch">Role 2: Ratcheting root (the forward-only epoch)<a class="anchor" href="#role-2-ratcheting-root-the-forward-only-epoch" aria-label="Link to this section">#</a></h2>
+<p>The root moves one way on <code>kf grow</code> and on every tick of a <code>LivingFlower</code>
+(<code>kf live</code>). Each step folds in fresh randomness through HKDF-SHA384, so a
+root stolen today cannot derive any earlier one.</p>
+<p>It drives:</p>
+<ul>
+<li>epoch keys for messages sealed under the current generation;</li>
+<li>the initial pollination agreement between two flowers;</li>
+<li>optional disposable files sealed with <code>kf encrypt --epoch</code>, which the next
+grow destroys for good.</li>
+</ul>
+<p>A living flower's root stays in memory and is never written to disk. Details:
+<a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a> and
+<a href="living-keys.html">Living keys</a>.</p>
+<h2 id="role-3-storage-keyring-durable-files">Role 3: Storage keyring (durable files)<a class="anchor" href="#role-3-storage-keyring-durable-files" aria-label="Link to this section">#</a></h2>
+<p>A stable 256-bit key per keyring slot, kept inside the flower and separate
+from the root, so growing never locks you out of your own files. Each <code>.kf</code>
+file gets a one-time AES-256-GCM key derived from the slot key and a random
+32-byte file salt.</p>
+<p>Each slot has a 365-day <strong>cryptoperiod</strong>, its planned lifetime. As it ages
+the flower visibly wilts. Rotate with <code>kf storage rotate</code>, move files to the
+new slot with <code>kf reseal</code>, then drop old slots with <code>kf storage prune --force</code>.
+Two pollinated flowers adopt the same shared storage key, so files either one
+seals open on both.</p>
+<p>The keyring is only as safe as the flower file and its passphrase, unless the
+flower is bound to the computer's TPM 2.0 chip. Details:
+<a href="keys-and-files.html">Keys &amp; files</a>, <a href="key-health.html">Key health</a> and
+<a href="hardware-binding.html">Hardware binding</a>.</p>
+<h2 id="role-4-session-ratchet-the-self-healing-wire">Role 4: Session ratchet (the self-healing wire)<a class="anchor" href="#role-4-session-ratchet-the-self-healing-wire" aria-label="Link to this section">#</a></h2>
+<p>A post-quantum double ratchet for live two-way traffic: <code>kf chat</code>, <code>kf tunnel</code>,
+<code>kf mcp</code> and timed migration. It starts from either an off-wire pollination or
+an online <code>kf pair</code> handshake through a relay that sees only ciphertext.</p>
+<ul>
+<li>Every message advances a symmetric HKDF-SHA384 chain, so old message keys
+are gone once used.</li>
+<li>Every change of direction encapsulates a fresh ML-KEM-1024 secret (plus
+X25519 when <code>--hybrid</code> is on), so a thief who stole the whole session state
+is locked out once both sides have exchanged one more round.</li>
+</ul>
+<p>Saved sessions are stored under the same passphrase envelope as a flower
+(<code>0600</code>). Details: <a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a> and
+<a href="agent-tunnels.html">Agent tunnels</a>.</p>
+<h2 id="why-keep-them-apart">Why keep them apart<a class="anchor" href="#why-keep-them-apart" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Growing must not break files.</strong> If files were sealed under the root, every
+grow would lock you out. The storage keyring breaks that link.</li>
+<li><strong>Healing must not need a new identity.</strong> The session ratchet recovers from
+a leak on its own; your pinned identity, and everyone's trust in it, stays.</li>
+<li><strong>A signature must not be a key.</strong> The identity key only signs. It never
+derives encryption keys, so signing and encryption share no key material.</li>
+<li><strong>Showing the flower must not show a key.</strong> The view tag comes from its own
+HKDF label, so the picture, the health bar and the garden view are safe to
+share.</li>
+</ul>
+<h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>How the keys fit with the rest of the system:</strong> <a href="architecture.html">Architecture</a>.</li>
+<li><strong>Many flowers at once:</strong> <a href="gardens.html">Gardens &amp; topologies</a>.</li>
+<li><strong>Try it:</strong> watch a storage key age and wilt with the slider on the
+<a href="../bouquet.html">mechanics page</a>, or see every plot's key health on
+the <a href="../garden.html">garden view</a>.</li>
+</ul>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/key-roles.md" rel="noopener"><code>wiki/pages/key-roles.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="flower-mechanics.html"><span>Previous</span>The flower metaphor &amp; mechanics</a>

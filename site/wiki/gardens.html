@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="gardens" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="gardens" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -61,15 +61,15 @@
       <nav class="wiki-nav" aria-label="Wiki pages (compact)">
       <p class="wiki-side-title">Start here</p>
       <ul>
-        <li><a href="index.html">Start here</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="index.html">Start here</a></li>
       </ul>
       <p class="wiki-side-title">Concepts</p>
       <ul>
-        <li><a href="why-post-quantum.html">Why post-quantum</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-roles.html">Key roles</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="architecture.html">Architecture</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="gardens.html" aria-current="page">Gardens &amp; topologies</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="why-post-quantum.html">Why post-quantum</a></li>
+        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a></li>
+        <li><a href="key-roles.html">Key roles</a></li>
+        <li><a href="architecture.html">Architecture</a></li>
+        <li><a href="gardens.html" aria-current="page">Gardens &amp; topologies</a></li>
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
@@ -119,15 +119,15 @@
       <nav class="wiki-nav" aria-label="Wiki pages">
       <p class="wiki-side-title">Start here</p>
       <ul>
-        <li><a href="index.html">Start here</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="index.html">Start here</a></li>
       </ul>
       <p class="wiki-side-title">Concepts</p>
       <ul>
-        <li><a href="why-post-quantum.html">Why post-quantum</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-roles.html">Key roles</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="architecture.html">Architecture</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="gardens.html" aria-current="page">Gardens &amp; topologies</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="why-post-quantum.html">Why post-quantum</a></li>
+        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a></li>
+        <li><a href="key-roles.html">Key roles</a></li>
+        <li><a href="architecture.html">Architecture</a></li>
+        <li><a href="gardens.html" aria-current="page">Gardens &amp; topologies</a></li>
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
@@ -175,15 +175,95 @@
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
-</div>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#what-each-plot-keeps-to-itself">What each plot keeps to itself</a></li>
+  <li><a href="#topologies-who-is-linked-to-whom">Topologies: who is linked to whom</a></li>
+  <li><a href="#tool-access-per-peer">Tool access, per peer</a></li>
+  <li><a href="#retiring-a-plot">Retiring a plot</a></li>
+  <li><a href="#the-public-garden-view">The public garden view</a></li>
+  <li><a href="#running-a-garden">Running a garden</a></li>
+  <li><a href="#where-next">Where next</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/gardens.md">
+<p>A <strong>garden</strong> runs many flowers together in one workspace: one <strong>plot</strong> per
+tenant, agent or task. Each plot is a full flower of its own, so one customer
+or agent can be paired, rotated or cut off without touching the rest. It is the
+alternative to one shared master key for everybody, a loose folder of keyfiles,
+or a full key-management cluster for a small local fleet.</p>
+<h2 id="what-each-plot-keeps-to-itself">What each plot keeps to itself<a class="anchor" href="#what-each-plot-keeps-to-itself" aria-label="Link to this section">#</a></h2>
+<p>Every plot has its own:</p>
 <ul>
-  <li><a href="../garden.html">Garden view</a></li>
-  <li><a href="../agents.html">Agents page</a></li>
+<li>living root key, ticking in memory when the garden runs live;</li>
+<li>ML-DSA-87 identity key and fingerprint;</li>
+<li>storage keyring for files;</li>
+<li>optional passphrase of its own (<code>--own-passphrase</code>, changed later with
+<code>kf garden passwd</code>), so one operator cannot unlock another's plot.</li>
 </ul>
+<p>Plots are labelled with a tenant and a task, for example tenant <code>acme</code>, task
+<code>billing</code>.</p>
+<h2 id="topologies-who-is-linked-to-whom">Topologies: who is linked to whom<a class="anchor" href="#topologies-who-is-linked-to-whom" aria-label="Link to this section">#</a></h2>
+<p>Plots that need to talk are joined by <strong>edges</strong>. Each edge is an independent
+pairwise link with its own root, made from an ML-KEM-1024 + ML-DSA-87
+migration between the two plots. Encrypted agent tunnels (<code>kf mcp</code>,
+<code>kf tunnel</code>) run along these edges, and nowhere else.</p>
+<p>The topology decides which edges exist. Plot names are sorted first, so the
+same set of plots always gives the same edges.</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Topology</th><th>Edges</th><th>Good for</th><th>Links for n plots</th></tr></thead>
+<tbody>
+<tr><td><code>ring</code></td><td>Each plot to the next, the last back to the first</td><td>A chain of agents that pass work along</td><td>n (1 for two plots)</td></tr>
+<tr><td><code>star</code></td><td>One hub to every other plot, no plot-to-plot links</td><td>One coordinator talking to isolated tenants</td><td>n − 1</td></tr>
+<tr><td><code>mesh</code></td><td>Every plot to every other</td><td>A small team of agents that all need each other</td><td>n(n − 1) / 2</td></tr>
+<tr><td><code>none</code></td><td>No links</td><td>Plots that only need isolated keys, no channels</td><td>0</td></tr>
+</tbody>
+</table></div>
+<p>In a <code>star</code>, the hub is named with <code>--hub</code> (otherwise the first plot by name).
+Tenants in a star cannot reach each other directly, only through the hub.</p>
+<h2 id="tool-access-per-peer">Tool access, per peer<a class="anchor" href="#tool-access-per-peer" aria-label="Link to this section">#</a></h2>
+<p>On top of the topology, each edge carries a <strong>tool policy</strong>: which tools one
+plot may call on another over MCP. Access is deny-by-default and keyed to the
+verified peer fingerprint, not to a name the peer claims.
+<code>kf garden policy grant|revoke|sync|show</code> manages it. See
+<a href="tool-policy.html">Tool policy reference</a> and <a href="agent-tunnels.html">Agent tunnels</a>.</p>
+<h2 id="retiring-a-plot">Retiring a plot<a class="anchor" href="#retiring-a-plot" aria-label="Link to this section">#</a></h2>
+<p><code>kf garden retire &lt;plot&gt;</code> takes one plot out without disturbing its siblings:</p>
+<ul>
+<li>it wipes the plot's keys from memory, and with <code>--scrub</code> overwrites and
+removes its files;</li>
+<li>it drops only that plot's edges;</li>
+<li>it revokes the plot's tool access <strong>live</strong>, on tunnels that are already open;</li>
+<li>with <code>--emit-revocation &lt;file&gt;</code> it writes a signed revocation certificate
+that other machines can import into their local revocation list, so the
+retired identity fails closed everywhere.</li>
+</ul>
+<p>In the project's adversarial runs, a retire on a live garden evicted the plot
+in about 433 ms with zero failures on the surviving plots. Numbers are on
+<a href="benchmarks.html">Benchmarks</a>.</p>
+<h2 id="the-public-garden-view">The public garden view<a class="anchor" href="#the-public-garden-view" aria-label="Link to this section">#</a></h2>
+<p><code>kf garden view --json</code> prints a strictly public description of a garden:
+each plot's 16-byte view tag, its storage key health, and the topology labels.
+No key bits are in it. The <a href="../garden.html">garden view</a> renders that
+description as a map with live health bars, entirely offline (decorative
+flower animations load PixiJS only when online). See <a href="key-health.html">Key health</a>.</p>
+<h2 id="running-a-garden">Running a garden<a class="anchor" href="#running-a-garden" aria-label="Link to this section">#</a></h2>
+<p>The commands, in order: <code>kf garden init</code> (name and topology),
+<code>kf garden plant</code> (one per plot), <code>kf garden wire</code> (create the edges),
+<code>kf garden policy</code> (tool access), <code>kf mcp</code> / <code>kf tunnel</code> with
+<code>--garden DIR --plot A --peer B</code> (attach channels), <code>kf garden live</code> (run it
+all in memory with coordinated ticks and migrations), and <code>kf garden retire</code>.
+A step-by-step guide will live in the setup portal; until then the full
+command list is on the <a href="../garden.html">garden view</a> and in the
+<a href="cli.html">CLI reference</a>.</p>
+<h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>How a channel between two plots works:</strong> <a href="agent-tunnels.html">Agent tunnels</a>
+and <a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a>.</li>
+<li><strong>How revocation works across machines:</strong> <a href="identity.html">Identity</a>.</li>
+<li><strong>Try it:</strong> plant plots and switch between ring, star and mesh on the
+<a href="../garden.html">garden view</a>.</li>
+</ul>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/gardens.md" rel="noopener"><code>wiki/pages/gardens.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="architecture.html"><span>Previous</span>Architecture</a>

@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="index" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="index" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -61,15 +61,15 @@
       <nav class="wiki-nav" aria-label="Wiki pages (compact)">
       <p class="wiki-side-title">Start here</p>
       <ul>
-        <li><a href="index.html" aria-current="page">Start here</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="index.html" aria-current="page">Start here</a></li>
       </ul>
       <p class="wiki-side-title">Concepts</p>
       <ul>
-        <li><a href="why-post-quantum.html">Why post-quantum</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-roles.html">Key roles</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="architecture.html">Architecture</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="gardens.html">Gardens &amp; topologies</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="why-post-quantum.html">Why post-quantum</a></li>
+        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a></li>
+        <li><a href="key-roles.html">Key roles</a></li>
+        <li><a href="architecture.html">Architecture</a></li>
+        <li><a href="gardens.html">Gardens &amp; topologies</a></li>
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
@@ -119,15 +119,15 @@
       <nav class="wiki-nav" aria-label="Wiki pages">
       <p class="wiki-side-title">Start here</p>
       <ul>
-        <li><a href="index.html" aria-current="page">Start here</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="index.html" aria-current="page">Start here</a></li>
       </ul>
       <p class="wiki-side-title">Concepts</p>
       <ul>
-        <li><a href="why-post-quantum.html">Why post-quantum</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-roles.html">Key roles</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="architecture.html">Architecture</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="gardens.html">Gardens &amp; topologies</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="why-post-quantum.html">Why post-quantum</a></li>
+        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a></li>
+        <li><a href="key-roles.html">Key roles</a></li>
+        <li><a href="architecture.html">Architecture</a></li>
+        <li><a href="gardens.html">Gardens &amp; topologies</a></li>
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
@@ -175,14 +175,86 @@
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
-</div>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#what-it-is-for">What it is for</a></li>
+  <li><a href="#the-idea-in-four-sentences">The idea in four sentences</a></li>
+  <li><a href="#why-post-quantum">Why post-quantum</a></li>
+  <li><a href="#where-it-stops">Where it stops</a></li>
+  <li><a href="#try-it">Try it</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/index.md">
+<p>KEYflower keeps your files, your identity and your AI agents' conversations
+private, including from future quantum computers. It is one password-protected
+keyfile on your own machine, a command-line tool (<code>kf</code>) and a JavaScript
+library, with no cloud account and no certificate authority. It is open source
+(MIT) and runs on Node 24 or newer with no outside dependencies.</p>
+<p>This page is the one-page overview. Every section links to the page that goes
+deeper.</p>
+<h2 id="what-it-is-for">What it is for<a class="anchor" href="#what-it-is-for" aria-label="Link to this section">#</a></h2>
+<div class="wiki-table"><table>
+<thead><tr><th>You want to</th><th>KEYflower gives you</th><th>Read more</th></tr></thead>
+<tbody>
+<tr><td>Encrypt traffic between AI agents</td><td>A post-quantum tunnel around any MCP server, pinned peers, deny-by-default tool access, and a relay that sees only ciphertext</td><td><a href="agent-tunnels.html">Agent tunnels</a>, <a href="tool-policy.html">Tool policy reference</a>, <a href="relay.html">Relay</a></td></tr>
+<tr><td>Prove who you are and sign what you ship</td><td>Post-quantum identity cards, scoped pins, detached signatures, live proofs, rotation and a fail-closed revocation list</td><td><a href="identity.html">Identity</a></td></tr>
+<tr><td>Encrypt files and lock keys to one computer</td><td>A keyfile that encrypts files, can be sealed to the computer's TPM chip, rotates keys in memory, and pairs devices by QR code, local network or sound</td><td><a href="keys-and-files.html">Keys &amp; files</a>, <a href="hardware-binding.html">Hardware binding</a>, <a href="pairing-transports.html">Pairing transports</a></td></tr>
+<tr><td>Give many agents or customers their own keys</td><td>Gardens: one plot per tenant, linked in a ring, star or mesh, each one retirable on its own</td><td><a href="gardens.html">Gardens &amp; topologies</a></td></tr>
+</tbody>
+</table></div>
+<p>Two preview modules build on these: the <strong>Agent Wallet</strong> (an agent can pay
+inside limits you set) and the <strong>Agent Gateway</strong> (agents act on regulated
+tokenized assets without holding the keys). Both are tested on test networks
+only and are not for real money yet. See the Modules section below.</p>
+<h2 id="the-idea-in-four-sentences">The idea in four sentences<a class="anchor" href="#the-idea-in-four-sentences" aria-label="Link to this section">#</a></h2>
+<ol>
+<li>A <strong>flower</strong> is your keyfile. Its growth pattern is public; the
+randomness folded in at each step is the secret.</li>
+<li>It <strong>grows</strong> one way, so a key stolen today cannot unlock yesterday's data,
+while a separate storage keyring keeps your files readable.</li>
+<li>Two flowers <strong>pollinate</strong>: they swap signed pollen off the internet and
+both derive the same key, so there is no key exchange on the wire for an
+attacker to record.</li>
+<li>Live conversations run a ratchet that adds a fresh post-quantum secret
+every turn, so a leaked session <strong>heals</strong> itself after one round.</li>
+</ol>
+<p>The full walk-through is <a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a>.
+The jobs of each key are on <a href="key-roles.html">Key roles</a>, and how the parts fit
+together is on <a href="architecture.html">Architecture</a>.</p>
+<h2 id="why-post-quantum">Why post-quantum<a class="anchor" href="#why-post-quantum" aria-label="Link to this section">#</a></h2>
+<p>Attackers can record encrypted traffic now and unlock it once a quantum
+computer exists. KEYflower uses only the NSA's CNSA 2.0 algorithms
+(ML-KEM-1024, ML-DSA-87, AES-256-GCM, SHA-384) and never sends a classical
+key exchange. The reasoning is on <a href="why-post-quantum.html">Why post-quantum</a>; the
+exact algorithms are on <a href="cryptography.html">Cryptography at a glance</a>.</p>
+<h2 id="where-it-stops">Where it stops<a class="anchor" href="#where-it-stops" aria-label="Link to this section">#</a></h2>
+<p>Read this before relying on it:</p>
 <ul>
-  <li><a href="../index.html">Landing page</a></li>
+<li><strong>Not yet independently audited.</strong> The algorithms are OpenSSL 3.5's; the
+protocol KEYflower builds on top has not had an outside review.</li>
+<li><strong>Not government-certified.</strong> CNSA 2.0 alignment covers the algorithm
+choice; stock Node 24 has no validated FIPS 140-3 module. See
+<a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a>.</li>
+<li><strong>Protects data, not a hacked computer.</strong> Keys on disk and traffic in
+transit are covered; a machine whose memory an attacker can read is not.</li>
+<li><strong>Metadata is visible.</strong> Headers, timing and sizes are authenticated, not
+hidden.</li>
 </ul>
+<p>Everything else is on <a href="security-model.html">Security model &amp; limits</a>, and the
+evidence a reviewer needs is in the <a href="audit-pack.html">Audit pack</a>.</p>
+<h2 id="try-it">Try it<a class="anchor" href="#try-it" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>In the browser, nothing to install:</strong> step through the mechanics on the
+<a href="../bouquet.html">mechanics page</a>, pair two devices on the
+<a href="../pollinate.html">pollination demo</a>, or explore a multi-flower
+workspace on the <a href="../garden.html">garden view</a>.</li>
+<li><strong>On your machine:</strong> <code>npm i -g keyflower</code> (Node 24 or newer), then <code>kf help</code>.
+Step-by-step setup guides are coming to the setup portal; until then the
+<a href="cli.html">CLI reference</a> and the
+<a href="https://github.com/justin-harvey/KEYflower/blob/main/README.md" rel="noopener">README</a> list every command.</li>
+<li><strong>For AI agents:</strong> machine-readable summaries are on
+<a href="for-ai-agents.html">For AI agents</a>.</li>
+</ul>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/index.md" rel="noopener"><code>wiki/pages/index.md</code></a> on GitHub.</p>
 <h2 id="wiki-map">Everything in the wiki<a class="anchor" href="#wiki-map" aria-label="Link to this section">#</a></h2>
 <div class="wiki-map">
   <div class="wiki-map-group">
@@ -190,7 +262,7 @@
     <ul>
     <li><a href="why-post-quantum.html">Why post-quantum</a><span>Why keys made today need to survive a future quantum computer, and what that means for how KEYflower is built.</span></li>
     <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a><span>Plant, grow, cross-pollinate: how a flower turns into key material, with the formulas and the two lessons baked in.</span></li>
-    <li><a href="key-roles.html">Key roles</a><span>The different jobs a key does in KEYflower (identity, storage, session, living) and why they are kept apart.</span></li>
+    <li><a href="key-roles.html">Key roles</a><span>The four jobs a key does in KEYflower (identity, ratcheting root, storage keyring, session ratchet) and why they are kept apart.</span></li>
     <li><a href="architecture.html">Architecture</a><span>How the keystore, identity, ratchet, tunnels and relay fit together, and the signing domains that keep them separate.</span></li>
     <li><a href="gardens.html">Gardens &amp; topologies</a><span>Running many flowers together: ring, star and mesh topologies, per-plot passphrases and live revocation.</span></li>
     </ul>

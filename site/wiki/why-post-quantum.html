@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="why-post-quantum" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="why-post-quantum" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -61,15 +61,15 @@
       <nav class="wiki-nav" aria-label="Wiki pages (compact)">
       <p class="wiki-side-title">Start here</p>
       <ul>
-        <li><a href="index.html">Start here</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="index.html">Start here</a></li>
       </ul>
       <p class="wiki-side-title">Concepts</p>
       <ul>
-        <li><a href="why-post-quantum.html" aria-current="page">Why post-quantum</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-roles.html">Key roles</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="architecture.html">Architecture</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="gardens.html">Gardens &amp; topologies</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="why-post-quantum.html" aria-current="page">Why post-quantum</a></li>
+        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a></li>
+        <li><a href="key-roles.html">Key roles</a></li>
+        <li><a href="architecture.html">Architecture</a></li>
+        <li><a href="gardens.html">Gardens &amp; topologies</a></li>
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
@@ -119,15 +119,15 @@
       <nav class="wiki-nav" aria-label="Wiki pages">
       <p class="wiki-side-title">Start here</p>
       <ul>
-        <li><a href="index.html">Start here</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="index.html">Start here</a></li>
       </ul>
       <p class="wiki-side-title">Concepts</p>
       <ul>
-        <li><a href="why-post-quantum.html" aria-current="page">Why post-quantum</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-roles.html">Key roles</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="architecture.html">Architecture</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="gardens.html">Gardens &amp; topologies</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="why-post-quantum.html" aria-current="page">Why post-quantum</a></li>
+        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a></li>
+        <li><a href="key-roles.html">Key roles</a></li>
+        <li><a href="architecture.html">Architecture</a></li>
+        <li><a href="gardens.html">Gardens &amp; topologies</a></li>
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
@@ -175,14 +175,104 @@
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
-</div>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#the-threat-in-one-paragraph">The threat in one paragraph</a></li>
+  <li><a href="#two-kinds-of-cryptography-two-different-risks">Two kinds of cryptography, two different risks</a></li>
+  <li><a href="#what-keyflower-does-about-it">What KEYflower does about it</a></li>
+  <li><a href="#where-this-protection-stops">Where this protection stops</a></li>
+  <li><a href="#where-next">Where next</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/why-post-quantum.md">
+<p>Attackers can record encrypted traffic today and keep it until a quantum
+computer can unlock it. KEYflower is built so that the recording is useless:
+it never sends the kind of key exchange a quantum computer can break, and the
+keys it uses to lock data stay strong even against one.</p>
+<p>This page explains the threat in plain words first, then what KEYflower does
+about it, then where that protection stops.</p>
+<h2 id="the-threat-in-one-paragraph">The threat in one paragraph<a class="anchor" href="#the-threat-in-one-paragraph" aria-label="Link to this section">#</a></h2>
+<p>Almost all encryption on the internet today agrees on a key with a public-key
+handshake (RSA, elliptic curves, or Diffie-Hellman). A large enough quantum
+computer running <strong>Shor's algorithm</strong> solves the maths those handshakes rely
+on. Nobody has built that computer yet, but an attacker does not need it
+today: they can copy your encrypted traffic now and decrypt it the day the
+machine exists. This is called <strong>harvest now, decrypt later</strong>. Anything that
+must stay secret for years (health records, legal files, long-lived keys,
+agent credentials) is exposed to it already.</p>
+<h2 id="two-kinds-of-cryptography-two-different-risks">Two kinds of cryptography, two different risks<a class="anchor" href="#two-kinds-of-cryptography-two-different-risks" aria-label="Link to this section">#</a></h2>
+<div class="wiki-table"><table>
+<thead><tr><th>Kind</th><th>What it does</th><th>Quantum risk</th><th>KEYflower's choice</th></tr></thead>
+<tbody>
+<tr><td>Public-key (key exchange, signatures)</td><td>Lets two strangers agree a key or prove who signed something</td><td><strong>Broken</strong> by Shor's algorithm (RSA, ECC, Diffie-Hellman)</td><td>Lattice-based ML-KEM-1024 (FIPS 203) and ML-DSA-87 (FIPS 204)</td></tr>
+<tr><td>Symmetric (the actual lock on the data)</td><td>Encrypts the bytes once both sides share a key</td><td><strong>Weakened, not broken</strong>: Grover's algorithm roughly halves the strength</td><td>256-bit keys: AES-256-GCM keeps about 128-bit security against Grover</td></tr>
+<tr><td>Hashing and key derivation</td><td>Turns secrets into clean keys, detects tampering</td><td>Same halving as symmetric</td><td>SHA-384, HKDF-SHA384, PBKDF2-HMAC-SHA384</td></tr>
+</tbody>
+</table></div>
+<p>The short version: the public-key half has to be replaced, the symmetric half
+only has to be big enough. KEYflower does both.</p>
+<h2 id="what-keyflower-does-about-it">What KEYflower does about it<a class="anchor" href="#what-keyflower-does-about-it" aria-label="Link to this section">#</a></h2>
+<h3 id="1-no-classical-key-exchange-to-record">1. No classical key exchange to record<a class="anchor" href="#1-no-classical-key-exchange-to-record" aria-label="Link to this section">#</a></h3>
+<p>Two flowers get a shared key in one of two ways, and neither puts an RSA,
+elliptic-curve or Diffie-Hellman exchange on the wire:</p>
 <ul>
-  <li><a href="../index.html">Landing page, security section</a></li>
+<li><strong>Off-wire pollination.</strong> The two devices swap signed pollen grains out of
+band (animated QR code, local network, or sound) and each derives the same
+shared root on its own. There is no handshake transcript on any public
+network to harvest. See <a href="pairing-transports.html">Pairing transports</a>.</li>
+<li><strong>Online pairing.</strong> When the devices are far apart, <code>kf pair</code> runs an
+authenticated ML-KEM-1024 handshake through a relay that only forwards
+ciphertext. See <a href="relay.html">Relay</a>.</li>
 </ul>
+<p>X25519 (a classical elliptic-curve exchange) exists only as an opt-in extra,
+the <code>--hybrid</code> flag, mixed in <em>alongside</em> ML-KEM-1024. Recording it alone
+gives an attacker nothing, because the session key also depends on the
+ML-KEM-1024 secret. The point of the hybrid is the reverse case: if a flaw is
+ever found in the newer lattice maths, the classical half still holds.</p>
+<h3 id="2-every-new-key-exchange-is-post-quantum">2. Every new key exchange is post-quantum<a class="anchor" href="#2-every-new-key-exchange-is-post-quantum" aria-label="Link to this section">#</a></h3>
+<p>Once a session is running, every change of direction in a chat or an agent
+tunnel encapsulates a fresh ML-KEM-1024 secret into the root key. That is what
+lets a session heal after a leak, and it means there is no point in the
+conversation where a classical exchange takes over. Details are in
+<a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a>.</p>
+<h3 id="3-every-signature-is-post-quantum">3. Every signature is post-quantum<a class="anchor" href="#3-every-signature-is-post-quantum" aria-label="Link to this section">#</a></h3>
+<p>Pollen grains, ratchet prekeys, identity cards, file signatures, proofs and
+revocations are all signed with ML-DSA-87. A quantum attacker cannot forge one
+to impersonate a peer. Each kind of signature uses its own domain label, so a
+signature made for one job can never be replayed as another. See
+<a href="architecture.html">Architecture</a> and <a href="identity.html">Identity</a>.</p>
+<h3 id="4-big-enough-symmetric-keys">4. Big enough symmetric keys<a class="anchor" href="#4-big-enough-symmetric-keys" aria-label="Link to this section">#</a></h3>
+<p>Stored files and messages are locked with AES-256-GCM under keys derived with
+HKDF-SHA384. Passphrases are stretched with PBKDF2-HMAC-SHA384. These sizes
+are the ones the NSA's CNSA 2.0 suite requires for national-security systems.
+Every algorithm name lives in one file, <code>src/suite.mjs</code>, and the test suite
+fails if any module uses something else. See
+<a href="cryptography.html">Cryptography at a glance</a> and
+<a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a>.</p>
+<h2 id="where-this-protection-stops">Where this protection stops<a class="anchor" href="#where-this-protection-stops" aria-label="Link to this section">#</a></h2>
+<p>Post-quantum algorithms solve one problem: a future computer breaking today's
+key exchange. They do not fix everything else:</p>
+<ul>
+<li><strong>The protocol code is not yet independently audited.</strong> The algorithms come
+from OpenSSL 3.5; the ratchet, handshake, identity formats and framing that
+KEYflower builds on top have not had an outside review.</li>
+<li><strong>It is not government-certified.</strong> Stock Node 24 has no validated FIPS 140-3
+module, so CNSA 2.0 alignment covers the algorithm choice only.</li>
+<li><strong>A hacked computer is still a hacked computer.</strong> KEYflower protects keys on
+disk and data in transit, not a machine whose memory an attacker can read.</li>
+<li><strong>Metadata is authenticated, not hidden.</strong> Headers, counters, timing and
+sizes are visible on the wire, though any tampering with them is detected.</li>
+</ul>
+<p>The full list is on <a href="security-model.html">Security model &amp; limits</a>.</p>
+<h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>How the keys themselves work:</strong> <a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a>
+and <a href="key-roles.html">Key roles</a>.</li>
+<li><strong>How it fits together:</strong> <a href="architecture.html">Architecture</a>.</li>
+<li><strong>Try it:</strong> pair two devices with no internet handshake on the
+<a href="../pollinate.html">pollination demo</a>, or step through the key
+mechanics on the <a href="../bouquet.html">mechanics page</a>.</li>
+</ul>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/why-post-quantum.md" rel="noopener"><code>wiki/pages/why-post-quantum.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="index.html"><span>Previous</span>Start here</a>

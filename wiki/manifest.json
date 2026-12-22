@@ -15,9 +15,9 @@
           "title": "Start here",
           "summary": "What KEYflower is, what it is for, and where to read next, on one page.",
           "layout": "home",
-          "status": "stub",
+          "status": "live",
           "milestone": "W2",
-          "sources": [],
+          "sources": ["wiki/pages/index.md"],
           "from": [{ "label": "Landing page", "href": "../index.html" }]
         }
       ]
@@ -29,45 +29,45 @@
           "slug": "why-post-quantum",
           "title": "Why post-quantum",
           "summary": "Why keys made today need to survive a future quantum computer, and what that means for how KEYflower is built.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W2",
-          "sources": [],
+          "sources": ["wiki/pages/why-post-quantum.md"],
           "from": [{ "label": "Landing page, security section", "href": "../index.html" }]
         },
         {
           "slug": "flower-mechanics",
           "title": "The flower metaphor & mechanics",
           "summary": "Plant, grow, cross-pollinate: how a flower turns into key material, with the formulas and the two lessons baked in.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W2",
-          "sources": [],
+          "sources": ["wiki/pages/flower-mechanics.md"],
           "from": [{ "label": "Mechanics page", "href": "../bouquet.html" }]
         },
         {
           "slug": "key-roles",
           "title": "Key roles",
-          "summary": "The different jobs a key does in KEYflower (identity, storage, session, living) and why they are kept apart.",
-          "status": "stub",
+          "summary": "The four jobs a key does in KEYflower (identity, ratcheting root, storage keyring, session ratchet) and why they are kept apart.",
+          "status": "live",
           "milestone": "W2",
-          "sources": [],
+          "sources": ["wiki/pages/key-roles.md"],
           "from": [{ "label": "Mechanics page, role cards", "href": "../bouquet.html" }]
         },
         {
           "slug": "architecture",
           "title": "Architecture",
           "summary": "How the keystore, identity, ratchet, tunnels and relay fit together, and the signing domains that keep them separate.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W2",
-          "sources": [],
+          "sources": ["wiki/pages/architecture.md"],
           "from": [{ "label": "Landing page, FIG. 01", "href": "../index.html" }]
         },
         {
           "slug": "gardens",
           "title": "Gardens & topologies",
           "summary": "Running many flowers together: ring, star and mesh topologies, per-plot passphrases and live revocation.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W2",
-          "sources": [],
+          "sources": ["wiki/pages/gardens.md"],
           "from": [
             { "label": "Garden view", "href": "../garden.html" },
             { "label": "Agents page", "href": "../agents.html" }

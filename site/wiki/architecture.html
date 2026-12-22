@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="architecture" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="architecture" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -61,15 +61,15 @@
       <nav class="wiki-nav" aria-label="Wiki pages (compact)">
       <p class="wiki-side-title">Start here</p>
       <ul>
-        <li><a href="index.html">Start here</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="index.html">Start here</a></li>
       </ul>
       <p class="wiki-side-title">Concepts</p>
       <ul>
-        <li><a href="why-post-quantum.html">Why post-quantum</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-roles.html">Key roles</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="architecture.html" aria-current="page">Architecture</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="gardens.html">Gardens &amp; topologies</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="why-post-quantum.html">Why post-quantum</a></li>
+        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a></li>
+        <li><a href="key-roles.html">Key roles</a></li>
+        <li><a href="architecture.html" aria-current="page">Architecture</a></li>
+        <li><a href="gardens.html">Gardens &amp; topologies</a></li>
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
@@ -119,15 +119,15 @@
       <nav class="wiki-nav" aria-label="Wiki pages">
       <p class="wiki-side-title">Start here</p>
       <ul>
-        <li><a href="index.html">Start here</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="index.html">Start here</a></li>
       </ul>
       <p class="wiki-side-title">Concepts</p>
       <ul>
-        <li><a href="why-post-quantum.html">Why post-quantum</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-roles.html">Key roles</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="architecture.html" aria-current="page">Architecture</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="gardens.html">Gardens &amp; topologies</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="why-post-quantum.html">Why post-quantum</a></li>
+        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a></li>
+        <li><a href="key-roles.html">Key roles</a></li>
+        <li><a href="architecture.html" aria-current="page">Architecture</a></li>
+        <li><a href="gardens.html">Gardens &amp; topologies</a></li>
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
@@ -175,14 +175,106 @@
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
-</div>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#how-the-planes-connect">How the planes connect</a></li>
+  <li><a href="#signature-domains">Signature domains</a></li>
+  <li><a href="#one-file-names-every-algorithm">One file names every algorithm</a></li>
+  <li><a href="#where-the-code-lives">Where the code lives</a></li>
+  <li><a href="#where-next">Where next</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/architecture.md">
+<p>KEYflower is four planes around one keyfile. Each plane answers one question:
+how do two devices first agree on a key, where do keys live, how is live
+traffic protected, and how do you know who is on the other end.</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Plane</th><th>Plain question</th><th>What it uses</th><th>Read more</th></tr></thead>
+<tbody>
+<tr><td>01 Bootstrap</td><td>How do two devices first share a key?</td><td>Off-wire pollination (QR, local network, sound) or online <code>kf pair</code> (ML-KEM-1024 handshake), pinned SHA-384 fingerprints, no classical Diffie-Hellman</td><td><a href="pairing-transports.html">Pairing transports</a>, <a href="relay.html">Relay</a></td></tr>
+<tr><td>02 Keystore</td><td>Where do the keys live?</td><td>One flower file: ratcheting root (living in RAM when ticking), 365-day storage keyring, <code>0600</code> file mode, optional TPM 2.0 binding, PBKDF2-HMAC-SHA384 + AES-256-GCM wrapping</td><td><a href="keys-and-files.html">Keys &amp; files</a>, <a href="living-keys.html">Living keys</a>, <a href="hardware-binding.html">Hardware binding</a></td></tr>
+<tr><td>03 Channels</td><td>How is live traffic protected?</td><td>Self-healing ML-KEM-1024 ratchet over Unix sockets, TCP or a blind WebSocket relay; deny-by-default tool access for agents; multi-flower gardens</td><td><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a>, <a href="agent-tunnels.html">Agent tunnels</a>, <a href="gardens.html">Gardens &amp; topologies</a></td></tr>
+<tr><td>04 Identity</td><td>Who is on the other end?</td><td>ML-DSA-87 cards, scoped <code>@alias</code> pins, detached signatures, proofs of possession, fail-closed local revocation list, dual-signed rotation</td><td><a href="identity.html">Identity</a></td></tr>
+</tbody>
+</table></div>
+<h2 id="how-the-planes-connect">How the planes connect<a class="anchor" href="#how-the-planes-connect" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="code-1"><button class="copy" type="button" data-copy-target="code-1">Copy</button><pre><code>              ┌──────────────────────── one flower file (0600) ────────────────────────┐
+              │  identity key (ML-DSA-87)   ratcheting root   storage keyring (365 d)  │
+              └──────┬───────────────────────────┬───────────────────────┬─────────────┘
+                     │ signs                     │ seeds                 │ seals
+                     ▼                           ▼                       ▼
+   01 Bootstrap: pollen / kf pair ──►  03 Channels: ratchet  ──►   02 Keystore: .kf files
+                     │                           │
+                     └──── 04 Identity: pins, signatures, revocation ────┘</code></pre></div>
+<ol>
+<li><strong>Bootstrap</strong> gives two flowers a shared root, either from pollen handed
+over off the wire or from an authenticated online handshake. The identity
+key signs every grain and prekey; the peer checks the fingerprint.</li>
+<li><strong>Channels</strong> start a session ratchet from that root. Every turn adds a
+fresh ML-KEM-1024 secret, so the channel heals after a leak.</li>
+<li><strong>Keystore</strong> keeps durable files under the storage keyring, apart from the
+moving root, and two pollinated flowers share that keyring.</li>
+<li><strong>Identity</strong> runs through all of them: the pins and the revocation list are
+checked before any pollination, tunnel, signature check or proof is
+accepted, and a revoked key fails closed everywhere.</li>
+</ol>
+<p>The roles of each key are on <a href="key-roles.html">Key roles</a>.</p>
+<h2 id="signature-domains">Signature domains<a class="anchor" href="#signature-domains" aria-label="Link to this section">#</a></h2>
+<p>Every ML-DSA-87 signature signs <code>&quot;&lt;domain&gt;\n&quot; + payload</code>. Each domain is a
+unique label, so a signature made for one job can never verify as another,
+even when two payloads happen to look alike.</p>
+<p>The core ships <strong>14</strong> domains:</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Area</th><th>Domains</th></tr></thead>
+<tbody>
+<tr><td>Keystore and release</td><td><code>keyflower/v2/pollen</code>, <code>keyflower/v2/migrant</code>, <code>keyflower/v2/release</code></td></tr>
+<tr><td>Ratchet</td><td><code>keyflower/ratchet/v2/prekey</code>, <code>keyflower/ratchet/v2/rekey</code></td></tr>
+<tr><td>Identity</td><td><code>id-card</code>, <code>id-sign</code>, <code>id-proof</code>, <code>id-revoke</code>, <code>id-rotate-old</code>, <code>id-rotate-new</code> (all under <code>keyflower/v2/</code>)</td></tr>
+<tr><td>Online handshake</td><td><code>online-hello</code>, <code>online-accept</code>, <code>online-confirm</code> (all under <code>keyflower/v2/</code>)</td></tr>
+</tbody>
+</table></div>
+<p>The preview modules add five more (Agent Gateway intents and approvals, their
+on-chain variants, and Agent Wallet spends), 19 in all. The registry with
+payloads and signers is in the
+<a href="identity.html#3-complete-repository-signature-domain-separation-registry">identity spec</a>
+and mirrored in <a href="cryptography.html">Cryptography at a glance</a>.</p>
+<h2 id="one-file-names-every-algorithm">One file names every algorithm<a class="anchor" href="#one-file-names-every-algorithm" aria-label="Link to this section">#</a></h2>
+<p><code>src/suite.mjs</code> is the single place algorithm names appear. Every other module
+asks it for &quot;the suite&quot; instead of naming SHA-384 or ML-KEM-1024 itself, and
+the test suite fails if any module imports <code>node:crypto</code> directly or writes an
+algorithm literal. That is how a CNSA-only build is enforced, and how a future
+suite can replace this one in one place (<code>kf migrate</code>, <code>kf reseal</code>). See
+<a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a>.</p>
+<h2 id="where-the-code-lives">Where the code lives<a class="anchor" href="#where-the-code-lives" aria-label="Link to this section">#</a></h2>
+<div class="wiki-table"><table>
+<thead><tr><th>Module</th><th>Plane</th><th>Job</th></tr></thead>
+<tbody>
+<tr><td><code>keyflower.mjs</code></td><td>Keystore</td><td>Plant, grow, pollen, pollinate, seal and open</td></tr>
+<tr><td><code>storage.mjs</code></td><td>Keystore</td><td>Storage keyring, per-file keys, cryptoperiod</td></tr>
+<tr><td><code>living.mjs</code></td><td>Keystore</td><td><code>LivingFlower</code>: the root that ticks in memory</td></tr>
+<tr><td><code>src/hwkey.mjs</code></td><td>Keystore</td><td>TPM 2.0 binding</td></tr>
+<tr><td><code>migration.mjs</code></td><td>Channels</td><td>Timed, signed migrants between paired flowers</td></tr>
+<tr><td><code>ratchet.mjs</code></td><td>Channels</td><td>Post-quantum double ratchet</td></tr>
+<tr><td><code>session.mjs</code></td><td>Channels</td><td>Saved chat sessions and invites</td></tr>
+<tr><td><code>tunnel/</code></td><td>Channels</td><td>Framing, padding, relay transport, MCP bridge and tool policy</td></tr>
+<tr><td><code>garden.mjs</code></td><td>Channels</td><td>Multi-flower gardens and topologies</td></tr>
+<tr><td><code>handshake.mjs</code></td><td>Bootstrap</td><td>Online ML-KEM-1024 handshake</td></tr>
+<tr><td><code>identity.mjs</code></td><td>Identity</td><td>Cards, pins, signatures, proofs, rotation, revocation</td></tr>
+<tr><td><code>src/suite.mjs</code></td><td>All</td><td>Algorithm names, KDF, AEAD and signature wrappers</td></tr>
+<tr><td><code>cli.mjs</code></td><td>All</td><td>The <code>kf</code> command</td></tr>
+<tr><td><code>agent/</code></td><td>Modules (preview)</td><td>Agent Wallet and Agent Gateway</td></tr>
+</tbody>
+</table></div>
+<p>The wire formats these modules read and write are on
+<a href="wire-format.html">Wire format</a>.</p>
+<h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
 <ul>
-  <li><a href="../index.html">Landing page, FIG. 01</a></li>
+<li><strong>What each key is for:</strong> <a href="key-roles.html">Key roles</a>.</li>
+<li><strong>What it does not protect:</strong> <a href="security-model.html">Security model &amp; limits</a>.</li>
+<li><strong>Try it:</strong> see the planes in action on the
+<a href="../garden.html">garden view</a> (channels and identity across many
+flowers) or the <a href="../pollinate.html">pollination demo</a> (bootstrap).</li>
 </ul>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/architecture.md" rel="noopener"><code>wiki/pages/architecture.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="key-roles.html"><span>Previous</span>Key roles</a>
