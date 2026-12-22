@@ -1,6 +1,6 @@
 # Vendored libraries (`site/lib/`)
 
-These are committed into the repo on purpose. The transports on `pollinate.html`
+These are committed into the repo on purpose. The transports on `setup/pair.html`
 (animated QR, GGwave acoustic) must work **offline / air-gapped** — that is the
 whole reason they exist alongside the network paths — so nothing is loaded from a
 CDN at runtime. The `keyflower` npm package itself stays **zero runtime
@@ -24,7 +24,7 @@ browser page.
   Emscripten MODULARIZE single-file build: the WASM is embedded as a base64 data URI
   inside the JS (no separate `.wasm` fetch), and loading it as a classic
   `<script>` sets the global `ggwave_factory` (it also exports CommonJS/AMD, so the
-  same file runs under Node). The acoustic transport on `pollinate.html` encodes each
+  same file runs under Node). The acoustic transport on `setup/pair.html` encodes each
   fountain droplet (≤140 bytes) to a waveform and decodes the microphone stream back
   to droplet bytes; GGwave's own Reed-Solomon guards each burst, the fountain core
   (`fountain.mjs`) makes the stream rateless, and the grain's ML-DSA-87 signature +

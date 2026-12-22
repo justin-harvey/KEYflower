@@ -1,0 +1,171 @@
+{
+  "title": "KEYflower setup",
+  "repo": "https://github.com/justin-harvey/KEYflower",
+  "branch": "main",
+  "sections": [
+    {
+      "title": "Start here",
+      "tasks": [
+        {
+          "slug": "index",
+          "kind": "guide",
+          "title": "Setup portal",
+          "summary": "Every KEYflower setup task in one place: what to type, in what order, and how to check it worked."
+        },
+        {
+          "slug": "install",
+          "kind": "guide",
+          "title": "Install",
+          "summary": "Install the kf command with npm and check that it runs.",
+          "time": "2 minutes"
+        },
+        {
+          "slug": "first-key",
+          "kind": "guide",
+          "title": "Plant your first key",
+          "summary": "Create a passphrase-protected flower, encrypt and decrypt a file, and keep its keys healthy.",
+          "time": "5 minutes",
+          "needs": ["install"]
+        },
+        {
+          "slug": "lock-to-computer",
+          "kind": "guide",
+          "title": "Lock it to this computer",
+          "summary": "Seal a flower to this machine's TPM 2.0 security chip, with an offline recovery file.",
+          "time": "5 minutes",
+          "needs": ["first-key"]
+        }
+      ]
+    },
+    {
+      "title": "Pair and talk",
+      "tasks": [
+        {
+          "slug": "pair-devices",
+          "kind": "guide",
+          "title": "Pair two devices",
+          "summary": "Pollinate two flowers offline so they share a root and a storage key, without sending a key over the internet.",
+          "time": "5 minutes",
+          "needs": ["first-key"]
+        },
+        {
+          "slug": "encrypted-chat",
+          "kind": "guide",
+          "title": "Encrypted chat",
+          "summary": "Open a self-healing post-quantum chat session between two paired flowers.",
+          "time": "5 minutes",
+          "needs": ["pair-devices"]
+        },
+        {
+          "slug": "living-keys",
+          "kind": "guide",
+          "title": "Living keys",
+          "summary": "Run a flower in memory that grows on a timer, and migrate keys with a peer over file-drop folders.",
+          "time": "10 minutes",
+          "needs": ["pair-devices"]
+        }
+      ]
+    },
+    {
+      "title": "Agents",
+      "tasks": [
+        {
+          "slug": "connect-agents",
+          "kind": "guide",
+          "title": "Connect two agents",
+          "summary": "Pin two agents' identities, pair them over a blind relay, and run an MCP server through the encrypted tunnel.",
+          "time": "10 minutes",
+          "needs": ["first-key"]
+        },
+        {
+          "slug": "tool-policy",
+          "kind": "guide",
+          "title": "Tool policy builder",
+          "summary": "Fill in a form to write the policy.json that decides which MCP tools each pinned peer may call.",
+          "time": "3 minutes",
+          "widget": "policy-builder.html",
+          "script": "policy-builder.mjs"
+        },
+        {
+          "slug": "relay",
+          "kind": "guide",
+          "title": "Run your own relay",
+          "summary": "Host the blind WebSocket relay yourself: on one machine, in Docker, or on Fly.io.",
+          "time": "10 minutes",
+          "needs": ["install"]
+        },
+        {
+          "slug": "multi-tenant-garden",
+          "kind": "guide",
+          "title": "Multi-tenant garden",
+          "summary": "Give every tenant or task its own flower, wire them together, grant tool access, and retire one live.",
+          "time": "10 minutes",
+          "needs": ["connect-agents"]
+        },
+        {
+          "slug": "agent-gateway",
+          "kind": "guide",
+          "title": "Agent Gateway setup",
+          "summary": "Preview: let an AI agent act on regulated tokens through post-quantum signed intents and guardian approvals.",
+          "time": "30 minutes",
+          "needs": ["connect-agents"],
+          "noindex": true
+        },
+        {
+          "slug": "agent-wallet",
+          "kind": "guide",
+          "title": "Agent Wallet setup",
+          "summary": "Preview, testnet only: let an AI agent spend from your smart account within limits you set and sign.",
+          "time": "30 minutes",
+          "needs": ["connect-agents"],
+          "noindex": true
+        }
+      ]
+    },
+    {
+      "title": "Identity",
+      "tasks": [
+        {
+          "slug": "identity",
+          "kind": "guide",
+          "title": "Identity: share, sign, prove, rotate, revoke",
+          "summary": "Publish a public ID card, pin other people's, sign files, prove you hold a key, and rotate or revoke it.",
+          "time": "10 minutes",
+          "needs": ["first-key"]
+        }
+      ]
+    },
+    {
+      "title": "Browser tools",
+      "tasks": [
+        {
+          "slug": "pair",
+          "kind": "tool",
+          "file": "pair.html",
+          "title": "Pairing tool",
+          "summary": "Move pollen between two devices by QR code, local network or sound, right in the browser."
+        },
+        {
+          "slug": "garden-view",
+          "kind": "tool",
+          "file": "garden.html",
+          "title": "Garden view",
+          "summary": "See a garden's plots, links and key health on one map, from the public view your garden prints."
+        }
+      ]
+    },
+    {
+      "title": "Check",
+      "tasks": [
+        {
+          "slug": "check-install",
+          "kind": "guide",
+          "title": "Check your install",
+          "summary": "Run the test gate, the fuzz properties, the quick benchmarks and the FIPS readiness probe yourself.",
+          "time": "5 minutes",
+          "needs": ["install"]
+        }
+      ]
+    }
+  ]
+}

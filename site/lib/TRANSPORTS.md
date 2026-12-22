@@ -1,6 +1,6 @@
 # Pollination transports (`site/lib/`)
 
-How a ~23 KB pollen grain crosses the gap between two devices on `pollinate.html`.
+How a ~23 KB pollen grain crosses the gap between two devices on `setup/pair.html`.
 This is the architecture note; `VENDOR.md` is the provenance/shasum record for the
 third-party libraries the transports lean on.
 

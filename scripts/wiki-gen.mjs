@@ -12,7 +12,7 @@
 //
 // Zero dependencies, deterministic (no clocks, no machine paths).
 
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
@@ -246,11 +246,20 @@ const decode = (s) => String(s)
   .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
   .replace(/&([a-z]+);/gi, (m, n) => ENTITIES[n.toLowerCase()] ?? m);
 
-/** Every tooltip on the marketing pages: { file, term, tip }, in page order. */
+/** Every tooltip on the marketing pages and the portal's hand-written tools
+ * (site/setup/, skipping guides that build-setup.mjs generates):
+ * { file, term, tip }, in page order. `file` is relative to site/. */
 export function harvestTooltips(root) {
   const dir = join(root, "site");
+  const setup = join(dir, "setup");
+  const files = readdirSync(dir).filter((f) => f.endsWith(".html")).sort();
+  if (existsSync(setup)) {
+    for (const f of readdirSync(setup).filter((f) => f.endsWith(".html")).sort()) {
+      if (!readFileSync(join(setup, f), "utf8").includes('content="scripts/build-setup.mjs')) files.push(`setup/${f}`);
+    }
+  }
   const out = [];
-  for (const file of readdirSync(dir).filter((f) => f.endsWith(".html")).sort()) {
+  for (const file of files) {
     const html = readFileSync(join(dir, file), "utf8");
     const re = /<(\w+)\b[^>]*\bdata-tip="([^"]*)"[^>]*>([\s\S]*?)<\/\1>/g;
     for (const m of html.matchAll(re)) {
@@ -269,8 +278,8 @@ export const termKey = (t) => t.toLowerCase().replace(/[-,]/g, " ").replace(/\s+
 
 const PAGE_LABEL = {
   "index.html": "Landing page", "agents.html": "Agents", "files.html": "Keys & files",
-  "identity.html": "Identity", "bouquet.html": "Mechanics", "garden.html": "Garden view",
-  "pollinate.html": "Pollinate", "agent-gateway.html": "Agent Gateway", "agent-wallet.html": "Agent Wallet",
+  "identity.html": "Identity", "bouquet.html": "Mechanics", "setup/garden.html": "Garden view",
+  "setup/pair.html": "Pairing tool", "agent-gateway.html": "Agent Gateway", "agent-wallet.html": "Agent Wallet",
 };
 
 /** Deduplicate tooltips into sorted glossary entries. */
@@ -448,6 +457,6 @@ export function renderLibraryApi(root) {
 /** name -> { from: files the page is generated from, render(root) -> markdown } */
 export const GENERATORS = {
   cli: { from: ["cli.mjs"], render: renderCli },
-  glossary: { from: ["site/*.html"], render: renderGlossary },
+  glossary: { from: ["site/*.html", "site/setup/*.html"], render: renderGlossary },
   "library-api": { from: ["package.json", "site/llms.txt"], render: renderLibraryApi },
 };

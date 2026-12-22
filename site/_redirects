@@ -1,0 +1,8 @@
+# Netlify redirects (https://docs.netlify.com/routing/redirects/).
+# W6 moved the two browser tools into the setup portal; old links keep working.
+# A browser keeps the #fragment across a 301, so garden.html#g=... still opens
+# the same garden.
+/pollinate.html  /setup/pair.html    301
+/pollinate       /setup/pair.html    301
+/garden.html     /setup/garden.html  301
+/garden          /setup/garden.html  301

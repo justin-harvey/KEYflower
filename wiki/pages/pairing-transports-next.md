@@ -4,5 +4,5 @@
   [Encrypted chat & the ratchet](encrypted-chat.md).
 - **Keeping two paired machines re-keyed:** [Living keys](living-keys.md).
 - **Pairing over the internet instead:** [Relay](relay.md).
-- **Try it:** open the [pollinate page](../../site/pollinate.html) on two
+- **Try it:** open the [pollinate page](../../site/setup/pair.html) on two
   devices.

@@ -68,8 +68,8 @@ evidence a reviewer needs is in the [Audit pack](audit-pack.md).
 
 - **In the browser, nothing to install:** step through the mechanics on the
   [mechanics page](../../site/bouquet.html), pair two devices on the
-  [pollination demo](../../site/pollinate.html), or explore a multi-flower
-  workspace on the [garden view](../../site/garden.html).
+  [pollination demo](../../site/setup/pair.html), or explore a multi-flower
+  workspace on the [garden view](../../site/setup/garden.html).
 - **On your machine:** `npm i -g keyflower` (Node 24 or newer), then `kf help`.
   Step-by-step setup guides are coming to the setup portal; until then the
   [CLI reference](cli.md) and the

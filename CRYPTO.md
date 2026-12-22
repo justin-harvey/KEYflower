@@ -319,13 +319,13 @@ deployment leaves it off; a deployment that wants belt-and-suspenders
 defense-in-depth during the transition turns it on.
 
 Previously deferred items that have since shipped: browser pollination
-transports over a shared LT fountain core (`site/pollinate.html`: animated QR,
+transports over a shared LT fountain core (`site/setup/pair.html`: animated QR,
 serverless WebRTC LAN, GGwave acoustic; plus `kf pollen --prekey`), per-chain
 skipped-key cache pruning (`MAX_SKIP_CHAINS = 4`, with zeroing on eviction) and
 reliable tunnel duplicate suppression + authenticated `rekey` past `MAX_SKIP`
 (`tunnel/reliable-frame.mjs`), and genome-driven deterministic rendering /
 cryptoperiod wilting (`viewTag()` domain-separated public tag, `phenotype.mjs`,
-`garden-view.mjs`, `site/bouquet.html`, `site/garden.html`; strictly public
+`garden-view.mjs`, `site/bouquet.html`, `site/setup/garden.html`; strictly public
 inputs, zero secret bits exposed).
 
 ---
@@ -499,7 +499,7 @@ cryptoperiod wilting alerts, and clean single-plot or whole-garden RAM wipes.
 | Live MCP policy sync (L7) | `kf garden policy grant|revoke|sync|show` manages deny-by-default `<garden>/policy.json` (`0600`, atomic writes via `writeAtomic`). `kf mcp serve|connect` loads policies via `loadLivePolicyFile`, which checks `statSync` (`ino`, `size`, `mtimeMs`) on `authorize()` and fails closed on corrupt/unreadable reloads. `kf garden retire <plot>` scrubs all edge endpoints and garden-managed sessions for `<plot>` and atomically revokes its ML-DSA-87 identity (plus orphaned external peer identities) from `<garden>/policy.json` and any explicit `--policy` files, causing already-running MCP tunnels to deny the retired peer on its very next JSON-RPC call. |
 | On-disk workspace | Directory mode `0700`. `garden.json` (`0600`) holds strictly PUBLIC metadata (names, tenant/task labels, `ownPassphrase` flag, policy pointer, identity fingerprints, public 16-byte `view()` tags, storage creation timestamps, and edge topology; zero secrets). Secrets live exclusively in `plots/<name>.flower`, `edges/*.link`, and `sessions/*.session`. |
 | RAM-only runtime | `Garden` (`garden.mjs`) refuses `JSON.stringify` (`toJSON()` throws); `stop()` stops all migration timers, closes transports, and calls `LivingFlower.stop()` on every plot. `retirePlot(name)` / `kf garden retire <name> [--scrub]` stops and removes only the links touching `<name>`, advances its task epoch (`rotateTaskEpoch`), scrubs `.link` / `.session` files (and optionally `plots/<name>.flower`), and leaves sibling plots and unrelated edges running untouched. |
-| Public multi-flower viewer | `site/flowers/lib/garden-view.mjs` + `site/garden.html` render only public `view()` tags, storage health ratios, and topology edges (`garden.html#g=...`); no keys or passphrases ever enter the browser. |
+| Public multi-flower viewer | `site/flowers/lib/garden-view.mjs` + `site/setup/garden.html` render only public `view()` tags, storage health ratios, and topology edges (`setup/garden.html#g=...`); no keys or passphrases ever enter the browser. |
 
 **Honest limits.** Even with per-plot passphrases, running multiple plots inside
 one `kf garden live` process provides cryptographic key separation and clean

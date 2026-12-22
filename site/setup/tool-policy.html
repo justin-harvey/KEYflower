@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tool policy builder · KEYflower setup</title>
+<meta name="description" content="Fill in a form to write the policy.json that decides which MCP tools each pinned peer may call." />
+<meta name="generator" content="scripts/build-setup.mjs (do not edit by hand, run npm run setup:build)" />
+<link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+<link rel="stylesheet" href="../brand.css" />
+<link rel="stylesheet" href="../kf-page.css" />
+<link rel="stylesheet" href="../wiki.css" />
+<link rel="stylesheet" href="../setup.css" />
+<script src="../kf-page.js" defer></script>
+<script src="../setup.js" defer></script>
+<script type="module" src="policy-builder.mjs"></script>
+</head>
+<body class="setup" data-setup-task="tool-policy" data-setup-kind="guide">
+
+  <nav class="kf-nav" aria-label="Primary navigation">
+    <div class="kf-nav-inner">
+      <a class="kf-brand" href="../index.html">
+        <svg class="kf-crest" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <polygon points="32,5 55.4,18.5 55.4,45.5 32,59 8.6,45.5 8.6,18.5" stroke="#e7be4d" stroke-opacity="0.7" stroke-width="2"/>
+          <path d="M32 13 C36.5 19.5 36.5 26 32 32 C27.5 26 27.5 19.5 32 13 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+          <path d="M32 51 C36.5 44.5 36.5 38 32 32 C27.5 38 27.5 44.5 32 51 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+          <path d="M48.5 22.5 C43.5 29.2 38 31.8 32 32 C35.2 26.2 40.8 22.8 48.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M15.5 41.5 C20.5 34.8 26 32.2 32 32 C28.8 37.8 23.2 41.2 15.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M15.5 22.5 C23.2 22.8 28.8 26.2 32 32 C26 31.8 20.5 29.2 15.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M48.5 41.5 C40.8 41.2 35.2 37.8 32 32 C38 32.2 43.5 34.8 48.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <circle cx="32" cy="32" r="5" fill="#070a08" stroke="#e7be4d" stroke-width="2"/>
+        </svg>
+        <span class="kf-wordmark">KEY<span class="bud">flower</span></span>
+      </a>
+      <div class="kf-links">
+        <a href="../index.html">Overview</a>
+        <a href="../agents.html">Agents</a>
+        <a href="../identity.html">Identity</a>
+        <a href="../files.html">Files</a>
+        <a href="../bouquet.html">Mechanics</a>
+        <a href="index.html" aria-current="page">Set up</a>
+        <a href="../wiki/index.html">Docs</a>
+        <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+        <a href="https://www.npmjs.com/package/keyflower">npm</a>
+      </div>
+      <span class="kf-stamp">v0.3.1 · <b>CNSA 2.0</b></span>
+    </div>
+  </nav>
+
+  <div class="setup-app">
+    <details class="setup-menu">
+      <summary>Setup tasks <span class="setup-progress" data-setup-progress>0 of 14 done</span></summary>
+      <nav class="setup-rail-nav" aria-label="Setup tasks (compact)">
+      <p class="setup-rail-title">Start here</p>
+      <ol class="setup-tasks">
+        <li data-task="index"><a href="index.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">&#8962;</span><span class="setup-t">Setup portal</span></a></li>
+        <li data-task="install" data-count="true"><a href="install.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">01</span><span class="setup-t">Install</span></a></li>
+        <li data-task="first-key" data-count="true"><a href="first-key.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">02</span><span class="setup-t">Plant your first key</span></a></li>
+        <li data-task="lock-to-computer" data-count="true"><a href="lock-to-computer.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">03</span><span class="setup-t">Lock it to this computer</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Pair and talk</p>
+      <ol class="setup-tasks">
+        <li data-task="pair-devices" data-count="true"><a href="pair-devices.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">04</span><span class="setup-t">Pair two devices</span></a></li>
+        <li data-task="encrypted-chat" data-count="true"><a href="encrypted-chat.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">05</span><span class="setup-t">Encrypted chat</span></a></li>
+        <li data-task="living-keys" data-count="true"><a href="living-keys.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">06</span><span class="setup-t">Living keys</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Agents</p>
+      <ol class="setup-tasks">
+        <li data-task="connect-agents" data-count="true"><a href="connect-agents.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">07</span><span class="setup-t">Connect two agents</span></a></li>
+        <li data-task="tool-policy" data-count="true"><a href="tool-policy.html" aria-current="page"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">08</span><span class="setup-t">Tool policy builder</span></a></li>
+        <li data-task="relay" data-count="true"><a href="relay.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">09</span><span class="setup-t">Run your own relay</span></a></li>
+        <li data-task="multi-tenant-garden" data-count="true"><a href="multi-tenant-garden.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">10</span><span class="setup-t">Multi-tenant garden</span></a></li>
+        <li data-task="agent-gateway" data-count="true"><a href="agent-gateway.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">11</span><span class="setup-t">Agent Gateway setup</span></a></li>
+        <li data-task="agent-wallet" data-count="true"><a href="agent-wallet.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">12</span><span class="setup-t">Agent Wallet setup</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Identity</p>
+      <ol class="setup-tasks">
+        <li data-task="identity" data-count="true"><a href="identity.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">13</span><span class="setup-t">Identity: share, sign, prove, rotate, revoke</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Browser tools</p>
+      <ol class="setup-tasks">
+        <li data-task="pair"><a href="pair.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">14</span><span class="setup-t">Pairing tool</span> <span class="setup-tag">tool</span></a></li>
+        <li data-task="garden-view"><a href="garden.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">15</span><span class="setup-t">Garden view</span> <span class="setup-tag">tool</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Check</p>
+      <ol class="setup-tasks">
+        <li data-task="check-install" data-count="true"><a href="check-install.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">16</span><span class="setup-t">Check your install</span></a></li>
+      </ol>
+      </nav>
+    </details>
+    <aside class="setup-rail">
+      <p class="setup-rail-head"><a href="index.html">Setup portal</a> <span class="setup-progress" data-setup-progress>0 of 14 done</span></p>
+      <nav class="setup-rail-nav" aria-label="Setup tasks">
+      <p class="setup-rail-title">Start here</p>
+      <ol class="setup-tasks">
+        <li data-task="index"><a href="index.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">&#8962;</span><span class="setup-t">Setup portal</span></a></li>
+        <li data-task="install" data-count="true"><a href="install.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">01</span><span class="setup-t">Install</span></a></li>
+        <li data-task="first-key" data-count="true"><a href="first-key.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">02</span><span class="setup-t">Plant your first key</span></a></li>
+        <li data-task="lock-to-computer" data-count="true"><a href="lock-to-computer.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">03</span><span class="setup-t">Lock it to this computer</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Pair and talk</p>
+      <ol class="setup-tasks">
+        <li data-task="pair-devices" data-count="true"><a href="pair-devices.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">04</span><span class="setup-t">Pair two devices</span></a></li>
+        <li data-task="encrypted-chat" data-count="true"><a href="encrypted-chat.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">05</span><span class="setup-t">Encrypted chat</span></a></li>
+        <li data-task="living-keys" data-count="true"><a href="living-keys.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">06</span><span class="setup-t">Living keys</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Agents</p>
+      <ol class="setup-tasks">
+        <li data-task="connect-agents" data-count="true"><a href="connect-agents.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">07</span><span class="setup-t">Connect two agents</span></a></li>
+        <li data-task="tool-policy" data-count="true"><a href="tool-policy.html" aria-current="page"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">08</span><span class="setup-t">Tool policy builder</span></a></li>
+        <li data-task="relay" data-count="true"><a href="relay.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">09</span><span class="setup-t">Run your own relay</span></a></li>
+        <li data-task="multi-tenant-garden" data-count="true"><a href="multi-tenant-garden.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">10</span><span class="setup-t">Multi-tenant garden</span></a></li>
+        <li data-task="agent-gateway" data-count="true"><a href="agent-gateway.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">11</span><span class="setup-t">Agent Gateway setup</span></a></li>
+        <li data-task="agent-wallet" data-count="true"><a href="agent-wallet.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">12</span><span class="setup-t">Agent Wallet setup</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Identity</p>
+      <ol class="setup-tasks">
+        <li data-task="identity" data-count="true"><a href="identity.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">13</span><span class="setup-t">Identity: share, sign, prove, rotate, revoke</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Browser tools</p>
+      <ol class="setup-tasks">
+        <li data-task="pair"><a href="pair.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">14</span><span class="setup-t">Pairing tool</span> <span class="setup-tag">tool</span></a></li>
+        <li data-task="garden-view"><a href="garden.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">15</span><span class="setup-t">Garden view</span> <span class="setup-tag">tool</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Check</p>
+      <ol class="setup-tasks">
+        <li data-task="check-install" data-count="true"><a href="check-install.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">16</span><span class="setup-t">Check your install</span></a></li>
+      </ol>
+      </nav>
+    </aside>
+    <main class="setup-main">
+      <header class="setup-head">
+        <p class="setup-step">Task 08 of 16 · Agents</p>
+        <h1>Tool policy builder</h1>
+        <p class="lede">Fill in a form to write the policy.json that decides which MCP tools each pinned peer may call.</p>
+        <p class="setup-meta">
+        <span><b>Time</b> 3 minutes</span>
+        </p>
+      </header>
+      <article class="wiki-doc setup-doc">
+<p>A tool policy is a small JSON file that <code>kf mcp serve --policy policy.json</code>
+checks on every message, after decryption and identity checks and before the
+message reaches your MCP server. Peers are named by their verified identity
+fingerprint, and anything not listed is refused.</p>
+<p>Fill in the form and copy or download the result. It runs in this page only:
+nothing is sent anywhere, and no key or passphrase is ever needed, because a
+policy holds none.</p>
+<h2 id="build-your-policy">Build your policy<a class="anchor" href="#build-your-policy" aria-label="Link to this section">#</a></h2>
+<form class="policy-builder" id="policy-builder" data-valid="false" autocomplete="off">
+  <div data-peers></div>
+  <p><button type="button" class="setup-btn" data-add-peer>Add another peer</button></p>
+
+  <ul class="policy-notes" data-policy-notes aria-live="polite"></ul>
+
+  <div class="policy-out-head">
+    <p class="setup-rail-title">policy.json</p>
+    <button type="button" class="setup-btn" data-policy-download disabled>Download policy.json</button>
+  </div>
+  <div class="wiki-code" id="policy-out"><button class="copy" type="button" data-copy-target="policy-out">Copy</button><div class="wiki-code" id="cmd-1"><button class="copy" type="button" data-copy-target="cmd-1">Copy</button><pre></pre></div></div>
+
+  <template id="policy-peer-template">
+    <fieldset class="policy-peer" data-peer>
+      <legend>Peer <span data-peer-n>1</span></legend>
+      <div class="policy-grid">
+        <label class="wide">Identity fingerprint <small>32 hex characters, from <code>kf info</code> or <code>kf id list</code></small>
+          <input name="fingerprint" placeholder="e4fe 68ec b59c 38ae 0a77 6c1b 5f40 a400" spellcheck="false" /></label>
+        <label>Label <small>a note for people</small>
+          <input name="label" placeholder="alice" /></label>
+        <label>Tools allowed <small>comma separated, * is a wildcard</small>
+          <input name="tools" placeholder="search_*, add" spellcheck="false" /></label>
+        <label>Tools denied
+          <input name="denyTools" placeholder="search_admin" spellcheck="false" /></label>
+        <label>Resources allowed
+          <input name="resources" placeholder="file:///workspace/public/*" spellcheck="false" /></label>
+        <label>Resources denied
+          <input name="denyResources" spellcheck="false" /></label>
+        <label>Prompts allowed
+          <input name="prompts" spellcheck="false" /></label>
+        <label>Prompts denied
+          <input name="denyPrompts" spellcheck="false" /></label>
+        <label>Methods <small>leave empty for the defaults above</small>
+          <input name="methods" spellcheck="false" /></label>
+        <label>Methods denied
+          <input name="denyMethods" spellcheck="false" /></label>
+        <label class="check"><input type="checkbox" name="allowBatch" /> Allow batches</label>
+      </div>
+      <p><button type="button" class="setup-btn quiet" data-remove hidden>Remove this peer</button></p>
+    </fieldset>
+  </template>
+</form>
+<h2 id="how-the-defaults-work">How the defaults work<a class="anchor" href="#how-the-defaults-work" aria-label="Link to this section">#</a></h2>
+<ul>
+<li>Leave <strong>Methods</strong> empty and the builder adds what <code>kf garden policy grant</code>
+adds: the MCP handshake (<code>initialize</code>, <code>notifications/initialized</code>,
+<code>ping</code>), plus <code>tools/list</code> and <code>tools/call</code> when you list tools, the
+resource list and read methods when you list resources, and the prompt list
+and get methods when you list prompts.</li>
+<li><code>*</code> is a wildcard: <code>search_*</code> allows every tool whose name starts with
+<code>search_</code>. A deny pattern always wins over an allow.</li>
+<li>Batches (several calls in one message) stay refused unless you tick
+<strong>Allow batches</strong>.</li>
+</ul>
+<p>Save the file next to your server and start it with
+<code>kf mcp serve ... --policy policy.json</code>. The policy is reloaded whenever the
+file changes, so an edit takes effect on the next call, with no restart.</p>
+<h2 id="learn-how-it-works">Learn how it works<a class="anchor" href="#learn-how-it-works" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><a href="../wiki/tool-policy.html">Tool policy reference</a>: every field, and what happens
+when the file is invalid.</li>
+<li><a href="connect-agents.html">Connect two agents</a>: where the policy plugs in.</li>
+</ul>
+      </article>
+      <nav class="setup-actions" aria-label="Task navigation">
+        <a class="setup-prev" href="connect-agents.html"><span>Previous</span>Connect two agents</a>
+        <button class="setup-done" type="button" data-task="tool-policy" aria-pressed="false">Mark as done</button>
+        <a class="setup-next" href="relay.html"><span>Next</span>Run your own relay &rarr;</a>
+      </nav>
+    </main>
+  </div>
+
+  <footer class="kf-foot">
+    <div class="foot-inner">
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · MIT · post-quantum keystore, peer identity &amp; agentic tunnels</span>
+      <span>·</span>
+      <a href="../agents.html">Agents</a>
+      <a href="../identity.html">Identity</a>
+      <a href="../files.html">Files</a>
+      <a href="../bouquet.html">Mechanics</a>
+      <a href="index.html">Set up</a>
+      <a href="garden.html">Garden view</a>
+      <a href="pair.html">Pair devices</a>
+      <a href="../wiki/index.html">Docs</a>
+      <a href="../llms.txt">llms.txt</a>
+      <a href="../SKILL.md">SKILL.md</a>
+      <a href="../BRAND-GUIDE.md">Brand Guide</a>
+      <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+      <a href="https://www.npmjs.com/package/keyflower">npm</a>
+    </div>
+  </footer>
+</body>
+</html>

@@ -8,7 +8,7 @@
 //
 // Run:  node scripts/phone-serve.mjs        (or: npm run phone-serve)
 //   1. It prints an https://<lan-ip>:8443 URL.
-//   2. On the LAPTOP open that URL → pollinate.html, paste a `kf pollen -o -`
+//   2. On the LAPTOP open that URL → setup/pair.html, paste a `kf pollen -o -`
 //      grain into "Your grain", switch to the Animated QR tab, press Play.
 //   3. On the PHONE open the SAME URL, accept the self-signed-cert warning once,
 //      switch to Animated QR, Start camera, point it at the laptop screen.
@@ -16,7 +16,7 @@
 //      fingerprint equals the laptop's identity fingerprint.
 //
 // If the phone misses frames on a cheap camera, slow the sender: bump the 200 ms
-// interval in pollinate.html's qrStart(), or lower chunkChars in qr-transport.mjs
+// interval in setup/pair.html's qrStart(), or lower chunkChars in qr-transport.mjs
 // (smaller, denser-packed QR → more frames but each easier to read).
 
 import { createServer } from "node:https";
@@ -61,7 +61,7 @@ const MIME = { ".html": "text/html", ".mjs": "text/javascript", ".js": "text/jav
   ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".ico": "image/x-icon" };
 const server = createServer({ key: readFileSync(KEY), cert: readFileSync(CRT) }, async (req, res) => {
   const url = decodeURIComponent(req.url.split("?")[0]);
-  const file = join(SITE, url === "/" ? "pollinate.html" : url);
+  const file = join(SITE, url === "/" ? "setup/pair.html" : url);
   if (!file.startsWith(SITE)) { res.writeHead(403); res.end("no"); return; }   // path-traversal guard
   try {
     const buf = await readFile(file);
@@ -73,9 +73,9 @@ const server = createServer({ key: readFileSync(KEY), cert: readFileSync(CRT) },
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`\nKEYflower phone-serve — https on 0.0.0.0:${PORT}`);
   console.log("Open on your PHONE (accept the cert warning once):");
-  if (lanIPs.length) for (const ip of lanIPs) console.log(`    https://${ip}:${PORT}/pollinate.html`);
+  if (lanIPs.length) for (const ip of lanIPs) console.log(`    https://${ip}:${PORT}/setup/pair.html`);
   else console.log("    (no LAN IP found — connect the laptop to wifi)");
-  console.log(`Laptop (sender): https://localhost:${PORT}/pollinate.html`);
+  console.log(`Laptop (sender): https://localhost:${PORT}/setup/pair.html`);
   console.log("\nLaptop: paste a `kf pollen -o -` grain → Animated QR tab → Play.");
   console.log("Phone:  Animated QR tab → Start camera → point at the laptop.  Ctrl-C to stop.\n");
 });

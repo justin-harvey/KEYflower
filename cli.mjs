@@ -837,7 +837,7 @@ ${ERC3643_USAGE}${WALLET_USAGE}  kf passwd [-f FILE]                            
                                                             revoke a peer's ML-DSA-87 identity from MCP policy
   kf garden policy sync [--policy FILE] [-d DIR]            prune retired/stale identities from MCP policy
   kf garden status|list [--json] [-d DIR]                   show plots, health/wilting alerts & topology (public)
-  kf garden view [--json] [-d DIR]                          public garden descriptor & garden.html#g= viewer URL
+  kf garden view [--json] [-d DIR]                          public garden descriptor & setup/garden.html#g= viewer URL
   kf garden rotate <name> [-d DIR]                          rotate a plot's L2 storage key (relieves wilting)
   kf garden retire <name> [--scrub] [--force] [--emit-revocation OUT.revoke.json [--reason R]]
         [--retire-session FILE] [--policy FILE] [-d DIR]    retire a plot, optionally emit a signed revocation cert

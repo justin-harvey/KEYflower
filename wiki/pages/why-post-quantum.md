@@ -100,5 +100,5 @@ The full list is on [Security model & limits](security-model.md).
   and [Key roles](key-roles.md).
 - **How it fits together:** [Architecture](architecture.md).
 - **Try it:** pair two devices with no internet handshake on the
-  [pollination demo](../../site/pollinate.html), or step through the key
+  [pollination demo](../../site/setup/pair.html), or step through the key
   mechanics on the [mechanics page](../../site/bouquet.html).

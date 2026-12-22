@@ -14,7 +14,7 @@ anything that moves a line: `ssh`, `nc`, a shared folder, a chat window.
 |---|---|---|
 | Responder starts | `kf chat start --role responder --invite bob.invite.json` | Writes an invite: a fresh ML-KEM-1024 prekey signed by the responder's ML-DSA-87 identity (`--hybrid` adds an X25519 leg) |
 | Initiator joins | `kf chat start --role initiator --invite bob.invite.json --expect @bob` | Checks the invite's signature against the pinned identity, refuses revoked keys, opens the session |
-| Send | `kf chat send "hello"` (or `-` for stdin) | Encrypts one message, advances the ratchet, prints one wire line (`-o FILE` to save it) |
+| Send | `kf chat send --text "hello"` (or a file name, or `-` for stdin) | Encrypts one message, advances the ratchet, prints one wire line (`-o FILE` to save it) |
 | Receive | `kf chat recv msg.kfmsg` (or `-`) | Decrypts one wire line and advances the ratchet |
 | Live | `kf chat live` | One long-lived session in memory: type to send, paste a wire line to receive, `:q` to quit |
 

@@ -37,8 +37,7 @@
         <a href="../identity.html">Identity</a>
         <a href="../files.html">Files</a>
         <a href="../bouquet.html">Mechanics</a>
-        <a href="../garden.html">Garden</a>
-        <a href="../pollinate.html">Pollinate</a>
+        <a href="../setup/index.html">Set up</a>
         <a href="index.html" aria-current="page">Docs</a>
         <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
         <a href="https://www.npmjs.com/package/keyflower">npm</a>
@@ -200,7 +199,7 @@ anything that moves a line: <code>ssh</code>, <code>nc</code>, a shared folder, 
 <tbody>
 <tr><td>Responder starts</td><td><code>kf chat start --role responder --invite bob.invite.json</code></td><td>Writes an invite: a fresh ML-KEM-1024 prekey signed by the responder's ML-DSA-87 identity (<code>--hybrid</code> adds an X25519 leg)</td></tr>
 <tr><td>Initiator joins</td><td><code>kf chat start --role initiator --invite bob.invite.json --expect @bob</code></td><td>Checks the invite's signature against the pinned identity, refuses revoked keys, opens the session</td></tr>
-<tr><td>Send</td><td><code>kf chat send &quot;hello&quot;</code> (or <code>-</code> for stdin)</td><td>Encrypts one message, advances the ratchet, prints one wire line (<code>-o FILE</code> to save it)</td></tr>
+<tr><td>Send</td><td><code>kf chat send --text &quot;hello&quot;</code> (or a file name, or <code>-</code> for stdin)</td><td>Encrypts one message, advances the ratchet, prints one wire line (<code>-o FILE</code> to save it)</td></tr>
 <tr><td>Receive</td><td><code>kf chat recv msg.kfmsg</code> (or <code>-</code>)</td><td>Decrypts one wire line and advances the ratchet</td></tr>
 <tr><td>Live</td><td><code>kf chat live</code></td><td>One long-lived session in memory: type to send, paste a wire line to receive, <code>:q</code> to quit</td></tr>
 </tbody>
@@ -431,7 +430,7 @@ the same passphrase envelope as a flower (<code>0600</code>), so a conversation 
 across process invocations without desyncing the ratchet.</li>
 <li><strong>The X25519 + ML-KEM hybrid</strong>: now an authenticated opt-in (§2), not a
 follow-up.</li>
-<li><strong>Out-of-band &amp; online transports</strong>: <code>site/pollinate.html</code> (Animated QR
+<li><strong>Out-of-band &amp; online transports</strong>: <code>site/setup/pair.html</code> (Animated QR
 fountain, serverless WebRTC LAN with SDP-over-QR, GGwave acoustic) +
 <code>kf pollen --prekey</code> for air-gapped setup; <code>handshake.mjs</code> (<code>kf pair</code>) +
 <code>tunnel/relay-server.mjs</code> (<code>kf relay serve</code>) for online agents behind NAT;
@@ -461,8 +460,9 @@ session fan-out/sync remains an explicit non-goal.</p>
       <a href="../identity.html">Identity</a>
       <a href="../files.html">Files</a>
       <a href="../bouquet.html">Mechanics</a>
-      <a href="../garden.html">Garden</a>
-      <a href="../pollinate.html">Pollinate</a>
+      <a href="../setup/index.html">Set up</a>
+      <a href="../setup/garden.html">Garden view</a>
+      <a href="../setup/pair.html">Pair devices</a>
       <a href="index.html">Docs</a>
       <a href="../llms.txt">llms.txt</a>
       <a href="../SKILL.md">SKILL.md</a>

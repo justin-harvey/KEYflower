@@ -6,7 +6,7 @@ KEYflower's visual identity pairs the restraint of a **scientific botanical mono
 
 - **Tone:** Calm, empirical, exacting, transparent about boundaries. Never hyperbolic.
 - **Metaphor discipline:** Botanical forms (specimens, lineages, gardens, wilting) illustrate real cryptographic state transitions; the underlying primitives (`AES-256-GCM`, `HKDF-SHA384`, `ML-KEM-1024`, `ML-DSA-87`, `PBKDF2-HMAC-SHA384`) are always named plainly.
-- **Offline operational policy:** All styling, iconography, typography, pollination transports (`pollinate.html`), progress bars, cryptoperiod meters, and topology SVGs (`garden.html`, `bouquet.html`) work 100% offline with zero external CDNs. Optional decorative ASCII flower animations in `site/flowers/` load PixiJS from jsDelivr when online and are not required for offline operation.
+- **Offline operational policy:** All styling, iconography, typography, pollination transports (`setup/pair.html`), progress bars, cryptoperiod meters, and topology SVGs (`garden.html`, `bouquet.html`) work 100% offline with zero external CDNs. Optional decorative ASCII flower animations in `site/flowers/` load PixiJS from jsDelivr when online and are not required for offline operation.
 - **House style:** Zero em dashes across all user-facing copy on `site/`. Use colons, parentheses, or short sentences instead.
 
 ## 2. Color System (Archival Obsidian & Botanical Mineral)
@@ -46,7 +46,7 @@ Never set long-form reading paragraphs in raw monospace. Separate editorial read
 
 - **Botanical-Lattice Crest (`favicon.svg` + inline SVG):** A six-petal botanical rosette inscribed inside a hexagonal post-quantum lattice frame with a central vertical key axis. Rendered in `1.25px` vector strokes in `--gold` and `--leaf`.
 - **Specimen Framing:** Key cards and schematics use crisp `2px`–`6px` architectural corners (not puffy `16px` consumer-app bubbles), hairline coordinate rails, and monospaced figure stamps (`FIG. 01 // ...`, `SPECIMEN // L6-L7`).
-- **Topology Map Standards (`site/garden.html`):**
+- **Topology Map Standards (`site/setup/garden.html`):**
   - Every node circle MUST be generously sized (`r >= 44` in a spacious `720x440` viewBox, scaling smoothly with node count) so the plot name, role kicker, and `eN · pct%` telemetry sit strictly inside the circle with clear radial margin.
   - Connecting edges terminate cleanly at the outer node perimeter (`r + 4`) so lines never cross through or collide with circle text.
   - Ring topologies arrange nodes in canonical sorted order matching `topologyEdges()` so perimeter links never form a crossed bowtie.
@@ -57,5 +57,5 @@ Never set long-form reading paragraphs in raw monospace. Separate editorial read
 - `site/brand.css`: Shared design tokens, typography triad, unified masthead navigation, architectural grid/specimen framing, buttons, code blocks, tooltips, and footer colophon.
 - `site/tooltips.js`: Zero-dependency progressive-enhancement helper for `.term[data-tip]` glossary tooltips (viewport-edge clamping, top-flip under sticky nav, and touch tap-to-open/dismiss; CSS `:hover`/`:focus` still works with zero JS).
 - `site/favicon.svg`: Vector botanical-lattice brand mark.
-- `site/index.html`, `site/bouquet.html`, `site/garden.html`, `site/pollinate.html`: All four pages load `brand.css` and share one cohesive masthead and visual grammar.
+- `site/index.html`, `site/bouquet.html`, `site/setup/garden.html`, `site/setup/pair.html`: All four pages load `brand.css` and share one cohesive masthead and visual grammar.
 - `site/llms.txt` and `site/SKILL.md`: Machine-readable agent discovery and skill instructions deployed alongside the HTML surfaces at `https://keyf1ower.netlify.app/`.

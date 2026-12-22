@@ -1,6 +1,7 @@
 // site-browser.mjs — Playwright headless browser verification for the KEYflower
-// site pages (index.html, agents.html, identity.html, files.html, garden.html,
-// bouquet.html, pollinate.html).
+// site pages (index.html, agents.html, identity.html, files.html, bouquet.html,
+// the setup portal under setup/, including its two tools setup/garden.html and
+// setup/pair.html, and the wiki).
 //
 // Verifies:
 //   1. Zero JS/console errors across all pages (ignoring offline CDN PixiJS).
@@ -8,17 +9,21 @@
 //   1b. Feature pages (agents/identity/files): release content lives on the page
 //      that owns it, quick-start tabs switch, glossary tooltips present.
 //   1c. Phone (390px): no page scrolls sideways and the masthead stays one row.
-//   3. garden.html Topology Map geometry: every node's text elements sit strictly
+//   3. setup/garden.html Topology Map geometry: every node's text elements sit strictly
 //      inside its circle disc (no text-circle collisions), no two plot circles
 //      overlap across ring/star/mesh topologies + newly planted plots, and
 //      interactive controls (tick, migrate, rotate alerts, plant, retire, #g=).
 //   4. bouquet.html mechanics explainer: Plant / Grow / Cross-pollinate, storage
 //      cryptoperiod slider + Rotate storage key, and #view= / #health= deep links.
-//   5. pollinate.html SDP-over-QR codec (single-frame + fountain fallback) and
+//   5. setup/pair.html SDP-over-QR codec (single-frame + fountain fallback) and
 //      live WebRTC "Show offer QR" canvas rendering.
 //   7. Wiki (site/wiki/, built by scripts/build-wiki.mjs): /wiki/ renders with
 //      the full manifest nav, every page resolves with zero errors, every
 //      marketing page links to it, and wiki pages pass the phone layout check.
+//   8. Setup portal (site/setup/, built by scripts/build-setup.mjs): every task
+//      resolves, Mark as done persists, the Tool policy builder writes a valid
+//      policy, the old pollinate.html / garden.html URLs 301 to the portal
+//      (the test server reads site/_redirects, like Netlify), phone layout.
 //
 // Run: npm run test:site (skips cleanly with exit 0 if playwright-core is absent).
 
@@ -30,6 +35,9 @@ import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { encodeSdpQr, createSdpQrDecoder, SDP_QR_PREFIX } from "../site/lib/sdp-qr.mjs";
 import { loadManifest, pagesOf } from "../scripts/build-wiki.mjs";
+import { loadManifest as loadSetupManifest, tasksOf, taskFile } from "../scripts/build-setup.mjs";
+import { readFileSync } from "node:fs";
+import { buildGardenViewerUrl } from "../site/flowers/lib/garden-view.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SITE = join(HERE, "..", "site");
@@ -103,8 +111,19 @@ const MIME = {
   ".svg": "image/svg+xml",
   ".md": "text/markdown; charset=utf-8",
 };
+// Netlify-style redirects from site/_redirects ("/from /to 301"), so the old
+// tool URLs are tested exactly as they will be served.
+const REDIRECTS = new Map(readFileSync(join(SITE, "_redirects"), "utf8").split("\n")
+  .map((l) => l.trim()).filter((l) => l && !l.startsWith("#"))
+  .map((l) => l.split(/\s+/)).map(([from, to, code]) => [from, { to, code: Number(code) || 301 }]));
 const server = createServer((req, res) => {
   const url = decodeURIComponent(req.url.split("?")[0]);
+  const redirect = REDIRECTS.get(url);
+  if (redirect && redirect.code >= 300 && redirect.code < 400) {
+    res.writeHead(redirect.code, { location: redirect.to });
+    res.end();
+    return;
+  }
   const file = join(SITE, url.endsWith("/") ? `${url}index.html` : url);
   readFile(file, (err, buf) => {
     if (err) { res.writeHead(404); res.end("not found"); return; }
@@ -235,7 +254,7 @@ try {
   console.log("\n1c. Phone layout (390px): no sideways scroll, one-row masthead");
   {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    for (const file of ["index.html", "agents.html", "identity.html", "files.html", "bouquet.html", "garden.html", "pollinate.html", "agent-gateway.html", "agent-wallet.html", "wiki/index.html", "wiki/wire-format.html"]) {
+    for (const file of ["index.html", "agents.html", "identity.html", "files.html", "bouquet.html", "setup/garden.html", "setup/pair.html", "agent-gateway.html", "agent-wallet.html", "wiki/index.html", "wiki/wire-format.html", "setup/index.html", "setup/tool-policy.html", "setup/connect-agents.html"]) {
       const page = await ctx.newPage();
       await page.route(/cdn\.jsdelivr\.net/, (r) => r.abort());
       await page.goto(`http://localhost:${PORT}/${file}`, { waitUntil: "domcontentloaded" });
@@ -263,10 +282,10 @@ try {
     await ctx.close();
   }
 
-  // --- 2. garden.html + Topology Map geometry assertions ---------------------
-  console.log("\n2. site/garden.html & Topology Map geometry");
+  // --- 2. setup/garden.html + Topology Map geometry assertions ---------------
+  console.log("\n2. site/setup/garden.html & Topology Map geometry");
   {
-    const { page, errors } = await openCleanPage("garden.html");
+    const { page, errors } = await openCleanPage("setup/garden.html");
 
     const assertTopoGeometry = async (label) => {
       const geom = await page.evaluate(() => {
@@ -359,7 +378,7 @@ try {
     // Verify #g= deep link reload preserves garden state
     const hashUrl = page.url();
     check("garden.html syncs public #g= hash", hashUrl.includes("#g="));
-    const { page: page2, errors: err2 } = await openCleanPage(`garden.html${hashUrl.slice(hashUrl.indexOf("#"))}`);
+    const { page: page2, errors: err2 } = await openCleanPage(`setup/garden.html${hashUrl.slice(hashUrl.indexOf("#"))}`);
     const reloadedPlots = await page2.locator(".plot-card").count();
     check("garden.html #g= hash restores 5 plots cleanly", reloadedPlots === 5 && err2.length === 0, `plots=${reloadedPlots}`);
     await page2.close();
@@ -409,15 +428,15 @@ try {
     await page.close();
   }
 
-  // --- 4. pollinate.html (UI + WebRTC Show Offer QR) -------------------------
-  console.log("\n4. site/pollinate.html & SDP-over-QR UI");
+  // --- 4. setup/pair.html (UI + WebRTC Show Offer QR) ------------------------
+  console.log("\n4. site/setup/pair.html (pairing tool) & SDP-over-QR UI");
   {
     const home = "/tmp/kf-site-browser-home";
     const env = { ...process.env, KEYFLOWER_HOME: home, KEYFLOWER_PASSPHRASE: "site-browser" };
     execFileSync("node", [join(HERE, "..", "cli.mjs"), "plant", "--label", "site", "--force"], { env });
     const grain = execFileSync("node", [join(HERE, "..", "cli.mjs"), "pollen", "-o", "-"], { env }).toString().trim();
 
-    const { page, errors } = await openCleanPage("pollinate.html");
+    const { page, errors } = await openCleanPage("setup/pair.html");
     const pTips = await page.evaluate(() => ({
       hasEmDash: document.body.innerText.includes("\u2014") || [...document.querySelectorAll(".term[data-tip]")].some((el) => (el.getAttribute("data-tip") || "").includes("\u2014")),
       count: document.querySelectorAll(".term[data-tip]").length,
@@ -528,11 +547,12 @@ try {
     await stub.close();
 
     const missingDocs = [];
-    for (const file of ["index.html", "agents.html", "identity.html", "files.html", "bouquet.html", "garden.html", "pollinate.html", "agent-gateway.html", "agent-wallet.html"]) {
+    for (const file of ["index.html", "agents.html", "identity.html", "files.html", "bouquet.html", "setup/garden.html", "setup/pair.html", "agent-gateway.html", "agent-wallet.html"]) {
       const html = await (await fetch(`http://localhost:${PORT}/${file}`)).text();
       const nav = html.match(/<div class="kf-links">[\s\S]*?<\/div>/)?.[0] || "";
       const foot = html.match(/<footer class="kf-foot">[\s\S]*?<\/footer>/)?.[0] || "";
-      if (!nav.includes('href="wiki/index.html">Docs<') || !foot.includes('href="wiki/index.html">Docs<')) missingDocs.push(file);
+      const docs = file.startsWith("setup/") ? 'href="../wiki/index.html">Docs<' : 'href="wiki/index.html">Docs<';
+      if (!nav.includes(docs) || !foot.includes(docs)) missingDocs.push(file);
     }
     check("every marketing page links Docs in its masthead and footer", missingDocs.length === 0, missingDocs.join(", "));
 
@@ -552,6 +572,140 @@ try {
     await ph.click(".wiki-menu summary");
     const opened = await ph.evaluate(() => document.querySelector(".wiki-menu").open && document.querySelectorAll(".wiki-menu .wiki-nav a").length);
     check("on a phone the side nav folds into a tap-to-open Wiki menu", !m.side && m.menu && opened === pages.length, JSON.stringify({ ...m, opened }));
+    await ctx.close();
+  }
+
+  // --- 8. setup portal (site/setup/) ---------------------------------------
+  console.log("\n8. site/setup/ (setup portal)");
+  {
+    const tasks = tasksOf(loadSetupManifest());
+    const guides = tasks.filter((t) => t.kind === "guide");
+    const counted = guides.filter((t) => t.n > 0).length;
+    const { page, errors } = await openCleanPage("setup/");
+    const home = await page.evaluate(() => ({
+      title: document.title,
+      h1: document.querySelector("h1")?.textContent.trim(),
+      rail: [...document.querySelectorAll(".setup-rail .setup-tasks a")].map((a) => a.getAttribute("href")),
+      railVisible: !!document.querySelector(".setup-rail")?.getClientRects().length,
+      current: document.querySelector('nav.kf-nav .kf-links a[aria-current="page"]')?.textContent.trim() || null,
+      progress: document.querySelector(".setup-rail [data-setup-progress]")?.textContent.trim(),
+      mapLinks: document.querySelectorAll(".setup-map a").length,
+      hasEmDash: document.body.innerText.includes("\u2014"),
+    }));
+    check("/setup/ serves the portal home with zero page/console errors", errors.length === 0, errors.join("; "));
+    check("portal home renders its title and heading", home.title === "KEYflower setup" && home.h1 === "Setup portal", JSON.stringify([home.title, home.h1]));
+    check(`portal task rail lists every manifest task (${tasks.length}) in order`, JSON.stringify(home.rail) === JSON.stringify(tasks.map(taskFile)) && home.railVisible, JSON.stringify(home.rail));
+    check("portal masthead marks Set up as current", home.current === "Set up", `current=${home.current}`);
+    check(`portal progress starts at 0 of ${counted}`, home.progress === `0 of ${counted} done`, home.progress);
+    check("portal home maps every task except itself", home.mapLinks === tasks.length - 1, `links=${home.mapLinks}`);
+    check("portal home has zero em dashes", !home.hasEmDash);
+    await page.close();
+
+    const bad = [];
+    for (const t of guides) {
+      const r = await fetch(`http://localhost:${PORT}/setup/${taskFile(t)}`);
+      const html = await r.text();
+      if (r.status !== 200 || !html.includes(`data-setup-task="${t.slug}"`) || html.includes("\u2014")) bad.push(`${t.slug}:${r.status}`);
+    }
+    check(`every portal guide resolves (HTTP 200, right task, no em dash) (${guides.length})`, bad.length === 0, bad.join(", "));
+    const pageErrs = [];
+    for (const t of guides) {
+      const { page: g, errors: e } = await openCleanPage(`setup/${taskFile(t)}`);
+      if (e.length) pageErrs.push(`${t.slug}: ${e.join("; ")}`);
+      await g.close();
+    }
+    check("every portal guide loads with zero page/console errors", pageErrs.length === 0, pageErrs.join(" | "));
+
+    const missingSetup = [];
+    for (const file of ["index.html", "agents.html", "identity.html", "files.html", "bouquet.html", "agent-gateway.html", "agent-wallet.html", "wiki/index.html"]) {
+      const html = await (await fetch(`http://localhost:${PORT}/${file}`)).text();
+      const nav = html.match(/<div class="kf-links">[\s\S]*?<\/div>/)?.[0] || "";
+      const want = file.startsWith("wiki/") ? 'href="../setup/index.html">Set up<' : 'href="setup/index.html">Set up<';
+      if (!nav.includes(want)) missingSetup.push(file);
+    }
+    check("every marketing page and the wiki link Set up in the masthead", missingSetup.length === 0, missingSetup.join(", "));
+
+    // Mark as done persists in localStorage and updates the progress count.
+    const { page: g, errors: gErr } = await openCleanPage("setup/install.html");
+    await g.click(".setup-done");
+    const after = await g.evaluate(() => ({
+      pressed: document.querySelector(".setup-done").getAttribute("aria-pressed"),
+      progress: document.querySelector(".setup-rail [data-setup-progress]").textContent.trim(),
+      ticked: document.querySelector('.setup-rail li[data-task="install"]').getAttribute("data-done"),
+    }));
+    check("Mark as done ticks the task and counts it", after.pressed === "true" && after.progress === `1 of ${counted} done` && after.ticked === "true", JSON.stringify(after));
+    await g.click(".setup-next");
+    await g.waitForLoadState("domcontentloaded");
+    const kept = await g.evaluate(() => document.querySelector(".setup-rail [data-setup-progress]").textContent.trim());
+    check("Next goes to the next task and progress survives the page change", g.url().endsWith("/setup/first-key.html") && kept === `1 of ${counted} done`, `${g.url()} ${kept}`);
+    check("portal task pages had zero JS/console errors", gErr.length === 0, gErr.join("; "));
+    await g.close();
+
+    // Tool policy builder: the form writes a valid, deny-by-default policy.
+    const { page: pb, errors: pbErr } = await openCleanPage("setup/tool-policy.html");
+    const fp = "e4fe 68ec b59c 38ae 0a77 6c1b 5f40 a400";
+    await pb.fill('[data-peer] input[name="fingerprint"]', "not-hex");
+    const badState = await pb.evaluate(() => ({
+      bad: document.querySelectorAll(".policy-notes li.bad").length,
+      dl: document.querySelector("[data-policy-download]").disabled,
+    }));
+    check("policy builder flags a bad fingerprint and disables download", badState.bad === 1 && badState.dl, JSON.stringify(badState));
+    await pb.fill('[data-peer] input[name="fingerprint"]', fp);
+    await pb.fill('[data-peer] input[name="label"]', "alice");
+    await pb.fill('[data-peer] input[name="tools"]', "search_*, add");
+    await pb.fill('[data-peer] input[name="denyTools"]', "search_admin");
+    const built = await pb.evaluate(() => ({
+      json: document.querySelector("#policy-out pre").textContent,
+      dl: document.querySelector("[data-policy-download]").disabled,
+      notes: document.querySelectorAll(".policy-notes li").length,
+    }));
+    let doc = null;
+    try { doc = JSON.parse(built.json); } catch {}
+    const rule = doc?.peers?.["e4fe68ecb59c38ae0a776c1b5f40a400"];
+    check("policy builder writes v1 deny-by-default JSON keyed by the compact fingerprint",
+      doc?.v === 1 && doc?.default === "deny" && Object.keys(doc.peers).length === 1 && !!rule, built.json);
+    check("policy builder adds the handshake + tools methods like kf garden policy grant",
+      JSON.stringify(rule?.methods) === JSON.stringify(["initialize", "notifications/initialized", "ping", "tools/list", "tools/call"])
+      && JSON.stringify(rule?.tools) === '["search_*","add"]' && JSON.stringify(rule?.denyTools) === '["search_admin"]' && rule?.label === "alice", JSON.stringify(rule));
+    check("policy builder enables download once the policy is valid", !built.dl && built.notes === 0, JSON.stringify(built));
+    await pb.click("[data-add-peer]");
+    const two = await pb.evaluate(() => document.querySelectorAll("[data-peer]").length);
+    check("policy builder adds a second peer card", two === 2, `peers=${two}`);
+    check("policy builder page had zero JS/console errors", pbErr.length === 0, pbErr.join("; "));
+    await pb.close();
+
+    // Old tool URLs: a 301 to the portal, keeping the #g= fragment.
+    const r1 = await fetch(`http://localhost:${PORT}/pollinate.html`, { redirect: "manual" });
+    const r2 = await fetch(`http://localhost:${PORT}/garden.html`, { redirect: "manual" });
+    check("old /pollinate.html answers 301 to /setup/pair.html", r1.status === 301 && r1.headers.get("location") === "/setup/pair.html", `${r1.status} ${r1.headers.get("location")}`);
+    check("old /garden.html answers 301 to /setup/garden.html", r2.status === 301 && r2.headers.get("location") === "/setup/garden.html", `${r2.status} ${r2.headers.get("location")}`);
+    const sampleUrl = buildGardenViewerUrl({
+      name: "ops", topology: "star", hub: "hub",
+      plots: [
+        { name: "hub", tenant: "core", epoch: 1, view: "00112233445566778899aabbccddeeff", health: 0.9 },
+        { name: "acme", tenant: "acme", epoch: 2, view: "ffeeddccbbaa99887766554433221100", health: 0.4 },
+      ],
+      edges: [{ a: "hub", b: "acme", mode: "local" }],
+    });
+    check("kf garden view links point at the portal (setup/garden.html#g=)", sampleUrl.startsWith("setup/garden.html#g="), sampleUrl.slice(0, 30));
+    const hash = sampleUrl.slice(sampleUrl.indexOf("#"));
+    const { page: old, errors: oldErr } = await openCleanPage(`garden.html${hash}`);
+    const landed = await old.evaluate(() => ({ path: location.pathname, hash: location.hash.slice(0, 3) }));
+    const oldPlots = await old.locator(".plot-card").count();
+    check("an old garden.html#g= link lands on setup/garden.html with its garden", landed.path === "/setup/garden.html" && landed.hash === "#g=" && oldPlots === 2 && oldErr.length === 0, JSON.stringify({ ...landed, oldPlots }) + oldErr.join("; "));
+    await old.close();
+
+    // Phone: the task rail folds into a tap-to-open menu.
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const ph = await ctx.newPage();
+    await ph.goto(`http://localhost:${PORT}/setup/connect-agents.html`, { waitUntil: "domcontentloaded" });
+    const m = await ph.evaluate(() => ({
+      rail: !!document.querySelector(".setup-rail")?.getClientRects().length,
+      menu: !!document.querySelector(".setup-menu")?.getClientRects().length,
+    }));
+    await ph.click(".setup-menu summary");
+    const opened = await ph.evaluate(() => document.querySelector(".setup-menu").open && document.querySelectorAll(".setup-menu .setup-tasks a").length);
+    check("on a phone the task rail folds into a tap-to-open menu", !m.rail && m.menu && opened === tasks.length, JSON.stringify({ ...m, opened }));
     await ctx.close();
   }
 } finally {

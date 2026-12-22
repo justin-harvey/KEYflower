@@ -67,7 +67,7 @@ in about 433 ms with zero failures on the surviving plots. Numbers are on
 
 `kf garden view --json` prints a strictly public description of a garden:
 each plot's 16-byte view tag, its storage key health, and the topology labels.
-No key bits are in it. The [garden view](../../site/garden.html) renders that
+No key bits are in it. The [garden view](../../site/setup/garden.html) renders that
 description as a map with live health bars, entirely offline (decorative
 flower animations load PixiJS only when online). See [Key health](key-health.md).
 
@@ -79,7 +79,7 @@ The commands, in order: `kf garden init` (name and topology),
 `--garden DIR --plot A --peer B` (attach channels), `kf garden live` (run it
 all in memory with coordinated ticks and migrations), and `kf garden retire`.
 A step-by-step guide will live in the setup portal; until then the full
-command list is on the [garden view](../../site/garden.html) and in the
+command list is on the [garden view](../../site/setup/garden.html) and in the
 [CLI reference](cli.md).
 
 ## Where next
@@ -88,4 +88,4 @@ command list is on the [garden view](../../site/garden.html) and in the
   and [Encrypted chat & the ratchet](encrypted-chat.md).
 - **How revocation works across machines:** [Identity](identity.md).
 - **Try it:** plant plots and switch between ring, star and mesh on the
-  [garden view](../../site/garden.html).
+  [garden view](../../site/setup/garden.html).

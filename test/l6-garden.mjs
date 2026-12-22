@@ -11,7 +11,7 @@
 //      `rotate`, `retire --scrub`, `live` (file-drop ring migration, `--repl`
 //      multi-plot commands, `SIGTERM` clean wipe), and air-gapped external peer
 //      linking (`kf garden link --peer --expect` <-> `kf live`).
-//   4. Site `site/garden.html` multi-flower viewer integrity (zero em dashes,
+//   4. Site `site/setup/garden.html` multi-flower viewer integrity (zero em dashes,
 //      balanced tags, valid inline scripts, cross-links from index & bouquet).
 
 import { spawn, spawnSync } from "node:child_process";
@@ -121,7 +121,7 @@ section("1. Shared garden-view.mjs topology math & public viewer URL codec");
     edges: [{ a: "hub", b: "spoke-1", mode: "local" }],
   };
   const url = buildGardenViewerUrl(sample);
-  check(url.startsWith("garden.html#g="), "buildGardenViewerUrl emits garden.html#g=...");
+  check(url.startsWith("setup/garden.html#g="), "buildGardenViewerUrl emits setup/garden.html#g=...");
   const dec = decodeGardenHash(url.split("#")[1]);
   check(dec.name === "ops-garden" && dec.topology === "star" && dec.hub === "hub",
     "decodeGardenHash preserves name, topology, and hub");
@@ -242,8 +242,8 @@ try {
   r = kfSync(["garden", "view", "--json", "--dir", gdir], noPassEnv);
   let viewObj = null;
   try { viewObj = JSON.parse(r.stdout); } catch {}
-  check(r.status === 0 && viewObj && typeof viewObj.viewerUrl === "string" && viewObj.viewerUrl.startsWith("garden.html#g="),
-    "kf garden view --json emits strictly public descriptor and garden.html#g= viewerUrl");
+  check(r.status === 0 && viewObj && typeof viewObj.viewerUrl === "string" && viewObj.viewerUrl.startsWith("setup/garden.html#g="),
+    "kf garden view --json emits strictly public descriptor and setup/garden.html#g= viewerUrl");
   const decodedFromCli = decodeGardenHash(viewObj.viewerUrl.split("#")[1]);
   check(decodedFromCli.plots.length === 3 && decodedFromCli.edges.length === 3,
     "CLI viewerUrl decodes back to all 3 plots and 3 edges");
@@ -385,31 +385,31 @@ try {
 }
 
 // ---------------------------------------------------------------------------
-// 5. Site `site/garden.html` multi-flower viewer integrity & house style
+// 5. Site `site/setup/garden.html` multi-flower viewer integrity & house style
 // ---------------------------------------------------------------------------
-section("5. Site multi-flower garden viewer (`site/garden.html`) integrity & style");
+section("5. Site multi-flower garden viewer (`site/setup/garden.html`) integrity & style");
 {
-  const gardenHtml = readFileSync(join(ROOT, "site", "garden.html"), "utf8");
+  const gardenHtml = readFileSync(join(ROOT, "site", "setup", "garden.html"), "utf8");
   const indexHtml = readFileSync(join(ROOT, "site", "index.html"), "utf8");
   const bouquetHtml = readFileSync(join(ROOT, "site", "bouquet.html"), "utf8");
 
   const hasEmDash = (s) => /\u2014|&mdash;|&#8212;/i.test(s);
-  check(!hasEmDash(gardenHtml), "site/garden.html contains zero em dashes");
+  check(!hasEmDash(gardenHtml), "site/setup/garden.html contains zero em dashes");
   check(!hasEmDash(indexHtml), "site/index.html contains zero em dashes");
   check(!hasEmDash(bouquetHtml), "site/bouquet.html contains zero em dashes");
 
   const openScripts = (gardenHtml.match(/<script\b[^>]*>/gi) || []).length;
   const closeScripts = (gardenHtml.match(/<\/script>/gi) || []).length;
-  check(openScripts === closeScripts && openScripts >= 2, `site/garden.html has balanced <script> tags (${openScripts}/${closeScripts})`);
+  check(openScripts === closeScripts && openScripts >= 2, `site/setup/garden.html has balanced <script> tags (${openScripts}/${closeScripts})`);
 
   check(/flowers\/lib\/garden-view\.mjs/.test(gardenHtml) && /flowers\/lib\/phenotype\.mjs/.test(gardenHtml),
-    "site/garden.html imports shared garden-view.mjs and phenotype.mjs");
+    "site/setup/garden.html imports shared garden-view.mjs and phenotype.mjs");
   check(/flowers\/bundle\.html/.test(gardenHtml) && /postMessage/.test(gardenHtml),
-    "site/garden.html embeds bundle.html iframes and sends postMessage live updates");
-  check(/garden\.html/.test(indexHtml), "site/index.html links to garden.html");
-  check(/garden\.html/.test(bouquetHtml), "site/bouquet.html links to garden.html");
+    "site/setup/garden.html embeds bundle.html iframes and sends postMessage live updates");
+  check(/setup\/garden\.html/.test(indexHtml), "site/index.html links to setup/garden.html");
+  check(/setup\/garden\.html/.test(bouquetHtml), "site/bouquet.html links to setup/garden.html");
 
-  // Syntax-check every inline <script> block in site/garden.html using Node --check
+  // Syntax-check every inline <script> block in site/setup/garden.html using Node --check
   const scripts = [...gardenHtml.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
   const tmpDir = mkdtempSync(join(tmpdir(), "kf-l6-html-"));
   try {
@@ -424,7 +424,7 @@ section("5. Site multi-flower garden viewer (`site/garden.html`) integrity & sty
         process.stderr.write(chk.stderr || "");
       }
     });
-    check(allValid && scripts.length >= 2, "all inline <script> blocks in site/garden.html pass node --check");
+    check(allValid && scripts.length >= 2, "all inline <script> blocks in site/setup/garden.html pass node --check");
   } finally {
     rmSync(tmpDir, { recursive: true, force: true });
   }

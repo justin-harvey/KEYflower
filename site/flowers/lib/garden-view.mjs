@@ -2,7 +2,7 @@
 //
 // Zero DOM, zero PIXI, zero node:crypto dependencies so the exact same topology
 // math and public viewer-link codec run in both Node (garden.mjs / cli.mjs /
-// tests) and the browser (site/garden.html).
+// tests) and the browser (site/setup/garden.html).
 //
 // Security note: descriptors encoded here contain strictly PUBLIC visual and
 // structural metadata (plot names, tenant/task labels, public 16-byte view()
@@ -227,5 +227,5 @@ export function decodeGardenHash(tokenOrHash) {
 }
 
 export function buildGardenViewerUrl(descriptor) {
-  return `garden.html#g=${encodeGardenHash(descriptor)}`;
+  return `setup/garden.html#g=${encodeGardenHash(descriptor)}`;
 }

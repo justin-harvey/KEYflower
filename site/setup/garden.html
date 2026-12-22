@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>KEYflower: Multi-Flower Garden &amp; Topology View (L6-L7)</title>
 <meta name="description" content="Visualize and orchestrate a multi-flower KEYflower garden: per-tenant and per-task plots, ring/star/mesh post-quantum migration topologies, live epoch ticks, and cryptoperiod wilting alerts." />
-<link rel="icon" type="image/svg+xml" href="favicon.svg" />
-<link rel="stylesheet" href="brand.css" />
-<script src="tooltips.js" defer></script>
+<link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+<link rel="stylesheet" href="../brand.css" />
+<script src="../tooltips.js" defer></script>
 <style>
   /* ---------- Garden Instrument Controls Bar ---------- */
   .garden-toolbar {
@@ -564,7 +564,7 @@
 
 <nav class="kf-nav" aria-label="Primary navigation">
   <div class="kf-nav-inner">
-    <a class="kf-brand" href="index.html">
+    <a class="kf-brand" href="../index.html">
       <svg class="kf-crest" viewBox="0 0 64 64" fill="none" aria-hidden="true">
         <polygon points="32,5 55.4,18.5 55.4,45.5 32,59 8.6,45.5 8.6,18.5" stroke="#e7be4d" stroke-opacity="0.7" stroke-width="2"/>
         <path d="M32 13 C36.5 19.5 36.5 26 32 32 C27.5 26 27.5 19.5 32 13 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
@@ -580,14 +580,13 @@
       <span class="kf-brand-sub">Garden</span>
     </a>
     <div class="kf-links">
-      <a href="index.html">Overview</a>
-      <a href="agents.html">Agents</a>
-      <a href="identity.html">Identity</a>
-      <a href="files.html">Files</a>
-      <a href="bouquet.html">Mechanics</a>
-      <a href="garden.html" aria-current="page">Garden</a>
-      <a href="pollinate.html">Pollinate</a>
-      <a href="wiki/index.html">Docs</a>
+      <a href="../index.html">Overview</a>
+      <a href="../agents.html">Agents</a>
+      <a href="../identity.html">Identity</a>
+      <a href="../files.html">Files</a>
+      <a href="../bouquet.html">Mechanics</a>
+      <a href="index.html" aria-current="page">Set up</a>
+      <a href="../wiki/index.html">Docs</a>
       <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
       <a href="https://www.npmjs.com/package/keyflower">npm</a>
     </div>
@@ -735,24 +734,24 @@
   <div class="foot-inner">
     <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · L6-L7 multi-flower gardens</span>
     <span>·</span>
-    <a href="index.html">Overview</a>
-    <a href="bouquet.html">Mechanics</a>
-    <a href="pollinate.html">Pollinate</a>
-    <a href="wiki/index.html">Docs</a>
-    <a href="llms.txt">llms.txt</a>
-    <a href="SKILL.md">SKILL.md</a>
-    <a href="BRAND-GUIDE.md">Brand Guide</a>
+    <a href="../index.html">Overview</a>
+    <a href="../bouquet.html">Mechanics</a>
+    <a href="pair.html">Pair devices</a>
+    <a href="../wiki/index.html">Docs</a>
+    <a href="../llms.txt">llms.txt</a>
+    <a href="../SKILL.md">SKILL.md</a>
+    <a href="../BRAND-GUIDE.md">Brand Guide</a>
     <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
     <a href="https://www.npmjs.com/package/keyflower">npm</a>
   </div>
 </footer>
 
 <script type="module">
-  import { phenotypeFromTag, wiltingMetrics, clampHealth } from "./flowers/lib/phenotype.mjs";
+  import { phenotypeFromTag, wiltingMetrics, clampHealth } from "../flowers/lib/phenotype.mjs";
   import {
     TOPOLOGIES, validatePlotName, topologyEdges,
     normalizeGardenView, encodeGardenHash, decodeGardenHash,
-  } from "./flowers/lib/garden-view.mjs";
+  } from "../flowers/lib/garden-view.mjs";
 
   const CRYPTOPERIOD_DAYS = 365;
   const subtle = window.crypto && window.crypto.subtle;
@@ -1144,7 +1143,7 @@
     const link = card.querySelector("[data-role='explainer-link']");
     if (link) {
       const hStr = wilt.health.toFixed(3).replace(/\.?0+$/, (s) => (s.startsWith(".") ? "" : s));
-      link.href = `bouquet.html#view=${encodeURIComponent(plot.view)}&epoch=${plot.epoch}&health=${hStr}`;
+      link.href = `../bouquet.html#view=${encodeURIComponent(plot.view)}&epoch=${plot.epoch}&health=${hStr}`;
     }
 
     const iframe = iframeByPlot.get(plot.name);
@@ -1166,8 +1165,8 @@
       const pheno = phenotypeFromTag(plot.view || plot.name);
       const ageDays = Math.round((1 - wilt.health) * CRYPTOPERIOD_DAYS);
       const hStr = wilt.health.toFixed(3).replace(/\.?0+$/, (s) => (s.startsWith(".") ? "" : s));
-      const bundleSrc = `flowers/bundle.html?view=${encodeURIComponent(plot.view || plot.name)}&health=${hStr}&epoch=${plot.epoch}`;
-      const explainerHref = `bouquet.html#view=${encodeURIComponent(plot.view || plot.name)}&epoch=${plot.epoch}&health=${hStr}`;
+      const bundleSrc = `../flowers/bundle.html?view=${encodeURIComponent(plot.view || plot.name)}&health=${hStr}&epoch=${plot.epoch}`;
+      const explainerHref = `../bouquet.html#view=${encodeURIComponent(plot.view || plot.name)}&epoch=${plot.epoch}&health=${hStr}`;
 
       const card = document.createElement("article");
       card.className = `plot-card${highlightedPlot === plot.name ? " highlight" : ""}`;

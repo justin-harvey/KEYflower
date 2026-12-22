@@ -2,7 +2,7 @@
 //
 // The QR skins are one-directional and can be driven with a fake camera, but a
 // datachannel needs two live peers. So this opens TWO pages in one Chromium, plants
-// a grain in each, and drives the real serverless handshake in site/pollinate.html:
+// a grain in each, and drives the real serverless handshake in site/setup/pair.html:
 // page A creates an offer → the blob is carried to page B (here, by the test — in
 // life, by copy/paste or a QR) → B creates an answer → carried back → A connects.
 // Then it asserts BOTH sides received the other's grain byte-identically and the
@@ -54,7 +54,7 @@ console.log(`webrtc-lan: A fp ${fpA}\nwebrtc-lan: B fp ${fpB}`);
 // --- static server for site/ ------------------------------------------------
 const MIME = { ".html": "text/html", ".mjs": "text/javascript", ".js": "text/javascript", ".css": "text/css", ".json": "application/json" };
 const server = createServer((req, res) => {
-  const file = join(SITE, req.url.split("?")[0] === "/" ? "pollinate.html" : req.url.split("?")[0]);
+  const file = join(SITE, req.url.split("?")[0] === "/" ? "setup/pair.html" : req.url.split("?")[0]);
   readFile(file, (err, buf) => {
     if (err) { res.writeHead(404); res.end("no"); return; }
     res.writeHead(200, { "content-type": MIME[extname(file)] || "application/octet-stream" });
@@ -76,11 +76,11 @@ const browser = await chromium.launch({
   args: ["--disable-features=WebRtcHideLocalIpsWithMdns"],
 });
 
-// open one pollinate.html page, switch to WebRTC, load `grain` into #mine.
+// open one setup/pair.html page, switch to WebRTC, load `grain` into #mine.
 async function openPage(grain) {
   const page = await browser.newContext().then((c) => c.newPage());
   page.on("console", (m) => { if (m.type() === "error") console.error("  [page error]", m.text()); });
-  await page.goto(`http://localhost:${PORT}/pollinate.html`);
+  await page.goto(`http://localhost:${PORT}/setup/pair.html`);
   await page.click("#tab-webrtc");
   await page.fill("#mine", grain);
   return page;

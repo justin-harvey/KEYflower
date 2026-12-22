@@ -208,4 +208,4 @@ public output and reveals nothing about any key.
 - **How the pieces fit:** [Architecture](architecture.md).
 - **Try it:** plant, grow and cross-pollinate on the
   [mechanics page](../../site/bouquet.html), or exchange real pollen between
-  two devices on the [pollination demo](../../site/pollinate.html).
+  two devices on the [pollination demo](../../site/setup/pair.html).

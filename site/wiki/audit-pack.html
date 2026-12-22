@@ -37,8 +37,7 @@
         <a href="../identity.html">Identity</a>
         <a href="../files.html">Files</a>
         <a href="../bouquet.html">Mechanics</a>
-        <a href="../garden.html">Garden</a>
-        <a href="../pollinate.html">Pollinate</a>
+        <a href="../setup/index.html">Set up</a>
         <a href="index.html" aria-current="page">Docs</a>
         <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
         <a href="https://www.npmjs.com/package/keyflower">npm</a>
@@ -477,13 +476,13 @@ precisely because X25519 is not a CNSA 2.0 algorithm, so a pure CNSA 2.0
 deployment leaves it off; a deployment that wants belt-and-suspenders
 defense-in-depth during the transition turns it on.</p>
 <p>Previously deferred items that have since shipped: browser pollination
-transports over a shared LT fountain core (<code>site/pollinate.html</code>: animated QR,
+transports over a shared LT fountain core (<code>site/setup/pair.html</code>: animated QR,
 serverless WebRTC LAN, GGwave acoustic; plus <code>kf pollen --prekey</code>), per-chain
 skipped-key cache pruning (<code>MAX_SKIP_CHAINS = 4</code>, with zeroing on eviction) and
 reliable tunnel duplicate suppression + authenticated <code>rekey</code> past <code>MAX_SKIP</code>
 (<code>tunnel/reliable-frame.mjs</code>), and genome-driven deterministic rendering /
 cryptoperiod wilting (<code>viewTag()</code> domain-separated public tag, <code>phenotype.mjs</code>,
-<code>garden-view.mjs</code>, <code>site/bouquet.html</code>, <code>site/garden.html</code>; strictly public
+<code>garden-view.mjs</code>, <code>site/bouquet.html</code>, <code>site/setup/garden.html</code>; strictly public
 inputs, zero secret bits exposed).</p>
 <hr />
 <h3 id="8-signatures-and-identity-suite-v2-ml-dsa-87">8. Signatures and identity (suite v2, ML-DSA-87)<a class="anchor" href="#8-signatures-and-identity-suite-v2-ml-dsa-87" aria-label="Link to this section">#</a></h3>
@@ -637,7 +636,7 @@ cryptoperiod wilting alerts, and clean single-plot or whole-garden RAM wipes.</p
 <tr><td>Live MCP policy sync (L7)</td><td>`kf garden policy grant</td></tr>
 <tr><td>On-disk workspace</td><td>Directory mode <code>0700</code>. <code>garden.json</code> (<code>0600</code>) holds strictly PUBLIC metadata (names, tenant/task labels, <code>ownPassphrase</code> flag, policy pointer, identity fingerprints, public 16-byte <code>view()</code> tags, storage creation timestamps, and edge topology; zero secrets). Secrets live exclusively in <code>plots/&lt;name&gt;.flower</code>, <code>edges/*.link</code>, and <code>sessions/*.session</code>.</td></tr>
 <tr><td>RAM-only runtime</td><td><code>Garden</code> (<code>garden.mjs</code>) refuses <code>JSON.stringify</code> (<code>toJSON()</code> throws); <code>stop()</code> stops all migration timers, closes transports, and calls <code>LivingFlower.stop()</code> on every plot. <code>retirePlot(name)</code> / <code>kf garden retire &lt;name&gt; [--scrub]</code> stops and removes only the links touching <code>&lt;name&gt;</code>, advances its task epoch (<code>rotateTaskEpoch</code>), scrubs <code>.link</code> / <code>.session</code> files (and optionally <code>plots/&lt;name&gt;.flower</code>), and leaves sibling plots and unrelated edges running untouched.</td></tr>
-<tr><td>Public multi-flower viewer</td><td><code>site/flowers/lib/garden-view.mjs</code> + <code>site/garden.html</code> render only public <code>view()</code> tags, storage health ratios, and topology edges (<code>garden.html#g=...</code>); no keys or passphrases ever enter the browser.</td></tr>
+<tr><td>Public multi-flower viewer</td><td><code>site/flowers/lib/garden-view.mjs</code> + <code>site/setup/garden.html</code> render only public <code>view()</code> tags, storage health ratios, and topology edges (<code>setup/garden.html#g=...</code>); no keys or passphrases ever enter the browser.</td></tr>
 </tbody>
 </table></div>
 <p><strong>Honest limits.</strong> Even with per-plot passphrases, running multiple plots inside
@@ -969,8 +968,9 @@ Releases with each <code>keyflower-&lt;version&gt;.tgz</code> and <code>keyflowe
       <a href="../identity.html">Identity</a>
       <a href="../files.html">Files</a>
       <a href="../bouquet.html">Mechanics</a>
-      <a href="../garden.html">Garden</a>
-      <a href="../pollinate.html">Pollinate</a>
+      <a href="../setup/index.html">Set up</a>
+      <a href="../setup/garden.html">Garden view</a>
+      <a href="../setup/pair.html">Pair devices</a>
       <a href="index.html">Docs</a>
       <a href="../llms.txt">llms.txt</a>
       <a href="../SKILL.md">SKILL.md</a>

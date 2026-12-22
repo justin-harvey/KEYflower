@@ -430,7 +430,7 @@ console.log("\n8. W3: feature pages");
   check("TRANSPORTS.md no longer says a transport only has to move bytes", !/only has to move bytes/.test(src("site/lib/TRANSPORTS.md")));
   check("pairing page and marketing copy say both grains together are secret",
     /records \*\*both\*\* grains/.test(src("site/lib/TRANSPORTS.md")) && plainPage("pairing-transports").includes("Whoever holds both grains can derive the shared root")
-    && src("site/files.html").includes("Both grains") && src("site/pollinate.html").includes("records <b>both</b> grains"));
+    && src("site/files.html").includes("Both grains") && src("site/setup/pair.html").includes("records <b>both</b> grains"));
 }
 
 // ---------------------------------------------------------------------------
@@ -508,9 +508,11 @@ console.log("\n9. W4: reference pages");
   }
 
   // Done-when 2: the glossary has every tooltip term. Counted independently of
-  // the harvester: every data-tip on site/*.html, and each tooltip's word.
+  // the harvester: every data-tip on site/*.html and on the portal's two
+  // hand-written tools (W6 moved them to site/setup/), and each tooltip's word.
   {
-    const html = readdirSync(join(ROOT, "site")).filter((f) => f.endsWith(".html")).map((f) => src(`site/${f}`));
+    const html = readdirSync(join(ROOT, "site")).filter((f) => f.endsWith(".html")).map((f) => src(`site/${f}`))
+      .concat(["site/setup/pair.html", "site/setup/garden.html"].map(src));
     const total = html.reduce((n, h) => n + (h.match(/data-tip="/g) || []).length, 0);
     const tips = harvestTooltips(ROOT);
     check(`harvester finds every data-tip on the site (${tips.length} of ${total})`, tips.length === total && total >= 100);

@@ -51,7 +51,7 @@ rotate").
 | `kf live`, `:status` and tick events | Live epoch, view tag and storage health |
 | `kf garden status`, `kf garden view --json` | Every plot's view tag and health, plus alerts for keys that are due |
 | [Mechanics page](../../site/bouquet.html) | A storage-key age slider that wilts and revives the bouquet |
-| [Garden view](../../site/garden.html) | Health bars for every plot, fully offline |
+| [Garden view](../../site/setup/garden.html) | Health bars for every plot, fully offline |
 
 The `kf` commands unlock the flower to read its state; what they print is
 public. The two site pages need no passphrase at all: they render from the
@@ -76,4 +76,4 @@ needs `--force` and should come after resealing. In a garden,
 - **The keys being measured:** [Keys & files](keys-and-files.md).
 - **Epochs that advance on their own:** [Living keys](living-keys.md).
 - **Try it:** drag the age slider on the [mechanics page](../../site/bouquet.html),
-  or plant plots on the [garden view](../../site/garden.html).
+  or plant plots on the [garden view](../../site/setup/garden.html).

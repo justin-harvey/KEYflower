@@ -94,5 +94,5 @@ The wire formats these modules read and write are on
 - **What each key is for:** [Key roles](key-roles.md).
 - **What it does not protect:** [Security model & limits](security-model.md).
 - **Try it:** see the planes in action on the
-  [garden view](../../site/garden.html) (channels and identity across many
-  flowers) or the [pollination demo](../../site/pollinate.html) (bootstrap).
+  [garden view](../../site/setup/garden.html) (channels and identity across many
+  flowers) or the [pollination demo](../../site/setup/pair.html) (bootstrap).

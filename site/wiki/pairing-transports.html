@@ -37,8 +37,7 @@
         <a href="../identity.html">Identity</a>
         <a href="../files.html">Files</a>
         <a href="../bouquet.html">Mechanics</a>
-        <a href="../garden.html">Garden</a>
-        <a href="../pollinate.html">Pollinate</a>
+        <a href="../setup/index.html">Set up</a>
         <a href="index.html" aria-current="page">Docs</a>
         <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
         <a href="https://www.npmjs.com/package/keyflower">npm</a>
@@ -221,14 +220,14 @@ of them, so a dropped frame or a lost burst never stalls the transfer. All
 four work on iOS Safari. Bluetooth is not offered, because a browser can only
 be a Bluetooth client, so two browsers cannot pair with each other directly.</p>
 <h2 id="the-cli-side-and-the-browser-side">The CLI side and the browser side<a class="anchor" href="#the-cli-side-and-the-browser-side" aria-label="Link to this section">#</a></h2>
-<p>The keys never leave the CLI. The <a href="../pollinate.html">pollinate page</a>
+<p>The keys never leave the CLI. The <a href="../setup/pair.html">pollinate page</a>
 only moves bytes and shows fingerprints: it does no post-quantum crypto, and
 computes each grain's identity fingerprint with the browser's own WebCrypto so
 you can compare it with what your peer reads out. Every transport library is
 vendored into the page, so it works fully offline.</p>
 <div class="wiki-code" id="code-1"><button class="copy" type="button" data-copy-target="code-1">Copy</button><pre><code class="language-bash"># export your signed grain (0600: it carries secret material)
 kf pollen -o alice.pollen.json
-# move it by USB, or open pollinate.html for QR, LAN or sound,
+# move it by USB, or open the pairing tool (setup/pair.html) for QR, LAN or sound,
 # then confirm the fingerprint your peer reads to you
 kf pollinate --peer bob.pollen.json --expect &quot;&lt;bob fingerprint&gt;&quot;</code></pre></div>
 <p><code>--expect</code> also accepts a pinned <code>@alias</code> (scope <code>pollen</code>), and a revoked
@@ -240,7 +239,7 @@ how the grain is compressed, fountain-coded and carried by each one.</p>
 </div>
 <div class="wiki-source" data-source="site/lib/TRANSPORTS.md">
 <h2 id="pollination-transports-sitelib">Pollination transports (<code>site/lib/</code>)<a class="anchor" href="#pollination-transports-sitelib" aria-label="Link to this section">#</a></h2>
-<p>How a ~23 KB pollen grain crosses the gap between two devices on <code>pollinate.html</code>.
+<p>How a ~23 KB pollen grain crosses the gap between two devices on <code>setup/pair.html</code>.
 This is the architecture note; <code>VENDOR.md</code> is the provenance/shasum record for the
 third-party libraries the transports lean on.</p>
 <h3 id="the-one-idea">The one idea<a class="anchor" href="#the-one-idea" aria-label="Link to this section">#</a></h3>
@@ -381,7 +380,7 @@ LAN don't need that flag.</p>
 <a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a>.</li>
 <li><strong>Keeping two paired machines re-keyed:</strong> <a href="living-keys.html">Living keys</a>.</li>
 <li><strong>Pairing over the internet instead:</strong> <a href="relay.html">Relay</a>.</li>
-<li><strong>Try it:</strong> open the <a href="../pollinate.html">pollinate page</a> on two
+<li><strong>Try it:</strong> open the <a href="../setup/pair.html">pollinate page</a> on two
 devices.</li>
 </ul>
 </div>
@@ -402,8 +401,9 @@ devices.</li>
       <a href="../identity.html">Identity</a>
       <a href="../files.html">Files</a>
       <a href="../bouquet.html">Mechanics</a>
-      <a href="../garden.html">Garden</a>
-      <a href="../pollinate.html">Pollinate</a>
+      <a href="../setup/index.html">Set up</a>
+      <a href="../setup/garden.html">Garden view</a>
+      <a href="../setup/pair.html">Pair devices</a>
       <a href="index.html">Docs</a>
       <a href="../llms.txt">llms.txt</a>
       <a href="../SKILL.md">SKILL.md</a>

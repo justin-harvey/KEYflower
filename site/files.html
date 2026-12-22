@@ -37,8 +37,7 @@
         <a href="identity.html">Identity</a>
         <a href="files.html" aria-current="page">Files</a>
         <a href="bouquet.html">Mechanics</a>
-        <a href="garden.html">Garden</a>
-        <a href="pollinate.html">Pollinate</a>
+        <a href="setup/index.html">Set up</a>
         <a href="wiki/index.html">Docs</a>
         <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
         <a href="https://www.npmjs.com/package/keyflower">npm</a>
@@ -123,7 +122,7 @@
             You read the fingerprint aloud to confirm it, and the shared root is
             derived locally, with no key exchange on any network. Both grains
             together are secret, so keep the transfer private.</p>
-          <p class="cmd"><code>kf pollen</code> · <code>kf pollinate</code> · <a href="pollinate.html">pollinate in the browser</a></p>
+          <p class="cmd"><code>kf pollen</code> · <code>kf pollinate</code> · <a href="setup/pair.html">pollinate in the browser</a></p>
         </div>
         <div class="card" id="chat">
           <h3><span class="n">05</span>Self-healing encrypted chat</h3>
@@ -140,7 +139,7 @@
             tracks its storage key's 365-day
             <span class="term" tabindex="0" data-tip="The planned lifetime of a cryptographic key (365 days for KEYflower storage keys) before you should rotate to a fresh key and re-seal stored files.">cryptoperiod</span>,
             so age meters and topology maps render fully offline.</p>
-          <p class="cmd"><code>kf view</code> · <a href="bouquet.html">mechanics</a> · <a href="garden.html">garden view</a></p>
+          <p class="cmd"><code>kf view</code> · <a href="bouquet.html">mechanics</a> · <a href="setup/garden.html">garden view</a></p>
         </div>
       </div>
     </section>
@@ -180,7 +179,7 @@
 <pre><span class="c"># export your signed grain (0600: it carries secret material)</span>
 <span class="k">kf</span> pollen -o alice.pollen.json
 
-<span class="c"># move it by USB, or open pollinate.html for QR, LAN or sound,</span>
+<span class="c"># move it by USB, or open the pairing tool (setup/pair.html) for QR, LAN or sound,</span>
 <span class="c"># then confirm the fingerprint your peer reads to you</span>
 <span class="k">kf</span> pollinate --peer bob.pollen.json --expect "&lt;bob fingerprint&gt;"</pre>
       </div>
@@ -234,7 +233,7 @@
       <div class="related">
         <a href="agents.html"><b>AI agents &amp; MCP &rarr;</b><span>Encrypted, policy-gated tunnels between agents, even behind NAT.</span></a>
         <a href="identity.html"><b>Identity &rarr;</b><span>Sign releases, pin peers and revoke keys without a CA.</span></a>
-        <a href="pollinate.html"><b>Pollinate &rarr;</b><span>Swap pollen between two devices by paste, QR, LAN or sound.</span></a>
+        <a href="setup/pair.html"><b>Pollinate &rarr;</b><span>Swap pollen between two devices by paste, QR, LAN or sound.</span></a>
       </div>
     </section>
   </main>
@@ -247,8 +246,9 @@
       <a href="identity.html">Identity</a>
       <a href="files.html">Files</a>
       <a href="bouquet.html">Mechanics</a>
-      <a href="garden.html">Garden</a>
-      <a href="pollinate.html">Pollinate</a>
+      <a href="setup/index.html">Set up</a>
+      <a href="setup/garden.html">Garden view</a>
+      <a href="setup/pair.html">Pair devices</a>
       <a href="wiki/index.html">Docs</a>
       <a href="llms.txt">llms.txt</a>
       <a href="SKILL.md">SKILL.md</a>

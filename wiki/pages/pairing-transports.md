@@ -42,7 +42,7 @@ be a Bluetooth client, so two browsers cannot pair with each other directly.
 
 ## The CLI side and the browser side
 
-The keys never leave the CLI. The [pollinate page](../../site/pollinate.html)
+The keys never leave the CLI. The [pollinate page](../../site/setup/pair.html)
 only moves bytes and shows fingerprints: it does no post-quantum crypto, and
 computes each grain's identity fingerprint with the browser's own WebCrypto so
 you can compare it with what your peer reads out. Every transport library is
@@ -51,7 +51,7 @@ vendored into the page, so it works fully offline.
 ```bash
 # export your signed grain (0600: it carries secret material)
 kf pollen -o alice.pollen.json
-# move it by USB, or open pollinate.html for QR, LAN or sound,
+# move it by USB, or open the pairing tool (setup/pair.html) for QR, LAN or sound,
 # then confirm the fingerprint your peer reads to you
 kf pollinate --peer bob.pollen.json --expect "<bob fingerprint>"
 ```

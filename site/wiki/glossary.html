@@ -37,8 +37,7 @@
         <a href="../identity.html">Identity</a>
         <a href="../files.html">Files</a>
         <a href="../bouquet.html">Mechanics</a>
-        <a href="../garden.html">Garden</a>
-        <a href="../pollinate.html">Pollinate</a>
+        <a href="../setup/index.html">Set up</a>
         <a href="index.html" aria-current="page">Docs</a>
         <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
         <a href="https://www.npmjs.com/package/keyflower">npm</a>
@@ -215,7 +214,7 @@ shown. Each term has its own anchor, so you can link straight to it.</p>
 <h2 id="b">B<a class="anchor" href="#b" aria-label="Link to this section">#</a></h2>
 <h3 id="blind-relay">blind relay<a class="anchor" href="#blind-relay" aria-label="Link to this section">#</a></h3>
 <p>A minimal WebSocket forwarding server that holds zero cryptographic keys and only passes already-encrypted ciphertext between two paired peers behind NAT.</p>
-<p><em>Explained on:</em> <a href="../index.html">Landing page</a>, <a href="../pollinate.html">Pollinate</a>, <a href="../agents.html">Agents</a>. <em>Also tooltipped as:</em> zero-trust WebSocket relay.</p>
+<p><em>Explained on:</em> <a href="../index.html">Landing page</a>, <a href="../setup/pair.html">Pairing tool</a>, <a href="../agents.html">Agents</a>. <em>Also tooltipped as:</em> zero-trust WebSocket relay.</p>
 <h2 id="c">C<a class="anchor" href="#c" aria-label="Link to this section">#</a></h2>
 <h3 id="channel-binding">channel binding<a class="anchor" href="#channel-binding" aria-label="Link to this section">#</a></h3>
 <p>A value tying the proof to one specific connection or session, so a proof captured on one channel is rejected on another.</p>
@@ -228,14 +227,14 @@ shown. Each term has its own anchor, so you can link straight to it.</p>
 <p><em>Explained on:</em> <a href="../agent-wallet.html">Agent Wallet</a>, <a href="../identity.html">Identity</a>, <a href="../bouquet.html">Mechanics</a>, <a href="../index.html">Landing page</a>. <em>Also tooltipped as:</em> CRLs.</p>
 <h3 id="cryptoperiod">cryptoperiod<a class="anchor" href="#cryptoperiod" aria-label="Link to this section">#</a></h3>
 <p>The planned lifetime of a cryptographic key (365 days for KEYflower storage keys) before you should rotate to a fresh key and re-seal stored files.</p>
-<p><em>Explained on:</em> <a href="../bouquet.html">Mechanics</a>, <a href="../files.html">Keys &amp; files</a>, <a href="../garden.html">Garden view</a>.</p>
+<p><em>Explained on:</em> <a href="../bouquet.html">Mechanics</a>, <a href="../files.html">Keys &amp; files</a>, <a href="../setup/garden.html">Garden view</a>.</p>
 <h3 id="csprng">CSPRNG<a class="anchor" href="#csprng" aria-label="Link to this section">#</a></h3>
 <p>Cryptographically secure random number generator: the OS source of unguessable randomness.</p>
 <p><em>Explained on:</em> <a href="../bouquet.html">Mechanics</a>.</p>
 <h2 id="d">D<a class="anchor" href="#d" aria-label="Link to this section">#</a></h2>
 <h3 id="diffie-hellman">Diffie-Hellman<a class="anchor" href="#diffie-hellman" aria-label="Link to this section">#</a></h3>
 <p>The classic way two parties agree on a shared key over an open line. A quantum computer can break it, so KEYflower avoids it.</p>
-<p><em>Explained on:</em> <a href="../bouquet.html">Mechanics</a>, <a href="../files.html">Keys &amp; files</a>, <a href="../pollinate.html">Pollinate</a>.</p>
+<p><em>Explained on:</em> <a href="../bouquet.html">Mechanics</a>, <a href="../files.html">Keys &amp; files</a>, <a href="../setup/pair.html">Pairing tool</a>.</p>
 <h3 id="double-ratchet">double ratchet<a class="anchor" href="#double-ratchet" aria-label="Link to this section">#</a></h3>
 <p>A two-party protocol that advances a symmetric key on every message (forward secrecy) and runs a fresh asymmetric key exchange on every reply (self-healing after a leak).</p>
 <p><em>Explained on:</em> <a href="../files.html">Keys &amp; files</a>.</p>
@@ -267,20 +266,20 @@ shown. Each term has its own anchor, so you can link straight to it.</p>
 <p><em>Explained on:</em> <a href="../files.html">Keys &amp; files</a>, <a href="../index.html">Landing page</a>.</p>
 <h3 id="forward-secrecy">forward secrecy<a class="anchor" href="#forward-secrecy" aria-label="Link to this section">#</a></h3>
 <p>Stealing today's key still cannot unlock yesterday's messages because earlier roots are irreversibly overwritten.</p>
-<p><em>Explained on:</em> <a href="../agents.html">Agents</a>, <a href="../bouquet.html">Mechanics</a>, <a href="../files.html">Keys &amp; files</a>, <a href="../pollinate.html">Pollinate</a>.</p>
+<p><em>Explained on:</em> <a href="../agents.html">Agents</a>, <a href="../bouquet.html">Mechanics</a>, <a href="../files.html">Keys &amp; files</a>, <a href="../setup/pair.html">Pairing tool</a>.</p>
 <h3 id="fountain-codes">fountain codes<a class="anchor" href="#fountain-codes" aria-label="Link to this section">#</a></h3>
 <p>Rateless erasure coding (Luby Transform): streams endless mixed droplets so the receiver rebuilds the whole payload from any ~K frames, even if frames are dropped.</p>
 <p><em>Explained on:</em> <a href="../files.html">Keys &amp; files</a>.</p>
 <h2 id="g">G<a class="anchor" href="#g" aria-label="Link to this section">#</a></h2>
 <h3 id="gatt">GATT<a class="anchor" href="#gatt" aria-label="Link to this section">#</a></h3>
 <p>Generic Attribute Profile: the client/server data model used by Bluetooth Low Energy. Browsers can only be clients, never servers, so two browsers cannot connect directly over BLE.</p>
-<p><em>Explained on:</em> <a href="../pollinate.html">Pollinate</a>.</p>
+<p><em>Explained on:</em> <a href="../setup/pair.html">Pairing tool</a>.</p>
 <h3 id="gcm-aad">GCM AAD<a class="anchor" href="#gcm-aad" aria-label="Link to this section">#</a></h3>
 <p>Additional Authenticated Data: metadata left readable on the wire for routing, but cryptographically locked to the GCM tag so any tampering causes decryption to fail.</p>
 <p><em>Explained on:</em> <a href="../agents.html">Agents</a>, <a href="../bouquet.html">Mechanics</a>, <a href="../index.html">Landing page</a>. <em>Also tooltipped as:</em> authenticated.</p>
 <h3 id="ggwave">GGwave<a class="anchor" href="#ggwave" aria-label="Link to this section">#</a></h3>
 <p>A tiny data-over-sound audio codec that sends bytes from a speaker to a microphone so air-gapped devices can pair with no camera or network.</p>
-<p><em>Explained on:</em> <a href="../files.html">Keys &amp; files</a>, <a href="../pollinate.html">Pollinate</a>, <a href="../index.html">Landing page</a>. <em>Also tooltipped as:</em> sound.</p>
+<p><em>Explained on:</em> <a href="../files.html">Keys &amp; files</a>, <a href="../setup/pair.html">Pairing tool</a>, <a href="../index.html">Landing page</a>. <em>Also tooltipped as:</em> sound.</p>
 <h3 id="gpg">GPG<a class="anchor" href="#gpg" aria-label="Link to this section">#</a></h3>
 <p>GNU Privacy Guard: the classic command-line tool for PGP file encryption and signing. Most GPG keys rely on RSA or ECC, which quantum computers can break.</p>
 <p><em>Explained on:</em> <a href="../files.html">Keys &amp; files</a>, <a href="../index.html">Landing page</a>.</p>
@@ -300,23 +299,23 @@ shown. Each term has its own anchor, so you can link straight to it.</p>
 <h2 id="i">I<a class="anchor" href="#i" aria-label="Link to this section">#</a></h2>
 <h3 id="identity-fingerprint">identity fingerprint<a class="anchor" href="#identity-fingerprint" aria-label="Link to this section">#</a></h3>
 <p>A short SHA-384 digest of a peer's ML-DSA-87 public key (8 groups of 4 hex characters). Comparing it out-of-band stops a machine-in-the-middle from swapping grains.</p>
-<p><em>Explained on:</em> <a href="../pollinate.html">Pollinate</a>.</p>
+<p><em>Explained on:</em> <a href="../setup/pair.html">Pairing tool</a>.</p>
 <h2 id="m">M<a class="anchor" href="#m" aria-label="Link to this section">#</a></h2>
 <h3 id="max_skip">MAX_SKIP<a class="anchor" href="#max_skip" aria-label="Link to this section">#</a></h3>
 <p>Maximum skipped-message cache cap (1,024 messages per chain): prevents a forged high sequence number from forcing unbounded memory or CPU work.</p>
 <p><em>Explained on:</em> <a href="../agents.html">Agents</a>.</p>
 <h3 id="mcp">MCP<a class="anchor" href="#mcp" aria-label="Link to this section">#</a></h3>
 <p>Model Context Protocol: JSON-RPC tool/resource interface between AI hosts and tool servers, gated here by deny-by-default allowlists.</p>
-<p><em>Explained on:</em> <a href="../agent-gateway.html">Agent Gateway</a>, <a href="../agent-wallet.html">Agent Wallet</a>, <a href="../agents.html">Agents</a>, <a href="../garden.html">Garden view</a>, <a href="../index.html">Landing page</a>.</p>
+<p><em>Explained on:</em> <a href="../agent-gateway.html">Agent Gateway</a>, <a href="../agent-wallet.html">Agent Wallet</a>, <a href="../agents.html">Agents</a>, <a href="../index.html">Landing page</a>, <a href="../setup/garden.html">Garden view</a>.</p>
 <h3 id="ml-dsa-87">ML-DSA-87<a class="anchor" href="#ml-dsa-87" aria-label="Link to this section">#</a></h3>
 <p>NIST FIPS 204 (formerly Dilithium): a Category 5 post-quantum digital signature standard used across 14 domain-separated signing contexts.</p>
-<p><em>Explained on:</em> <a href="../agent-gateway.html">Agent Gateway</a>, <a href="../agent-wallet.html">Agent Wallet</a>, <a href="../garden.html">Garden view</a>, <a href="../identity.html">Identity</a>, <a href="../index.html">Landing page</a>, <a href="../pollinate.html">Pollinate</a>.</p>
+<p><em>Explained on:</em> <a href="../agent-gateway.html">Agent Gateway</a>, <a href="../agent-wallet.html">Agent Wallet</a>, <a href="../identity.html">Identity</a>, <a href="../index.html">Landing page</a>, <a href="../setup/garden.html">Garden view</a>, <a href="../setup/pair.html">Pairing tool</a>.</p>
 <h3 id="ml-dsa-87-signed">ML-DSA-87 signed<a class="anchor" href="#ml-dsa-87-signed" aria-label="Link to this section">#</a></h3>
 <p>Signed with ML-DSA-87, a post-quantum signature standard from NIST (FIPS 204), so you can tell it was not altered and pin who it came from.</p>
 <p><em>Explained on:</em> <a href="../bouquet.html">Mechanics</a>.</p>
 <h3 id="ml-kem-1024">ML-KEM-1024<a class="anchor" href="#ml-kem-1024" aria-label="Link to this section">#</a></h3>
 <p>NIST FIPS 203 (formerly Kyber): a Category 5 post-quantum key encapsulation mechanism used for pairing and self-healing session rekeys.</p>
-<p><em>Explained on:</em> <a href="../agent-gateway.html">Agent Gateway</a>, <a href="../agent-wallet.html">Agent Wallet</a>, <a href="../bouquet.html">Mechanics</a>, <a href="../garden.html">Garden view</a>, <a href="../index.html">Landing page</a>, <a href="../pollinate.html">Pollinate</a>.</p>
+<p><em>Explained on:</em> <a href="../agent-gateway.html">Agent Gateway</a>, <a href="../agent-wallet.html">Agent Wallet</a>, <a href="../bouquet.html">Mechanics</a>, <a href="../index.html">Landing page</a>, <a href="../setup/garden.html">Garden view</a>, <a href="../setup/pair.html">Pairing tool</a>.</p>
 <h3 id="mtls">mTLS<a class="anchor" href="#mtls" aria-label="Link to this section">#</a></h3>
 <p>Mutual TLS: two-way encrypted connections where both sides prove identity with X.509 certificates, usually requiring a certificate authority.</p>
 <p><em>Explained on:</em> <a href="../agents.html">Agents</a>, <a href="../index.html">Landing page</a>.</p>
@@ -326,7 +325,7 @@ shown. Each term has its own anchor, so you can link straight to it.</p>
 <h2 id="n">N<a class="anchor" href="#n" aria-label="Link to this section">#</a></h2>
 <h3 id="nat">NAT<a class="anchor" href="#nat" aria-label="Link to this section">#</a></h3>
 <p>Network Address Translation: the router layer that hides home or cloud machines behind private IPs so they cannot easily accept inbound connections.</p>
-<p><em>Explained on:</em> <a href="../agents.html">Agents</a>, <a href="../index.html">Landing page</a>, <a href="../pollinate.html">Pollinate</a>.</p>
+<p><em>Explained on:</em> <a href="../agents.html">Agents</a>, <a href="../index.html">Landing page</a>, <a href="../setup/pair.html">Pairing tool</a>.</p>
 <h3 id="ndjson">NDJSON<a class="anchor" href="#ndjson" aria-label="Link to this section">#</a></h3>
 <p>Newline-Delimited JSON: one self-contained JSON object per line, easy to stream and pipe between CLI tools and background services.</p>
 <p><em>Explained on:</em> <a href="../files.html">Keys &amp; files</a>.</p>
@@ -353,17 +352,17 @@ shown. Each term has its own anchor, so you can link straight to it.</p>
 <h2 id="r">R<a class="anchor" href="#r" aria-label="Link to this section">#</a></h2>
 <h3 id="rateless-code">rateless code<a class="anchor" href="#rateless-code" aria-label="Link to this section">#</a></h3>
 <p>Luby Transform fountain coding: streams endless XOR-mixed droplets so the receiver rebuilds the grain from any ~K received droplets, even with heavy loss.</p>
-<p><em>Explained on:</em> <a href="../pollinate.html">Pollinate</a>.</p>
+<p><em>Explained on:</em> <a href="../setup/pair.html">Pairing tool</a>.</p>
 <h3 id="revocation-certificate">revocation certificate<a class="anchor" href="#revocation-certificate" aria-label="Link to this section">#</a></h3>
 <p>A signed tombstone file proving an identity key has been permanently retired or compromised so peers refuse it automatically.</p>
-<p><em>Explained on:</em> <a href="../garden.html">Garden view</a>.</p>
+<p><em>Explained on:</em> <a href="../setup/garden.html">Garden view</a>.</p>
 <h3 id="rsa">RSA<a class="anchor" href="#rsa" aria-label="Link to this section">#</a></h3>
 <p>A widely used public-key system. A quantum computer running Shor's algorithm breaks it.</p>
 <p><em>Explained on:</em> <a href="../bouquet.html">Mechanics</a>, <a href="../index.html">Landing page</a>.</p>
 <h2 id="s">S<a class="anchor" href="#s" aria-label="Link to this section">#</a></h2>
 <h3 id="sdp">SDP<a class="anchor" href="#sdp" aria-label="Link to this section">#</a></h3>
 <p>Session Description Protocol: the small connection descriptor two WebRTC peers exchange once to open a direct LAN data channel without a signaling server.</p>
-<p><em>Explained on:</em> <a href="../pollinate.html">Pollinate</a>.</p>
+<p><em>Explained on:</em> <a href="../setup/pair.html">Pairing tool</a>.</p>
 <h3 id="sha-384">SHA-384<a class="anchor" href="#sha-384" aria-label="Link to this section">#</a></h3>
 <p>A 384-bit cryptographic hash from the SHA-2 family, selected by CNSA 2.0 for quantum-safe collision resistance and key derivation.</p>
 <p><em>Explained on:</em> <a href="../identity.html">Identity</a>, <a href="../index.html">Landing page</a>.</p>
@@ -393,7 +392,7 @@ shown. Each term has its own anchor, so you can link straight to it.</p>
 <h2 id="v">V<a class="anchor" href="#v" aria-label="Link to this section">#</a></h2>
 <h3 id="view">view()<a class="anchor" href="#view" aria-label="Link to this section">#</a></h3>
 <p>A domain-separated HKDF output used strictly to drive deterministic flower visuals; reveals zero bits of any secret key.</p>
-<p><em>Explained on:</em> <a href="../garden.html">Garden view</a>.</p>
+<p><em>Explained on:</em> <a href="../setup/garden.html">Garden view</a>.</p>
 <h2 id="w">W<a class="anchor" href="#w" aria-label="Link to this section">#</a></h2>
 <h3 id="webrtc">WebRTC<a class="anchor" href="#webrtc" aria-label="Link to this section">#</a></h3>
 <p>Web Real-Time Communication: direct peer-to-peer browser data channels that cross a local Wi-Fi or LAN without a cloud server.</p>
@@ -431,8 +430,9 @@ maps plant, grow and pollinate to the cryptography.</li>
       <a href="../identity.html">Identity</a>
       <a href="../files.html">Files</a>
       <a href="../bouquet.html">Mechanics</a>
-      <a href="../garden.html">Garden</a>
-      <a href="../pollinate.html">Pollinate</a>
+      <a href="../setup/index.html">Set up</a>
+      <a href="../setup/garden.html">Garden view</a>
+      <a href="../setup/pair.html">Pair devices</a>
       <a href="index.html">Docs</a>
       <a href="../llms.txt">llms.txt</a>
       <a href="../SKILL.md">SKILL.md</a>

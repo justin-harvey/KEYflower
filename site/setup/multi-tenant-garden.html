@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Multi-tenant garden · KEYflower setup</title>
+<meta name="description" content="Give every tenant or task its own flower, wire them together, grant tool access, and retire one live." />
+<meta name="generator" content="scripts/build-setup.mjs (do not edit by hand, run npm run setup:build)" />
+<link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+<link rel="stylesheet" href="../brand.css" />
+<link rel="stylesheet" href="../kf-page.css" />
+<link rel="stylesheet" href="../wiki.css" />
+<link rel="stylesheet" href="../setup.css" />
+<script src="../kf-page.js" defer></script>
+<script src="../setup.js" defer></script>
+</head>
+<body class="setup" data-setup-task="multi-tenant-garden" data-setup-kind="guide">
+
+  <nav class="kf-nav" aria-label="Primary navigation">
+    <div class="kf-nav-inner">
+      <a class="kf-brand" href="../index.html">
+        <svg class="kf-crest" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <polygon points="32,5 55.4,18.5 55.4,45.5 32,59 8.6,45.5 8.6,18.5" stroke="#e7be4d" stroke-opacity="0.7" stroke-width="2"/>
+          <path d="M32 13 C36.5 19.5 36.5 26 32 32 C27.5 26 27.5 19.5 32 13 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+          <path d="M32 51 C36.5 44.5 36.5 38 32 32 C27.5 38 27.5 44.5 32 51 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+          <path d="M48.5 22.5 C43.5 29.2 38 31.8 32 32 C35.2 26.2 40.8 22.8 48.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M15.5 41.5 C20.5 34.8 26 32.2 32 32 C28.8 37.8 23.2 41.2 15.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M15.5 22.5 C23.2 22.8 28.8 26.2 32 32 C26 31.8 20.5 29.2 15.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M48.5 41.5 C40.8 41.2 35.2 37.8 32 32 C38 32.2 43.5 34.8 48.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <circle cx="32" cy="32" r="5" fill="#070a08" stroke="#e7be4d" stroke-width="2"/>
+        </svg>
+        <span class="kf-wordmark">KEY<span class="bud">flower</span></span>
+      </a>
+      <div class="kf-links">
+        <a href="../index.html">Overview</a>
+        <a href="../agents.html">Agents</a>
+        <a href="../identity.html">Identity</a>
+        <a href="../files.html">Files</a>
+        <a href="../bouquet.html">Mechanics</a>
+        <a href="index.html" aria-current="page">Set up</a>
+        <a href="../wiki/index.html">Docs</a>
+        <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+        <a href="https://www.npmjs.com/package/keyflower">npm</a>
+      </div>
+      <span class="kf-stamp">v0.3.1 · <b>CNSA 2.0</b></span>
+    </div>
+  </nav>
+
+  <div class="setup-app">
+    <details class="setup-menu">
+      <summary>Setup tasks <span class="setup-progress" data-setup-progress>0 of 14 done</span></summary>
+      <nav class="setup-rail-nav" aria-label="Setup tasks (compact)">
+      <p class="setup-rail-title">Start here</p>
+      <ol class="setup-tasks">
+        <li data-task="index"><a href="index.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">&#8962;</span><span class="setup-t">Setup portal</span></a></li>
+        <li data-task="install" data-count="true"><a href="install.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">01</span><span class="setup-t">Install</span></a></li>
+        <li data-task="first-key" data-count="true"><a href="first-key.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">02</span><span class="setup-t">Plant your first key</span></a></li>
+        <li data-task="lock-to-computer" data-count="true"><a href="lock-to-computer.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">03</span><span class="setup-t">Lock it to this computer</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Pair and talk</p>
+      <ol class="setup-tasks">
+        <li data-task="pair-devices" data-count="true"><a href="pair-devices.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">04</span><span class="setup-t">Pair two devices</span></a></li>
+        <li data-task="encrypted-chat" data-count="true"><a href="encrypted-chat.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">05</span><span class="setup-t">Encrypted chat</span></a></li>
+        <li data-task="living-keys" data-count="true"><a href="living-keys.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">06</span><span class="setup-t">Living keys</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Agents</p>
+      <ol class="setup-tasks">
+        <li data-task="connect-agents" data-count="true"><a href="connect-agents.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">07</span><span class="setup-t">Connect two agents</span></a></li>
+        <li data-task="tool-policy" data-count="true"><a href="tool-policy.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">08</span><span class="setup-t">Tool policy builder</span></a></li>
+        <li data-task="relay" data-count="true"><a href="relay.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">09</span><span class="setup-t">Run your own relay</span></a></li>
+        <li data-task="multi-tenant-garden" data-count="true"><a href="multi-tenant-garden.html" aria-current="page"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">10</span><span class="setup-t">Multi-tenant garden</span></a></li>
+        <li data-task="agent-gateway" data-count="true"><a href="agent-gateway.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">11</span><span class="setup-t">Agent Gateway setup</span></a></li>
+        <li data-task="agent-wallet" data-count="true"><a href="agent-wallet.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">12</span><span class="setup-t">Agent Wallet setup</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Identity</p>
+      <ol class="setup-tasks">
+        <li data-task="identity" data-count="true"><a href="identity.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">13</span><span class="setup-t">Identity: share, sign, prove, rotate, revoke</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Browser tools</p>
+      <ol class="setup-tasks">
+        <li data-task="pair"><a href="pair.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">14</span><span class="setup-t">Pairing tool</span> <span class="setup-tag">tool</span></a></li>
+        <li data-task="garden-view"><a href="garden.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">15</span><span class="setup-t">Garden view</span> <span class="setup-tag">tool</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Check</p>
+      <ol class="setup-tasks">
+        <li data-task="check-install" data-count="true"><a href="check-install.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">16</span><span class="setup-t">Check your install</span></a></li>
+      </ol>
+      </nav>
+    </details>
+    <aside class="setup-rail">
+      <p class="setup-rail-head"><a href="index.html">Setup portal</a> <span class="setup-progress" data-setup-progress>0 of 14 done</span></p>
+      <nav class="setup-rail-nav" aria-label="Setup tasks">
+      <p class="setup-rail-title">Start here</p>
+      <ol class="setup-tasks">
+        <li data-task="index"><a href="index.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">&#8962;</span><span class="setup-t">Setup portal</span></a></li>
+        <li data-task="install" data-count="true"><a href="install.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">01</span><span class="setup-t">Install</span></a></li>
+        <li data-task="first-key" data-count="true"><a href="first-key.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">02</span><span class="setup-t">Plant your first key</span></a></li>
+        <li data-task="lock-to-computer" data-count="true"><a href="lock-to-computer.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">03</span><span class="setup-t">Lock it to this computer</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Pair and talk</p>
+      <ol class="setup-tasks">
+        <li data-task="pair-devices" data-count="true"><a href="pair-devices.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">04</span><span class="setup-t">Pair two devices</span></a></li>
+        <li data-task="encrypted-chat" data-count="true"><a href="encrypted-chat.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">05</span><span class="setup-t">Encrypted chat</span></a></li>
+        <li data-task="living-keys" data-count="true"><a href="living-keys.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">06</span><span class="setup-t">Living keys</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Agents</p>
+      <ol class="setup-tasks">
+        <li data-task="connect-agents" data-count="true"><a href="connect-agents.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">07</span><span class="setup-t">Connect two agents</span></a></li>
+        <li data-task="tool-policy" data-count="true"><a href="tool-policy.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">08</span><span class="setup-t">Tool policy builder</span></a></li>
+        <li data-task="relay" data-count="true"><a href="relay.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">09</span><span class="setup-t">Run your own relay</span></a></li>
+        <li data-task="multi-tenant-garden" data-count="true"><a href="multi-tenant-garden.html" aria-current="page"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">10</span><span class="setup-t">Multi-tenant garden</span></a></li>
+        <li data-task="agent-gateway" data-count="true"><a href="agent-gateway.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">11</span><span class="setup-t">Agent Gateway setup</span></a></li>
+        <li data-task="agent-wallet" data-count="true"><a href="agent-wallet.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">12</span><span class="setup-t">Agent Wallet setup</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Identity</p>
+      <ol class="setup-tasks">
+        <li data-task="identity" data-count="true"><a href="identity.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">13</span><span class="setup-t">Identity: share, sign, prove, rotate, revoke</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Browser tools</p>
+      <ol class="setup-tasks">
+        <li data-task="pair"><a href="pair.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">14</span><span class="setup-t">Pairing tool</span> <span class="setup-tag">tool</span></a></li>
+        <li data-task="garden-view"><a href="garden.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">15</span><span class="setup-t">Garden view</span> <span class="setup-tag">tool</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Check</p>
+      <ol class="setup-tasks">
+        <li data-task="check-install" data-count="true"><a href="check-install.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">16</span><span class="setup-t">Check your install</span></a></li>
+      </ol>
+      </nav>
+    </aside>
+    <main class="setup-main">
+      <header class="setup-head">
+        <p class="setup-step">Task 10 of 16 · Agents</p>
+        <h1>Multi-tenant garden</h1>
+        <p class="lede">Give every tenant or task its own flower, wire them together, grant tool access, and retire one live.</p>
+        <p class="setup-meta">
+        <span><b>Time</b> 10 minutes</span>
+        <span><b>Do first</b> <a href="connect-agents.html">Connect two agents</a></span>
+        </p>
+      </header>
+      <article class="wiki-doc setup-doc">
+<p>A <strong>garden</strong> is a folder of flowers, one per tenant or task (each one a
+<strong>plot</strong>). Plots are wired into a topology (ring, star or mesh), agent tunnels
+run only along those links, and one plot can be retired without touching the
+others.</p>
+<h2 id="before-you-start">Before you start<a class="anchor" href="#before-you-start" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><a href="install.html">Install</a> done. Knowing <a href="connect-agents.html">Connect two agents</a>
+helps: a garden runs the same tunnels, with the keys managed for you.</li>
+<li>With <code>--own-passphrase</code>, each plot gets its own passphrase, so one operator
+cannot unlock another's plot. For scripts, set
+<code>KEYFLOWER_PLOT_PASSPHRASE_&lt;PLOT&gt;</code> (for example
+<code>KEYFLOWER_PLOT_PASSPHRASE_ACME</code>).</li>
+</ul>
+<h2 id="1-a-star-garden-one-hub-one-key-per-tenant">1. A star garden: one hub, one key per tenant<a class="anchor" href="#1-a-star-garden-one-hub-one-key-per-tenant" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="cmd-1"><button class="copy" type="button" data-copy-target="cmd-1">Copy</button><pre><code class="language-bash"># a star garden: one hub, one keyfile and passphrase per tenant
+kf garden init --name ops --topology star --hub hub --dir ./ops-garden
+kf garden plant hub  --tenant core --own-passphrase --dir ./ops-garden
+kf garden plant acme --tenant acme --own-passphrase --dir ./ops-garden
+kf garden wire --dir ./ops-garden
+kf garden policy grant acme --tools echo,add --dir ./ops-garden</code></pre></div>
+<p><code>kf garden policy grant</code> writes the tool policy for you: without <code>--methods</code>
+it adds the MCP handshake plus <code>tools/list</code> and <code>tools/call</code>.</p>
+<h2 id="2-serve-tools-from-the-hub-to-a-tenant">2. Serve tools from the hub to a tenant<a class="anchor" href="#2-serve-tools-from-the-hub-to-a-tenant" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="cmd-2"><button class="copy" type="button" data-copy-target="cmd-2">Copy</button><pre><code class="language-bash"># serve MCP from the hub to acme over a local socket
+kf mcp serve --garden ./ops-garden --plot hub --peer acme \
+  --listen unix:///tmp/hub.sock -- node my-mcp.mjs
+kf mcp connect --garden ./ops-garden --plot acme --peer hub \
+  --connect unix:///tmp/hub.sock</code></pre></div>
+<p>The same <code>--garden DIR --plot A --peer B</code> flags work with <code>--relay</code> and
+<code>--room auto</code>, or TCP, exactly as in <a href="connect-agents.html">Connect two agents</a>.</p>
+<h2 id="3-or-a-ring-with-a-task-per-plot">3. Or a ring, with a task per plot<a class="anchor" href="#3-or-a-ring-with-a-task-per-plot" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="cmd-3"><button class="copy" type="button" data-copy-target="cmd-3">Copy</button><pre><code class="language-bash"># initialize a multi-flower garden and plant isolated tenant/task plots
+kf garden init --name ops --topology ring --dir ./ops-garden
+kf garden plant hub     --tenant core   --own-passphrase --dir ./ops-garden
+kf garden plant acme    --tenant acme   --task billing --own-passphrase --dir ./ops-garden
+kf garden plant globex  --tenant globex --task audit   --own-passphrase --dir ./ops-garden
+
+# wire the pairwise links, then print the public view
+kf garden wire   --dir ./ops-garden
+kf garden view   --dir ./ops-garden --json
+
+# attach encrypted MCP tunnels over Unix sockets, TCP, or a blind relay (--relay --room auto)
+kf mcp serve   --garden ./ops-garden --plot hub  --peer acme --listen unix:///tmp/hub.sock -- node my-mcp.mjs
+kf mcp connect --garden ./ops-garden --plot acme --peer hub  --connect unix:///tmp/hub.sock</code></pre></div>
+<h2 id="4-run-the-whole-garden-in-memory">4. Run the whole garden in memory<a class="anchor" href="#4-run-the-whole-garden-in-memory" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="cmd-4"><button class="copy" type="button" data-copy-target="cmd-4">Copy</button><pre><code class="language-bash"># coordinated ticks and migrations across every plot, with a REPL
+kf garden live   --dir ./ops-garden --repl --json</code></pre></div>
+<h2 id="5-see-it-on-a-map">5. See it on a map<a class="anchor" href="#5-see-it-on-a-map" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="cmd-5"><button class="copy" type="button" data-copy-target="cmd-5">Copy</button><pre><code class="language-bash">kf garden status --dir ./ops-garden --json   # plots, health alerts, topology
+kf garden view --dir ./ops-garden            # prints a setup/garden.html#g=... viewer link</code></pre></div>
+<p>The view is strictly public (view tags, key health, topology; no key bits).
+Open the printed link on this site, or paste it into the
+<a href="garden.html">Garden view</a>.</p>
+<h2 id="6-retire-one-plot-live">6. Retire one plot, live<a class="anchor" href="#6-retire-one-plot-live" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="cmd-6"><button class="copy" type="button" data-copy-target="cmd-6">Copy</button><pre><code class="language-bash"># retire acme live: scrub its keys, revoke its tool access on open tunnels, emit a revocation
+kf garden retire acme --scrub --emit-revocation ./acme.revoke.json \
+  --dir ./ops-garden
+
+# or retire one plot of the ring and emit its signed revocation certificate
+kf garden retire globex --scrub --emit-revocation ./globex.revoke.json --dir ./ops-garden</code></pre></div>
+<p>Share the <code>.revoke.json</code> file with anyone who pinned that plot: importing it
+(<code>kf id crl import</code>) makes every <code>kf</code> command refuse that key.</p>
+<h2 id="check-it-worked">Check it worked<a class="anchor" href="#check-it-worked" aria-label="Link to this section">#</a></h2>
+<p><code>kf garden status</code> lists every plot with its health, and after a retire the
+plot is gone and its fingerprint is out of the policy.</p>
+<h2 id="learn-how-it-works">Learn how it works<a class="anchor" href="#learn-how-it-works" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><a href="../wiki/gardens.html">Gardens &amp; topologies</a>: plots, edges, policy and retirement.</li>
+<li><a href="../wiki/tool-policy.html#gardens-kf-garden-policy">Tool policy reference</a>: the
+<code>kf garden policy</code> commands.</li>
+<li><a href="../wiki/identity.html">Identity &amp; trust</a>: revocation certificates.</li>
+</ul>
+      </article>
+      <nav class="setup-actions" aria-label="Task navigation">
+        <a class="setup-prev" href="relay.html"><span>Previous</span>Run your own relay</a>
+        <button class="setup-done" type="button" data-task="multi-tenant-garden" aria-pressed="false">Mark as done</button>
+        <a class="setup-next" href="agent-gateway.html"><span>Next</span>Agent Gateway setup &rarr;</a>
+      </nav>
+    </main>
+  </div>
+
+  <footer class="kf-foot">
+    <div class="foot-inner">
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · MIT · post-quantum keystore, peer identity &amp; agentic tunnels</span>
+      <span>·</span>
+      <a href="../agents.html">Agents</a>
+      <a href="../identity.html">Identity</a>
+      <a href="../files.html">Files</a>
+      <a href="../bouquet.html">Mechanics</a>
+      <a href="index.html">Set up</a>
+      <a href="garden.html">Garden view</a>
+      <a href="pair.html">Pair devices</a>
+      <a href="../wiki/index.html">Docs</a>
+      <a href="../llms.txt">llms.txt</a>
+      <a href="../SKILL.md">SKILL.md</a>
+      <a href="../BRAND-GUIDE.md">Brand Guide</a>
+      <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+      <a href="https://www.npmjs.com/package/keyflower">npm</a>
+    </div>
+  </footer>
+</body>
+</html>

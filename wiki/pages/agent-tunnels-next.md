@@ -4,4 +4,4 @@
 - **Agents behind routers:** [Relay](relay.md).
 - **One tunnel per tenant:** [Gardens & topologies](gardens.md).
 - **Try it:** follow the [agents quick start](../../site/agents.html), or wire
-  plots on the [garden view](../../site/garden.html).
+  plots on the [garden view](../../site/setup/garden.html).

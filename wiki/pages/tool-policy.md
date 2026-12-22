@@ -102,5 +102,5 @@ open.
 - **The tunnel the policy guards:** [Agent tunnels](agent-tunnels.md).
 - **Per-tenant policies:** [Gardens & topologies](gardens.md).
 - **Try it:** the Garden tab of the [agents quick start](../../site/agents.html)
-  grants tools and retires a plot live; the [garden view](../../site/garden.html)
+  grants tools and retires a plot live; the [garden view](../../site/setup/garden.html)
   shows the links those policies sit on.

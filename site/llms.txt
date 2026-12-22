@@ -67,8 +67,8 @@ KEYFLOWER_PASSPHRASE="..." kf mcp connect --relay wss://relay.example.com --room
 - [AI Agents & MCP Tunnels](https://keyf1ower.netlify.app/agents.html): blind-relay pairing (`kf pair`), encrypted `kf mcp serve`/`connect`, deny-by-default `--policy` format, reconnect/rekey, gardens, agent benchmarks and boundaries
 - [Identity, Signing & Revocation](https://keyf1ower.netlify.app/identity.html): ID1-ID5 cards, `@alias` pins, `*.kfsig` signatures, proofs of possession, rotation and the local `revoked.json` CRL
 - [Keys & File Encryption](https://keyf1ower.netlify.app/files.html): `kf encrypt`/`decrypt`, TPM 2.0 binding, RAM-only `kf live` keys, air-gapped pollination and `kf chat`
-- [Browser Air-Gapped Pollination Tool](https://keyf1ower.netlify.app/pollinate.html): 100% offline animated QR, WebRTC LAN (SDP-over-QR), and acoustic GGwave pollination
-- [Multi-Flower Garden Viewer](https://keyf1ower.netlify.app/garden.html): topology SVG and cryptoperiod health inspector
+- [Browser Air-Gapped Pollination Tool](https://keyf1ower.netlify.app/setup/pair.html): 100% offline animated QR, WebRTC LAN (SDP-over-QR), and acoustic GGwave pollination
+- [Multi-Flower Garden Viewer](https://keyf1ower.netlify.app/setup/garden.html): topology SVG and cryptoperiod health inspector
 - [Cryptographic Mechanics Explainer](https://keyf1ower.netlify.app/bouquet.html): interactive walkthrough of the four key roles and cryptoperiod meters
 - [npm Package (keyflower)](https://www.npmjs.com/package/keyflower): MIT-licensed zero-dependency package with `kf` and `keyflower` binaries
 - [Source Repository & Specifications](https://github.com/justin-harvey/KEYflower): `CRYPTO.md`, `CRYPTO-INVENTORY.md`, `WIRE-FORMAT.md`, `ID-DESIGN.md`, `RATCHET-DESIGN.md`, `tunnel/PRODUCTION-GATES.md`, `relay/README.md` (Docker/Fly.io self-hosting), and `bench/README.md` (4-pillar benchmark harness)

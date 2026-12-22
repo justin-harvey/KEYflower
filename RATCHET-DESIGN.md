@@ -256,7 +256,7 @@ Shipped since (all covered by `npm test`):
   across process invocations without desyncing the ratchet.
 - **The X25519 + ML-KEM hybrid**: now an authenticated opt-in (§2), not a
   follow-up.
-- **Out-of-band & online transports**: `site/pollinate.html` (Animated QR
+- **Out-of-band & online transports**: `site/setup/pair.html` (Animated QR
   fountain, serverless WebRTC LAN with SDP-over-QR, GGwave acoustic) +
   `kf pollen --prekey` for air-gapped setup; `handshake.mjs` (`kf pair`) +
   `tunnel/relay-server.mjs` (`kf relay serve`) for online agents behind NAT;

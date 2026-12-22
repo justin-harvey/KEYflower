@@ -19,7 +19,7 @@
 //
 // Pure (no DOM, no vendored code, no AudioContext) so it round-trips headlessly under
 // Node — see test/audio-transport.mjs. GGwave + Web Audio (encode→play, capture→
-// decode) live in the page (pollinate.html), exactly as qrcode/jsQR do for QR.
+// decode) live in the page (setup/pair.html), exactly as qrcode/jsQR do for QR.
 //
 // Packet = one raw fountain droplet (Uint8Array, HEADER + blockSize bytes).
 

@@ -2,7 +2,7 @@
 // transport, the one gap the headless codec test (test/qr-fountain.mjs) could not
 // cover. It drives the path the page SHIPS: the fountain skin (qr-fountain.mjs).
 //
-// It drives the REAL scan loop in site/pollinate.html: getUserMedia → <video> →
+// It drives the REAL scan loop in site/setup/pair.html: getUserMedia → <video> →
 // canvas → jsQR → createFountainReassembler → the peer slot → the WebCrypto
 // fingerprint. We can't hold up a phone, so we feed Chromium a FAKE camera backed
 // by a Y4M video that cycles a pool of the actual droplet QRs the sender emits,
@@ -100,7 +100,7 @@ console.log(`qr-camera: ${frames.length} droplets (K=${total}) → ${Y4M} (${(Bu
 const MIME = { ".html": "text/html", ".mjs": "text/javascript", ".js": "text/javascript", ".css": "text/css", ".json": "application/json" };
 const server = createServer((req, res) => {
   const url = req.url.split("?")[0];
-  const file = join(SITE, url === "/" ? "pollinate.html" : url);
+  const file = join(SITE, url === "/" ? "setup/pair.html" : url);
   readFile(file, (err, buf) => {
     if (err) { res.writeHead(404); res.end("no"); return; }
     res.writeHead(200, { "content-type": MIME[extname(file)] || "application/octet-stream" });
@@ -131,7 +131,7 @@ try {
   const ctx = await browser.newContext({ permissions: ["camera"] });
   const page = await ctx.newPage();
   page.on("console", (m) => { if (m.type() === "error") console.error("  [page error]", m.text()); });
-  await page.goto(`http://localhost:${PORT}/pollinate.html`);
+  await page.goto(`http://localhost:${PORT}/setup/pair.html`);
 
   // switch to the QR transport tab, then start the camera scan.
   await page.click("#tab-qr");

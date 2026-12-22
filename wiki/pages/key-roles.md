@@ -107,4 +107,4 @@ Saved sessions are stored under the same passphrase envelope as a flower
 - **Many flowers at once:** [Gardens & topologies](gardens.md).
 - **Try it:** watch a storage key age and wilt with the slider on the
   [mechanics page](../../site/bouquet.html), or see every plot's key health on
-  the [garden view](../../site/garden.html).
+  the [garden view](../../site/setup/garden.html).

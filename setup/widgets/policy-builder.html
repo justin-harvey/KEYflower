@@ -1,0 +1,43 @@
+<h2 id="build-your-policy">Build your policy<a class="anchor" href="#build-your-policy" aria-label="Link to this section">#</a></h2>
+<form class="policy-builder" id="policy-builder" data-valid="false" autocomplete="off">
+  <div data-peers></div>
+  <p><button type="button" class="setup-btn" data-add-peer>Add another peer</button></p>
+
+  <ul class="policy-notes" data-policy-notes aria-live="polite"></ul>
+
+  <div class="policy-out-head">
+    <p class="setup-rail-title">policy.json</p>
+    <button type="button" class="setup-btn" data-policy-download disabled>Download policy.json</button>
+  </div>
+  <div class="wiki-code" id="policy-out"><button class="copy" type="button" data-copy-target="policy-out">Copy</button><pre></pre></div>
+
+  <template id="policy-peer-template">
+    <fieldset class="policy-peer" data-peer>
+      <legend>Peer <span data-peer-n>1</span></legend>
+      <div class="policy-grid">
+        <label class="wide">Identity fingerprint <small>32 hex characters, from <code>kf info</code> or <code>kf id list</code></small>
+          <input name="fingerprint" placeholder="e4fe 68ec b59c 38ae 0a77 6c1b 5f40 a400" spellcheck="false" /></label>
+        <label>Label <small>a note for people</small>
+          <input name="label" placeholder="alice" /></label>
+        <label>Tools allowed <small>comma separated, * is a wildcard</small>
+          <input name="tools" placeholder="search_*, add" spellcheck="false" /></label>
+        <label>Tools denied
+          <input name="denyTools" placeholder="search_admin" spellcheck="false" /></label>
+        <label>Resources allowed
+          <input name="resources" placeholder="file:///workspace/public/*" spellcheck="false" /></label>
+        <label>Resources denied
+          <input name="denyResources" spellcheck="false" /></label>
+        <label>Prompts allowed
+          <input name="prompts" spellcheck="false" /></label>
+        <label>Prompts denied
+          <input name="denyPrompts" spellcheck="false" /></label>
+        <label>Methods <small>leave empty for the defaults above</small>
+          <input name="methods" spellcheck="false" /></label>
+        <label>Methods denied
+          <input name="denyMethods" spellcheck="false" /></label>
+        <label class="check"><input type="checkbox" name="allowBatch" /> Allow batches</label>
+      </div>
+      <p><button type="button" class="setup-btn quiet" data-remove hidden>Remove this peer</button></p>
+    </fieldset>
+  </template>
+</form>

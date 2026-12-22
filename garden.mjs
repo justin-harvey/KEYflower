@@ -596,7 +596,7 @@ export class Garden extends EventEmitter {
   }
 
   // Compact strictly PUBLIC view descriptor (for `kf garden view --json` and
-  // `site/garden.html`). Contains zero secrets.
+  // `site/setup/garden.html`). Contains zero secrets.
   publicView({ now = Date.now() } = {}) {
     const plots = this.plotNames().map((n) => this.#plotStatus(this.#plots.get(n), now));
     const edges = this.linkIds().map((id) => {
@@ -1844,7 +1844,7 @@ async function demo() {
     const st = g.status();
     ok(st.alerts.length === 1 && st.alerts[0].plot === "aging-one" && st.alerts[0].state === "wilting",
       "status() surfaces wilting alert for the aging storage key");
-    ok(st.viewerUrl.startsWith("garden.html#g="), "status() builds a garden.html#g= public viewer URL");
+    ok(st.viewerUrl.startsWith("setup/garden.html#g="), "status() builds a setup/garden.html#g= public viewer URL");
     const decoded = decodeGardenHash(st.viewerUrl.split("#")[1]);
     ok(decoded.name === "health-demo" && decoded.plots.length === 2 && decoded.edges.length === 1,
       "public viewer URL round-trips garden name, plots, and topology edges");
