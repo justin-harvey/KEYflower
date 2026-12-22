@@ -12,11 +12,15 @@
 
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname, posix } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { spawnSync } from "node:child_process";
 import { renderMarkdown, renderInline, slugify } from "../scripts/wiki-md.mjs";
 import {
   loadManifest, validateManifest, pagesOf, buildLinkMap, makeResolver, buildWiki, diffWiki, hasH1,
 } from "../scripts/build-wiki.mjs";
+import {
+  GENERATORS, harvestTooltips, glossaryEntries, libraryExports, llmsPurposes, RELEASED,
+} from "../scripts/wiki-gen.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 let pass = 0, fail = 0;
@@ -427,6 +431,182 @@ console.log("\n8. W3: feature pages");
   check("pairing page and marketing copy say both grains together are secret",
     /records \*\*both\*\* grains/.test(src("site/lib/TRANSPORTS.md")) && plainPage("pairing-transports").includes("Whoever holds both grains can derive the shared root")
     && src("site/files.html").includes("Both grains") && src("site/pollinate.html").includes("records <b>both</b> grains"));
+}
+
+// ---------------------------------------------------------------------------
+console.log("\n9. W4: reference pages");
+{
+  const manifest = loadManifest();
+  const pages = pagesOf(manifest);
+  const { files, problems } = buildWiki();
+  const src = (f) => readFileSync(join(ROOT, f), "utf8");
+  const ent = (t) => t.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+  const plainText = (h) => ent(h.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ");
+  const main = (h) => h.slice(h.indexOf("<main"), h.indexOf('<nav class="wiki-pager"'));
+  const page = (slug) => files.get(`${slug}.html`) || "";
+  const w4 = ["cli", "library-api", "glossary", "benchmarks", "comparisons", "for-ai-agents", "releases"];
+  check("all seven W4 pages are live", w4.every((s) => pages.find((p) => p.slug === s)?.status === "live"),
+    w4.filter((s) => pages.find((p) => p.slug === s)?.status !== "live").join(", "));
+  check("W4 pages build without problems", problems.length === 0, problems.join("; "));
+  for (const slug of ["cli", "glossary", "library-api"]) {
+    check(`${slug} is generated from the code (gen:${slug} source, credited)`,
+      pages.find((p) => p.slug === slug).sources.includes(`gen:${slug}`) && page(slug).includes("Generated from") && page(slug).includes(`data-source="gen:${slug}"`));
+  }
+
+  // Drift: if the code a generated page comes from changes, wiki:check fails.
+  {
+    const orig = GENERATORS.cli.render;
+    GENERATORS.cli.render = (root) => `${orig(root)}\n\nA new line of help.\n`;
+    try { check("wiki:check flags the CLI page when the help text changes", diffWiki(buildWiki().files).stale.includes("cli.html")); }
+    finally { GENERATORS.cli.render = orig; }
+  }
+
+  // Done-when 1: the CLI page lists every kf verb. The verbs come from the
+  // dispatch switches in the code (not from the help it is generated from),
+  // so a command the help forgot shows up here. Fall-through labels
+  // (`case "audit": case "query":`) are one command; any label will do.
+  {
+    const cases = (code, indent) => {
+      const groups = [];
+      let cur = null;
+      for (const line of code.split("\n")) {
+        const m = new RegExp(`^ {${indent}}case "([a-z0-9-]+)":(.*)$`).exec(line);
+        if (m) {
+          if (!cur) groups.push(cur = []);
+          cur.push(m[1]);
+          if (m[2].trim()) cur = null;
+        } else cur = null;
+      }
+      return groups;
+    };
+    const cli = src("cli.mjs");
+    const mainSwitch = cli.slice(cli.indexOf("  switch (cmd) {"));
+    const verbs = [];
+    const blocks = mainSwitch.split(/\n(?=    case ")/);
+    for (const b of blocks) {
+      const top = /^    case "([a-z0-9-]+)":/.exec(b);
+      if (!top || top[1] === "help") continue;
+      const subs = cases(b, 8);
+      if (subs.length) for (const g of subs) verbs.push(g.map((x) => `kf ${top[1]} ${x}`));
+      else verbs.push([`kf ${top[1]}`]);
+    }
+    for (const [verb, file] of [["erc3643", "agent/erc3643-cli.mjs"], ["wallet", "agent/wallet-cli.mjs"]]) {
+      for (const g of cases(src(file), 4)) verbs.push(g.map((x) => `kf ${verb} ${x}`));
+    }
+    const text = plainText(main(page("cli")));
+    const has = (v) => text.includes(`${v} `) || text.includes(`${v}|`) || new RegExp(`kf ${v.split(" ").slice(1, -1).join(" ")} [a-z-]+\\|${v.split(" ").pop()}\\b`).test(text);
+    const missing = verbs.filter((g) => !g.some(has)).map((g) => g.join("/"));
+    check(`CLI reference lists every kf verb in the code (${verbs.length} commands)`, verbs.length >= 60 && missing.length === 0, missing.join(", "));
+    const help = spawnSync(process.execPath, [join(ROOT, "cli.mjs"), "--help"], { encoding: "utf8", env: { PATH: process.env.PATH, KEYFLOWER_HOME: "~/.keyflower" } }).stdout;
+    const synopses = help.split("\n").filter((l) => /^ {2}kf /.test(l)).map((l) => l.slice(2).split(/ {2,}/)[0].trim());
+    const absent = synopses.filter((s) => !text.includes(s));
+    check(`every synopsis line of kf --help is on the page verbatim (${synopses.length})`, synopses.length >= 70 && absent.length === 0, absent.slice(0, 3).join(" | "));
+    check("CLI reference leaks no home directory", !/\/home\/|\/Users\//.test(page("cli")) && text.includes("~/.keyflower/default.flower"));
+    check("CLI page's KEYFLOWER_HOME note matches cli.mjs (default garden too)",
+      cli.includes('const HOME = process.env.KEYFLOWER_HOME || join(homedir(), ".keyflower")') && cli.includes('DEFAULT_GARDEN = join(HOME, "garden")'));
+  }
+
+  // Done-when 2: the glossary has every tooltip term. Counted independently of
+  // the harvester: every data-tip on site/*.html, and each tooltip's word.
+  {
+    const html = readdirSync(join(ROOT, "site")).filter((f) => f.endsWith(".html")).map((f) => src(`site/${f}`));
+    const total = html.reduce((n, h) => n + (h.match(/data-tip="/g) || []).length, 0);
+    const tips = harvestTooltips(ROOT);
+    check(`harvester finds every data-tip on the site (${tips.length} of ${total})`, tips.length === total && total >= 100);
+    const text = plainText(main(page("glossary"))).toLowerCase();
+    const missing = [...new Set(tips.map((t) => t.term))].filter((t) => !text.includes(t.toLowerCase()));
+    check(`glossary has every tooltip term (${new Set(tips.map((t) => t.term.toLowerCase())).size} distinct)`, missing.length === 0, missing.join(", "));
+    const entries = glossaryEntries(tips);
+    const ids = entries.map((e) => slugify(e.term));
+    check(`each glossary term has its own anchor (${entries.length})`, new Set(ids).size === ids.length && ids.every((id) => page("glossary").includes(`<h3 id="${id}">`)));
+    check("glossary merges spellings and reused definitions (CRLs, sound, authenticated)",
+      !ids.includes("crls") && !ids.includes("sound") && !ids.includes("authenticated") && text.includes("also tooltipped as: sound"));
+  }
+
+  // Library API: one section per package export, the names really exported,
+  // the released list matching the tag, and the example on the page runs.
+  {
+    const pkg = JSON.parse(src("package.json"));
+    const list = libraryExports(ROOT);
+    const lib = page("library-api");
+    check(`library API has a section for every package export (${list.length})`,
+      list.length === Object.keys(pkg.exports).length && list.every((e) => lib.includes(`<h3 id="${slugify(e.spec)}">`)));
+    const wrong = [];
+    for (const e of list.filter((x) => x.path.endsWith(".mjs"))) {
+      const real = Object.keys(await import(join(ROOT, e.path))).sort().join();
+      if (real !== [...e.names].sort().join()) wrong.push(e.spec);
+    }
+    check("every module's listed exports match what it really exports", wrong.length === 0, wrong.join(", "));
+    const llms = [...llmsPurposes(ROOT).keys()];
+    const specs = list.map((e) => e.spec);
+    check(`every entry point llms.txt names exists in package.json (${llms.length})`, llms.length >= 20 && llms.every((s) => specs.includes(s)), llms.filter((s) => !specs.includes(s)).join(", "));
+    const tag = spawnSync("git", ["show", `v${RELEASED.version}:package.json`], { cwd: ROOT, encoding: "utf8" });
+    if (tag.status === 0) {
+      const rel = Object.keys(JSON.parse(tag.stdout).exports);
+      check(`RELEASED matches git tag v${RELEASED.version} (${rel.length} exports)`, rel.join() === RELEASED.exports.join());
+    } else console.log(`  skip RELEASED vs tag v${RELEASED.version} (tag not in this clone)`);
+    const md = src("wiki/pages/library-api.md");
+    const code = md.match(/```js\n([\s\S]*?)```/)[1]
+      .replace(/from "keyflower"/g, `from ${JSON.stringify(pathToFileURL(join(ROOT, "keyflower.mjs")).href)}`)
+      .replace(/from "keyflower\/storage"/g, `from ${JSON.stringify(pathToFileURL(join(ROOT, "storage.mjs")).href)}`);
+    const run = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8" });
+    check("the library API example runs and prints what its comments say", run.status === 0 && run.stdout === "hello\ntrue\n", run.stderr.slice(0, 200));
+  }
+
+  // Agent docs never tell an agent to run a command that does not exist.
+  {
+    const known = plainText(main(page("cli")));
+    const bad = [];
+    for (const f of ["SKILL.md", "site/llms.txt"]) {
+      for (const [, cmd] of src(f).matchAll(/\bkf ([a-z][a-z0-9-]*(?: [a-z][a-z0-9-]*)?)/g)) {
+        const [verb, sub] = cmd.split(" ");
+        if (!known.includes(`kf ${verb}`)) bad.push(`${f}: kf ${verb}`);
+        else if (sub && !known.includes(`kf ${verb} ${sub}`) && /^(id|garden|chat|tunnel|mcp|relay|erc3643|wallet|live|storage)$/.test(verb)
+          && !new RegExp(`kf ${verb} [^\\s]*\\b${sub}\\b`).test(known) && !/^(--|-)/.test(sub)) bad.push(`${f}: kf ${cmd}`);
+      }
+    }
+    check("every kf command in SKILL.md and llms.txt is in the CLI reference", bad.length === 0, [...new Set(bad)].join(", "));
+  }
+
+  // Numbers and facts on the hand-written pages match their sources.
+  {
+    const agents = src("site/agents.html"), landing = src("site/index.html"), filesPage = src("site/files.html");
+    const bench = plainText(main(page("benchmarks")));
+    for (const [claim, where] of [["~6 to 11 ms", agents], ["~3,150x", agents], ["~235 ms", agents], ["~6.7 ms", agents], ["~433 ms", agents], ["3 turns", agents], ["~6 to 11 ms", landing], ["~235 ms", landing], ["50% frame loss", filesPage]]) {
+      check(`benchmarks page quotes the site's "${claim}"`, where.includes(claim) && bench.includes(claim));
+    }
+    for (const cmd of ["npm run bench:quick", "npm run bench", "npm run test:fuzz", "node keyflower.mjs"]) {
+      const script = cmd.match(/npm run ([\w:]+)/)?.[1];
+      check(`benchmarks page's "${cmd}" exists`, bench.includes(cmd) && (!script || !!JSON.parse(src("package.json")).scripts[script]));
+    }
+    const { suite: getSuite, CURRENT, fingerprint } = await import("../src/suite.mjs");
+    const fp = fingerprint(getSuite(CURRENT), JSON.parse(src("keys/release.pub")).pub);
+    const rel = plainText(main(page("releases")));
+    check(`releases page shows the release key fingerprint (${fp})`, rel.includes(fp) && rel.includes("keyflower/v2/release"));
+    check("releases page's verify script exists", !!JSON.parse(src("package.json")).scripts["release:verify"]);
+    const domains = (src("CRYPTO-INVENTORY.md").split("### 3.1")[1].split("### 3.2")[0].match(/^\| `keyflower\/[^`]+\\n` \|/gm) || []).length;
+    check(`releases page and CRYPTO-INVENTORY agree on ${domains} signing domains`,
+      rel.includes(`(${domains} on main`) && src("CRYPTO-INVENTORY.md").includes(`${domains} Disjoint Contexts`));
+    const cmp = plainText(main(page("comparisons")));
+    check("comparisons page is honest about kf pollinate without --expect", cmp.includes("Offline kf pollinate without --expect still works")
+      && src("cli.mjs").includes('if (!opts.expect) die("pair requires --expect'));
+  }
+
+  // Every W4 page ends with "Where next", linking other wiki pages and a
+  // hands-on page on the site.
+  const wikiPages = new Set(pages.map((p) => `${p.slug}.html`));
+  for (const slug of w4) {
+    const b = main(page(slug));
+    const hrefs = [...b.matchAll(/href="([^"]+)"/g)].map((m) => m[1].split("#")[0]);
+    const tail = b.slice(b.lastIndexOf('<h2 id="where-next">'));
+    const tailHrefs = [...tail.matchAll(/href="([^"]+)"/g)].map((m) => m[1].split("#")[0]);
+    const wiki = new Set(tailHrefs.filter((h) => wikiPages.has(h) && h !== `${slug}.html`));
+    const tool = tailHrefs.filter((h) => /^\.\.\/(setup\/[\w-]+|bouquet|garden|pollinate|agents|files|identity|index)\.html$/.test(h));
+    const h2s = [...b.matchAll(/<h2 id="([^"]+)"/g)].map((m) => m[1]);
+    check(`${slug} ends with "Where next" (${wiki.size} wiki pages, ${tool.length} hands-on)`,
+      h2s.at(-1) === "where-next" && wiki.size >= 2 && tool.length >= 1 && hrefs.length > 0, `last h2: ${h2s.at(-1)}`);
+  }
 }
 
 console.log(`\nwiki-build: ${pass} passed, ${fail} failed`);

@@ -285,45 +285,45 @@
           "slug": "cli",
           "title": "CLI reference",
           "summary": "Every kf command and flag, generated from the CLI itself so it never drifts.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W4",
-          "sources": [],
+          "sources": ["gen:cli", "wiki/pages/cli-next.md"],
           "from": [{ "label": "Every quick-start on the site", "href": "../files.html" }]
         },
         {
           "slug": "library-api",
           "title": "Library API",
           "summary": "The importable entry points of the keyflower package, one section each.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W4",
-          "sources": [],
+          "sources": ["wiki/pages/library-api.md", "gen:library-api", "wiki/pages/library-api-next.md"],
           "from": [{ "label": "llms.txt", "href": "../llms.txt" }]
         },
         {
           "slug": "glossary",
           "title": "Glossary",
           "summary": "Every term the site explains in a tooltip, collected, deduplicated and sorted.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W4",
-          "sources": [],
+          "sources": ["gen:glossary", "wiki/pages/glossary-next.md"],
           "from": [{ "label": "Tooltips across the site", "href": "../index.html" }]
         },
         {
           "slug": "benchmarks",
           "title": "Benchmarks",
           "summary": "How fast KEYflower is, how it was measured, and how to reproduce the numbers.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W4",
-          "sources": ["bench/README.md"],
+          "sources": ["wiki/pages/benchmarks.md", "bench/README.md", "wiki/pages/benchmarks-next.md"],
           "from": [{ "label": "Agents page", "href": "../agents.html" }]
         },
         {
           "slug": "comparisons",
           "title": "Comparisons",
           "summary": "What KEYflower replaces, and how it compares with GPG, age, SSH keys, mTLS and hardware security modules.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W4",
-          "sources": [],
+          "sources": ["wiki/pages/comparisons.md"],
           "from": [{ "label": "Feature pages, \"what it replaces\"", "href": "../files.html" }]
         }
       ]
@@ -335,9 +335,9 @@
           "slug": "for-ai-agents",
           "title": "For AI agents",
           "summary": "The machine-readable docs: llms.txt and the KEYflower skill.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W4",
-          "sources": ["SKILL.md", "site/llms.txt"],
+          "sources": ["wiki/pages/for-ai-agents.md", "site/llms.txt", "SKILL.md", "wiki/pages/for-ai-agents-next.md"],
           "from": [
             { "label": "llms.txt", "href": "../llms.txt" },
             { "label": "SKILL.md", "href": "../SKILL.md" }
@@ -347,9 +347,9 @@
           "slug": "releases",
           "title": "Releases & changelog",
           "summary": "What shipped in each version, and how releases are signed.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W4",
-          "sources": [],
+          "sources": ["wiki/pages/releases.md"],
           "from": [{ "label": "GitHub releases", "href": "https://github.com/justin-harvey/KEYflower/releases" }]
         }
       ]

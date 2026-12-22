@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="cli" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="cli" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -102,16 +102,16 @@
       </ul>
       <p class="wiki-side-title">Reference</p>
       <ul>
-        <li><a href="cli.html" aria-current="page">CLI reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="library-api.html">Library API</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="glossary.html">Glossary</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="benchmarks.html">Benchmarks</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="comparisons.html">Comparisons</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="cli.html" aria-current="page">CLI reference</a></li>
+        <li><a href="library-api.html">Library API</a></li>
+        <li><a href="glossary.html">Glossary</a></li>
+        <li><a href="benchmarks.html">Benchmarks</a></li>
+        <li><a href="comparisons.html">Comparisons</a></li>
       </ul>
       <p class="wiki-side-title">Project</p>
       <ul>
-        <li><a href="for-ai-agents.html">For AI agents</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="releases.html">Releases &amp; changelog</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="for-ai-agents.html">For AI agents</a></li>
+        <li><a href="releases.html">Releases &amp; changelog</a></li>
       </ul>
       </nav>
     </details>
@@ -160,29 +160,420 @@
       </ul>
       <p class="wiki-side-title">Reference</p>
       <ul>
-        <li><a href="cli.html" aria-current="page">CLI reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="library-api.html">Library API</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="glossary.html">Glossary</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="benchmarks.html">Benchmarks</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="comparisons.html">Comparisons</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="cli.html" aria-current="page">CLI reference</a></li>
+        <li><a href="library-api.html">Library API</a></li>
+        <li><a href="glossary.html">Glossary</a></li>
+        <li><a href="benchmarks.html">Benchmarks</a></li>
+        <li><a href="comparisons.html">Comparisons</a></li>
       </ul>
       <p class="wiki-side-title">Project</p>
       <ul>
-        <li><a href="for-ai-agents.html">For AI agents</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="releases.html">Releases &amp; changelog</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="for-ai-agents.html">For AI agents</a></li>
+        <li><a href="releases.html">Releases &amp; changelog</a></li>
       </ul>
       </nav>
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
-</div>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#all-commands">All commands</a></li>
+  <li><a href="#kf-plant">kf plant</a></li>
+  <li><a href="#kf-info">kf info</a></li>
+  <li><a href="#kf-view">kf view</a></li>
+  <li><a href="#kf-bind">kf bind</a></li>
+  <li><a href="#kf-unbind">kf unbind</a></li>
+  <li><a href="#kf-grow">kf grow</a></li>
+  <li><a href="#kf-encrypt">kf encrypt</a></li>
+  <li><a href="#kf-decrypt">kf decrypt</a></li>
+  <li><a href="#kf-pollen">kf pollen</a></li>
+  <li><a href="#kf-pollinate">kf pollinate</a></li>
+  <li><a href="#kf-id">kf id</a></li>
+  <li><a href="#kf-erc3643">kf erc3643</a></li>
+  <li><a href="#kf-wallet">kf wallet</a></li>
+  <li><a href="#kf-passwd">kf passwd</a></li>
+  <li><a href="#kf-migrate">kf migrate</a></li>
+  <li><a href="#kf-reseal">kf reseal</a></li>
+  <li><a href="#kf-storage">kf storage</a></li>
+  <li><a href="#kf-live">kf live</a></li>
+  <li><a href="#kf-garden">kf garden</a></li>
+  <li><a href="#kf-chat">kf chat</a></li>
+  <li><a href="#kf-tunnel">kf tunnel</a></li>
+  <li><a href="#kf-mcp">kf mcp</a></li>
+  <li><a href="#kf-pair">kf pair</a></li>
+  <li><a href="#kf-relay">kf relay</a></li>
+  <li><a href="#defaults-and-environment">Defaults and environment</a></li>
+  <li><a href="#where-next">Where next</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="gen:cli">
+<p>This page is generated from <code>kf --help</code> by <code>scripts/wiki-gen.mjs</code> every time
+the wiki is built, so it always matches the CLI that ships in the repo. If the
+help text changes and the wiki is not rebuilt, <code>npm run wiki:check</code> fails.</p>
+<p>Every command also prints this help with <code>--help</code>. <code>kf</code> and <code>keyflower</code> are
+the same program.</p>
+<h2 id="all-commands">All commands<a class="anchor" href="#all-commands" aria-label="Link to this section">#</a></h2>
+<div class="wiki-table"><table>
+<thead><tr><th>Command</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><a href="#kf-plant"><code>kf plant</code></a></td><td>Plant &amp; press a new flower</td></tr>
+<tr><td><a href="#kf-info"><code>kf info</code></a></td><td>Show label, generation, identity, storage &amp; binding</td></tr>
+<tr><td><a href="#kf-view"><code>kf view</code></a></td><td>Show public L5 view tag, species mix &amp; wilting health</td></tr>
+<tr><td><a href="#kf-bind"><code>kf bind</code></a></td><td>Bind an existing v2 flower to device hardware</td></tr>
+<tr><td><a href="#kf-unbind"><code>kf unbind</code></a></td><td>Remove hardware binding</td></tr>
+<tr><td><a href="#kf-grow"><code>kf grow</code></a></td><td>Ratchet root forward N generations</td></tr>
+<tr><td><a href="#kf-encrypt"><code>kf encrypt</code></a></td><td>Seal a file under the stable storage key</td></tr>
+<tr><td><a href="#kf-decrypt"><code>kf decrypt</code></a></td><td>Open a sealed file</td></tr>
+<tr><td><a href="#kf-pollen"><code>kf pollen</code></a></td><td>Export this flower's pollen</td></tr>
+<tr><td><a href="#kf-pollinate"><code>kf pollinate</code></a></td><td>Agree a shared root</td></tr>
+<tr><td><a href="#kf-id"><code>kf id</code></a></td><td><code>export</code>, <code>inspect</code>, <code>sign</code>, <code>verify</code>, <code>challenge</code>, <code>prove</code>, <code>verify-proof</code>, <code>trust</code>, <code>list</code>, <code>untrust</code>, <code>revoke</code>, <code>rotate</code>, <code>verify-rotation</code>, <code>crl</code></td></tr>
+<tr><td><a href="#kf-erc3643"><code>kf erc3643</code></a></td><td><code>info</code>, <code>prepare</code>, <code>verify</code>, <code>approve</code>, <code>verify-approval</code>, <code>serve</code>, <code>index</code>, <code>audit</code></td></tr>
+<tr><td><a href="#kf-wallet"><code>kf wallet</code></a></td><td><code>info</code>, <code>policy</code>, <code>serve</code>, <code>status</code>, <code>audit</code>, <code>relay</code>, <code>verify</code>, <code>review</code>, <code>approve|deny</code></td></tr>
+<tr><td><a href="#kf-passwd"><code>kf passwd</code></a></td><td>Re-wrap under a new passphrase</td></tr>
+<tr><td><a href="#kf-migrate"><code>kf migrate</code></a></td><td>Upgrade a v1 flower to suite v2</td></tr>
+<tr><td><a href="#kf-reseal"><code>kf reseal</code></a></td><td>Re-encrypt sealed files under the current storage key</td></tr>
+<tr><td><a href="#kf-storage"><code>kf storage</code></a></td><td>Manage the stable storage keys files are sealed under</td></tr>
+<tr><td><a href="#kf-live"><code>kf live</code></a></td><td>Run a living flower in RAM; also <code>prekey</code></td></tr>
+<tr><td><a href="#kf-garden"><code>kf garden</code></a></td><td><code>init</code>, <code>plant</code>, <code>passwd</code>, <code>link</code>, <code>wire</code>, <code>policy</code>, <code>status|list</code>, <code>view</code>, <code>rotate</code>, <code>retire</code>, <code>live</code></td></tr>
+<tr><td><a href="#kf-chat"><code>kf chat</code></a></td><td><code>start</code>, <code>send</code>, <code>recv</code>, <code>live</code></td></tr>
+<tr><td><a href="#kf-tunnel"><code>kf tunnel</code></a></td><td><code>listen</code>, <code>connect</code></td></tr>
+<tr><td><a href="#kf-mcp"><code>kf mcp</code></a></td><td><code>serve</code>, <code>connect</code></td></tr>
+<tr><td><a href="#kf-pair"><code>kf pair</code></a></td><td>Pair two online agents via an authenticated ML-KEM-1024 handshake over a blind relay</td></tr>
+<tr><td><a href="#kf-relay"><code>kf relay</code></a></td><td><code>serve</code></td></tr>
+</tbody>
+</table></div>
+<h2 id="kf-plant"><code>kf plant</code><a class="anchor" href="#kf-plant" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="code-1"><button class="copy" type="button" data-copy-target="code-1">Copy</button><pre><code class="language-text">kf plant [--label NAME] [--grow N] [--bind] [--provider tpm2|mock] [--recovery FILE] [-f FILE] [--force]</code></pre></div>
+<p>Plant &amp; press a new flower (<code>--bind</code> locks to device hardware)</p>
+<h2 id="kf-info"><code>kf info</code><a class="anchor" href="#kf-info" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="code-2"><button class="copy" type="button" data-copy-target="code-2">Copy</button><pre><code class="language-text">kf info  [-f FILE]</code></pre></div>
+<p>Show label, generation, identity, storage &amp; binding</p>
+<h2 id="kf-view"><code>kf view</code><a class="anchor" href="#kf-view" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="code-3"><button class="copy" type="button" data-copy-target="code-3">Copy</button><pre><code class="language-text">kf view  [--json] [-f FILE]</code></pre></div>
+<p>Show public L5 view tag, species mix &amp; wilting health</p>
+<h2 id="kf-bind"><code>kf bind</code><a class="anchor" href="#kf-bind" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="code-4"><button class="copy" type="button" data-copy-target="code-4">Copy</button><pre><code class="language-text">kf bind  [--provider tpm2|mock] [--recovery FILE] [--force] [-f FILE]</code></pre></div>
+<p>Bind an existing v2 flower to device hardware (L4)</p>
+<h2 id="kf-unbind"><code>kf unbind</code><a class="anchor" href="#kf-unbind" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="code-5"><button class="copy" type="button" data-copy-target="code-5">Copy</button><pre><code class="language-text">kf unbind [-f FILE]</code></pre></div>
+<p>Remove hardware binding (requires the bound device)</p>
+<h2 id="kf-grow"><code>kf grow</code><a class="anchor" href="#kf-grow" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="code-6"><button class="copy" type="button" data-copy-target="code-6">Copy</button><pre><code class="language-text">kf grow  [-n N] [--task NAME] [--tenant NAME] [--retire-session FILE] [-f FILE]</code></pre></div>
+<p>Ratchet root forward N generations (locks out <code>--epoch</code> / v1 root-sealed files; storage-key files stay readable; optionally scrubs and removes retired tunnel session/ckpt files)</p>
+<h2 id="kf-encrypt"><code>kf encrypt</code><a class="anchor" href="#kf-encrypt" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="code-7"><button class="copy" type="button" data-copy-target="code-7">Copy</button><pre><code class="language-text">kf encrypt &lt;in&gt; [--epoch] [-o OUT] [-f FILE]</code></pre></div>
+<p>Seal a file under the stable storage key (<code>--epoch</code> binds to the ratcheting root instead)</p>
+<h2 id="kf-decrypt"><code>kf decrypt</code><a class="anchor" href="#kf-decrypt" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="code-8"><button class="copy" type="button" data-copy-target="code-8">Copy</button><pre><code class="language-text">kf decrypt &lt;in&gt; [-o OUT] [-f FILE]</code></pre></div>
+<p>Open a sealed file</p>
+<p>(&lt;in&gt; or <code>-o</code> may be &quot;-&quot; for stdin/stdout; piping needs <code>KEYFLOWER_PASSPHRASE</code>)</p>
+<h2 id="kf-pollen"><code>kf pollen</code><a class="anchor" href="#kf-pollen" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="code-9"><button class="copy" type="button" data-copy-target="code-9">Copy</button><pre><code class="language-text">kf pollen [--prekey BUNDLE.json] [-o OUT.json | -o -] [-f FILE]</code></pre></div>
+<p>Export this flower's pollen (<code>-o</code> - streams to stdout; <code>--prekey</code> embeds a signed prekey bundle in the grain)</p>
+<h2 id="kf-pollinate"><code>kf pollinate</code><a class="anchor" href="#kf-pollinate" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="code-10"><button class="copy" type="button" data-copy-target="code-10">Copy</button><pre><code class="language-text">kf pollinate --peer PEER.json|- [--own OWN.json] [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [-f FILE]</code></pre></div>
+<p>Agree a shared root (no DH); <code>--peer</code> - reads stdin, <code>--expect</code> pins the peer's fingerprint or @alias (scope: pollen)</p>
+<h2 id="kf-id"><code>kf id</code><a class="anchor" href="#kf-id" aria-label="Link to this section">#</a></h2>
+<h3 id="kf-id-export"><code>kf id export</code><a class="anchor" href="#kf-id-export" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-11"><button class="copy" type="button" data-copy-target="code-11">Copy</button><pre><code class="language-text">kf id export [-o OUT.id.json | -o -] [--label NAME] [--expires ISO | --expires-days N]
+      [--claim KEY=VAL ...] [-f FILE]</code></pre></div>
+<p>Export a public, zero-secret ML-DSA-87 identity card (0644; safe to publish or commit: no pollen/secrets)</p>
+<h3 id="kf-id-inspect"><code>kf id inspect</code><a class="anchor" href="#kf-id-inspect" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-12"><button class="copy" type="button" data-copy-target="code-12">Copy</button><pre><code class="language-text">kf id inspect &lt;card.id.json | -&gt; [--json] [--allow-expired] [--crl FILE]</code></pre></div>
+<p>Inspect a public identity card and verify its signature (no passphrase needed; <code>--allow-expired</code> for diagnostics)</p>
+<h3 id="kf-id-sign"><code>kf id sign</code><a class="anchor" href="#kf-id-sign" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-13"><button class="copy" type="button" data-copy-target="code-13">Copy</button><pre><code class="language-text">kf id sign &lt;file | -&gt; [--context CTX] [-o OUT.kfsig | -o -] [-f FILE] [--json]</code></pre></div>
+<p>Create a detached ML-DSA-87 signature (0644) bound to a SHA-384 payload digest and mandatory context (default: &quot;file&quot;; - reads binary payload from stdin; needs <code>KEYFLOWER_PASSPHRASE</code>)</p>
+<h3 id="kf-id-verify"><code>kf id verify</code><a class="anchor" href="#kf-id-verify" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-14"><button class="copy" type="button" data-copy-target="code-14">Copy</button><pre><code class="language-text">kf id verify &lt;card.id.json | -&gt; [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [--json]
+kf id verify &lt;file | -&gt; [--sig &lt;file.kfsig | -&gt; | &lt;file.kfsig&gt;] [--context CTX] [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [--json]</code></pre></div>
+<p>Strictly verify a public identity card OR a detached <code>*.kfsig</code> artifact signature against a payload file/stream (rejects tamper, digest/context/signer mismatch, expired cards, and secret leakage; @alias requires scope: sign)</p>
+<h3 id="kf-id-challenge"><code>kf id challenge</code><a class="anchor" href="#kf-id-challenge" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-15"><button class="copy" type="button" data-copy-target="code-15">Copy</button><pre><code class="language-text">kf id challenge --audience AUD [--ttl SEC] [--binding STR] [-o OUT.challenge.json | -o -] [--json]</code></pre></div>
+<p>Issue a nonce-bound proof-of-possession challenge (32B CSPRNG, bounded 1..300s TTL, 0644/stdout; no passphrase)</p>
+<h3 id="kf-id-prove"><code>kf id prove</code><a class="anchor" href="#kf-id-prove" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-16"><button class="copy" type="button" data-copy-target="code-16">Copy</button><pre><code class="language-text">kf id prove &lt;challenge.json | -&gt; [--audience AUD] [--binding STR] [--clock-skew SEC]
+      [-o OUT.proof.json | -o -] [-f FILE] [--json]</code></pre></div>
+<p>Prove possession of this flower's ML-DSA-87 identity against a challenge (L4 TPM-bound compatible; - reads challenge from stdin, needs <code>KEYFLOWER_PASSPHRASE</code>)</p>
+<h3 id="kf-id-verify-proof"><code>kf id verify-proof</code><a class="anchor" href="#kf-id-verify-proof" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-17"><button class="copy" type="button" data-copy-target="code-17">Copy</button><pre><code class="language-text">kf id verify-proof &lt;proof.json | -&gt; --audience AUD [--challenge FILE|-] [--nonce HEX] [--binding STR]
+      [--clock-skew SEC] [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [--json]</code></pre></div>
+<p>Strictly verify an ML-DSA-87 proof of possession against exact audience, TTL, optional challenge/binding, and signer pin (@alias requires scope: auth; use createChallengeVerifier in long-lived services for single-use nonce replay defense)</p>
+<h3 id="kf-id-trust"><code>kf id trust</code><a class="anchor" href="#kf-id-trust" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-18"><button class="copy" type="button" data-copy-target="code-18">Copy</button><pre><code class="language-text">kf id trust &lt;alias&gt; [&lt;card.id.json | -&gt;] [--rotation CERT.rotate.json] [--scopes|--scope pollen,tunnel,sign,auth]
+      [--expires ISO | --expires-days N] [--note TEXT] [--expect FPR]
+      [--trust-store FILE] [--crl FILE] [--force] [--json]</code></pre></div>
+<p>Verify and pin a public identity card under @alias in <code>trusted.json</code> (0600, atomic; refuses revoked keys and silent overwrite unless <code>--force</code> or valid <code>--rotation</code>)</p>
+<h3 id="kf-id-list"><code>kf id list</code><a class="anchor" href="#kf-id-list" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-19"><button class="copy" type="button" data-copy-target="code-19">Copy</button><pre><code class="language-text">kf id list [--scope pollen|tunnel|sign|auth] [--trust-store FILE] [--crl FILE] [--json]</code></pre></div>
+<p>List pinned peers in the local trust store (flags revoked)</p>
+<h3 id="kf-id-untrust"><code>kf id untrust</code><a class="anchor" href="#kf-id-untrust" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-20"><button class="copy" type="button" data-copy-target="code-20">Copy</button><pre><code class="language-text">kf id untrust &lt;alias&gt; [--trust-store FILE] [--json]</code></pre></div>
+<p>Remove a pinned peer alias from <code>trusted.json</code></p>
+<h3 id="kf-id-revoke"><code>kf id revoke</code><a class="anchor" href="#kf-id-revoke" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-21"><button class="copy" type="button" data-copy-target="code-21">Copy</button><pre><code class="language-text">kf id revoke [--reason compromised|retired|superseded|unspecified] [--prepare] [-o OUT.revoke.json | -o -]
+      [-f FILE] [--json]</code></pre></div>
+<p>Sign a revocation certificate (keyflower/v2/id-revoke; <code>--prepare</code> writes mode 0600 for offline safekeeping)</p>
+<h3 id="kf-id-rotate"><code>kf id rotate</code><a class="anchor" href="#kf-id-rotate" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-22"><button class="copy" type="button" data-copy-target="code-22">Copy</button><pre><code class="language-text">kf id rotate [--old OLD.flower] --new NEW.flower [--reason TEXT] [-o OUT.rotate.json | -o -] [--json]</code></pre></div>
+<p>Create a dual-signed key rotation certificate (0644; old flower defaults to <code>-f</code>; new passphrase uses <code>KEYFLOWER_NEW_PASSPHRASE</code> or falls back to <code>KEYFLOWER_PASSPHRASE</code>)</p>
+<h3 id="kf-id-verify-rotation"><code>kf id verify-rotation</code><a class="anchor" href="#kf-id-verify-rotation" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-23"><button class="copy" type="button" data-copy-target="code-23">Copy</button><pre><code class="language-text">kf id verify-rotation &lt;cert.rotate.json | -&gt; [--expect-old FPR|@alias] [--expect-new FPR|@alias]
+      [--trust-store FILE] [--crl FILE] [--json]</code></pre></div>
+<p>Strictly verify a dual-signed rotation certificate (rejects compromised outgoing keys or revoked incoming keys)</p>
+<h3 id="kf-id-crl"><code>kf id crl</code><a class="anchor" href="#kf-id-crl" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-24"><button class="copy" type="button" data-copy-target="code-24">Copy</button><pre><code class="language-text">kf id crl import &lt;cert.revoke.json | -&gt; [--expect FPR] [--crl FILE] [--json]
+kf id crl list [--crl FILE] [--json]
+kf id crl check &lt;FPR|@alias&gt; [--trust-store FILE] [--crl FILE] [--json]
+kf id crl verify &lt;cert.revoke.json | -&gt; [--expect FPR] [--json]</code></pre></div>
+<p>Manage the fail-closed local CRL (<code>revoked.json</code>, 0600; revoked fingerprints override <code>trusted.json</code>, <code>garden.json</code>, and <code>--expect</code> across all <code>kf commands</code>)</p>
+<h2 id="kf-erc3643"><code>kf erc3643</code><a class="anchor" href="#kf-erc3643" aria-label="Link to this section">#</a></h2>
+<p>ERC-3643 agent gateway (AI agents act on permissioned tokens through dual-signed intents).</p>
+<h3 id="kf-erc3643-info"><code>kf erc3643 info</code><a class="anchor" href="#kf-erc3643-info" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-25"><button class="copy" type="button" data-copy-target="code-25">Copy</button><pre><code class="language-text">kf erc3643 info [-f FLOWER] [--json]</code></pre></div>
+<p>PQ fingerprint (bytes16 for setOperator / setGuardianPqIdentity), actions &amp; tiers</p>
+<h3 id="kf-erc3643-prepare"><code>kf erc3643 prepare</code><a class="anchor" href="#kf-erc3643-prepare" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-26"><button class="copy" type="button" data-copy-target="code-26">Copy</button><pre><code class="language-text">kf erc3643 prepare &lt;ACTION&gt; --chain-id N --gateway 0x.. --operator 0x.. --token 0x..
+      [--from 0x..] [--to 0x..] [--amount N] [--onchain-id 0x..] --reason TEXT
+      [--evidence label=FILE ...] [--nonce N] [--ttl SEC] [--l1] [--state FILE] [--outbox DIR] [-f FLOWER]</code></pre></div>
+<p>Sign one intent with ML-DSA-87; writes a bundle (doc + EIP-712 typed data, plus <code>--l1</code> precompile auth)</p>
+<h3 id="kf-erc3643-verify"><code>kf erc3643 verify</code><a class="anchor" href="#kf-erc3643-verify" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-27"><button class="copy" type="button" data-copy-target="code-27">Copy</button><pre><code class="language-text">kf erc3643 verify &lt;bundle.json|doc.json&gt; [--expect FPR|@alias] [--chain-id N] [--gateway 0x..]
+      [--operator 0x..] [--event event.json] [--sig 0x..] [--crl FILE] [--json]</code></pre></div>
+<p>Verify the PQ doc; with <code>--event</code> prove it matches the on-chain AgentActionExecuted/IntentProposed log; with <code>--sig</code> print submit() calldata for a relayer</p>
+<h3 id="kf-erc3643-approve"><code>kf erc3643 approve</code><a class="anchor" href="#kf-erc3643-approve" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-28"><button class="copy" type="button" data-copy-target="code-28">Copy</button><pre><code class="language-text">kf erc3643 approve [&lt;bundle.json|doc.json&gt;] --guardian 0x..
+      [--intent-id 0x.. --chain-id N --gateway 0x..] [--veto] [--l1] [--reason TEXT]
+      [--evidence label=FILE ...] [--ttl SEC] [--expect FPR|@alias] [-o OUT.json]
+      [--outbox DIR] [-f FLOWER] [--crl FILE] [--json]</code></pre></div>
+<p>Guardian (EOA or Safe multisig) signs an ML-DSA-87 approval (or <code>--veto</code>) document; outputs pqApprovalAttestation, EIP-712 typed data (EOA &amp; Safe ERC-1271 approveBySig), direct calldata &amp; optional <code>--l1</code> auth</p>
+<h3 id="kf-erc3643-verify-approval"><code>kf erc3643 verify-approval</code><a class="anchor" href="#kf-erc3643-verify-approval" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-29"><button class="copy" type="button" data-copy-target="code-29">Copy</button><pre><code class="language-text">kf erc3643 verify-approval &lt;approval.json&gt; [--expect FPR|@alias] [--chain-id N] [--gateway 0x..]
+      [--guardian 0x..] [--intent-id 0x..] [--decision APPROVE|VETO] [--event event.json]
+      [--sig 0x..] [--crl FILE] [--json]</code></pre></div>
+<p>Verify a guardian PQ approval/veto; with <code>--event</code> prove it matches on-chain IntentApproved/IntentVetoed; with <code>--sig</code> (EOA, Safe ERC-1271, or 0x) print approveBySig() calldata</p>
+<h3 id="kf-erc3643-serve"><code>kf erc3643 serve</code><a class="anchor" href="#kf-erc3643-serve" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-30"><button class="copy" type="button" data-copy-target="code-30">Copy</button><pre><code class="language-text">kf erc3643 serve --chain-id N --gateway 0x.. --operator 0x.. [--state FILE] [--outbox DIR]
+      [--desk-policy FILE] [--ttl SEC] [--l1] [-f FLOWER] [--crl FILE]</code></pre></div>
+<p>Stdio MCP &quot;intent desk&quot; (one tool per action); run it behind: <code>kf mcp serve</code> <code>--policy</code> … -- <code>kf erc3643 serve</code> …</p>
+<h3 id="kf-erc3643-index"><code>kf erc3643 index</code><a class="anchor" href="#kf-erc3643-index" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-31"><button class="copy" type="button" data-copy-target="code-31">Copy</button><pre><code class="language-text">kf erc3643 index (--rpc URL | --logs FILE --chain-id N) --gateway 0x..
+      [--docs PATH ...] [--store FILE] [--state FILE] [--from-block N] [--to-block N]
+      [--confirmations N] [--crl FILE] [--zgres URL] [--zgres-token TOKEN]
+      [--ring core|connective|exterior] [--tier 0|1|2] [--watch] [--interval MS] [--json]</code></pre></div>
+<p>Index KeyflowerAgentGateway events, verify &amp; attach ML-DSA-87 intent/approval docs, append to JSONL store, and optionally file into zgres</p>
+<h3 id="kf-erc3643-audit"><code>kf erc3643 audit</code><a class="anchor" href="#kf-erc3643-audit" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-32"><button class="copy" type="button" data-copy-target="code-32">Copy</button><pre><code class="language-text">kf erc3643 audit [&lt;question&gt;] [--store FILE] [--address 0x..] [--token 0x..]
+      [--intent-id 0x..] [--action ACTION] [--fingerprint FPR] [--zgres URL]
+      [--zgres-token TOKEN] [--json]</code></pre></div>
+<p>Answer &quot;why was &lt;0x..&gt; frozen?&quot; queries with verifiable on-chain + PQ citations (local JSONL or zgres)</p>
+<div class="wiki-code" id="code-33"><button class="copy" type="button" data-copy-target="code-33">Copy</button><pre><code class="language-text">ACTION: FREEZE_ADDRESS | UNFREEZE_ADDRESS | FREEZE_PARTIAL | UNFREEZE_PARTIAL | PAUSE | UNPAUSE | FORCED_TRANSFER | MINT | BURN | RECOVER</code></pre></div>
+<h2 id="kf-wallet"><code>kf wallet</code><a class="anchor" href="#kf-wallet" aria-label="Link to this section">#</a></h2>
+<p>Agent Wallet (an AI agent spends from your ERC-4337 / ERC-7579 smart account, within your limits).</p>
+<h3 id="kf-wallet-info"><code>kf wallet info</code><a class="anchor" href="#kf-wallet-info" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-34"><button class="copy" type="button" data-copy-target="code-34">Copy</button><pre><code class="language-text">kf wallet info [-f FLOWER] [--json]</code></pre></div>
+<p>Agent PQ fingerprint (bytes16 for setSession), tools</p>
+<h3 id="kf-wallet-policy"><code>kf wallet policy</code><a class="anchor" href="#kf-wallet-policy" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-35"><button class="copy" type="button" data-copy-target="code-35">Copy</button><pre><code class="language-text">kf wallet policy &lt;policy.json&gt; (-f FLOWER | --pq-fingerprint 0x..) [--json]</code></pre></div>
+<p>Validate a spend policy; print its policyHash and the exact setSession(agent, config) arguments for the owner</p>
+<h3 id="kf-wallet-serve"><code>kf wallet serve</code><a class="anchor" href="#kf-wallet-serve" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-36"><button class="copy" type="button" data-copy-target="code-36">Copy</button><pre><code class="language-text">kf wallet serve --policy FILE [--rpc URL] [--state FILE] [--outbox DIR] [--ttl SEC] [-f FLOWER] [--crl FILE]
+                [--owner FPR|@alias]</code></pre></div>
+<p>Stdio MCP &quot;wallet desk&quot;: wallet_pay, wallet_transfer, wallet_call, wallet_status (+ wallet_approvals and wallet_decide with <code>--owner</code>, the owner's pinned identity); run it behind: <code>kf mcp serve</code> <code>--policy</code> … -- <code>kf wallet serve</code> … (<code>--rpc</code>: refuse unless the on-chain session binds this flower + policy; nonce, budgets from the chain)</p>
+<h3 id="kf-wallet-status"><code>kf wallet status</code><a class="anchor" href="#kf-wallet-status" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-37"><button class="copy" type="button" data-copy-target="code-37">Copy</button><pre><code class="language-text">kf wallet status --policy FILE [--rpc URL] [--state FILE] [--outbox DIR] [-f FLOWER] [--json]</code></pre></div>
+<p>Remaining budgets, next nonce, pending approvals</p>
+<h3 id="kf-wallet-audit"><code>kf wallet audit</code><a class="anchor" href="#kf-wallet-audit" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-38"><button class="copy" type="button" data-copy-target="code-38">Copy</button><pre><code class="language-text">kf wallet audit --rpc URL (--policy FILE | --module 0x.. [--account 0x..]) [--outbox DIR] [--expect FPR|@alias]
+                [--owner FPR|@alias] [--from BLOCK] [--to BLOCK] [--span N] [--store FILE] [--crl FILE] [--json]</code></pre></div>
+<p>Index the module's events and check every on-chain spend and owner decision against a verified ML-DSA-87 document in the outbox; exit 2 on any alert (a spend with no PQ document = leaked session key)</p>
+<h3 id="kf-wallet-relay"><code>kf wallet relay</code><a class="anchor" href="#kf-wallet-relay" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-39"><button class="copy" type="button" data-copy-target="code-39">Copy</button><pre><code class="language-text">kf wallet relay --rpc URL --policy FILE --expect FPR|@alias [--outbox DIR] [--owner FPR|@alias]
+                [--mode relayer|userop --entry-point 0x.. [--paymaster 0x.. [--paymaster-data 0x..]
+                [--paymaster-gas V,P]]] [--crl FILE] [--watch [--interval SEC]] [--json]</code></pre></div>
+<p>The PQ-gated relayer: verify each queued ML-DSA-87 bundle against the pinned desk + the on-chain session, then submit it (and, with <code>--owner</code>, the owner's decisions). Same outbox as <code>kf wallet serve</code> by default. Keys from the environment only: <code>SESSION_KEY</code> (agent session key), <code>RELAYER_KEY</code> (pays gas), <code>CO_SIGNER_KEY</code> (F4). Needs the contracts/ EVM deps (cd contracts &amp;&amp; npm i). One pass exits 1 if any bundle was rejected</p>
+<h3 id="kf-wallet-verify"><code>kf wallet verify</code><a class="anchor" href="#kf-wallet-verify" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-40"><button class="copy" type="button" data-copy-target="code-40">Copy</button><pre><code class="language-text">kf wallet verify &lt;bundle.json|doc.json&gt; [--expect FPR|@alias] [--policy FILE] [--crl FILE] [--json]</code></pre></div>
+<p>Verify an ML-DSA-87 spend intent or owner decision (and its bundle header)</p>
+<p><em>Owner approvals (over-limit spends wait for you; you sign with YOUR flower, on your machine):</em></p>
+<h3 id="kf-wallet-review"><code>kf wallet review</code><a class="anchor" href="#kf-wallet-review" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-41"><button class="copy" type="button" data-copy-target="code-41">Copy</button><pre><code class="language-text">kf wallet review -f OWNER --expect AGENT_FPR [--json] -- &lt;mcp cmd…&gt;</code></pre></div>
+<p>List pending requests, each verified against the pinned agent desk; &lt;mcp cmd&gt; reaches the desk, e.g. -- <code>kf mcp connect</code> <code>--connect</code> … <code>--session</code> <code>owner.kf2sess</code></p>
+<div class="wiki-code" id="code-42"><button class="copy" type="button" data-copy-target="code-42">Copy</button><pre><code class="language-text">kf wallet review -f OWNER --expect AGENT_FPR (--approve ID | --deny ID) [--reason TEXT] [--ttl SEC]
+                 [--owner-signature 0x..] -- &lt;mcp cmd…&gt;</code></pre></div>
+<p>Sign APPROVE / DENY and submit it (wallet_decide)</p>
+<div class="wiki-code" id="code-43"><button class="copy" type="button" data-copy-target="code-43">Copy</button><pre><code class="language-text">kf wallet review --submit DECISION.json [--owner-signature 0x..] -- &lt;mcp cmd…&gt;</code></pre></div>
+<p>Submit a decision signed earlier with approve|deny</p>
+<h3 id="kf-wallet-approvedeny"><code>kf wallet approve|deny</code><a class="anchor" href="#kf-wallet-approvedeny" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-44"><button class="copy" type="button" data-copy-target="code-44">Copy</button><pre><code class="language-text">kf wallet approve|deny &lt;request.json&gt; -f OWNER --expect AGENT_FPR [--reason TEXT] [--ttl SEC] [-o FILE]</code></pre></div>
+<p>Offline: sign a decision on a saved request (prints the doc + the SpendDecision typed data for an owner hardware wallet)</p>
+<div class="wiki-code" id="code-45"><button class="copy" type="button" data-copy-target="code-45">Copy</button><pre><code class="language-text">relay bundles:  cd contracts &amp;&amp; SESSION_KEY=0x.. node scripts/wallet-relay.mjs --rpc URL --module 0x..
+                --expect FPR --outbox DIR [--mode relayer|userop --entry-point 0x..] [--watch]
+                [--owner OWNER_FPR]  (+ OWNER_KEY=0x.. for a PQ-gated owner co-signer) relays owner decisions</code></pre></div>
+<h2 id="kf-passwd"><code>kf passwd</code><a class="anchor" href="#kf-passwd" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="code-46"><button class="copy" type="button" data-copy-target="code-46">Copy</button><pre><code class="language-text">kf passwd [-f FILE]</code></pre></div>
+<p>Re-wrap under a new passphrase</p>
+<h2 id="kf-migrate"><code>kf migrate</code><a class="anchor" href="#kf-migrate" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="code-47"><button class="copy" type="button" data-copy-target="code-47">Copy</button><pre><code class="language-text">kf migrate [-f FILE]</code></pre></div>
+<p>Upgrade a v1 flower to suite v2 (CNSA 2.0)</p>
+<h2 id="kf-reseal"><code>kf reseal</code><a class="anchor" href="#kf-reseal" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="code-48"><button class="copy" type="button" data-copy-target="code-48">Copy</button><pre><code class="language-text">kf reseal &lt;file.kf&gt;... [-o OUT] [-f FILE]</code></pre></div>
+<p>Re-encrypt sealed files under the current storage key</p>
+<h2 id="kf-storage"><code>kf storage</code><a class="anchor" href="#kf-storage" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="code-49"><button class="copy" type="button" data-copy-target="code-49">Copy</button><pre><code class="language-text">kf storage [list|rotate|prune --force] [-f FILE]</code></pre></div>
+<p>Manage the stable storage keys files are sealed under</p>
+<h2 id="kf-live"><code>kf live</code><a class="anchor" href="#kf-live" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="code-50"><button class="copy" type="button" data-copy-target="code-50">Copy</button><pre><code class="language-text">kf live [--interval MS] [--ticks N] [--migrations N] [--repl] [--json] [-f FILE]
+      [--peer PEER.pollen.json --inbox DIR --outbox DIR [--prekey FILE] [--expect FPR|@alias]
+       [--trust-store FILE] [--crl FILE] [--migrate-ms MS] [--poll-ms MS] [--resend-after N]]</code></pre></div>
+<p>Run a living flower in RAM (ticks with fresh CSPRNG taps, never writes the living root to disk, wipes RAM on exit). With --peer/--inbox/--outbox, runs timed ML-KEM-1024 + ML-DSA-87 peer migration over 0600 file-drop directories (works fully air-gapped). <code>--repl</code> reads :key/:tick/:view/:step/:status/:q commands from stdin; <code>--json</code> emits NDJSON events.</p>
+<h3 id="kf-live-prekey"><code>kf live prekey</code><a class="anchor" href="#kf-live-prekey" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-51"><button class="copy" type="button" data-copy-target="code-51">Copy</button><pre><code class="language-text">kf live prekey [-o OUT.prekey] [--pollen OUT.json|-] [--bundle OUT.json] [--force] [-f FILE]</code></pre></div>
+<p>Mint a passphrase-sealed ML-KEM-1024 prekey for living migration; optionally export signed pollen with the prekey bundle embedded</p>
+<h2 id="kf-garden"><code>kf garden</code><a class="anchor" href="#kf-garden" aria-label="Link to this section">#</a></h2>
+<h3 id="kf-garden-init"><code>kf garden init</code><a class="anchor" href="#kf-garden-init" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-52"><button class="copy" type="button" data-copy-target="code-52">Copy</button><pre><code class="language-text">kf garden init [--name NAME] [--topology none|ring|star|mesh] [--hub PLOT] [-d DIR] [--force]</code></pre></div>
+<p>Initialize a multi-flower garden workspace (0700)</p>
+<h3 id="kf-garden-plant"><code>kf garden plant</code><a class="anchor" href="#kf-garden-plant" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-53"><button class="copy" type="button" data-copy-target="code-53">Copy</button><pre><code class="language-text">kf garden plant &lt;name&gt; [--label L] [--tenant T] [--task K] [--grow N] [--own-passphrase]
+      [--bind [--provider P] [--recovery FILE]] [-d DIR] [--force]</code></pre></div>
+<p>Plant an isolated plot flower (0600) in the garden (<code>--own-passphrase</code> isolates this plot from any shared garden passphrase; env KEYFLOWER_PLOT_PASSPHRASE_&lt;PLOT&gt;)</p>
+<h3 id="kf-garden-passwd"><code>kf garden passwd</code><a class="anchor" href="#kf-garden-passwd" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-54"><button class="copy" type="button" data-copy-target="code-54">Copy</button><pre><code class="language-text">kf garden passwd &lt;name&gt; [-d DIR]</code></pre></div>
+<p>Rotate one plot's passphrase &amp; its edge endpoints without touching sibling plots</p>
+<h3 id="kf-garden-link"><code>kf garden link</code><a class="anchor" href="#kf-garden-link" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-55"><button class="copy" type="button" data-copy-target="code-55">Copy</button><pre><code class="language-text">kf garden link &lt;plotA&gt; &lt;plotB&gt; [-d DIR] [--force]</code></pre></div>
+<p>Pair two plots with isolated per-plot edge endpoints</p>
+<div class="wiki-code" id="code-56"><button class="copy" type="button" data-copy-target="code-56">Copy</button><pre><code class="language-text">kf garden link --plot NAME --peer PEER.json --peer-name P --inbox DIR --outbox DIR
+      [--prekey FILE] [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [--pollen OUT.json] [-d DIR] [--force]</code></pre></div>
+<p>Link one plot to an external peer (air-gapped)</p>
+<h3 id="kf-garden-wire"><code>kf garden wire</code><a class="anchor" href="#kf-garden-wire" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-57"><button class="copy" type="button" data-copy-target="code-57">Copy</button><pre><code class="language-text">kf garden wire [--topology ring|star|mesh|none] [--hub PLOT] [-d DIR] [--force]</code></pre></div>
+<p>Wire all missing edges for the garden topology</p>
+<h3 id="kf-garden-policy-showlist"><code>kf garden policy show|list</code><a class="anchor" href="#kf-garden-policy-showlist" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-58"><button class="copy" type="button" data-copy-target="code-58">Copy</button><pre><code class="language-text">kf garden policy show|list [--json] [--policy FILE] [-d DIR]</code></pre></div>
+<p>Inspect garden MCP policy &amp; active/stale peers</p>
+<h3 id="kf-garden-policy-grant"><code>kf garden policy grant</code><a class="anchor" href="#kf-garden-policy-grant" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-59"><button class="copy" type="button" data-copy-target="code-59">Copy</button><pre><code class="language-text">kf garden policy grant &lt;plot|peer|fpr&gt; [--methods M,...] [--deny-methods M,...] [--tools T,...]
+      [--deny-tools T,...] [--resources R,...] [--deny-resources R,...] [--prompts P,...]
+      [--deny-prompts P,...] [--label L] [--allow-batch] [--policy FILE] [-d DIR]</code></pre></div>
+<p>Grant deny-by-default MCP scopes to a plot/peer</p>
+<h3 id="kf-garden-policy-revoke"><code>kf garden policy revoke</code><a class="anchor" href="#kf-garden-policy-revoke" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-60"><button class="copy" type="button" data-copy-target="code-60">Copy</button><pre><code class="language-text">kf garden policy revoke &lt;plot|peer|fpr&gt; [--policy FILE] [-d DIR]</code></pre></div>
+<p>Revoke a peer's ML-DSA-87 identity from MCP policy</p>
+<h3 id="kf-garden-policy-sync"><code>kf garden policy sync</code><a class="anchor" href="#kf-garden-policy-sync" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-61"><button class="copy" type="button" data-copy-target="code-61">Copy</button><pre><code class="language-text">kf garden policy sync [--policy FILE] [-d DIR]</code></pre></div>
+<p>Prune retired/stale identities from MCP policy</p>
+<h3 id="kf-garden-statuslist"><code>kf garden status|list</code><a class="anchor" href="#kf-garden-statuslist" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-62"><button class="copy" type="button" data-copy-target="code-62">Copy</button><pre><code class="language-text">kf garden status|list [--json] [-d DIR]</code></pre></div>
+<p>Show plots, health/wilting alerts &amp; topology (public)</p>
+<h3 id="kf-garden-view"><code>kf garden view</code><a class="anchor" href="#kf-garden-view" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-63"><button class="copy" type="button" data-copy-target="code-63">Copy</button><pre><code class="language-text">kf garden view [--json] [-d DIR]</code></pre></div>
+<p>Public garden descriptor &amp; <code>garden.html#g=</code> viewer URL</p>
+<h3 id="kf-garden-rotate"><code>kf garden rotate</code><a class="anchor" href="#kf-garden-rotate" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-64"><button class="copy" type="button" data-copy-target="code-64">Copy</button><pre><code class="language-text">kf garden rotate &lt;name&gt; [-d DIR]</code></pre></div>
+<p>Rotate a plot's L2 storage key (relieves wilting)</p>
+<h3 id="kf-garden-retire"><code>kf garden retire</code><a class="anchor" href="#kf-garden-retire" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-65"><button class="copy" type="button" data-copy-target="code-65">Copy</button><pre><code class="language-text">kf garden retire &lt;name&gt; [--scrub] [--force] [--emit-revocation OUT.revoke.json [--reason R]]
+      [--retire-session FILE] [--policy FILE] [-d DIR]</code></pre></div>
+<p>Retire a plot, optionally emit a signed revocation cert before scrubbing, advance epoch, scrub links &amp; sessions, and revoke its fingerprint from garden/external policies</p>
+<h3 id="kf-garden-live"><code>kf garden live</code><a class="anchor" href="#kf-garden-live" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-66"><button class="copy" type="button" data-copy-target="code-66">Copy</button><pre><code class="language-text">kf garden live [--interval MS] [--migrate-ms MS] [--poll-ms MS] [--resend-after N]
+      [--ticks N] [--migrations N] [--transport filedrop|memory] [--repl] [--json] [-d DIR]</code></pre></div>
+<p>Run the whole garden in RAM with coordinated ticks and multi-peer migrations (shared or per-plot passphrases)</p>
+<h2 id="kf-chat"><code>kf chat</code><a class="anchor" href="#kf-chat" aria-label="Link to this section">#</a></h2>
+<h3 id="kf-chat-start"><code>kf chat start</code><a class="anchor" href="#kf-chat-start" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-67"><button class="copy" type="button" data-copy-target="code-67">Copy</button><pre><code class="language-text">kf chat start --role initiator|responder [-f FILE] [-s SESSION]
+      responder also: --invite OUT.json [--hybrid]  (the ML-DSA-signed prekey; give it to the initiator)
+      initiator  also: --invite PEER.json [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] (scope: tunnel)</code></pre></div>
+<p>Open a self-healing ratchet session</p>
+<p><code>--hybrid</code>: fold an extra X25519 leg into each root step (v2+, defense-in-depth)</p>
+<h3 id="kf-chat-send"><code>kf chat send</code><a class="anchor" href="#kf-chat-send" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-68"><button class="copy" type="button" data-copy-target="code-68">Copy</button><pre><code class="language-text">kf chat send [MSG | -] [--text STR] [-s SESSION] [-o OUT.kfmsg]</code></pre></div>
+<p>Encrypt one message, advance the ratchet</p>
+<h3 id="kf-chat-recv"><code>kf chat recv</code><a class="anchor" href="#kf-chat-recv" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-69"><button class="copy" type="button" data-copy-target="code-69">Copy</button><pre><code class="language-text">kf chat recv [IN.kfmsg | -] [-s SESSION] [-o OUT]</code></pre></div>
+<p>Decrypt one message, advance the ratchet</p>
+<h3 id="kf-chat-live"><code>kf chat live</code><a class="anchor" href="#kf-chat-live" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-70"><button class="copy" type="button" data-copy-target="code-70">Copy</button><pre><code class="language-text">kf chat live [-s SESSION]</code></pre></div>
+<p>Live REPL: type to send, paste a wire line to receive; one in-memory session, :q to quit</p>
+<h2 id="kf-tunnel"><code>kf tunnel</code><a class="anchor" href="#kf-tunnel" aria-label="Link to this section">#</a></h2>
+<h3 id="kf-tunnel-listen"><code>kf tunnel listen</code><a class="anchor" href="#kf-tunnel-listen" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-71"><button class="copy" type="button" data-copy-target="code-71">Copy</button><pre><code class="language-text">kf tunnel listen (--listen &lt;unix:///path|tcp://host:port|ws[s]://.../room/ID&gt; | --relay &lt;ws[s]://...&gt; --room &lt;ID|auto&gt;)
+      [-f FILE] [-s SESSION] [--garden DIR --plot NAME --peer NAME] [--invite OUT.json]
+      [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [--hybrid] [--auth-token STR] [--topic STR]
+      [--framing line|length] [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES]
+      [--json] [--no-reconnect] [--strict] [--force]
+      [--tls --tls-cert PEM --tls-key PEM [--tls-ca PEM --tls-request-cert] [--tls-insecure]]</code></pre></div>
+<p>Listen for a ratcheted line tunnel (stdio &lt;-&gt; net/relay)</p>
+<h3 id="kf-tunnel-connect"><code>kf tunnel connect</code><a class="anchor" href="#kf-tunnel-connect" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-72"><button class="copy" type="button" data-copy-target="code-72">Copy</button><pre><code class="language-text">kf tunnel connect (--connect &lt;unix:///path|tcp://host:port|ws[s]://.../room/ID&gt; | --relay &lt;ws[s]://...&gt; --room &lt;ID|auto&gt;)
+      [-f FILE] [-s SESSION] [--garden DIR --plot NAME --peer NAME] [--invite PEER.json]
+      [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [--auth-token STR] [--topic STR]
+      [--framing line|length] [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES]
+      [--json] [--no-reconnect] [--force]
+      [--tls [--tls-ca PEM] [--tls-cert PEM --tls-key PEM] [--tls-servername HOST] [--tls-insecure]]</code></pre></div>
+<p>Connect to a ratcheted line tunnel (stdio &lt;-&gt; net/relay)</p>
+<h2 id="kf-mcp"><code>kf mcp</code><a class="anchor" href="#kf-mcp" aria-label="Link to this section">#</a></h2>
+<h3 id="kf-mcp-serve"><code>kf mcp serve</code><a class="anchor" href="#kf-mcp-serve" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-73"><button class="copy" type="button" data-copy-target="code-73">Copy</button><pre><code class="language-text">kf mcp serve (--listen &lt;unix:///path|tcp://host:port|ws[s]://.../room/ID&gt; | --relay &lt;ws[s]://...&gt; --room &lt;ID|auto&gt;)
+      [-f FILE] [-s SESSION] [--garden DIR --plot NAME --peer NAME] [--invite OUT.json]
+      [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [--policy POLICY.json | --no-garden-policy]
+      [--hybrid] [--auth-token STR] [--topic STR] [--framing line|length]
+      [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES] [--no-reconnect]
+      [--strict] [--force] [--tls ...] -- &lt;mcp-server-cmd&gt; [args...]</code></pre></div>
+<p>Expose a stdio MCP server over a PQ ratchet tunnel/relay (<code>--policy</code> or garden <code>policy.json</code> enforces live deny-by-default authorization keyed off peer identity)</p>
+<h3 id="kf-mcp-connect"><code>kf mcp connect</code><a class="anchor" href="#kf-mcp-connect" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-74"><button class="copy" type="button" data-copy-target="code-74">Copy</button><pre><code class="language-text">kf mcp connect (--connect &lt;unix:///path|tcp://host:port|ws[s]://.../room/ID&gt; | --relay &lt;ws[s]://...&gt; --room &lt;ID|auto&gt;)
+      [-f FILE] [-s SESSION] [--garden DIR --plot NAME --peer NAME] [--invite PEER.json]
+      [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [--policy POLICY.json | --no-garden-policy]
+      [--auth-token STR] [--topic STR] [--framing line|length]
+      [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES] [--no-reconnect]
+      [--force] [--tls ...]</code></pre></div>
+<p>Connect an MCP host's stdio to a remote <code>kf mcp serve</code></p>
+<h2 id="kf-pair"><code>kf pair</code><a class="anchor" href="#kf-pair" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="code-75"><button class="copy" type="button" data-copy-target="code-75">Copy</button><pre><code class="language-text">kf pair --relay &lt;ws[s]://...&gt; --room &lt;ID|auto&gt; --role initiator|responder --expect &lt;FPR|@alias&gt;
+      [-f FILE] [-s SESSION] [--trust-store FILE] [--crl FILE] [--hybrid] [--topic STR]
+      [--auth-token STR] [--timeout-ms MS] [--max-frame BYTES]
+      [--tls [--tls-ca PEM] [--tls-cert PEM --tls-key PEM] [--tls-servername HOST] [--tls-insecure]]
+      [--force] [--json]</code></pre></div>
+<p>Pair two online agents via an authenticated ML-KEM-1024 handshake over a blind relay (never sends secret pollen); saves a 0600 kf2sess: ratchet session ready for tunnel/mcp</p>
+<h2 id="kf-relay"><code>kf relay</code><a class="anchor" href="#kf-relay" aria-label="Link to this section">#</a></h2>
+<h3 id="kf-relay-serve"><code>kf relay serve</code><a class="anchor" href="#kf-relay-serve" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-76"><button class="copy" type="button" data-copy-target="code-76">Copy</button><pre><code class="language-text">kf relay serve [--listen &lt;host:port&gt;] [--max-rooms N] [--max-peers N] [--max-conns-per-ip N]
+      [--max-frame BYTES] [--idle-ms MS] [--auth-token STR] [--json]
+      [--tls --tls-cert PEM --tls-key PEM [--tls-ca PEM --tls-request-cert] [--tls-insecure]]</code></pre></div>
+<p>Run a stateless zero-trust WebSocket rendezvous relay (blind ciphertext forwarder; env <code>KEYFLOWER_RELAY_TOKEN</code>)</p>
+<h2 id="defaults-and-environment">Defaults and environment<a class="anchor" href="#defaults-and-environment" aria-label="Link to this section">#</a></h2>
+<div class="wiki-table"><table>
+<thead><tr><th>Default</th><th>Path</th><th>Override</th></tr></thead>
+<tbody>
+<tr><td>flower file</td><td><code>~/.keyflower/default.flower</code></td><td><code>-f</code></td></tr>
+<tr><td>chat session</td><td><code>~/.keyflower/default.session</code></td><td><code>-s</code></td></tr>
+<tr><td>trust store</td><td><code>~/.keyflower/trusted.json</code></td><td><code>--trust-store</code></td></tr>
+<tr><td>local CRL</td><td><code>~/.keyflower/revoked.json</code></td><td><code>--crl</code></td></tr>
+</tbody>
+</table></div>
+<p>Set <code>KEYFLOWER_HOME</code> to move all of them at once (and the default garden
+folder, <code>~/.keyflower/garden</code>, which <code>kf garden</code> takes with <code>-d</code>).</p>
 <ul>
-  <li><a href="../files.html">Every quick-start on the site</a></li>
+<li>Passphrase: prompted with no echo, or via <code>KEYFLOWER_PASSPHRASE</code>.</li>
+<li>Chat and tunnel sessions bootstrap via air-gapped pollination (<code>kf pollen</code> / pollinate), online authenticated ML-KEM-1024 pairing (<code>kf pair</code> over a blind relay), or L7 gardens (<code>kf garden wire</code>). A v2 responder signs its prekey invite with ML-DSA-87 and the initiator pins it (<code>--expect</code>); local CRL revocations fail closed everywhere.</li>
+<li>Diagnostics go to stderr; stdout stays clean.</li>
+<li>Honesty: the ratchet (<code>ratchet.mjs</code>) and online handshake (<code>handshake.mjs</code>) are NOT audited protocols, stock Node 24 has no FIPS 140-3 validated module, and wire headers/lengths expose metadata unless <code>--pad-bucket</code> is enabled (which quantizes plaintext length only; headers/timing stay visible).</li>
+<li>Pre-production prerequisites: see <code>tunnel/PRODUCTION-GATES.md</code> and <code>tunnel/README.md</code>.</li>
 </ul>
+</div>
+<div class="wiki-source" data-source="wiki/pages/cli-next.md">
+<h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Walkthroughs instead of flags:</strong> <a href="keys-and-files.html">Keys &amp; files</a>,
+<a href="encrypted-chat.html">Encrypted chat</a>, <a href="identity.html">Identity</a> and
+<a href="agent-tunnels.html">Agent tunnels</a> show the commands in order, with why.</li>
+<li><strong>Words in the help text:</strong> the <a href="glossary.html">Glossary</a>.</li>
+<li><strong>The same functions from code:</strong> <a href="library-api.html">Library API</a>.</li>
+<li><strong>Try it:</strong> the quick starts on the <a href="../files.html">keys &amp; files page</a>.</li>
+</ul>
+</div>
+<p class="wiki-from">Generated from <a href="https://github.com/justin-harvey/KEYflower/blob/main/cli.mjs" rel="noopener"><code>cli.mjs</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/scripts/wiki-gen.mjs" rel="noopener"><code>scripts/wiki-gen.mjs</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/cli-next.md" rel="noopener"><code>wiki/pages/cli-next.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="audit-pack.html"><span>Previous</span>Audit pack</a>

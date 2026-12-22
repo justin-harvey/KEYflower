@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="library-api" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="library-api" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -102,16 +102,16 @@
       </ul>
       <p class="wiki-side-title">Reference</p>
       <ul>
-        <li><a href="cli.html">CLI reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="library-api.html" aria-current="page">Library API</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="glossary.html">Glossary</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="benchmarks.html">Benchmarks</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="comparisons.html">Comparisons</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="cli.html">CLI reference</a></li>
+        <li><a href="library-api.html" aria-current="page">Library API</a></li>
+        <li><a href="glossary.html">Glossary</a></li>
+        <li><a href="benchmarks.html">Benchmarks</a></li>
+        <li><a href="comparisons.html">Comparisons</a></li>
       </ul>
       <p class="wiki-side-title">Project</p>
       <ul>
-        <li><a href="for-ai-agents.html">For AI agents</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="releases.html">Releases &amp; changelog</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="for-ai-agents.html">For AI agents</a></li>
+        <li><a href="releases.html">Releases &amp; changelog</a></li>
       </ul>
       </nav>
     </details>
@@ -160,29 +160,248 @@
       </ul>
       <p class="wiki-side-title">Reference</p>
       <ul>
-        <li><a href="cli.html">CLI reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="library-api.html" aria-current="page">Library API</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="glossary.html">Glossary</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="benchmarks.html">Benchmarks</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="comparisons.html">Comparisons</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="cli.html">CLI reference</a></li>
+        <li><a href="library-api.html" aria-current="page">Library API</a></li>
+        <li><a href="glossary.html">Glossary</a></li>
+        <li><a href="benchmarks.html">Benchmarks</a></li>
+        <li><a href="comparisons.html">Comparisons</a></li>
       </ul>
       <p class="wiki-side-title">Project</p>
       <ul>
-        <li><a href="for-ai-agents.html">For AI agents</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="releases.html">Releases &amp; changelog</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="for-ai-agents.html">For AI agents</a></li>
+        <li><a href="releases.html">Releases &amp; changelog</a></li>
       </ul>
       </nav>
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
-</div>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#install-and-import">Install and import</a></li>
+  <li><a href="#ground-rules">Ground rules</a></li>
+  <li><a href="#every-entry-point">Every entry point</a></li>
+  <li><a href="#where-next">Where next</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/library-api.md">
+<h2 id="install-and-import">Install and import<a class="anchor" href="#install-and-import" aria-label="Link to this section">#</a></h2>
+<p>KEYflower is one zero-dependency ESM package for Node 24 or newer (Node 24 ships
+OpenSSL 3.5, which has ML-KEM and ML-DSA built in). The same package gives you
+the <code>kf</code> command line and the library behind it.</p>
+<div class="wiki-code" id="code-1"><button class="copy" type="button" data-copy-target="code-1">Copy</button><pre><code class="language-bash">npm install keyflower</code></pre></div>
+<p>Each feature lives behind its own import path, so you load only what you use.
+The core keystore is <code>keyflower</code>; everything else is <code>keyflower/&lt;name&gt;</code>.</p>
+<div class="wiki-code" id="code-2"><button class="copy" type="button" data-copy-target="code-2">Copy</button><pre><code class="language-js">import { plant, backup, restore, identityFingerprint } from &quot;keyflower&quot;;
+import { ensureStorage, storageSeal, storageOpen } from &quot;keyflower/storage&quot;;
+
+const flower = plant({ label: &quot;demo&quot; });     // fresh ML-DSA-87 identity + root
+ensureStorage(flower);                       // stable storage keyring for files
+
+const sealed = storageSeal(flower, Buffer.from(&quot;hello&quot;));
+console.log(storageOpen(flower, sealed).toString()); // &quot;hello&quot;
+
+const blob = backup(flower, &quot;a long passphrase&quot;);   // what a .flower file holds
+const again = restore(blob, &quot;a long passphrase&quot;);
+console.log(identityFingerprint(again) === identityFingerprint(flower)); // true</code></pre></div>
+<p><code>test:wiki</code> runs this example against the code on every build. The CLI is a thin
+layer over these same functions, so the <a href="cli.html">CLI reference</a> is also a map of
+what each module can do.</p>
+<h2 id="ground-rules">Ground rules<a class="anchor" href="#ground-rules" aria-label="Link to this section">#</a></h2>
 <ul>
-  <li><a href="../llms.txt">llms.txt</a></li>
+<li><strong>Algorithms come from one file.</strong> Modules ask <code>keyflower/suite</code> for their
+primitives instead of naming algorithms or importing <code>node:crypto</code> themselves,
+and section 0 of <code>npm test</code> fails if one does. That one file is how the CNSA
+2.0 default and the CNSA-only mode (<code>KEYFLOWER_REQUIRE_CNSA2=1</code>) are enforced;
+see <a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS</a>.</li>
+<li><strong>The keystore core is pure.</strong> <code>keyflower</code>, <code>keyflower/storage</code>,
+<code>keyflower/ratchet</code> and <code>keyflower/living</code> take and return objects and
+buffers; they never open sockets, and the only outside thing they touch is
+the TPM, when a flower is hardware-bound. Saving a flower to disk is your
+call (the CLI writes <code>backup()</code> output to a <code>0600</code> file).</li>
+<li><strong>I/O only where it is the job.</strong> The trust store and CRL in
+<code>keyflower/identity</code>, file-drop migration, gardens and TPM binding use the
+file system. Sockets live in <code>keyflower/tunnel/net</code>, <code>keyflower/tunnel/relay</code>
+and <code>keyflower/tunnel/relay-server</code>. The Agent Wallet and ERC-3643 readers
+call a JSON-RPC URL you pass in.</li>
+<li><strong>Errors throw.</strong> A wrong passphrase, a tampered ciphertext or a bad
+signature throws instead of returning something partial.</li>
+<li><strong>Unaudited protocols.</strong> The primitives are OpenSSL's; the ratchet, the
+online handshake and the tunnel framing built on them have not had an
+independent audit yet. See <a href="security-model.html">Security model</a>.</li>
 </ul>
+</div>
+<div class="wiki-source" data-source="gen:library-api">
+<h2 id="every-entry-point">Every entry point<a class="anchor" href="#every-entry-point" aria-label="Link to this section">#</a></h2>
+<p>The package exports <strong>30</strong> subpaths on <code>main</code>; <strong>19</strong> of them are in the
+published npm release <code>keyflower@0.3.1</code>. The rest are on <code>main</code> only and will ship in
+the next release. The table and the sections below are generated from
+<code>package.json</code> and the module sources by <code>scripts/wiki-gen.mjs</code>, so they
+cannot drift from the code.</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Import</th><th>File</th><th>In npm</th></tr></thead>
+<tbody>
+<tr><td><a href="#keyflower"><code>keyflower</code></a></td><td><code>keyflower.mjs</code></td><td>0.3.1</td></tr>
+<tr><td><a href="#keyflower-handshake"><code>keyflower/handshake</code></a></td><td><code>handshake.mjs</code></td><td>0.3.1</td></tr>
+<tr><td><a href="#keyflower-ratchet"><code>keyflower/ratchet</code></a></td><td><code>ratchet.mjs</code></td><td>0.3.1</td></tr>
+<tr><td><a href="#keyflower-identity"><code>keyflower/identity</code></a></td><td><code>identity.mjs</code></td><td>0.3.1</td></tr>
+<tr><td><a href="#keyflower-session"><code>keyflower/session</code></a></td><td><code>session.mjs</code></td><td>0.3.1</td></tr>
+<tr><td><a href="#keyflower-living"><code>keyflower/living</code></a></td><td><code>living.mjs</code></td><td>0.3.1</td></tr>
+<tr><td><a href="#keyflower-storage"><code>keyflower/storage</code></a></td><td><code>storage.mjs</code></td><td>0.3.1</td></tr>
+<tr><td><a href="#keyflower-migration"><code>keyflower/migration</code></a></td><td><code>migration.mjs</code></td><td>0.3.1</td></tr>
+<tr><td><a href="#keyflower-garden"><code>keyflower/garden</code></a></td><td><code>garden.mjs</code></td><td>0.3.1</td></tr>
+<tr><td><a href="#keyflower-suite"><code>keyflower/suite</code></a></td><td><code>src/suite.mjs</code></td><td>0.3.1</td></tr>
+<tr><td><a href="#keyflower-hwkey"><code>keyflower/hwkey</code></a></td><td><code>src/hwkey.mjs</code></td><td>main only</td></tr>
+<tr><td><a href="#keyflower-tunnel-session"><code>keyflower/tunnel/session</code></a></td><td><code>src/tunnel-session.mjs</code></td><td>0.3.1</td></tr>
+<tr><td><a href="#keyflower-tunnel-reliable"><code>keyflower/tunnel/reliable</code></a></td><td><code>tunnel/reliable-frame.mjs</code></td><td>0.3.1</td></tr>
+<tr><td><a href="#keyflower-tunnel-net"><code>keyflower/tunnel/net</code></a></td><td><code>tunnel/net-transport.mjs</code></td><td>0.3.1</td></tr>
+<tr><td><a href="#keyflower-tunnel-relay"><code>keyflower/tunnel/relay</code></a></td><td><code>tunnel/relay-transport.mjs</code></td><td>0.3.1</td></tr>
+<tr><td><a href="#keyflower-tunnel-relay-server"><code>keyflower/tunnel/relay-server</code></a></td><td><code>tunnel/relay-server.mjs</code></td><td>0.3.1</td></tr>
+<tr><td><a href="#keyflower-tunnel-mcp"><code>keyflower/tunnel/mcp</code></a></td><td><code>tunnel/mcp-bridge.mjs</code></td><td>0.3.1</td></tr>
+<tr><td><a href="#keyflower-tunnel-policy"><code>keyflower/tunnel/policy</code></a></td><td><code>tunnel/mcp-policy.mjs</code></td><td>0.3.1</td></tr>
+<tr><td><a href="#keyflower-tunnel-padding"><code>keyflower/tunnel/padding</code></a></td><td><code>tunnel/padding.mjs</code></td><td>0.3.1</td></tr>
+<tr><td><a href="#keyflower-tunnel-lifecycle"><code>keyflower/tunnel/lifecycle</code></a></td><td><code>tunnel/lifecycle.mjs</code></td><td>main only</td></tr>
+<tr><td><a href="#keyflower-agent-intent-core"><code>keyflower/agent/intent-core</code></a></td><td><code>agent/intent-core.mjs</code></td><td>main only</td></tr>
+<tr><td><a href="#keyflower-agent-wallet"><code>keyflower/agent/wallet</code></a></td><td><code>agent/wallet.mjs</code></td><td>main only</td></tr>
+<tr><td><a href="#keyflower-agent-wallet-mcp"><code>keyflower/agent/wallet-mcp</code></a></td><td><code>agent/wallet-mcp.mjs</code></td><td>main only</td></tr>
+<tr><td><a href="#keyflower-agent-wallet-chain"><code>keyflower/agent/wallet-chain</code></a></td><td><code>agent/wallet-chain.mjs</code></td><td>main only</td></tr>
+<tr><td><a href="#keyflower-agent-wallet-owner"><code>keyflower/agent/wallet-owner</code></a></td><td><code>agent/wallet-owner.mjs</code></td><td>main only</td></tr>
+<tr><td><a href="#keyflower-agent-wallet-audit"><code>keyflower/agent/wallet-audit</code></a></td><td><code>agent/wallet-audit.mjs</code></td><td>main only</td></tr>
+<tr><td><a href="#keyflower-agent-erc3643"><code>keyflower/agent/erc3643</code></a></td><td><code>agent/erc3643.mjs</code></td><td>main only</td></tr>
+<tr><td><a href="#keyflower-agent-erc3643-mcp"><code>keyflower/agent/erc3643-mcp</code></a></td><td><code>agent/erc3643-mcp.mjs</code></td><td>main only</td></tr>
+<tr><td><a href="#keyflower-agent-erc3643-audit"><code>keyflower/agent/erc3643-audit</code></a></td><td><code>agent/erc3643-audit.mjs</code></td><td>main only</td></tr>
+<tr><td><a href="#keyflower-package-json"><code>keyflower/package.json</code></a></td><td><code>package.json</code></td><td>0.3.1</td></tr>
+</tbody>
+</table></div>
+<h3 id="keyflower">keyflower<a class="anchor" href="#keyflower" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/keyflower.mjs" rel="noopener"><code>keyflower.mjs</code></a>. In <code>keyflower@0.3.1</code>.</p>
+<p>core keystore (<code>plant</code>, <code>grow</code>, <code>encrypt</code>, <code>decrypt</code>, <code>backup</code>, <code>restore</code>, <code>pollen</code>, <code>pollinate</code>, <code>identityFingerprint</code>, <code>viewTag</code>)</p>
+<p><strong>Exports (22):</strong> <code>pollenSuite</code>, <code>plant</code>, <code>ensureIdentity</code>, <code>migrate</code>, <code>identityFingerprint</code>, <code>viewTag</code>, <code>grow</code>, <code>messageKey</code>, <code>encrypt</code>, <code>decrypt</code>, <code>pollenBody</code>, <code>pollen</code>, <code>verifyPollen</code>, <code>deriveSharedRoot</code>, <code>pollinate</code>, <code>growFromSim</code>, <code>isHardwareBound</code>, <code>bindFlower</code>, <code>unbindFlower</code>, <code>backup</code>, <code>blobSuite</code>, <code>restore</code></p>
+<h3 id="keyflowerhandshake">keyflower/handshake<a class="anchor" href="#keyflowerhandshake" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/handshake&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/handshake.mjs" rel="noopener"><code>handshake.mjs</code></a>. In <code>keyflower@0.3.1</code>.</p>
+<p>authenticated online ML-KEM-1024 key agreement (<code>createOnlineInitiator</code>, <code>createOnlineResponder</code>, <code>deriveRelayRoom</code>)</p>
+<p><strong>Exports (12):</strong> <code>ONLINE_HANDSHAKE_KIND</code>, <code>ONLINE_HELLO_PURPOSE</code>, <code>ONLINE_ACCEPT_PURPOSE</code>, <code>ONLINE_CONFIRM_PURPOSE</code>, <code>HANDSHAKE_MAX_BYTES</code>, <code>HANDSHAKE_NONCE_BYTES</code>, <code>MAX_ROOM_LEN</code>, <code>validateRoom</code>, <code>parseHandshakeMessage</code>, <code>deriveRelayRoom</code>, <code>createOnlineInitiator</code>, <code>createOnlineResponder</code></p>
+<h3 id="keyflowerratchet">keyflower/ratchet<a class="anchor" href="#keyflowerratchet" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/ratchet&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/ratchet.mjs" rel="noopener"><code>ratchet.mjs</code></a>. In <code>keyflower@0.3.1</code>.</p>
+<p>ML-KEM-1024 (+ optional X25519 hybrid) double ratchet</p>
+<p><strong>Exports (11):</strong> <code>responderPrekey</code>, <code>prekeyBundle</code>, <code>verifyPrekeyBundle</code>, <code>initInitiator</code>, <code>initResponder</code>, <code>ratchetEncrypt</code>, <code>ratchetDecrypt</code>, <code>turnIsMine</code>, <code>canSend</code>, <code>exportKey</code>, <code>cloneStateForTest</code></p>
+<h3 id="keyfloweridentity">keyflower/identity<a class="anchor" href="#keyfloweridentity" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/identity&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/identity.mjs" rel="noopener"><code>identity.mjs</code></a>. In <code>keyflower@0.3.1</code>.</p>
+<p>ID1-ID5 public identity cards, <code>trusted.json</code>, detached <code>*.kfsig</code> signatures, challenge-response proofs, revocations, rotation certs, and local fail-closed CRL (<code>revoked.json</code>)</p>
+<p><strong>Exports (106):</strong> <code>ID_CARD_KIND</code>, <code>ID_CARD_PURPOSE</code>, <code>ID_CARD_MAX_BYTES</code>, <code>DETACHED_SIG_KIND</code>, <code>DETACHED_SIG_PURPOSE</code>, <code>DETACHED_SIG_MAX_BYTES</code>, <code>DEFAULT_SIGN_CONTEXT</code>, <code>MAX_CONTEXT_LEN</code>, <code>ID_CHALLENGE_KIND</code>, <code>ID_PROOF_KIND</code>, <code>ID_PROOF_PURPOSE</code>, <code>ID_CHALLENGE_MAX_BYTES</code>, <code>ID_PROOF_MAX_BYTES</code>, <code>CHALLENGE_NONCE_BYTES</code>, <code>MIN_CHALLENGE_TTL_SEC</code>, <code>MAX_CHALLENGE_TTL_SEC</code>, <code>DEFAULT_CHALLENGE_TTL_SEC</code>, <code>DEFAULT_CLOCK_SKEW_SEC</code>, <code>MAX_CLOCK_SKEW_SEC</code>, <code>MAX_AUDIENCE_LEN</code>, <code>MAX_BINDING_LEN</code>, <code>DEFAULT_MAX_PENDING_CHALLENGES</code>, <code>TRUST_STORE_VERSION</code>, <code>TRUST_STORE_KIND</code>, <code>TRUST_STORE_MAX_BYTES</code>, <code>TRUST_SCOPES</code>, <code>MAX_NOTE_LEN</code>, <code>ID_REVOKE_KIND</code>, <code>ID_REVOKE_PURPOSE</code>, <code>ID_REVOKE_MAX_BYTES</code>, <code>REVOCATION_REASONS</code>, <code>DEFAULT_REVOCATION_REASON</code>, <code>ID_ROTATE_KIND</code>, <code>ID_ROTATE_OLD_PURPOSE</code>, <code>ID_ROTATE_NEW_PURPOSE</code>, <code>ID_ROTATE_MAX_BYTES</code>, <code>DEFAULT_ROTATE_REASON</code>, <code>MAX_ROTATE_REASON_LEN</code>, <code>CRL_VERSION</code>, <code>CRL_KIND</code>, <code>CRL_MAX_BYTES</code>, <code>FORBIDDEN_SECRET_KEYS</code>, <code>PROTO_POLLUTION_KEYS</code>, <code>MAX_LABEL_LEN</code>, <code>MAX_CLAIMS</code>, <code>MAX_CLAIM_KEY_LEN</code>, <code>MAX_CLAIM_VAL_LEN</code>, <code>MAX_EXPIRES_DAYS</code>, <code>isPlainObject</code>, <code>normalizeFingerprint</code>, <code>formatFingerprint</code>, <code>assertNoProtoPollution</code>, <code>parseBoundedJson</code>, <code>assertNoForbiddenSecrets</code>, <code>parseUtcIso</code>, <code>validateClaims</code>, <code>exportIdentityCard</code>, <code>verifyIdentityCard</code>, <code>inspectIdentityCard</code>, <code>validateAlias</code>, <code>validateScopes</code>, <code>createTrustStore</code>, <code>parseTrustStore</code>, <code>serializeTrustStore</code>, <code>loadTrustStore</code>, <code>saveTrustStore</code>, <code>trustPeer</code>, <code>rotateTrustedPeer</code>, <code>untrustPeer</code>, <code>listTrustedPeers</code>, <code>resolveTrustedPeer</code>, <code>resolveExpectTarget</code>, <code>validateSignContext</code>, <code>digestPayload</code>, <code>digestPayloadStream</code>, <code>signArtifactDigest</code>, <code>signArtifact</code>, <code>signArtifactStream</code>, <code>verifyArtifactDigest</code>, <code>verifyArtifact</code>, <code>verifyArtifactStream</code>, <code>validateAudience</code>, <code>validateChannelBinding</code>, <code>validateChallengeNonce</code>, <code>parseChallenge</code>, <code>createChallenge</code>, <code>proveChallenge</code>, <code>verifyChallengeProof</code>, <code>createChallengeVerifier</code>, <code>validateRevocationReason</code>, <code>validateRotateReason</code>, <code>createRevocationCert</code>, <code>verifyRevocationCert</code>, <code>createRotationCert</code>, <code>verifyRotationCert</code>, <code>createCrl</code>, <code>parseCrl</code>, <code>serializeCrl</code>, <code>loadCrl</code>, <code>saveCrl</code>, <code>importRevocation</code>, <code>getRevocationEntry</code>, <code>isFingerprintRevoked</code>, <code>isFingerprintCompromised</code>, <code>createRevocationChecker</code>, <code>listRevocations</code></p>
+<h3 id="keyflowersession">keyflower/session<a class="anchor" href="#keyflowersession" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/session&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/session.mjs" rel="noopener"><code>session.mjs</code></a>. In <code>keyflower@0.3.1</code>.</p>
+<p><code>kf2sess:</code>, <code>kf2pre:</code>, and <code>kf2edge:</code> authenticated at-rest envelopes</p>
+<p><strong>Exports (8):</strong> <code>serializeSession</code>, <code>deserializeSession</code>, <code>sealSession</code>, <code>openSession</code>, <code>sealPrekey</code>, <code>openPrekey</code>, <code>sealEdge</code>, <code>openEdge</code></p>
+<h3 id="keyflowerliving">keyflower/living<a class="anchor" href="#keyflowerliving" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/living&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/living.mjs" rel="noopener"><code>living.mjs</code></a>. In <code>keyflower@0.3.1</code>.</p>
+<p>L1 RAM-only timed <code>LivingFlower</code> epoch evolution</p>
+<p><strong>Exports (2):</strong> <code>LivingFlower</code>, <code>snapshotEpochKey</code></p>
+<h3 id="keyflowerstorage">keyflower/storage<a class="anchor" href="#keyflowerstorage" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/storage&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/storage.mjs" rel="noopener"><code>storage.mjs</code></a>. In <code>keyflower@0.3.1</code>.</p>
+<p>L2 stable 365-day storage keyring &amp; per-file HKDF sealing</p>
+<p><strong>Exports (10):</strong> <code>DEFAULT_CRYPTOPERIOD_DAYS</code>, <code>ensureStorage</code>, <code>currentStorageKey</code>, <code>storageKeyById</code>, <code>rotateStorageKey</code>, <code>pruneRetiredKeys</code>, <code>adoptSharedStorageKey</code>, <code>cryptoperiodStatus</code>, <code>storageSeal</code>, <code>storageOpen</code></p>
+<h3 id="keyflowermigration">keyflower/migration<a class="anchor" href="#keyflowermigration" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/migration&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/migration.mjs" rel="noopener"><code>migration.mjs</code></a>. In <code>keyflower@0.3.1</code>.</p>
+<p>L3 timed ML-KEM-1024 + ML-DSA-87 peer migration</p>
+<p><strong>Exports (4):</strong> <code>isInitiator</code>, <code>Migration</code>, <code>memoryTransportPair</code>, <code>fileDropTransport</code></p>
+<h3 id="keyflowergarden">keyflower/garden<a class="anchor" href="#keyflowergarden" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/garden&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/garden.mjs" rel="noopener"><code>garden.mjs</code></a>. In <code>keyflower@0.3.1</code>.</p>
+<p>L6-L7 multi-flower orchestration (<code>Garden</code>, topologies, per-plot passphrases, garden-backed tunnels, live revocation)</p>
+<p><strong>Exports (30):</strong> <code>pairPlotFlowers</code>, <code>pairExternalPeer</code>, <code>Garden</code>, <code>resolvePassphrase</code>, <code>deriveGardenTunnelRoot</code>, <code>loadGardenManifest</code>, <code>saveGardenManifest</code>, <code>initGardenDir</code>, <code>plantInGarden</code>, <code>passwdPlotInGarden</code>, <code>linkInGarden</code>, <code>wireTopologyInGarden</code>, <code>linkExternalInGarden</code>, <code>rotatePlotStorageInGarden</code>, <code>grantGardenPolicy</code>, <code>revokeGardenPolicy</code>, <code>syncGardenPolicy</code>, <code>inspectGardenPolicy</code>, <code>openGardenTunnelEndpoint</code>, <code>retireInGarden</code>, <code>inspectGardenDir</code>, <code>openGardenRuntime</code>, <code>TOPOLOGIES</code>, <code>validatePlotName</code>, <code>edgeKey</code>, <code>topologyEdges</code>, <code>normalizeGardenView</code>, <code>encodeGardenHash</code>, <code>decodeGardenHash</code>, <code>buildGardenViewerUrl</code></p>
+<h3 id="keyflowersuite">keyflower/suite<a class="anchor" href="#keyflowersuite" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/suite&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/src/suite.mjs" rel="noopener"><code>src/suite.mjs</code></a>. In <code>keyflower@0.3.1</code>.</p>
+<p>single-file CNSA 2.0 cryptographic suite registry</p>
+<p><strong>Exports (35):</strong> <code>PBKDF2_ITERATIONS</code>, <code>SUITES</code>, <code>CURRENT</code>, <code>TPM_PARENT_PROFILES</code>, <code>fipsEnabled</code>, <code>cnsaOnly</code>, <code>suite</code>, <code>randomBytes</code>, <code>digest</code>, <code>createHasher</code>, <code>hkdf</code>, <code>stretch</code>, <code>seal</code>, <code>open</code>, <code>pubToWire</code>, <code>pubFromWire</code>, <code>privToWire</code>, <code>privFromWire</code>, <code>keyAlgorithm</code>, <code>kemKeypair</code>, <code>kemEncapsulate</code>, <code>kemDecapsulate</code>, <code>HYBRID_DH</code>, <code>dhKeypair</code>, <code>dhDerive</code>, <code>sigKeypair</code>, <code>sign</code>, <code>verify</code>, <code>identityKeypair</code>, <code>signWire</code>, <code>verifyWire</code>, <code>fingerprint</code>, <code>EVM_HASH</code>, <code>keccak256</code>, <code>canonical</code></p>
+<h3 id="keyflowerhwkey">keyflower/hwkey<a class="anchor" href="#keyflowerhwkey" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/hwkey&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/src/hwkey.mjs" rel="noopener"><code>src/hwkey.mjs</code></a>. On <code>main</code> only, not yet in an npm release.</p>
+<p>L4 Linux TPM 2.0 and mock hardware KEK providers</p>
+<p><strong>Exports (7):</strong> <code>HwKeyError</code>, <code>createMockProvider</code>, <code>createTpm2Provider</code>, <code>defaultProviderId</code>, <code>listProviders</code>, <code>getProvider</code>, <code>formatBindingInfo</code></p>
+<h3 id="keyflowertunnelsession">keyflower/tunnel/session<a class="anchor" href="#keyflowertunnelsession" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/tunnel/session&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/src/tunnel-session.mjs" rel="noopener"><code>src/tunnel-session.mjs</code></a>. In <code>keyflower@0.3.1</code>.</p>
+<p>M1 serialized session actor &amp; fast <code>kf2ckpt:</code> AEAD checkpoints</p>
+<p><strong>Exports (7):</strong> <code>DEFAULT_MAX_FRAME_BYTES</code>, <code>parseWireFrame</code>, <code>createCheckpointContext</code>, <code>sealCheckpoint</code>, <code>openCheckpoint</code>, <code>createTunnelActor</code>, <code>openTunnelSession</code></p>
+<h3 id="keyflowertunnelreliable">keyflower/tunnel/reliable<a class="anchor" href="#keyflowertunnelreliable" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/tunnel/reliable&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/tunnel/reliable-frame.mjs" rel="noopener"><code>tunnel/reliable-frame.mjs</code></a>. In <code>keyflower@0.3.1</code>.</p>
+<p>M3 <code>msg</code>/<code>ack</code>/<code>rekey</code> reliable framing &amp; reconnect replay</p>
+<p><strong>Exports (6):</strong> <code>ENVELOPE_VERSION</code>, <code>DEFAULT_MAX_UNACKED</code>, <code>DEFAULT_MAX_SEEN_IDS</code>, <code>parseEnvelopeLine</code>, <code>createReliableSession</code>, <code>DEFAULT_MAX_FRAME_BYTES</code></p>
+<h3 id="keyflowertunnelnet">keyflower/tunnel/net<a class="anchor" href="#keyflowertunnelnet" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/tunnel/net&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/tunnel/net-transport.mjs" rel="noopener"><code>tunnel/net-transport.mjs</code></a>. In <code>keyflower@0.3.1</code>.</p>
+<p><code>unix://</code> and <code>tcp://</code> (+ outer TLS/mTLS) bounded transport adapters</p>
+<p><strong>Exports (16):</strong> <code>DEFAULT_FRAMING</code>, <code>FRAMING_MODES</code>, <code>DEFAULT_IDLE_TIMEOUT_MS</code>, <code>DEFAULT_CONNECT_TIMEOUT_MS</code>, <code>DEFAULT_INVALID_WINDOW_MS</code>, <code>DEFAULT_MAX_INVALID_PER_WINDOW</code>, <code>DEFAULT_RECONNECT_BASE_MS</code>, <code>DEFAULT_RECONNECT_MAX_MS</code>, <code>parseEndpoint</code>, <code>formatEndpoint</code>, <code>createBoundedSocketConnection</code>, <code>createNetListener</code>, <code>createNetClient</code>, <code>bindBridgeToListener</code>, <code>bindBridgeToClient</code>, <code>DEFAULT_MAX_FRAME_BYTES</code></p>
+<h3 id="keyflowertunnelrelay">keyflower/tunnel/relay<a class="anchor" href="#keyflowertunnelrelay" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/tunnel/relay&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/tunnel/relay-transport.mjs" rel="noopener"><code>tunnel/relay-transport.mjs</code></a>. In <code>keyflower@0.3.1</code>.</p>
+<p><code>ws://</code> / <code>wss://</code> relay transport client &amp; <code>runOnlineHandshakeOverRelay</code></p>
+<p><strong>Exports (8):</strong> <code>DEFAULT_HANDSHAKE_TIMEOUT_MS</code>, <code>isRelayEndpoint</code>, <code>parseRelayEndpoint</code>, <code>formatRelayEndpoint</code>, <code>openRelaySocket</code>, <code>createRelayClient</code>, <code>bindBridgeToRelay</code>, <code>runOnlineHandshakeOverRelay</code></p>
+<h3 id="keyflowertunnelrelay-server">keyflower/tunnel/relay-server<a class="anchor" href="#keyflowertunnelrelay-server" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/tunnel/relay-server&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/tunnel/relay-server.mjs" rel="noopener"><code>tunnel/relay-server.mjs</code></a>. In <code>keyflower@0.3.1</code>.</p>
+<p>zero-dependency stateless WebSocket rendezvous relay server (<code>createRelayServer</code>, Docker &amp; Fly.io assets in <code>relay/</code>)</p>
+<p><strong>Exports (11):</strong> <code>RELAY_PROTOCOL</code>, <code>DEFAULT_RELAY_MAX_ROOMS</code>, <code>DEFAULT_RELAY_MAX_PEERS_PER_ROOM</code>, <code>DEFAULT_RELAY_MAX_CONNS_PER_IP</code>, <code>DEFAULT_RELAY_IDLE_TIMEOUT_MS</code>, <code>DEFAULT_RELAY_PING_INTERVAL_MS</code>, <code>DEFAULT_RELAY_MAX_FRAMES_PER_SEC</code>, <code>DEFAULT_RELAY_MAX_PENDING_FRAMES</code>, <code>DEFAULT_RELAY_MAX_PENDING_BYTES</code>, <code>DEFAULT_RELAY_PENDING_TTL_MS</code>, <code>createRelayServer</code></p>
+<h3 id="keyflowertunnelmcp">keyflower/tunnel/mcp<a class="anchor" href="#keyflowertunnelmcp" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/tunnel/mcp&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/tunnel/mcp-bridge.mjs" rel="noopener"><code>tunnel/mcp-bridge.mjs</code></a>. In <code>keyflower@0.3.1</code>.</p>
+<p>reliable bidirectional stdio MCP host/responder bridges</p>
+<p><strong>Exports (13):</strong> <code>DEFAULT_MAX_LINE_BYTES</code>, <code>createResponderBridgeSession</code>, <code>createInitiatorBridgeSession</code>, <code>pumpBoundedLines</code>, <code>writeWithBackpressure</code>, <code>startStreamBridge</code>, <code>startHostBridge</code>, <code>startResponderBridge</code>, <code>startReliableStreamBridge</code>, <code>startReliableHostBridge</code>, <code>startReliableResponderBridge</code>, <code>DEFAULT_MAX_FRAME_BYTES</code>, <code>createReliableSession</code></p>
+<h3 id="keyflowertunnelpolicy">keyflower/tunnel/policy<a class="anchor" href="#keyflowertunnelpolicy" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/tunnel/policy&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/tunnel/mcp-policy.mjs" rel="noopener"><code>tunnel/mcp-policy.mjs</code></a>. In <code>keyflower@0.3.1</code>.</p>
+<p>deny-by-default MCP authorization keyed off verified ML-DSA-87 fingerprints</p>
+<p><strong>Exports (14):</strong> <code>POLICY_VERSION</code>, <code>POLICY_DENIED_CODE</code>, <code>MCP_HANDSHAKE_METHODS</code>, <code>normalizeFingerprint</code>, <code>formatFingerprint</code>, <code>createMcpPolicy</code>, <code>readPolicyDocument</code>, <code>writePolicyDocument</code>, <code>upsertPolicyPeer</code>, <code>revokePolicyPeer</code>, <code>prunePolicyPeers</code>, <code>loadPolicyFile</code>, <code>loadLivePolicyFile</code>, <code>buildPolicyDeniedResponse</code></p>
+<h3 id="keyflowertunnelpadding">keyflower/tunnel/padding<a class="anchor" href="#keyflowertunnelpadding" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/tunnel/padding&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/tunnel/padding.mjs" rel="noopener"><code>tunnel/padding.mjs</code></a>. In <code>keyflower@0.3.1</code>.</p>
+<p>M5 optional fixed-bucket inner plaintext padding (<code>--pad-bucket</code>)</p>
+<p><strong>Exports (9):</strong> <code>PAD_PREFIX</code>, <code>PAD_HEADER_BYTES</code>, <code>MIN_PAD_BUCKET</code>, <code>MAX_PAD_BUCKET</code>, <code>DEFAULT_PAD_BUCKET</code>, <code>validatePadBucket</code>, <code>isPaddedPayload</code>, <code>padPlaintext</code>, <code>unpadPlaintext</code></p>
+<h3 id="keyflowertunnellifecycle">keyflower/tunnel/lifecycle<a class="anchor" href="#keyflowertunnellifecycle" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/tunnel/lifecycle&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/tunnel/lifecycle.mjs" rel="noopener"><code>tunnel/lifecycle.mjs</code></a>. On <code>main</code> only, not yet in an npm release.</p>
+<p>M5 task/tenant epoch rotation &amp; best-effort session scrubbing</p>
+<p><strong>Exports (3):</strong> <code>scrubAndUnlink</code>, <code>makeEpochTap</code>, <code>rotateTaskEpoch</code></p>
+<h3 id="keyfloweragentintent-core">keyflower/agent/intent-core<a class="anchor" href="#keyfloweragentintent-core" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/agent/intent-core&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/agent/intent-core.mjs" rel="noopener"><code>agent/intent-core.mjs</code></a>. On <code>main</code> only, not yet in an npm release.</p>
+<p>Shared Agent Intent Core (zero-dependency EVM / EIP-712 + PQ docs).</p>
+<p><strong>Exports (65):</strong> <code>ZERO_ADDRESS</code>, <code>ZERO_BYTES32</code>, <code>ERC1271_MAGIC</code>, <code>MAX_SIG_BYTES</code>, <code>DEFAULT_DOC_MAX_BYTES</code>, <code>MAX_REASON_LEN</code>, <code>MAX_EVIDENCE</code>, <code>MAX_EVIDENCE_LABEL_LEN</code>, <code>UINT64_MAX</code>, <code>UINT256_MAX</code>, <code>DOMAIN_TYPE_STRING</code>, <code>SAFE_DOMAIN_TYPE_STRING</code>, <code>SAFE_MSG_TYPE_STRING</code>, <code>L1_PQ_VERIFIER_ADDRESS</code>, <code>L1_PQ_SPKI_BYTES</code>, <code>L1_PQ_RAW_PUBKEY_BYTES</code>, <code>L1_PQ_SIG_BYTES</code>, <code>L1_PQ_SPKI_PREFIX_HEX</code>, <code>PRECOMPILE_VERIFY_SIGNATURE</code>, <code>PRECOMPILE_VERIFY_KEYFLOWER_SIGNATURE</code>, <code>PRECOMPILE_KEYFLOWER_DIGEST_SIGNATURE</code>, <code>padWord</code>, <code>uintWord</code>, <code>addrWord</code>, <code>hexOf</code>, <code>keccakHex</code>, <code>functionSelector</code>, <code>DOMAIN_TYPEHASH</code>, <code>SAFE_DOMAIN_TYPEHASH</code>, <code>SAFE_MSG_TYPEHASH</code>, <code>normalizeAddress</code>, <code>normalizeUint</code>, <code>assertBytes32</code>, <code>assertSig65</code>, <code>normalizeHexBytes</code>, <code>validateReason</code>, <code>validateEvidence</code>, <code>evidenceDigest</code>, <code>fingerprintToBytes16</code>, <code>encodeDynamicTailArgs</code>, <code>eip712TypeString</code>, <code>eip712TypeHash</code>, <code>encodeEip712Word</code>, <code>eip712DomainSeparator</code>, <code>eip712StructHash</code>, <code>eip712Digest</code>, <code>eip712TypedData</code>, <code>safeDomainSeparator</code>, <code>safeMessageTypedData</code>, <code>safeMessageHash</code>, <code>packSafeSignatures</code>, <code>requireSigningFlower</code>, <code>attestationOf</code>, <code>pqDocMessage</code>, <code>coerceDoc</code>, <code>signPqDocument</code>, <code>verifyPqDocument</code>, <code>matchOnChainEvent</code>, <code>verifyRelayerBundle</code>, <code>identityPqKeyDigest</code>, <code>l1PqMessage</code>, <code>signL1PqAuth</code>, <code>verifyL1PqAuth</code>, <code>encodeVerifyKeyflowerCalldata</code>, <code>encodeKeyflowerDigestCalldata</code></p>
+<h3 id="keyfloweragentwallet">keyflower/agent/wallet<a class="anchor" href="#keyfloweragentwallet" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/agent/wallet&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/agent/wallet.mjs" rel="noopener"><code>agent/wallet.mjs</code></a>. On <code>main</code> only, not yet in an npm release.</p>
+<p>Agent Wallet spend intents + local spend policy (Agent Wallet M1).</p>
+<p><strong>Exports (88):</strong> <code>SPEND_KIND</code>, <code>SPEND_PURPOSE</code>, <code>SPEND_MAX_BYTES</code>, <code>POLICY_KIND</code>, <code>APPROVAL_KIND</code>, <code>APPROVAL_PURPOSE</code>, <code>APPROVAL_MAX_BYTES</code>, <code>SPEND_DECISIONS</code>, <code>MODULE_NAME</code>, <code>MODULE_VERSION</code>, <code>NATIVE_ASSET</code>, <code>ZERO_SELECTOR</code>, <code>MAX_CALL_DATA_BYTES</code>, <code>DEFAULT_MAX_INTENT_TTL_SECONDS</code>, <code>MAX_INTENT_TTL_SECONDS</code>, <code>MIN_WINDOW_SECONDS</code>, <code>MAX_WINDOW_SECONDS</code>, <code>MAX_POLICY_ASSETS</code>, <code>MAX_POLICY_PAYEES</code>, <code>MAX_POLICY_CALLS</code>, <code>MAX_LEDGER_ENTRIES</code>, <code>ERC20_TRANSFER_SIGNATURE</code>, <code>ERC7579_EXECUTE_SIGNATURE</code>, <code>ERC7579_MODE_SINGLE_DEFAULT</code>, <code>FORBIDDEN_CALL_SELECTORS</code>, <code>SPEND_ACTIONS</code>, <code>SPEND_TYPE_STRING</code>, <code>SPEND_TYPEHASH</code>, <code>spendActionByName</code>, <code>normalizeSpendFields</code>, <code>chargeOf</code>, <code>executionCall</code>, <code>erc7579SingleExecution</code>, <code>encodeErc7579ExecuteCalldata</code>, <code>spendDomainSeparator</code>, <code>spendStructHash</code>, <code>spendDigest</code>, <code>spendTypedData</code>, <code>SPEND_USEROP_TYPE_STRING</code>, <code>SPEND_USEROP_TYPEHASH</code>, <code>SPEND_APPROVAL_TYPE_STRING</code>, <code>SPEND_APPROVAL_TYPEHASH</code>, <code>SPEND_DECISION_TYPE_STRING</code>, <code>SPEND_DECISION_TYPEHASH</code>, <code>DECIDE_WITH_PQ_SIGNATURE</code>, <code>DECIDE_BY_SIG_SIGNATURE</code>, <code>EXECUTE_APPROVED_SIGNATURE</code>, <code>SPEND_COSIGNER_DECISION_TYPE_STRING</code>, <code>SPEND_COSIGNER_DECISION_TYPEHASH</code>, <code>DECIDE_BY_COSIGNER_SIGNATURE</code>, <code>EXECUTE_USEROP_SPEND_SIGNATURE</code>, <code>EXECUTE_SPEND_SIGNATURE</code>, <code>SPEND_VIOLATIONS</code>, <code>APPROVABLE_VIOLATION_MASK</code>, <code>violationMask</code>, <code>violationsFromMask</code>, <code>encodeExecuteUserOpSpendCalldata</code>, <code>encodeSpendUserOpCallData</code>, <code>encodeExecuteSpendCalldata</code>, <code>spendUserOpDigest</code>, <code>spendUserOpTypedData</code>, <code>PREVIEW_SPEND_SIGNATURE</code>, <code>encodePreviewSpendCalldata</code>, <code>decisionOfMask</code>, <code>spendApprovalDigest</code>, <code>spendDecisionDigest</code>, <code>spendDecisionTypedData</code>, <code>encodeDecideWithPqCalldata</code>, <code>encodeDecideBySigCalldata</code>, <code>spendCoSignerDecisionDigest</code>, <code>spendCoSignerDecisionTypedData</code>, <code>encodeDecideByCoSignerCalldata</code>, <code>encodeExecuteApprovedCalldata</code>, <code>normalizeSpendApprovalFields</code>, <code>signSpendApproval</code>, <code>verifySpendApproval</code>, <code>spendSessionConfig</code>, <code>userOpMaxGasCost</code>, <code>encodePaymasterAndData</code>, <code>SET_AGENT_PAYMASTER_SIGNATURE</code>, <code>encodeSetAgentPaymasterCalldata</code>, <code>signSpendIntent</code>, <code>verifySpendIntent</code>, <code>normalizeSpendPolicy</code>, <code>spendPolicyHash</code>, <code>spentInWindow</code>, <code>evaluateSpend</code>, <code>preflightSpend</code></p>
+<h3 id="keyfloweragentwallet-mcp">keyflower/agent/wallet-mcp<a class="anchor" href="#keyfloweragentwallet-mcp" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/agent/wallet-mcp&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/agent/wallet-mcp.mjs" rel="noopener"><code>agent/wallet-mcp.mjs</code></a>. On <code>main</code> only, not yet in an npm release.</p>
+<p>Agent Wallet &quot;wallet desk&quot;: a stdio MCP server that lets an AI agent pay and transfer from its owner's ERC-4337 / ERC-7579 smart account, within the owner's spend policy, without ever holding an EVM key (Agent Wallet M3).</p>
+<p><strong>Exports (16):</strong> <code>WALLET_DESK_SERVER_NAME</code>, <code>WALLET_DESK_STATE_KIND</code>, <code>SPEND_BUNDLE_KIND</code>, <code>SPEND_BUNDLE_SUFFIX</code>, <code>OUTBOX_DIRS</code>, <code>DECISION_BUNDLE_KIND</code>, <code>DECISION_BUNDLE_SUFFIX</code>, <code>DECISION_DIRS</code>, <code>DEFAULT_TTL_SEC</code>, <code>MIN_TTL_SEC</code>, <code>walletTools</code>, <code>OWNER_TOOL_NAMES</code>, <code>walletOwnerTools</code>, <code>createWalletDesk</code>, <code>handleWalletRpc</code>, <code>serveWalletStdio</code></p>
+<h3 id="keyfloweragentwallet-chain">keyflower/agent/wallet-chain<a class="anchor" href="#keyfloweragentwallet-chain" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/agent/wallet-chain&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/agent/wallet-chain.mjs" rel="noopener"><code>agent/wallet-chain.mjs</code></a>. On <code>main</code> only, not yet in an npm release.</p>
+<p>read-only view of KeyflowerSpendModule over JSON-RPC (Agent Wallet M3).</p>
+<p><strong>Exports (4):</strong> <code>PROPOSAL_STATUS</code>, <code>httpJsonRpc</code>, <code>createSpendModuleReader</code>, <code>READER_SELECTORS</code></p>
+<h3 id="keyfloweragentwallet-owner">keyflower/agent/wallet-owner<a class="anchor" href="#keyfloweragentwallet-owner" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/agent/wallet-owner&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/agent/wallet-owner.mjs" rel="noopener"><code>agent/wallet-owner.mjs</code></a>. On <code>main</code> only, not yet in an npm release.</p>
+<p>Agent Wallet owner side (Agent Wallet M4): review the agent's over-limit spends and approve or deny them with the owner's own ML-DSA-87 identity, over the same KEYflower tunnel the agent uses.</p>
+<p><strong>Exports (6):</strong> <code>DEFAULT_DECISION_TTL_SEC</code>, <code>verifyApprovalRequest</code>, <code>describeRequest</code>, <code>signOwnerDecision</code>, <code>mcpClientFromStreams</code>, <code>spawnMcpClient</code></p>
+<h3 id="keyfloweragentwallet-audit">keyflower/agent/wallet-audit<a class="anchor" href="#keyfloweragentwallet-audit" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/agent/wallet-audit&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/agent/wallet-audit.mjs" rel="noopener"><code>agent/wallet-audit.mjs</code></a>. On <code>main</code> only, not yet in an npm release.</p>
+<p>Agent Wallet event indexer + post-quantum attestation audit (threat model F5 / F8, Agent Wallet M4 follow-up).</p>
+<p><strong>Exports (15):</strong> <code>WALLET_AUDIT_EVENT_KIND</code>, <code>WALLET_AUDIT_STATE_KIND</code>, <code>WALLET_AUDIT_REPORT_KIND</code>, <code>DEFAULT_LOG_SPAN</code>, <code>MAX_CHUNKS_PER_RUN</code>, <code>WALLET_EVENTS</code>, <code>WALLET_EVENT_BY_NAME</code>, <code>decodeWalletLog</code>, <code>loadOutboxAttestations</code>, <code>auditWalletEvents</code>, <code>rpcClientOf</code>, <code>scanWalletLogs</code>, <code>defaultAuditStorePath</code>, <code>loadEventCache</code>, <code>runWalletAudit</code></p>
+<h3 id="keyfloweragenterc3643">keyflower/agent/erc3643<a class="anchor" href="#keyfloweragenterc3643" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/agent/erc3643&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/agent/erc3643.mjs" rel="noopener"><code>agent/erc3643.mjs</code></a>. On <code>main</code> only, not yet in an npm release.</p>
+<p>ERC-3643 agent intents (dual-signed: ML-DSA-87 + EIP-712).</p>
+<p><strong>Exports (84):</strong> <code>INTENT_KIND</code>, <code>INTENT_PURPOSE</code>, <code>INTENT_MAX_BYTES</code>, <code>APPROVAL_KIND</code>, <code>APPROVAL_PURPOSE</code>, <code>APPROVAL_MAX_BYTES</code>, <code>APPROVAL_BUNDLE_KIND</code>, <code>L1_INTENT_PURPOSE</code>, <code>L1_APPROVAL_PURPOSE</code>, <code>GATEWAY_NAME</code>, <code>GATEWAY_VERSION</code>, <code>ACTIONS</code>, <code>GUARDIAN_DECISIONS</code>, <code>INTENT_TYPE_STRING</code>, <code>APPROVAL_TYPE_STRING</code>, <code>INTENT_TYPEHASH</code>, <code>APPROVAL_TYPEHASH</code>, <code>SUBMIT_SIGNATURE</code>, <code>SUBMIT_PQ_SIGNATURE</code>, <code>SUBMIT_WITH_PQ_SIGNATURE</code>, <code>APPROVE_PQ_SIGNATURE</code>, <code>VETO_PQ_SIGNATURE</code>, <code>APPROVE_BY_SIG_SIGNATURE</code>, <code>APPROVE_BY_PQ_SIG_SIGNATURE</code>, <code>APPROVE_BY_SIG_WITH_PQ_SIGNATURE</code>, <code>actionByName</code>, <code>decisionByName</code>, <code>normalizeIntentFields</code>, <code>normalizeApprovalFields</code>, <code>domainSeparator</code>, <code>intentStructHash</code>, <code>intentDigest</code>, <code>intentTypedData</code>, <code>encodeSubmitCalldata</code>, <code>approvalStructHash</code>, <code>approvalDigest</code>, <code>approvalTypedData</code>, <code>encodeApprovePqCalldata</code>, <code>encodeVetoPqCalldata</code>, <code>encodeApproveBySigCalldata</code>, <code>signAgentIntent</code>, <code>verifyAgentIntent</code>, <code>matchExecutedEvent</code>, <code>signGuardianApproval</code>, <code>verifyGuardianApproval</code>, <code>matchApprovalEvent</code>, <code>l1IntentPqMessage</code>, <code>l1ApprovalPqMessage</code>, <code>signL1IntentAuth</code>, <code>verifyL1IntentAuth</code>, <code>signL1ApprovalAuth</code>, <code>verifyL1ApprovalAuth</code>, <code>encodeSubmitPqCalldata</code>, <code>encodeSubmitWithPqCalldata</code>, <code>encodeApproveByPqSigCalldata</code>, <code>encodeApproveBySigWithPqCalldata</code>, <code>preflight</code>, <code>ZERO_ADDRESS</code>, <code>ERC1271_MAGIC</code>, <code>MAX_SIG_BYTES</code>, <code>MAX_REASON_LEN</code>, <code>MAX_EVIDENCE</code>, <code>MAX_EVIDENCE_LABEL_LEN</code>, <code>SAFE_MSG_TYPE_STRING</code>, <code>SAFE_MSG_TYPEHASH</code>, <code>L1_PQ_VERIFIER_ADDRESS</code>, <code>L1_PQ_SPKI_BYTES</code>, <code>L1_PQ_RAW_PUBKEY_BYTES</code>, <code>L1_PQ_SIG_BYTES</code>, <code>L1_PQ_SPKI_PREFIX_HEX</code>, <code>PRECOMPILE_VERIFY_SIGNATURE</code>, <code>PRECOMPILE_VERIFY_KEYFLOWER_SIGNATURE</code>, <code>PRECOMPILE_KEYFLOWER_DIGEST_SIGNATURE</code>, <code>normalizeAddress</code>, <code>evidenceDigest</code>, <code>fingerprintToBytes16</code>, <code>safeDomainSeparator</code>, <code>safeMessageTypedData</code>, <code>safeMessageHash</code>, <code>packSafeSignatures</code>, <code>attestationOf</code>, <code>identityPqKeyDigest</code>, <code>encodeVerifyKeyflowerCalldata</code>, <code>encodeKeyflowerDigestCalldata</code></p>
+<h3 id="keyfloweragenterc3643-mcp">keyflower/agent/erc3643-mcp<a class="anchor" href="#keyfloweragenterc3643-mcp" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/agent/erc3643-mcp&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/agent/erc3643-mcp.mjs" rel="noopener"><code>agent/erc3643-mcp.mjs</code></a>. On <code>main</code> only, not yet in an npm release.</p>
+<p>ERC-3643 &quot;intent desk&quot;: a stdio MCP server that lets AI agents request permissioned-token actions without ever holding an EVM key or the token's agent role.</p>
+<p><strong>Exports (9):</strong> <code>DESK_SERVER_NAME</code>, <code>DESK_STATE_KIND</code>, <code>BUNDLE_KIND</code>, <code>DEFAULT_TTL_SEC</code>, <code>MAX_TTL_SEC</code>, <code>deskTools</code>, <code>createIntentDesk</code>, <code>handleRpc</code>, <code>serveStdio</code></p>
+<h3 id="keyfloweragenterc3643-audit">keyflower/agent/erc3643-audit<a class="anchor" href="#keyfloweragenterc3643-audit" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/agent/erc3643-audit&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/agent/erc3643-audit.mjs" rel="noopener"><code>agent/erc3643-audit.mjs</code></a>. On <code>main</code> only, not yet in an npm release.</p>
+<p>ERC-3643 Agent Gateway event indexer, audit store &amp; zgres sink.</p>
+<p><strong>Exports (27):</strong> <code>AUDIT_RECORD_KIND</code>, <code>AUDIT_STATE_KIND</code>, <code>ZERO_BYTES32</code>, <code>ZERO_BYTES16</code>, <code>ZGRES_RINGS</code>, <code>GATEWAY_EVENTS</code>, <code>EVENT_BY_NAME</code>, <code>EVENT_BY_TOPIC</code>, <code>bytes16ToFingerprint</code>, <code>decodeGatewayLog</code>, <code>loadAuditDocuments</code>, <code>eventKeyOf</code>, <code>sourceUriOf</code>, <code>buildAuditRecord</code>, <code>defaultStatePath</code>, <code>loadAuditStore</code>, <code>loadAuditState</code>, <code>saveAuditState</code>, <code>appendAuditRecords</code>, <code>createRpcClient</code>, <code>indexGatewayEvents</code>, <code>buildIntentTimelines</code>, <code>queryAuditRecords</code>, <code>explainAudit</code>, <code>formatZgresNote</code>, <code>parseZgresRecallSse</code>, <code>createZgresSink</code></p>
+<h3 id="keyflowerpackagejson">keyflower/package.json<a class="anchor" href="#keyflowerpackagejson" aria-label="Link to this section">#</a></h3>
+<p><code>import … from &quot;keyflower/package.json&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/package.json" rel="noopener"><code>package.json</code></a>. In <code>keyflower@0.3.1</code>.</p>
+<p>package metadata</p>
+</div>
+<div class="wiki-source" data-source="wiki/pages/library-api-next.md">
+<h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>What each module is for:</strong> <a href="architecture.html">Architecture</a> shows how the
+keystore, identity, ratchet, tunnels and relay fit together.</li>
+<li><strong>The keys behind <code>keyflower/storage</code>:</strong> <a href="keys-and-files.html">Keys &amp; files</a>.</li>
+<li><strong>The tunnel modules in use:</strong> <a href="agent-tunnels.html">Agent tunnels</a> and
+<a href="tool-policy.html">Tool policy</a>.</li>
+<li><strong>Try it without code:</strong> plant a flower on the <a href="../bouquet.html">mechanics page</a>.</li>
+</ul>
+</div>
+<p class="wiki-from">Generated from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/library-api.md" rel="noopener"><code>wiki/pages/library-api.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/package.json" rel="noopener"><code>package.json</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/site/llms.txt" rel="noopener"><code>site/llms.txt</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/scripts/wiki-gen.mjs" rel="noopener"><code>scripts/wiki-gen.mjs</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/library-api-next.md" rel="noopener"><code>wiki/pages/library-api-next.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="cli.html"><span>Previous</span>CLI reference</a>

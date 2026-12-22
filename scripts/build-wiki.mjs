@@ -15,11 +15,16 @@
 // Links between repo docs are rewritten to wiki URLs: a doc's "home" is the
 // page that lists it in `sources` (or the override in manifest `homes`).
 // Links to repo files with no wiki home go to GitHub.
+//
+// A source written `gen:<name>` is generated from the code by wiki-gen.mjs at
+// build time (CLI reference, glossary, library API), so `wiki:check` also
+// catches a page whose code changed under it.
 
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, statSync, rmSync } from "node:fs";
 import { join, dirname, posix } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { renderMarkdown, escapeHtml, escapeAttr } from "./wiki-md.mjs";
+import { GENERATORS } from "./wiki-gen.mjs";
 
 export const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const OUT_DIR = "site/wiki";
@@ -52,7 +57,10 @@ export function validateManifest(manifest, root = ROOT) {
     if (!p.summary) errs.push(`${p.slug}: missing summary`);
     if (!["stub", "live"].includes(p.status)) errs.push(`${p.slug}: status must be "stub" or "live"`);
     if (p.status === "live" && !(p.sources || []).length) errs.push(`${p.slug}: a live page needs sources`);
-    for (const s of p.sources || []) if (!existsSync(join(root, s))) errs.push(`${p.slug}: source ${s} does not exist`);
+    for (const s of p.sources || []) {
+      if (isGen(s)) { if (!GENERATORS[s.slice(4)]) errs.push(`${p.slug}: unknown generator ${s}`); }
+      else if (!existsSync(join(root, s))) errs.push(`${p.slug}: source ${s} does not exist`);
+    }
   }
   for (const [file, slug] of Object.entries(manifest.homes || {})) {
     if (!seen.has(slug)) errs.push(`homes: ${file} points at unknown page ${slug}`);
@@ -61,12 +69,14 @@ export function validateManifest(manifest, root = ROOT) {
   return errs;
 }
 
+export const isGen = (s) => s.startsWith("gen:");
+
 /** Map each repo doc to the wiki page that is its home. */
 export function buildLinkMap(manifest) {
   const map = new Map(Object.entries(manifest.homes || {}));
   for (const p of pagesOf(manifest)) {
     for (const s of p.sources || []) {
-      if (manifest.homes && s in manifest.homes) continue;
+      if (isGen(s) || (manifest.homes && s in manifest.homes)) continue;
       if (map.has(s) && map.get(s) !== p.slug) {
         throw new Error(`${s} is a source of both ${map.get(s)} and ${p.slug}; pick one in manifest "homes"`);
       }
@@ -163,7 +173,7 @@ function stubBody(page, manifest) {
   ];
   if ((page.sources || []).length) {
     parts.push('<h2 id="source-material">Source material<a class="anchor" href="#source-material" aria-label="Link to this section">#</a></h2>', "<ul>");
-    for (const s of page.sources) parts.push(`  <li><a href="${escapeAttr(sourceLink(manifest, s))}" rel="noopener"><code>${escapeHtml(s)}</code></a> on GitHub</li>`);
+    for (const s of page.sources.flatMap(genFiles)) parts.push(`  <li><a href="${escapeAttr(sourceLink(manifest, s))}" rel="noopener"><code>${escapeHtml(s)}</code></a> on GitHub</li>`);
     parts.push("</ul>");
   }
   if ((page.from || []).length) {
@@ -183,12 +193,18 @@ export function hasH1(md) {
   return /^#\s/m.test(md.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, ""));
 }
 
+// The files a source stands for on GitHub: itself, or a generator's inputs.
+const genFiles = (s) => (isGen(s) ? [...GENERATORS[s.slice(4)].from.filter((f) => !f.includes("*")), "scripts/wiki-gen.mjs"] : [s]);
+
 function liveBody(page, manifest, linkMap, root, problems) {
   const ids = new Map();
   const headings = [];
   const multi = page.sources.length > 1;
-  const html = page.sources.map((file) => {
-    let md = readFileSync(join(root, file), "utf8");
+  const html = page.sources.map((src) => {
+    // A generated source renders as if it were the page's own markdown file,
+    // so its relative links resolve like a hand-written page's.
+    const file = isGen(src) ? `wiki/pages/${page.slug}.md` : src;
+    let md = isGen(src) ? GENERATORS[src.slice(4)].render(root) : readFileSync(join(root, file), "utf8");
     // One source: its H1 is the page title, so drop it. Several: each source's
     // H1 becomes a section heading (everything shifts down one level).
     if (!multi) md = md.replace(/^(---\n[\s\S]*?\n---\n)?\s*# [^\n]*\n/, "$1");
@@ -200,7 +216,7 @@ function liveBody(page, manifest, linkMap, root, problems) {
       onHeading: (h) => headings.push(h),
     });
     for (const b of broken) problems.push(`${page.slug}: ${file} links to missing ${b}`);
-    return `<div class="wiki-source" data-source="${escapeAttr(file)}">\n${out}\n</div>`;
+    return `<div class="wiki-source" data-source="${escapeAttr(src)}">\n${out}\n</div>`;
   }).join("\n");
   // List H2s; a page with fewer than three (typically several sources, whose
   // H1s became H2s) lists H3s under them too, so long pages still get a map.
@@ -209,8 +225,10 @@ function liveBody(page, manifest, linkMap, root, problems) {
   const tocHtml = toc.length >= 3
     ? `<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>\n${toc.map((h) => `  <li${h.level === 3 ? ' class="sub"' : ""}><a href="#${escapeAttr(h.id)}">${escapeHtml(h.text)}</a></li>`).join("\n")}\n</ul></nav>\n`
     : "";
-  const src = page.sources.map((s) => `<a href="${escapeAttr(sourceLink(manifest, s))}" rel="noopener"><code>${escapeHtml(s)}</code></a>`).join(", ");
-  return `${tocHtml}${html}\n<p class="wiki-from">Rendered from ${src} on GitHub.</p>`;
+  const files = [...new Set(page.sources.flatMap(genFiles))];
+  const src = files.map((s) => `<a href="${escapeAttr(sourceLink(manifest, s))}" rel="noopener"><code>${escapeHtml(s)}</code></a>`).join(", ");
+  const verb = page.sources.some(isGen) ? "Generated from" : "Rendered from";
+  return `${tocHtml}${html}\n<p class="wiki-from">${verb} ${src} on GitHub.</p>`;
 }
 
 function wikiMap(manifest) {

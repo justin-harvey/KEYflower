@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="comparisons" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="comparisons" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -102,16 +102,16 @@
       </ul>
       <p class="wiki-side-title">Reference</p>
       <ul>
-        <li><a href="cli.html">CLI reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="library-api.html">Library API</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="glossary.html">Glossary</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="benchmarks.html">Benchmarks</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="comparisons.html" aria-current="page">Comparisons</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="cli.html">CLI reference</a></li>
+        <li><a href="library-api.html">Library API</a></li>
+        <li><a href="glossary.html">Glossary</a></li>
+        <li><a href="benchmarks.html">Benchmarks</a></li>
+        <li><a href="comparisons.html" aria-current="page">Comparisons</a></li>
       </ul>
       <p class="wiki-side-title">Project</p>
       <ul>
-        <li><a href="for-ai-agents.html">For AI agents</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="releases.html">Releases &amp; changelog</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="for-ai-agents.html">For AI agents</a></li>
+        <li><a href="releases.html">Releases &amp; changelog</a></li>
       </ul>
       </nav>
     </details>
@@ -160,29 +160,146 @@
       </ul>
       <p class="wiki-side-title">Reference</p>
       <ul>
-        <li><a href="cli.html">CLI reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="library-api.html">Library API</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="glossary.html">Glossary</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="benchmarks.html">Benchmarks</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="comparisons.html" aria-current="page">Comparisons</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="cli.html">CLI reference</a></li>
+        <li><a href="library-api.html">Library API</a></li>
+        <li><a href="glossary.html">Glossary</a></li>
+        <li><a href="benchmarks.html">Benchmarks</a></li>
+        <li><a href="comparisons.html" aria-current="page">Comparisons</a></li>
       </ul>
       <p class="wiki-side-title">Project</p>
       <ul>
-        <li><a href="for-ai-agents.html">For AI agents</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="releases.html">Releases &amp; changelog</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="for-ai-agents.html">For AI agents</a></li>
+        <li><a href="releases.html">Releases &amp; changelog</a></li>
       </ul>
       </nav>
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
-</div>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#the-short-version">The short version</a></li>
+  <li><a href="#what-it-replaces">What it replaces</a></li>
+  <li><a href="#tool-by-tool">Tool by tool</a></li>
+  <li><a href="#where-keyflower-is-the-wrong-choice">Where KEYflower is the wrong choice</a></li>
+  <li><a href="#where-next">Where next</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/comparisons.md">
+<h2 id="the-short-version">The short version<a class="anchor" href="#the-short-version" aria-label="Link to this section">#</a></h2>
+<p>KEYflower puts four jobs into one tool and one file format: encrypting files,
+proving who you are, pairing two machines, and keeping a live encrypted channel
+between them. Every one of those jobs uses NIST's post-quantum standards at
+their highest security level: <strong>ML-KEM-1024</strong> to agree keys and <strong>ML-DSA-87</strong>
+to sign (the CNSA 2.0 set), with AES-256-GCM and SHA-384 around them.</p>
+<p>The tools it is usually compared with are older, much more widely used, and
+have been reviewed by far more people. Most of them have started adding
+post-quantum <em>key exchange</em>. What none of them offer yet is a post-quantum
+<em>signature</em> on the identity itself, and that is the gap KEYflower is built
+around. It is also young and unaudited, which matters more than any table.</p>
+<h2 id="what-it-replaces">What it replaces<a class="anchor" href="#what-it-replaces" aria-label="Link to this section">#</a></h2>
+<p>These are the lists from the feature pages, in one place.</p>
+<div class="wiki-table"><table>
+<thead><tr><th>You use today</th><th>KEYflower instead</th><th>Read more</th></tr></thead>
+<tbody>
+<tr><td><code>gpg</code>, <code>age</code> or OpenSSL <code>enc</code> scripts for files</td><td><code>kf encrypt</code> / <code>kf decrypt</code> under a storage keyring</td><td><a href="keys-and-files.html">Keys &amp; files</a></td></tr>
+<tr><td>Plaintext <code>.env</code> files and private keys on disk</td><td>One passphrase-locked <code>0600</code> flower file</td><td><a href="keys-and-files.html">Keys &amp; files</a></td></tr>
+<tr><td>Keyfiles that work anywhere once stolen, or an HSM just to tie a key to one host</td><td><code>kf bind</code>: the flower's key-encryption key sealed to this machine's TPM 2.0</td><td><a href="hardware-binding.html">Hardware binding</a></td></tr>
+<tr><td>Long-lived static API keys and cron jobs that rotate them</td><td><code>kf live</code>: keys that advance in RAM on a timer</td><td><a href="living-keys.html">Living keys</a></td></tr>
+<tr><td>Diffie-Hellman key exchange, or secrets pasted into chat or email</td><td><code>kf pollen</code> / <code>kf pollinate</code> out of band, or <code>kf pair</code> online</td><td><a href="pairing-transports.html">Pairing transports</a></td></tr>
+<tr><td>PGP-encrypted messages with no forward secrecy</td><td><code>kf chat</code>: a self-healing ML-KEM-1024 double ratchet</td><td><a href="encrypted-chat.html">Encrypted chat</a></td></tr>
+<tr><td>PGP public keys (<code>.asc</code>) and detached GPG signatures</td><td><code>kf id export</code> cards and <code>kf id sign</code> <code>*.kfsig</code> signatures</td><td><a href="identity.html">Identity</a></td></tr>
+<tr><td>SSH <code>known_hosts</code> and &quot;trust this key?&quot; prompts</td><td><code>kf id trust</code> pins with scopes, and refuses to silently replace a pin</td><td><a href="identity.html">Identity</a></td></tr>
+<tr><td>Hand-rolled challenge-response login handshakes</td><td><code>kf id challenge</code> / <code>prove</code> / <code>verify-proof</code></td><td><a href="identity.html">Identity</a></td></tr>
+<tr><td>Self-signed X.509 with CRL and OCSP setups</td><td><code>kf id revoke</code> and a local, fail-closed <code>revoked.json</code></td><td><a href="identity.html">Identity</a></td></tr>
+<tr><td>Plaintext stdio MCP pipes and unauthenticated local sockets</td><td><code>kf mcp serve</code> / <code>connect</code> over the ratchet</td><td><a href="agent-tunnels.html">Agent tunnels</a></td></tr>
+<tr><td>SSH port forwarding scripts and NAT punch servers</td><td><code>kf pair</code> plus a blind relay (<code>kf relay serve</code>)</td><td><a href="relay.html">Relay</a></td></tr>
+<tr><td>A full mTLS and certificate-authority setup just so two agents can talk</td><td>Pinned ML-DSA-87 identities, no CA</td><td><a href="agent-tunnels.html">Agent tunnels</a></td></tr>
+<tr><td>One master key shared across every customer, tenant or agent</td><td><code>kf garden</code>: one isolated flower per plot, live revocation</td><td><a href="gardens.html">Gardens</a></td></tr>
+</tbody>
+</table></div>
+<h2 id="tool-by-tool">Tool by tool<a class="anchor" href="#tool-by-tool" aria-label="Link to this section">#</a></h2>
+<p>Where other tools stand is as of late 2026; check their release notes, since
+several are adding post-quantum options.</p>
+<h3 id="gnupg-and-openpgp">GnuPG and OpenPGP<a class="anchor" href="#gnupg-and-openpgp" aria-label="Link to this section">#</a></h3>
+<p><strong>What it does well:</strong> decades of use, a huge ecosystem, keyservers, smartcard
+support, and an open standard that many programs speak.</p>
+<p><strong>Post-quantum status:</strong> the GnuPG 2.5 series (now the stable line) adds Kyber
+(ML-KEM) for encryption. Signatures and key certification are still classical
+(RSA, ECC), so a future quantum computer could forge them.</p>
+<p><strong>Where KEYflower differs:</strong> signatures are ML-DSA-87, so identity cards,
+<code>*.kfsig</code> files, revocations and rotations stay unforgeable against that
+attacker. There is no web of trust and no keyserver: you pin a peer's
+fingerprint yourself with <code>kf id trust</code>, with scopes. OpenPGP tools cannot
+read KEYflower files, and KEYflower cannot read OpenPGP messages.</p>
+<h3 id="age">age<a class="anchor" href="#age" aria-label="Link to this section">#</a></h3>
+<p><strong>What it does well:</strong> small, simple, well-reviewed file encryption with no
+configuration, and a growing set of plugins.</p>
+<p><strong>Post-quantum status:</strong> age 1.3 adds a hybrid recipient type
+(<code>mlkem768x25519</code>) that combines ML-KEM-768 with X25519.</p>
+<p><strong>Where KEYflower differs:</strong> age only encrypts; it deliberately has no
+signatures or identities. KEYflower's files are sealed under keys from the
+flower's own storage keyring (AES-256-GCM, one HKDF-SHA384 key per file), which
+rotates on a 365-day cryptoperiod with <code>kf storage rotate</code> and <code>kf reseal</code>, and
+the same flower also signs, pairs and runs tunnels. age's hybrid uses ML-KEM-768
+(NIST Category 3); KEYflower uses ML-KEM-1024 (Category 5), the level CNSA 2.0
+requires.</p>
+<h3 id="ssh-keys-and-known_hosts">SSH keys and <code>known_hosts</code><a class="anchor" href="#ssh-keys-and-known_hosts" aria-label="Link to this section">#</a></h3>
+<p><strong>What it does well:</strong> everywhere, battle-tested, and the right tool for remote
+shells and file copy.</p>
+<p><strong>Post-quantum status:</strong> OpenSSH 10.0 made the hybrid <code>mlkem768x25519-sha256</code>
+key exchange the default, so recorded sessions are protected. Host and user
+keys are still classical signatures (Ed25519, ECDSA, RSA), and first contact
+is usually &quot;trust this key?&quot;.</p>
+<p><strong>Where KEYflower differs:</strong> it is not a remote shell. What it takes from SSH
+is the job of knowing who is on the other end: identity keys are ML-DSA-87 and
+a pin is explicit (<code>kf id trust</code>, or <code>--expect</code> on the command line). Online
+pairing (<code>kf pair</code>) will not run without a pin. Offline <code>kf pollinate</code> without
+<code>--expect</code> still works, but prints the peer's fingerprint for you to confirm. For tunnelling an
+agent's tool server, <code>kf mcp</code> replaces an SSH port forward.</p>
+<h3 id="mtls-and-a-private-certificate-authority">mTLS and a private certificate authority<a class="anchor" href="#mtls-and-a-private-certificate-authority" aria-label="Link to this section">#</a></h3>
+<p><strong>What it does well:</strong> the standard for service-to-service authentication,
+supported by every proxy, mesh and cloud.</p>
+<p><strong>Post-quantum status:</strong> hybrid ML-KEM key exchange (<code>X25519MLKEM768</code>) is now
+common in TLS 1.3. Certificates and their chains are still classical
+signatures in nearly all deployments.</p>
+<p><strong>Where KEYflower differs:</strong> no CA, no certificate chain, no expiry tooling.
+Each side pins the other's ML-DSA-87 fingerprint, and authorization is a
+deny-by-default <a href="tool-policy.html">tool policy</a> keyed to that fingerprint. It is
+meant for a handful of agents and machines, not a fleet of services: it is an
+application-layer tunnel in Node, not a replacement for TLS. It can also run
+inside TLS (<code>--tls</code>) when you want both.</p>
+<h3 id="hardware-security-modules-hsms-and-smartcards">Hardware security modules (HSMs) and smartcards<a class="anchor" href="#hardware-security-modules-hsms-and-smartcards" aria-label="Link to this section">#</a></h3>
+<p><strong>What they do well:</strong> keys are generated and used inside tamper-resistant
+hardware and never leave it, with certified (FIPS 140-3) modules available.</p>
+<p><strong>Where KEYflower differs:</strong> <code>kf bind</code> seals the flower's key-encryption key to
+the machine's TPM 2.0 chip, so a copied keyfile is useless on another machine.
+That protects the keys <strong>at rest only</strong>. Once a flower is unlocked, its keys
+are in the program's memory like any other software key, and Node 24's OpenSSL
+is not a FIPS 140-3 validated module. If your threat model needs keys that are
+never in host memory, or certified crypto, use an HSM.</p>
+<h2 id="where-keyflower-is-the-wrong-choice">Where KEYflower is the wrong choice<a class="anchor" href="#where-keyflower-is-the-wrong-choice" aria-label="Link to this section">#</a></h2>
 <ul>
-  <li><a href="../files.html">Feature pages, &quot;what it replaces&quot;</a></li>
+<li><strong>You need an audited, certified product today.</strong> The primitives are
+OpenSSL's, but the ratchet, online handshake and tunnel framing have not had
+an independent audit. See <a href="security-model.html">Security model &amp; limits</a> and
+<a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS</a>.</li>
+<li><strong>You need to talk to existing tools.</strong> KEYflower's formats are its own; it
+does not read or write OpenPGP, age, SSH or X.509.</li>
+<li><strong>You need logins, SSO or many devices per person.</strong> There are no user
+accounts, no OIDC or SAML, and no multi-device sync.</li>
+<li><strong>You need a VPN.</strong> Tunnels carry one application's stream at a time, not
+network traffic.</li>
+<li><strong>You are not on Node 24 or newer.</strong> The post-quantum algorithms come from
+Node 24's OpenSSL 3.5; there is no browser crypto yet.</li>
 </ul>
+<h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Why the signature gap matters:</strong> <a href="why-post-quantum.html">Why post-quantum</a>.</li>
+<li><strong>The honest limits in full:</strong> <a href="security-model.html">Security model &amp; limits</a>.</li>
+<li><strong>Measured cost of all this:</strong> <a href="benchmarks.html">Benchmarks</a>.</li>
+<li><strong>Try it:</strong> the quick starts on the <a href="../files.html">keys &amp; files page</a>
+and the <a href="../identity.html">identity page</a>.</li>
+</ul>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/comparisons.md" rel="noopener"><code>wiki/pages/comparisons.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="benchmarks.html"><span>Previous</span>Benchmarks</a>

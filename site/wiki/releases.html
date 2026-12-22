@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="releases" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="releases" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -102,16 +102,16 @@
       </ul>
       <p class="wiki-side-title">Reference</p>
       <ul>
-        <li><a href="cli.html">CLI reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="library-api.html">Library API</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="glossary.html">Glossary</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="benchmarks.html">Benchmarks</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="comparisons.html">Comparisons</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="cli.html">CLI reference</a></li>
+        <li><a href="library-api.html">Library API</a></li>
+        <li><a href="glossary.html">Glossary</a></li>
+        <li><a href="benchmarks.html">Benchmarks</a></li>
+        <li><a href="comparisons.html">Comparisons</a></li>
       </ul>
       <p class="wiki-side-title">Project</p>
       <ul>
-        <li><a href="for-ai-agents.html">For AI agents</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="releases.html" aria-current="page">Releases &amp; changelog</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="for-ai-agents.html">For AI agents</a></li>
+        <li><a href="releases.html" aria-current="page">Releases &amp; changelog</a></li>
       </ul>
       </nav>
     </details>
@@ -160,29 +160,142 @@
       </ul>
       <p class="wiki-side-title">Reference</p>
       <ul>
-        <li><a href="cli.html">CLI reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="library-api.html">Library API</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="glossary.html">Glossary</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="benchmarks.html">Benchmarks</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="comparisons.html">Comparisons</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="cli.html">CLI reference</a></li>
+        <li><a href="library-api.html">Library API</a></li>
+        <li><a href="glossary.html">Glossary</a></li>
+        <li><a href="benchmarks.html">Benchmarks</a></li>
+        <li><a href="comparisons.html">Comparisons</a></li>
       </ul>
       <p class="wiki-side-title">Project</p>
       <ul>
-        <li><a href="for-ai-agents.html">For AI agents</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="releases.html" aria-current="page">Releases &amp; changelog</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="for-ai-agents.html">For AI agents</a></li>
+        <li><a href="releases.html" aria-current="page">Releases &amp; changelog</a></li>
       </ul>
       </nav>
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
-</div>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#versions-at-a-glance">Versions at a glance</a></li>
+  <li><a href="#on-main-not-yet-released">On main, not yet released</a></li>
+  <li><a href="#release-notes">Release notes</a></li>
+  <li><a href="#how-releases-are-signed">How releases are signed</a></li>
+  <li><a href="#where-next">Where next</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/releases.md">
+<h2 id="versions-at-a-glance">Versions at a glance<a class="anchor" href="#versions-at-a-glance" aria-label="Link to this section">#</a></h2>
+<div class="wiki-table"><table>
+<thead><tr><th>Version</th><th>Date</th><th>Where</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td><code>0.3.1</code></td><td>2026-12-06</td><td><a href="https://github.com/justin-harvey/KEYflower/releases/tag/v0.3.1" rel="noopener">GitHub release</a>, <a href="https://www.npmjs.com/package/keyflower" rel="noopener">npm</a> (<code>latest</code>)</td><td>Current release</td></tr>
+<tr><td><code>0.3.0</code></td><td>2026-12-06</td><td>npm only (git tag <code>v0.3.0</code>, no GitHub release)</td><td>Superseded by 0.3.1 the same day</td></tr>
+<tr><td><code>0.2.0</code></td><td>2026-12-06</td><td><a href="https://github.com/justin-harvey/KEYflower/releases/tag/v0.2.0" rel="noopener">GitHub release</a></td><td>Pre-release</td></tr>
+<tr><td><code>0.1.0</code></td><td>2026-12-06</td><td><a href="https://github.com/justin-harvey/KEYflower/releases/tag/v0.1.0" rel="noopener">GitHub release</a></td><td>Pre-release, first tagged version</td></tr>
+</tbody>
+</table></div>
+<p>Every version is pre-production: the external gates in
+<a href="audit-pack.html"><code>tunnel/PRODUCTION-GATES.md</code></a> (an
+independent cryptographic audit, a run on a real FIPS 140-3 host, and an
+operational key-hygiene review) are still open. See
+<a href="security-model.html">Security model &amp; limits</a>.</p>
+<h2 id="on-main-not-yet-released">On <code>main</code>, not yet released<a class="anchor" href="#on-main-not-yet-released" aria-label="Link to this section">#</a></h2>
+<p>A lot has landed since 0.3.1. None of it is on npm yet.</p>
 <ul>
-  <li><a href="https://github.com/justin-harvey/KEYflower/releases" rel="noopener">GitHub releases</a></li>
+<li><strong>Agent Wallet</strong> (milestones M0 to M7): an AI agent spends from your ERC-4337 /
+ERC-7579 smart account within limits you set, with ML-DSA-87 signed spend
+intents, owner approvals over the tunnel (<code>kf wallet review</code>), a
+post-quantum attestation audit (<code>kf wallet audit</code>) and a relayer
+(<code>kf wallet relay</code>). Piloted on the Avalanche Fuji testnet; unaudited.</li>
+<li><strong>ERC-3643 Agent Gateway</strong> (roadmap items 1 to 5): agents request actions on
+permissioned tokens through dual-signed intents (<code>kf erc3643</code>), with
+post-quantum guardian approvals, Safe multisig support, an event indexer and
+audit store, and an Avalanche L1 precompile that verifies ML-DSA-87 on-chain.
+Unaudited.</li>
+<li><strong>Two more package entry points:</strong> <code>keyflower/hwkey</code> and
+<code>keyflower/tunnel/lifecycle</code>, plus the <code>keyflower/agent/*</code> modules for the two
+features above. See <a href="library-api.html">Library API</a>.</li>
+<li><strong>The site:</strong> the landing page split into agents, identity and files pages,
+and this wiki.</li>
 </ul>
+<p>Both on-chain features add new ML-DSA-87 signing domains (20 on <code>main</code>). The
+site says 14, which is the count in 0.3.1, and will change when they ship.</p>
+<h2 id="release-notes">Release notes<a class="anchor" href="#release-notes" aria-label="Link to this section">#</a></h2>
+<h3 id="031">0.3.1<a class="anchor" href="#031" aria-label="Link to this section">#</a></h3>
+<p>Same code as 0.3.0, with the npm <code>bin</code> entries normalized so <code>kf</code> and
+<code>keyflower</code> both install as commands.</p>
+<h3 id="030-online-agents">0.3.0: online agents<a class="anchor" href="#030-online-agents" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>Online pairing without sending secrets</strong> (<code>handshake.mjs</code>, <code>kf pair</code>): a
+3-message mutually authenticated ML-KEM-1024 handshake, so two agents on a
+network pair without ever sending pollen. Optional <code>--hybrid</code> X25519, with
+downgrade refused. <code>--room auto</code> derives an opaque room name.</li>
+<li><strong>Blind relay</strong> (<code>tunnel/relay-server.mjs</code>, <code>kf relay serve</code>): a stateless,
+zero-dependency WebSocket forwarder with room, per-IP and frame-rate limits,
+optional bearer auth, <code>/healthz</code>, and Docker and Fly.io files in <code>relay/</code>.
+<code>kf tunnel</code> and <code>kf mcp</code> can connect out to it with <code>--relay</code>.</li>
+<li><strong>Agent discovery:</strong> the MIT <code>LICENSE</code>, <code>SKILL.md</code> and <code>site/llms.txt</code>.</li>
+<li><strong>The npm package</strong>, with 18 import paths (19 counting <code>package.json</code>).</li>
+<li><strong>Benchmarks:</strong> the 4-pillar harness in <code>bench/</code>.</li>
+</ul>
+<h3 id="020-identity-and-gardens">0.2.0: identity and gardens<a class="anchor" href="#020-identity-and-gardens" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>Peer identity</strong> (ID0 to ID5): public ML-DSA-87 identity cards, a local
+trust store with scoped <code>@alias</code> pins, detached <code>*.kfsig</code> signatures,
+single-use proof of possession, revocation certificates, dual-signed key
+rotation, and a fail-closed local CRL enforced by every command.</li>
+<li><strong>Garden tunnels</strong> (L7): per-plot passphrases and edge endpoints, <code>kf tunnel</code>
+and <code>kf mcp</code> attached directly to garden plots, and live MCP policy sync and
+revocation when a plot is retired.</li>
+<li><strong>Audit prep:</strong> a full crypto inventory, <code>WIRE-FORMAT.md</code>, a deterministic fuzz
+and property suite, and hardened ratchet replay guards.</li>
+<li><strong>Site:</strong> the brand overhaul, the garden topology map and SDP-over-QR pairing
+in the browser.</li>
+</ul>
+<h3 id="010-first-tagged-release">0.1.0: first tagged release<a class="anchor" href="#010-first-tagged-release" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>CNSA 2.0 suite v2:</strong> ML-KEM-1024, ML-DSA-87, HKDF-SHA384,
+PBKDF2-HMAC-SHA384 and AES-256-GCM, all named in <code>src/suite.mjs</code>, with a
+CNSA-only mode and FIPS readiness probes.</li>
+<li><strong>Pollination transports:</strong> CLI pipes plus QR fountain, LAN WebRTC and
+sound (GGwave) in the browser.</li>
+<li><strong>Agent tunnels</strong> (M0 to M5): the session actor, the MCP bridge, reliable
+framing with reconnect and rekey, Unix socket, TCP and TLS transports,
+deny-by-default <code>--policy</code>, <code>--pad-bucket</code> and epoch rotation.</li>
+<li><strong>Living keys</strong> (L1 to L6): RAM-only <code>kf live</code>, the storage keyring,
+automatic peer migration, TPM 2.0 binding, the visual tag and wilting, and
+multi-flower gardens.</li>
+</ul>
+<p>The full notes, with commit links and the test counts each release passed,
+are on the <a href="https://github.com/justin-harvey/KEYflower/releases" rel="noopener">GitHub releases page</a>.</p>
+<h2 id="how-releases-are-signed">How releases are signed<a class="anchor" href="#how-releases-are-signed" aria-label="Link to this section">#</a></h2>
+<p>Each GitHub release attaches the npm tarball and a <code>.sig</code> file: an ML-DSA-87
+signature over the text <code>keyflower/v2/release</code> plus the tarball's SHA-384
+digest, made by the project's release key. The private key is kept offline;
+only the public key is in the repo, at <a href="https://github.com/justin-harvey/KEYflower/blob/main/keys/release.pub" rel="noopener"><code>keys/release.pub</code></a>.
+Its fingerprint is:</p>
+<div class="wiki-code" id="code-1"><button class="copy" type="button" data-copy-target="code-1">Copy</button><pre><code class="language-text">680a 0f7f 69bb 4eed e915 0897 aa83 d085</code></pre></div>
+<p>To check a download, with a clone of the repo:</p>
+<div class="wiki-code" id="code-2"><button class="copy" type="button" data-copy-target="code-2">Copy</button><pre><code class="language-bash">npm run release:verify -- keyflower-0.3.1.tgz</code></pre></div>
+<p>Or with nothing but Node 24, using the verifier inside the tarball:</p>
+<div class="wiki-code" id="code-3"><button class="copy" type="button" data-copy-target="code-3">Copy</button><pre><code class="language-bash">tar -xzf keyflower-0.3.1.tgz
+node package/scripts/release.mjs verify keyflower-0.3.1.tgz \
+  --pub package/keys/release.pub --sig keyflower-0.3.1.tgz.sig</code></pre></div>
+<p>Both print <code>OK: … is signed by 680a 0f7f …</code>. The second form checks the tarball
+against a key that came inside the same tarball, so it only means something if
+you compare the printed fingerprint with the one above (or in the GitHub
+release notes, or the repo). The npm tarball for 0.3.1 is byte-for-byte the
+signed GitHub asset (same SHA-1 as the registry's <code>shasum</code>), so the check covers
+<code>npm install</code> too. The tooling is in <a href="https://github.com/justin-harvey/KEYflower/blob/main/scripts/release.mjs" rel="noopener"><code>scripts/release.mjs</code></a>.</p>
+<h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>What &quot;pre-production&quot; means here:</strong> <a href="security-model.html">Security model &amp; limits</a>.</li>
+<li><strong>The algorithms the signature uses:</strong> <a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS</a>.</li>
+<li><strong>Signing your own files the same way:</strong> <a href="identity.html">Identity</a> (<code>kf id sign</code>).</li>
+<li><strong>Try it:</strong> <code>npm install -g keyflower</code>, then the quick starts on the
+<a href="../files.html">keys &amp; files page</a>.</li>
+</ul>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/releases.md" rel="noopener"><code>wiki/pages/releases.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="for-ai-agents.html"><span>Previous</span>For AI agents</a>

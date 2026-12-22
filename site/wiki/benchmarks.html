@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="benchmarks" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="benchmarks" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -102,16 +102,16 @@
       </ul>
       <p class="wiki-side-title">Reference</p>
       <ul>
-        <li><a href="cli.html">CLI reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="library-api.html">Library API</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="glossary.html">Glossary</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="benchmarks.html" aria-current="page">Benchmarks</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="comparisons.html">Comparisons</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="cli.html">CLI reference</a></li>
+        <li><a href="library-api.html">Library API</a></li>
+        <li><a href="glossary.html">Glossary</a></li>
+        <li><a href="benchmarks.html" aria-current="page">Benchmarks</a></li>
+        <li><a href="comparisons.html">Comparisons</a></li>
       </ul>
       <p class="wiki-side-title">Project</p>
       <ul>
-        <li><a href="for-ai-agents.html">For AI agents</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="releases.html">Releases &amp; changelog</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="for-ai-agents.html">For AI agents</a></li>
+        <li><a href="releases.html">Releases &amp; changelog</a></li>
       </ul>
       </nav>
     </details>
@@ -160,33 +160,149 @@
       </ul>
       <p class="wiki-side-title">Reference</p>
       <ul>
-        <li><a href="cli.html">CLI reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="library-api.html">Library API</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="glossary.html">Glossary</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="benchmarks.html" aria-current="page">Benchmarks</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="comparisons.html">Comparisons</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="cli.html">CLI reference</a></li>
+        <li><a href="library-api.html">Library API</a></li>
+        <li><a href="glossary.html">Glossary</a></li>
+        <li><a href="benchmarks.html" aria-current="page">Benchmarks</a></li>
+        <li><a href="comparisons.html">Comparisons</a></li>
       </ul>
       <p class="wiki-side-title">Project</p>
       <ul>
-        <li><a href="for-ai-agents.html">For AI agents</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="releases.html">Releases &amp; changelog</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="for-ai-agents.html">For AI agents</a></li>
+        <li><a href="releases.html">Releases &amp; changelog</a></li>
       </ul>
       </nav>
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#the-numbers-on-the-site">The numbers on the site</a></li>
+  <li><a href="#a-second-run-for-comparison">A second run, for comparison</a></li>
+  <li><a href="#run-them-yourself">Run them yourself</a></li>
+  <li><a href="#keyflower-efficacy--benchmark-harness-bench">KEYflower Efficacy &amp; Benchmark Harness (bench/)</a></li>
+  <li><a href="#where-next">Where next</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/benchmarks.md">
+<h2 id="the-numbers-on-the-site">The numbers on the site<a class="anchor" href="#the-numbers-on-the-site" aria-label="Link to this section">#</a></h2>
+<p>The site quotes a handful of measurements. All of them come from scripts in the
+repo, and you can run every one yourself.</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Claim on the site</th><th>Where</th><th>Comes from</th></tr></thead>
+<tbody>
+<tr><td>~6 to 11 ms p50 for an encrypted MCP round trip, 0 plaintext leaks</td><td>Landing, Agents</td><td><code>npm run bench</code>, pillar 1</td></tr>
+<tr><td><code>kf2ckpt:</code> checkpoint ~3,150x faster than a PBKDF2 session save</td><td>Agents</td><td><code>npm run bench</code>, pillar 1</td></tr>
+<tr><td>~235 ms to recover a tunnel after an abrupt TCP drop, 0 dupes, 0 loss</td><td>Landing, Agents</td><td><code>npm run bench</code>, pillar 2</td></tr>
+<tr><td>~6.7 ms authenticated rekey after 20% loss, reordering and 15% duplicates</td><td>Agents</td><td><code>npm run bench</code>, pillar 2</td></tr>
+<tr><td>A thief locked out 3 turns after stealing the full session state</td><td>Agents, Keys &amp; files</td><td><code>npm run bench</code>, pillar 2</td></tr>
+<tr><td>100% exact pollen recovery over QR fountain codes at 50% frame loss</td><td>Keys &amp; files</td><td><code>npm run bench</code>, pillar 2</td></tr>
+<tr><td>100% of red-team MITM, <code>MAX_SKIP</code> flood and MCP policy escapes blocked</td><td>Landing, Agents</td><td><code>npm run bench</code>, pillar 3</td></tr>
+<tr><td>~433 ms to evict a retired garden plot from an open tunnel, 0 sibling failures</td><td>Agents</td><td><code>npm run bench</code>, pillars 3 and 4</td></tr>
+<tr><td>0 bits of key in the seed: a seed-replay attacker regrows the genome and still cannot decrypt</td><td>Keys &amp; files</td><td><code>node keyflower.mjs</code>, demo 4</td></tr>
+<tr><td>The full test gate passes</td><td>Landing</td><td><code>npm test</code></td></tr>
+</tbody>
+</table></div>
+<h2 id="a-second-run-for-comparison">A second run, for comparison<a class="anchor" href="#a-second-run-for-comparison" aria-label="Link to this section">#</a></h2>
+<p>The published baseline was measured once, on one machine. To show how much it
+moves, here is a full <code>npm run bench</code> run from 2026-12-22 on a different
+machine (a 12th-gen Intel Core i7 laptop, Node 24.23.0, OpenSSL 3.5.9,
+loopback), next to the published figures:</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Measurement</th><th>Published baseline</th><th>2026-12-22 run</th></tr></thead>
+<tbody>
+<tr><td>Encrypted MCP round trip, p50 (128 B to 64 KiB)</td><td>~6 to 11 ms</td><td>8.3 to 18.7 ms</td></tr>
+<tr><td><code>kf2ckpt:</code> checkpoint vs. PBKDF2 session save</td><td>~3,150x</td><td>~4,420x</td></tr>
+<tr><td>Tunnel recovery after a TCP drop (mean)</td><td>~235 ms</td><td>~231 ms</td></tr>
+<tr><td>Authenticated rekey under loss</td><td>~6.7 ms</td><td>~11.6 ms</td></tr>
+<tr><td>Post-compromise lockout</td><td>3 turns</td><td>3 turns</td></tr>
+<tr><td>Fountain recovery at 50% loss</td><td>100% exact</td><td>100% exact (10/10)</td></tr>
+<tr><td>Attacks and policy escapes blocked</td><td>100%</td><td>100% (38/38), 0 server leaks</td></tr>
+<tr><td>Garden retire + revocation on an open tunnel</td><td>~433 ms</td><td>~700 ms</td></tr>
+</tbody>
+</table></div>
+<p>Every pass or fail result matched. The timings are the same order of
+magnitude, but three are slower on this machine, so read the millisecond
+figures as &quot;this kind of machine, roughly&quot; rather than as a guarantee. Nothing
+here includes wide-area network latency.</p>
+<h2 id="run-them-yourself">Run them yourself<a class="anchor" href="#run-them-yourself" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="code-1"><button class="copy" type="button" data-copy-target="code-1">Copy</button><pre><code class="language-bash">npm run bench:quick      # every assertion, fewer iterations (about a minute)
+npm run bench            # the full scorecard
+node bench/run.mjs --out ./bench-out    # also write scorecard.json + scorecard.md
+npm test                 # the full test gate the landing page counts
+npm run test:fuzz        # deterministic fuzz and property suite
+node keyflower.mjs       # seed-replay and entropy demos
+node ratchet.mjs         # forward secrecy and self-healing demo</code></pre></div>
+<p><code>bench:quick</code> and <code>bench</code> exit non-zero if any assertion fails (for example, a
+plaintext marker seen on the wire, or an attack that gets through), so they are
+checks as well as timings. The harness itself is described below.</p>
 </div>
-<h2 id="source-material">Source material<a class="anchor" href="#source-material" aria-label="Link to this section">#</a></h2>
+<div class="wiki-source" data-source="bench/README.md">
+<h2 id="keyflower-efficacy--benchmark-harness-bench">KEYflower Efficacy &amp; Benchmark Harness (<code>bench/</code>)<a class="anchor" href="#keyflower-efficacy--benchmark-harness-bench" aria-label="Link to this section">#</a></h2>
+<p>Zero-dependency, reproducible Node 24+ harness that quantifies KEYflower's operational efficacy across four pillars: cryptographic overhead, chaos recovery, adversarial defense, and multi-agent garden workloads.</p>
+<h3 id="quick-start">Quick Start<a class="anchor" href="#quick-start" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-2"><button class="copy" type="button" data-copy-target="code-2">Copy</button><pre><code class="language-bash">npm run bench:quick                     # fast verification (~15-25 s) with --check gate
+npm run bench                           # full scorecard run
+node bench/run.mjs --out ./bench-out    # write scorecard.json + scorecard.md
+node bench/run.mjs --suite chaos --json # run one pillar and emit JSON to stdout
+KEYFLOWER_REQUIRE_CNSA2=1 npm run bench:quick</code></pre></div>
+<h3 id="pillars">Pillars<a class="anchor" href="#pillars" aria-label="Link to this section">#</a></h3>
+<ol>
+<li><strong>Crypto Primitive &amp; MCP Transport Overhead (<code>bench/crypto-overhead.mjs</code>)</strong>
 <ul>
-  <li><a href="https://github.com/justin-harvey/KEYflower/blob/main/bench/README.md" rel="noopener"><code>bench/README.md</code></a> on GitHub</li>
-</ul>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<li>Suite v2 microbenchmarks: <code>plant()</code>, full pair bootstrap, PBKDF2-HMAC-SHA384 <code>backup</code>/<code>restore</code>, same-chain vs. <code>ML-KEM-1024</code> direction-step vs. <code>--hybrid</code> (<code>ML-KEM-1024</code> + <code>X25519</code>) ratchet latency and wire size, M1 fast <code>kf2ckpt:</code> checkpoint speedup vs. PBKDF2 <code>sealSession</code>, and ID1/ID3/ID4 identity ops.</li>
+<li>End-to-end MCP transport comparison against <code>test/fixtures/mock-mcp-server.mjs</code>: plaintext <code>stdio</code> baseline vs. pure v2 ratchet vs. <code>--hybrid</code> vs. <code>--pad-bucket 4096</code> across ~128 B, 16 KiB, and 64 KiB payloads (p50/p95/p99 latency, throughput, wire expansion, zero plaintext canary leaks).</li>
+</ul></li>
+<li><strong>Network Chaos, Fault Recovery &amp; Self-Healing (<code>bench/chaos-recovery.mjs</code>)</strong>
 <ul>
-  <li><a href="../agents.html">Agents page</a></li>
+<li>Two-process <code>kf mcp serve</code> / <code>kf mcp connect</code> over a live TCP drop proxy injecting abrupt mid-flight socket severs: verifies 100% delivery, 0 duplicates, and measures mean/max MTTR.</li>
+<li>Deterministic 20% drop + reorder + 15% duplicate channel over M3 reliable framing plus ML-DSA-87 3-way authenticated <code>rekey</code> latency and epoch advance.</li>
+<li>Post-compromise self-healing window under L3 <code>Migration</code>: captures a stolen serialized ratchet snapshot and counts exact turns/messages until the attacker is permanently locked out.</li>
+<li>Pollination LT fountain codec (<code>site/lib/fountain.mjs</code>) byte-exact recovery across 0%, 15%, 30%, and 50% droplet loss on a real ~23 KiB v2 pollen grain.</li>
+</ul></li>
+<li><strong>Adversarial &amp; Policy Enforcement Scoreboard (<code>bench/adversarial-policy.mjs</code>)</strong>
+<ul>
+<li>MITM prekey swap, wrong <code>--expect</code> fingerprint, rogue signer, and hybrid downgrade attempts.</li>
+<li>Forged <code>MAX_SKIP</code> and oversized frame DoS flood against a live <code>tunnel/net-transport.mjs</code> TCP listener: measures immediate disconnect rate, sliding-window rate limiting, CPU/RSS cost, and post-window legitimate peer recovery.</li>
+<li>Live MCP policy escape suite with server-side <code>--audit-log</code> inspection (unauthorized tool, URI path traversal, encoded traversal, unauthorized prompt/method, JSON-RPC batch smuggling): verifies 100% <code>-32003 KF_POLICY_DENIED</code> replies and 0 server leaks.</li>
+<li>Live L7 garden retirement + ID5 fail-closed CRL eviction latency on an open tunnel and sibling plot blast radius (0).</li>
+</ul></li>
+<li><strong>Multi-Agent Garden &amp; Pollination Telemetry Workload (<code>bench/agent-workload.mjs</code>)</strong>
+<ul>
+<li>3-plot <code>ring</code> garden (<code>coordinator</code>, <code>worker</code>, <code>auditor</code>) running live ticks and L3 peer migrations concurrently alongside encrypted MCP tool bursts, with mid-flight retirement of <code>worker</code> and continuous operational telemetry counters (<code>ticks</code>, <code>migrationsSent</code>, <code>migrationsReceived</code>, <code>migrationsRejected</code>, <code>postRetireSiblingMigrations</code>).</li>
+</ul></li>
+</ol>
+<h3 id="measured-local-baseline-node-24230--openssl-359-loopback">Measured Local Baseline (<code>Node 24.23.0</code> / <code>OpenSSL 3.5.9</code>, loopback)<a class="anchor" href="#measured-local-baseline-node-24230--openssl-359-loopback" aria-label="Link to this section">#</a></h3>
+<div class="wiki-table"><table>
+<thead><tr><th>Pillar</th><th>Metric</th><th>Measured Result</th></tr></thead>
+<tbody>
+<tr><td><strong>1. Crypto &amp; MCP</strong></td><td>M1 <code>kf2ckpt:</code> vs. PBKDF2 <code>sealSession</code></td><td>~3,150× faster per save</td></tr>
+<tr><td><strong>1. Crypto &amp; MCP</strong></td><td>Encrypted MCP RPC latency (p50)</td><td>~6–11 ms (0 plaintext canary leaks)</td></tr>
+<tr><td><strong>2. Chaos &amp; Recovery</strong></td><td>Live TCP-sever proxy MTTR</td><td>~235 ms (100% delivery, 0 dupes, 0 loss)</td></tr>
+<tr><td><strong>2. Chaos &amp; Recovery</strong></td><td>20% drop + reorder + 15% dup + M3 rekey</td><td>~6.7 ms authenticated rekey</td></tr>
+<tr><td><strong>2. Chaos &amp; Recovery</strong></td><td>L3 PCS self-healing after state theft</td><td>3 turns / 1-message lockout window</td></tr>
+<tr><td><strong>2. Chaos &amp; Recovery</strong></td><td>LT fountain recovery on ~23 KiB pollen</td><td>100% byte-exact up to 50% droplet loss</td></tr>
+<tr><td><strong>3. Adversarial &amp; Policy</strong></td><td>Red-team MITM, DoS &amp; MCP policy escapes</td><td>100% blocked (0 MCP server leaks)</td></tr>
+<tr><td><strong>3. Adversarial &amp; Policy</strong></td><td>Live L7 <code>kf garden retire</code> + CRL eviction</td><td>~433 ms on open tunnel, 0 sibling blast radius</td></tr>
+<tr><td><strong>4. Multi-Agent Workload</strong></td><td>3-plot ring garden + mid-flight retire</td><td>0 collateral failures on surviving siblings</td></tr>
+</tbody>
+</table></div>
+<h3 id="honest-boundaries">Honest Boundaries<a class="anchor" href="#honest-boundaries" aria-label="Link to this section">#</a></h3>
+<ul>
+<li>Benchmarks run locally on loopback and reflect Node 24 / OpenSSL 3.5 software execution without wide-area internet RTT.</li>
+<li>The <code>v0.3.0</code> online handshake (<code>handshake.mjs</code>) and WebSocket relay (<code>tunnel/relay-*.mjs</code>) are covered by the dedicated E2E gate (<code>npm run test:online</code>, 55 checks) and are not yet a separate throughput pillar in <code>bench/</code>.</li>
+<li>Passing efficacy checks does not substitute for the external pre-production gates in <code>tunnel/PRODUCTION-GATES.md</code> (independent cryptographic audit, real FIPS 140-3 host validation via <code>npm run test:fips</code>, and operational key/RAM hygiene review).</li>
 </ul>
+</div>
+<div class="wiki-source" data-source="wiki/pages/benchmarks-next.md">
+<h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>What the tunnels being measured are:</strong> <a href="agent-tunnels.html">Agent tunnels</a>
+and <a href="tool-policy.html">Tool policy</a>.</li>
+<li><strong>Why a stolen session heals:</strong> <a href="encrypted-chat.html">Encrypted chat</a>.</li>
+<li><strong>What the numbers do not prove:</strong> <a href="security-model.html">Security model &amp; limits</a>.</li>
+<li><strong>Try it:</strong> the measured tables on the <a href="../agents.html">agents page</a>.</li>
+</ul>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/benchmarks.md" rel="noopener"><code>wiki/pages/benchmarks.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/bench/README.md" rel="noopener"><code>bench/README.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/benchmarks-next.md" rel="noopener"><code>wiki/pages/benchmarks-next.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="glossary.html"><span>Previous</span>Glossary</a>

@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="for-ai-agents" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="for-ai-agents" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -102,16 +102,16 @@
       </ul>
       <p class="wiki-side-title">Reference</p>
       <ul>
-        <li><a href="cli.html">CLI reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="library-api.html">Library API</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="glossary.html">Glossary</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="benchmarks.html">Benchmarks</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="comparisons.html">Comparisons</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="cli.html">CLI reference</a></li>
+        <li><a href="library-api.html">Library API</a></li>
+        <li><a href="glossary.html">Glossary</a></li>
+        <li><a href="benchmarks.html">Benchmarks</a></li>
+        <li><a href="comparisons.html">Comparisons</a></li>
       </ul>
       <p class="wiki-side-title">Project</p>
       <ul>
-        <li><a href="for-ai-agents.html" aria-current="page">For AI agents</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="releases.html">Releases &amp; changelog</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="for-ai-agents.html" aria-current="page">For AI agents</a></li>
+        <li><a href="releases.html">Releases &amp; changelog</a></li>
       </ul>
       </nav>
     </details>
@@ -160,35 +160,254 @@
       </ul>
       <p class="wiki-side-title">Reference</p>
       <ul>
-        <li><a href="cli.html">CLI reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="library-api.html">Library API</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="glossary.html">Glossary</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="benchmarks.html">Benchmarks</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="comparisons.html">Comparisons</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="cli.html">CLI reference</a></li>
+        <li><a href="library-api.html">Library API</a></li>
+        <li><a href="glossary.html">Glossary</a></li>
+        <li><a href="benchmarks.html">Benchmarks</a></li>
+        <li><a href="comparisons.html">Comparisons</a></li>
       </ul>
       <p class="wiki-side-title">Project</p>
       <ul>
-        <li><a href="for-ai-agents.html" aria-current="page">For AI agents</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="releases.html">Releases &amp; changelog</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="for-ai-agents.html" aria-current="page">For AI agents</a></li>
+        <li><a href="releases.html">Releases &amp; changelog</a></li>
       </ul>
       </nav>
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#two-files-written-for-agents">Two files written for agents</a></li>
+  <li><a href="#how-an-agent-should-use-them">How an agent should use them</a></li>
+  <li><a href="#keyflower">KEYflower</a></li>
+  <li><a href="#keyflower-agent-skill">KEYflower Agent Skill</a></li>
+  <li><a href="#where-next">Where next</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/for-ai-agents.md">
+<h2 id="two-files-written-for-agents">Two files written for agents<a class="anchor" href="#two-files-written-for-agents" aria-label="Link to this section">#</a></h2>
+<p>KEYflower ships two plain-text files meant to be read by AI agents and coding
+assistants rather than people. Both are reproduced in full below, so this page
+is also the easiest way for a person to check what an agent is being told.</p>
+<div class="wiki-table"><table>
+<thead><tr><th>File</th><th>Live at</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td><code>site/llms.txt</code></td><td><a href="https://keyf1ower.netlify.app/llms.txt" rel="noopener">keyf1ower.netlify.app/llms.txt</a></td><td>The <a href="https://llmstxt.org/" rel="noopener">llms.txt</a> summary: what KEYflower is, install, entry points, links, honest limits.</td></tr>
+<tr><td><code>SKILL.md</code></td><td><a href="https://keyf1ower.netlify.app/SKILL.md" rel="noopener">keyf1ower.netlify.app/SKILL.md</a></td><td>An agent skill: security rules plus copy-paste workflows for identity, pairing, MCP tunnels, signing and gardens.</td></tr>
+</tbody>
+</table></div>
+<p><code>SKILL.md</code> is kept in two places (the repo root, which npm ships, and <code>site/</code>,
+which the website serves); <code>npm run test:online</code> fails if the two copies ever
+differ. <code>test:wiki</code> checks that every <code>kf</code> command either file mentions exists
+in the <a href="cli.html">CLI reference</a>, so an agent is never told to run a command that
+is not there.</p>
+<h2 id="how-an-agent-should-use-them">How an agent should use them<a class="anchor" href="#how-an-agent-should-use-them" aria-label="Link to this section">#</a></h2>
+<ol>
+<li>Read <code>llms.txt</code> first to decide whether KEYflower fits the task.</li>
+<li>Load <code>SKILL.md</code> before running any <code>kf</code> command. Its &quot;Critical Security
+Rules&quot; section is the part that matters most: never send pollen over an
+untrusted network (use <code>kf pair</code> online), always pin a peer with <code>--expect</code>,
+import revocations into the local CRL, and always run an exposed MCP server
+with <code>--policy</code>.</li>
+<li>For exact flags, use <code>kf &lt;command&gt; --help</code> or the <a href="cli.html">CLI reference</a>;
+for code, the <a href="library-api.html">Library API</a>.</li>
+</ol>
+<p>The npm package version described in these files is the published release; a
+few entry points on <code>main</code> are newer (see <a href="library-api.html">Library API</a>).</p>
 </div>
-<h2 id="source-material">Source material<a class="anchor" href="#source-material" aria-label="Link to this section">#</a></h2>
+<div class="wiki-source" data-source="site/llms.txt">
+<h2 id="keyflower">KEYflower<a class="anchor" href="#keyflower" aria-label="Link to this section">#</a></h2>
+<blockquote>
+<p>Zero-dependency post-quantum keystore, ML-DSA-87 peer identity &amp; CRL pinning, authenticated online ML-KEM-1024 agent pairing, zero-trust WebSocket rendezvous relay, and deny-by-default encrypted MCP tunnels for Node.js 24+.</p>
+</blockquote>
+<p>KEYflower uses only vetted primitives via Node 24's native OpenSSL 3.5+ crypto (<code>ML-KEM-1024</code>, <code>ML-DSA-87</code>, <code>HKDF-SHA384</code>, <code>PBKDF2-HMAC-SHA384</code>, <code>AES-256-GCM</code>, and opt-in <code>X25519</code> hybrid defense-in-depth). Every algorithm choice is isolated in a single module (<code>src/suite.mjs</code>), enforced by automated CI checks.</p>
+<h3 id="install-node-24">Install (Node 24+)<a class="anchor" href="#install-node-24" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-1"><button class="copy" type="button" data-copy-target="code-1">Copy</button><pre><code class="language-bash">npm install -g keyflower
+# or library install:
+npm install keyflower
+# or ephemeral CLI:
+npx keyflower help</code></pre></div>
+<h3 id="fast-online-agent-pairing--encrypted-mcp-over-a-blind-relay">Fast Online Agent Pairing &amp; Encrypted MCP Over a Blind Relay<a class="anchor" href="#fast-online-agent-pairing--encrypted-mcp-over-a-blind-relay" aria-label="Link to this section">#</a></h3>
+<p>Online agents must NEVER transmit secret <code>0600</code> <code>*.pollen</code> grains over untrusted networks. Instead, share public <code>*.id.json</code> cards, pin peers in <code>trusted.json</code>, pair via <code>kf pair</code> (3-message ML-DSA-87 authenticated ephemeral ML-KEM-1024 handshake), and run <code>kf mcp</code> or <code>kf tunnel</code> outbound over a zero-trust WebSocket relay (<code>ws://</code> / <code>wss://</code>):</p>
+<div class="wiki-code" id="code-2"><button class="copy" type="button" data-copy-target="code-2">Copy</button><pre><code class="language-bash"># 0. Self-host a stateless zero-trust relay (or use an existing wss:// relay):
+kf relay serve --listen 127.0.0.1:8080
+
+# 1. Each agent plants a flower and shares its public zero-secret ID card (0644):
+KEYFLOWER_PASSPHRASE=&quot;...&quot; kf plant --label agent-a -f a.flower
+KEYFLOWER_PASSPHRASE=&quot;...&quot; kf id export -f a.flower -o a.id.json
+kf id trust agent-b b.id.json --expect &quot;&lt;Agent B's SHA-384 fingerprint&gt;&quot; --scopes tunnel,sign,auth
+
+# 2. Pair online over the blind relay (no secret pollen sent; --room auto derives an opaque room ID):
+KEYFLOWER_PASSPHRASE=&quot;...&quot; kf pair --relay wss://relay.example.com --room auto --role responder --expect @agent-a -f b.flower -s ab.session
+KEYFLOWER_PASSPHRASE=&quot;...&quot; kf pair --relay wss://relay.example.com --room auto --role initiator --expect @agent-b -f a.flower -s ab.session
+
+# 3. Tunnel MCP traffic end-to-end encrypted with deny-by-default tool authorization:
+KEYFLOWER_PASSPHRASE=&quot;...&quot; kf mcp serve --relay wss://relay.example.com --room auto --expect @agent-a --policy policy.json -f b.flower -s ab.session -- node server.mjs
+KEYFLOWER_PASSPHRASE=&quot;...&quot; kf mcp connect --relay wss://relay.example.com --room auto --expect @agent-b -f a.flower -s ab.session</code></pre></div>
+<h3 id="programmatic-esm-entrypoints-21-subpaths">Programmatic ESM Entrypoints (21 Subpaths)<a class="anchor" href="#programmatic-esm-entrypoints-21-subpaths" aria-label="Link to this section">#</a></h3>
 <ul>
-  <li><a href="https://github.com/justin-harvey/KEYflower/blob/main/SKILL.md" rel="noopener"><code>SKILL.md</code></a> on GitHub</li>
-  <li><a href="https://github.com/justin-harvey/KEYflower/blob/main/site/llms.txt" rel="noopener"><code>site/llms.txt</code></a> on GitHub</li>
+<li><code>keyflower</code>: core keystore (<code>plant</code>, <code>grow</code>, <code>encrypt</code>, <code>decrypt</code>, <code>backup</code>, <code>restore</code>, <code>pollen</code>, <code>pollinate</code>, <code>identityFingerprint</code>, <code>viewTag</code>)</li>
+<li><code>keyflower/handshake</code>: authenticated online ML-KEM-1024 key agreement (<code>createOnlineInitiator</code>, <code>createOnlineResponder</code>, <code>deriveRelayRoom</code>)</li>
+<li><code>keyflower/identity</code>: ID1-ID5 public identity cards, <code>trusted.json</code>, detached <code>*.kfsig</code> signatures, challenge-response proofs, revocations, rotation certs, and local fail-closed CRL (<code>revoked.json</code>)</li>
+<li><code>keyflower/ratchet</code>: ML-KEM-1024 (+ optional X25519 hybrid) double ratchet</li>
+<li><code>keyflower/session</code>: <code>kf2sess:</code>, <code>kf2pre:</code>, and <code>kf2edge:</code> authenticated at-rest envelopes</li>
+<li><code>keyflower/living</code>: L1 RAM-only timed <code>LivingFlower</code> epoch evolution</li>
+<li><code>keyflower/storage</code>: L2 stable 365-day storage keyring &amp; per-file HKDF sealing</li>
+<li><code>keyflower/migration</code>: L3 timed ML-KEM-1024 + ML-DSA-87 peer migration</li>
+<li><code>keyflower/garden</code>: L6-L7 multi-flower orchestration (<code>Garden</code>, topologies, per-plot passphrases, garden-backed tunnels, live revocation)</li>
+<li><code>keyflower/suite</code>: single-file CNSA 2.0 cryptographic suite registry</li>
+<li><code>keyflower/hwkey</code>: L4 Linux TPM 2.0 and mock hardware KEK providers</li>
+<li><code>keyflower/tunnel/session</code>: M1 serialized session actor &amp; fast <code>kf2ckpt:</code> AEAD checkpoints</li>
+<li><code>keyflower/tunnel/reliable</code>: M3 <code>msg</code>/<code>ack</code>/<code>rekey</code> reliable framing &amp; reconnect replay</li>
+<li><code>keyflower/tunnel/net</code>: <code>unix://</code> and <code>tcp://</code> (+ outer TLS/mTLS) bounded transport adapters</li>
+<li><code>keyflower/tunnel/relay-server</code>: zero-dependency stateless WebSocket rendezvous relay server (<code>createRelayServer</code>, Docker &amp; Fly.io assets in <code>relay/</code>)</li>
+<li><code>keyflower/tunnel/relay</code>: <code>ws://</code> / <code>wss://</code> relay transport client &amp; <code>runOnlineHandshakeOverRelay</code></li>
+<li><code>keyflower/tunnel/mcp</code>: reliable bidirectional stdio MCP host/responder bridges</li>
+<li><code>keyflower/tunnel/policy</code>: deny-by-default MCP authorization keyed off verified ML-DSA-87 fingerprints</li>
+<li><code>keyflower/tunnel/padding</code>: M5 optional fixed-bucket inner plaintext padding (<code>--pad-bucket</code>)</li>
+<li><code>keyflower/tunnel/lifecycle</code>: M5 task/tenant epoch rotation &amp; best-effort session scrubbing</li>
+<li><code>keyflower/package.json</code>: package metadata</li>
 </ul>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<h3 id="agent-docs--resources">Agent Docs &amp; Resources<a class="anchor" href="#agent-docs--resources" aria-label="Link to this section">#</a></h3>
 <ul>
-  <li><a href="../llms.txt">llms.txt</a></li>
-  <li><a href="../SKILL.md">SKILL.md</a></li>
+<li><a href="https://keyf1ower.netlify.app/SKILL.md" rel="noopener">Agent Skill Instructions (SKILL.md)</a>: full copy-paste CLI + security rules for AI agents</li>
+<li><a href="https://keyf1ower.netlify.app/" rel="noopener">Project Overview &amp; Visual Guide</a>: overview, path into the three feature pages below, headline benchmarks, and honest threat model</li>
+<li><a href="https://keyf1ower.netlify.app/agents.html" rel="noopener">AI Agents &amp; MCP Tunnels</a>: blind-relay pairing (<code>kf pair</code>), encrypted <code>kf mcp serve</code>/<code>connect</code>, deny-by-default <code>--policy</code> format, reconnect/rekey, gardens, agent benchmarks and boundaries</li>
+<li><a href="https://keyf1ower.netlify.app/identity.html" rel="noopener">Identity, Signing &amp; Revocation</a>: ID1-ID5 cards, <code>@alias</code> pins, <code>*.kfsig</code> signatures, proofs of possession, rotation and the local <code>revoked.json</code> CRL</li>
+<li><a href="https://keyf1ower.netlify.app/files.html" rel="noopener">Keys &amp; File Encryption</a>: <code>kf encrypt</code>/<code>decrypt</code>, TPM 2.0 binding, RAM-only <code>kf live</code> keys, air-gapped pollination and <code>kf chat</code></li>
+<li><a href="https://keyf1ower.netlify.app/pollinate.html" rel="noopener">Browser Air-Gapped Pollination Tool</a>: 100% offline animated QR, WebRTC LAN (SDP-over-QR), and acoustic GGwave pollination</li>
+<li><a href="https://keyf1ower.netlify.app/garden.html" rel="noopener">Multi-Flower Garden Viewer</a>: topology SVG and cryptoperiod health inspector</li>
+<li><a href="https://keyf1ower.netlify.app/bouquet.html" rel="noopener">Cryptographic Mechanics Explainer</a>: interactive walkthrough of the four key roles and cryptoperiod meters</li>
+<li><a href="https://www.npmjs.com/package/keyflower" rel="noopener">npm Package (keyflower)</a>: MIT-licensed zero-dependency package with <code>kf</code> and <code>keyflower</code> binaries</li>
+<li><a href="https://github.com/justin-harvey/KEYflower" rel="noopener">Source Repository &amp; Specifications</a>: <code>CRYPTO.md</code>, <code>CRYPTO-INVENTORY.md</code>, <code>WIRE-FORMAT.md</code>, <code>ID-DESIGN.md</code>, <code>RATCHET-DESIGN.md</code>, <code>tunnel/PRODUCTION-GATES.md</code>, <code>relay/README.md</code> (Docker/Fly.io self-hosting), and <code>bench/README.md</code> (4-pillar benchmark harness)</li>
 </ul>
+<h3 id="honest-security-boundaries">Honest Security Boundaries<a class="anchor" href="#honest-security-boundaries" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>Keyfile threat model:</strong> flowers are copyable passphrase-wrapped files unless hardware-bound to Linux TPM 2.0 (<code>kf bind</code>).</li>
+<li><strong>Ratchet audit status:</strong> <code>ratchet.mjs</code> and <code>handshake.mjs</code> implement well-known patterns over vetted primitives, but have not yet undergone an independent third-party cryptographic audit.</li>
+<li><strong>FIPS status:</strong> FIPS-mode ready (<code>npm run fips:check</code> / <code>npm run test:fips</code>), but stock Node 24 ships without a FIPS 140-3 validated OpenSSL module.</li>
+<li><strong>Metadata:</strong> relay room IDs, timing, and frame sizes are visible to the relay; use <code>--room auto</code> and <code>--pad-bucket &lt;64..65536&gt;</code> to obscure fingerprints and plaintext lengths.</li>
+</ul>
+</div>
+<div class="wiki-source" data-source="SKILL.md">
+<h2 id="keyflower-agent-skill">KEYflower Agent Skill<a class="anchor" href="#keyflower-agent-skill" aria-label="Link to this section">#</a></h2>
+<p>Zero-dependency post-quantum cryptography CLI (<code>kf</code>) and ESM library built on Node 24's native <strong>ML-KEM-1024</strong>, <strong>ML-DSA-87</strong>, <strong>HKDF-SHA384</strong>, <strong>PBKDF2-HMAC-SHA384</strong>, and <strong>AES-256-GCM</strong>.</p>
+<h3 id="requirements--installation">Requirements &amp; Installation<a class="anchor" href="#requirements--installation" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>Runtime:</strong> Node.js <code>&gt;= 24.0.0</code> (native OpenSSL 3.5+ ML-KEM-1024 &amp; ML-DSA-87).</li>
+<li><strong>Install:</strong>
+<div class="wiki-code" id="code-3"><button class="copy" type="button" data-copy-target="code-3">Copy</button><pre><code class="language-bash">npm install -g keyflower
+# or run directly:
+npx keyflower help
+# or install as a library:
+npm install keyflower</code></pre></div></li>
+<li><strong>Non-interactive passphrases:</strong> Set <code>KEYFLOWER_PASSPHRASE</code> (and <code>KEYFLOWER_NEW_PASSPHRASE</code> for <code>kf passwd</code> / <code>kf id rotate</code>). Never echo secrets into logs or stdout.</li>
+</ul>
+<h3 id="critical-security-rules-for-agents">Critical Security Rules for Agents<a class="anchor" href="#critical-security-rules-for-agents" aria-label="Link to this section">#</a></h3>
+<ol>
+<li><strong>Never transmit <code>*.pollen</code> (<code>0600</code>) over an untrusted network or public relay.</strong> Pollen grains carry secret root/genome material meant for offline/air-gapped channels (QR, acoustic GGwave, USB). For online agents, ALWAYS use <code>kf pair</code> (authenticated ephemeral ML-KEM-1024 handshake) instead.</li>
+<li><strong>Never skip <code>--expect &lt;FPR|@alias&gt;</code>.</strong> Always pin the remote peer's ML-DSA-87 identity card (<code>*.id.json</code>, safe to share publicly) in <code>trusted.json</code> via <code>kf id trust</code> before pairing or opening tunnels. Silent TOFU is refused by design.</li>
+<li><strong>Check revocations fail-closed.</strong> Import any peer <code>*.revoke.json</code> into the local CRL (<code>kf id crl import</code>); revoked fingerprints override <code>trusted.json</code>, <code>garden.json</code>, and <code>--expect</code> everywhere.</li>
+<li><strong>Always enforce <code>--policy</code> on exposed MCP servers.</strong> <code>kf mcp serve --policy policy.json --expect @client</code> applies deny-by-default method/tool/resource/prompt authorization keyed off the verified ML-DSA-87 peer identity.</li>
+<li><strong>Respect honest boundaries:</strong> <code>ratchet.mjs</code> and <code>handshake.mjs</code> are unaudited implementations of known cryptographic patterns over OpenSSL 3.5 vetted primitives; stock Node 24 is not FIPS 140-3 validated; ciphertext length leaks unless <code>--pad-bucket &lt;64..65536&gt;</code> is set.</li>
+</ol>
+<h3 id="core-workflows">Core Workflows<a class="anchor" href="#core-workflows" aria-label="Link to this section">#</a></h3>
+<h4 id="1-create-an-agent-identity--share-public-id-card">1. Create an Agent Identity &amp; Share Public ID Card<a class="anchor" href="#1-create-an-agent-identity--share-public-id-card" aria-label="Link to this section">#</a></h4>
+<div class="wiki-code" id="code-4"><button class="copy" type="button" data-copy-target="code-4">Copy</button><pre><code class="language-bash"># Plant a suite v2 flower (mode 0600, AES-256-GCM + PBKDF2-HMAC-SHA384)
+KEYFLOWER_PASSPHRASE=&quot;...&quot; kf plant --label agent-a -f agent-a.flower
+
+# Export a strictly public, zero-secret ML-DSA-87 identity card (mode 0644)
+KEYFLOWER_PASSPHRASE=&quot;...&quot; kf id export -f agent-a.flower -o agent-a.id.json --claim role=mcp-host
+
+# Pin a remote agent's public identity card for tunnel + signing scopes (always pin --expect out of band)
+kf id trust agent-b agent-b.id.json --expect &quot;&lt;Agent B's SHA-384 fingerprint&gt;&quot; --scopes tunnel,sign,auth
+kf id list --json</code></pre></div>
+<h4 id="2-pair-two-online-agents-over-a-zero-trust-relay-no-inbound-ports">2. Pair Two Online Agents Over a Zero-Trust Relay (No Inbound Ports)<a class="anchor" href="#2-pair-two-online-agents-over-a-zero-trust-relay-no-inbound-ports" aria-label="Link to this section">#</a></h4>
+<p>Start a stateless blind relay anywhere (or point at an existing <code>wss://</code> relay):</p>
+<div class="wiki-code" id="code-5"><button class="copy" type="button" data-copy-target="code-5">Copy</button><pre><code class="language-bash">kf relay serve --listen 127.0.0.1:8080</code></pre></div>
+<p>Both agents run <code>kf pair</code> (in either order). <code>--room auto</code> deterministically derives the same opaque room ID from the two pinned fingerprints without exposing them in the URL:</p>
+<div class="wiki-code" id="code-6"><button class="copy" type="button" data-copy-target="code-6">Copy</button><pre><code class="language-bash"># Agent B (responder):
+KEYFLOWER_PASSPHRASE=&quot;...&quot; kf pair \
+  --relay wss://relay.example.com --room auto \
+  --role responder --expect @agent-a \
+  -f agent-b.flower -s ab.session --json
+
+# Agent A (initiator):
+KEYFLOWER_PASSPHRASE=&quot;...&quot; kf pair \
+  --relay wss://relay.example.com --room auto \
+  --role initiator --expect @agent-b \
+  -f agent-a.flower -s ab.session --json</code></pre></div>
+<p>Add <code>--hybrid</code> to fold an extra ephemeral X25519 leg alongside ML-KEM-1024.</p>
+<h4 id="3-run-an-encrypted-mcp-server--client-over-the-relay">3. Run an Encrypted MCP Server &amp; Client Over the Relay<a class="anchor" href="#3-run-an-encrypted-mcp-server--client-over-the-relay" aria-label="Link to this section">#</a></h4>
+<div class="wiki-code" id="code-7"><button class="copy" type="button" data-copy-target="code-7">Copy</button><pre><code class="language-bash"># Agent B (exposes a local stdio MCP server with deny-by-default policy):
+KEYFLOWER_PASSPHRASE=&quot;...&quot; kf mcp serve \
+  --relay wss://relay.example.com --room auto \
+  --expect @agent-a --policy policy.json --pad-bucket 4096 \
+  -f agent-b.flower -s ab.session -- node ./my-mcp-server.mjs
+
+# Agent A (attaches an MCP host's stdio to the encrypted relay tunnel):
+KEYFLOWER_PASSPHRASE=&quot;...&quot; kf mcp connect \
+  --relay wss://relay.example.com --room auto \
+  --expect @agent-b --pad-bucket 4096 \
+  -f agent-a.flower -s ab.session</code></pre></div>
+<p>Raw line tunnels work identically with <code>kf tunnel listen</code> / <code>kf tunnel connect</code> (supporting <code>unix:///path.sock</code>, <code>tcp://host:port</code>, <code>ws://</code>, and <code>wss://</code>).</p>
+<h4 id="4-sign--verify-artifacts-prove-identity-or-encrypt-files">4. Sign &amp; Verify Artifacts, Prove Identity, or Encrypt Files<a class="anchor" href="#4-sign--verify-artifacts-prove-identity-or-encrypt-files" aria-label="Link to this section">#</a></h4>
+<div class="wiki-code" id="code-8"><button class="copy" type="button" data-copy-target="code-8">Copy</button><pre><code class="language-bash"># Detached ML-DSA-87 signature (*.kfsig, mandatory context binding)
+KEYFLOWER_PASSPHRASE=&quot;...&quot; kf id sign artifact.tar.gz --context release -f agent-a.flower -o artifact.tar.gz.kfsig
+kf id verify artifact.tar.gz --sig artifact.tar.gz.kfsig --context release --expect @agent-a --json
+
+# Single-use challenge-response proof of possession
+kf id challenge --audience &quot;api.example.com&quot; --ttl 60 -o ch.json
+KEYFLOWER_PASSPHRASE=&quot;...&quot; kf id prove ch.json -f agent-a.flower -o proof.json
+kf id verify-proof proof.json --challenge ch.json --audience &quot;api.example.com&quot; --expect @agent-a --json
+
+# Local file encryption (L2 stable storage key survives kf grow; --epoch locks out on kf grow)
+KEYFLOWER_PASSPHRASE=&quot;...&quot; kf encrypt secret.bin -o secret.bin.kf -f agent-a.flower
+KEYFLOWER_PASSPHRASE=&quot;...&quot; kf decrypt secret.bin.kf -o secret.out -f agent-a.flower
+
+# Rotate or revoke an agent identity (ID5) &amp; import into fail-closed local CRL
+KEYFLOWER_PASSPHRASE=&quot;...&quot; kf id revoke --prepare -o agent-a.revoke.json -f agent-a.flower
+kf id crl import agent-b.revoke.json &amp;&amp; kf id crl list --json
+KEYFLOWER_PASSPHRASE=&quot;...&quot; KEYFLOWER_NEW_PASSPHRASE=&quot;...&quot; kf id rotate --old agent-a.flower --new agent-a-v2.flower -o agent-a.rotate.json
+kf id trust agent-a --rotation agent-a.rotate.json --scopes tunnel,sign,auth</code></pre></div>
+<h4 id="5-multi-agent-isolation--live-revocation-kf-garden-l6-l7">5. Multi-Agent Isolation &amp; Live Revocation (<code>kf garden</code>, L6-L7)<a class="anchor" href="#5-multi-agent-isolation--live-revocation-kf-garden-l6-l7" aria-label="Link to this section">#</a></h4>
+<div class="wiki-code" id="code-9"><button class="copy" type="button" data-copy-target="code-9">Copy</button><pre><code class="language-bash">kf garden init --name ops --topology star --hub hub --dir ./ops-garden
+kf garden plant hub  --tenant core --own-passphrase --dir ./ops-garden
+kf garden plant acme --tenant acme --own-passphrase --dir ./ops-garden
+kf garden wire --dir ./ops-garden
+kf garden policy grant acme --tools echo,add --dir ./ops-garden
+kf mcp serve --garden ./ops-garden --plot hub --peer acme --listen unix:///tmp/hub.sock -- node ./my-mcp-server.mjs
+kf garden retire acme --scrub --emit-revocation acme.revoke.json --dir ./ops-garden</code></pre></div>
+<h3 id="programmatic-esm-exports-node-24-21-subpaths">Programmatic ESM Exports (Node 24+, 21 Subpaths)<a class="anchor" href="#programmatic-esm-exports-node-24-21-subpaths" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-10"><button class="copy" type="button" data-copy-target="code-10">Copy</button><pre><code class="language-js">import { plant, encrypt, decrypt, identityFingerprint } from &quot;keyflower&quot;;
+import { createOnlineInitiator, createOnlineResponder, deriveRelayRoom } from &quot;keyflower/handshake&quot;;
+import { initInitiator, initResponder, ratchetEncrypt, ratchetDecrypt } from &quot;keyflower/ratchet&quot;;
+import { exportIdentityCard, verifyIdentityCard, signArtifact, verifyArtifact } from &quot;keyflower/identity&quot;;
+import { openGardenTunnelEndpoint, retireInGarden } from &quot;keyflower/garden&quot;;
+import { createRelayServer } from &quot;keyflower/tunnel/relay-server&quot;;
+import { runOnlineHandshakeOverRelay, bindBridgeToRelay } from &quot;keyflower/tunnel/relay&quot;;
+import { createNetListener, createNetClient } from &quot;keyflower/tunnel/net&quot;;
+import { startReliableHostBridge, startReliableResponderBridge } from &quot;keyflower/tunnel/mcp&quot;;
+import { loadLivePolicyFile } from &quot;keyflower/tunnel/policy&quot;;
+import { rotateTaskEpoch, scrubAndUnlink } from &quot;keyflower/tunnel/lifecycle&quot;;
+import { getProvider } from &quot;keyflower/hwkey&quot;;</code></pre></div>
+<h3 id="canonical-references">Canonical References<a class="anchor" href="#canonical-references" aria-label="Link to this section">#</a></h3>
+<ul>
+<li>Live site &amp; offline visual tools: <a href="https://keyf1ower.netlify.app/" rel="noopener">https://keyf1ower.netlify.app/</a></li>
+<li>LLM discovery index: <a href="https://keyf1ower.netlify.app/llms.txt" rel="noopener">https://keyf1ower.netlify.app/llms.txt</a></li>
+<li>Source repository &amp; audit specs (<code>CRYPTO.md</code>, <code>CRYPTO-INVENTORY.md</code>, <code>WIRE-FORMAT.md</code>, <code>relay/README.md</code>, <code>bench/README.md</code>): <a href="https://github.com/justin-harvey/KEYflower" rel="noopener">https://github.com/justin-harvey/KEYflower</a></li>
+<li>npm package: <a href="https://www.npmjs.com/package/keyflower" rel="noopener">https://www.npmjs.com/package/keyflower</a></li>
+</ul>
+</div>
+<div class="wiki-source" data-source="wiki/pages/for-ai-agents-next.md">
+<h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Give an agent an encrypted tool connection:</strong> <a href="agent-tunnels.html">Agent tunnels</a>
+and <a href="tool-policy.html">Tool policy</a>.</li>
+<li><strong>Give an agent its own identity:</strong> <a href="identity.html">Identity</a>.</li>
+<li><strong>Every command an agent can run:</strong> <a href="cli.html">CLI reference</a>.</li>
+<li><strong>Try it:</strong> the quick start on the <a href="../agents.html">agents page</a>.</li>
+</ul>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/for-ai-agents.md" rel="noopener"><code>wiki/pages/for-ai-agents.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/site/llms.txt" rel="noopener"><code>site/llms.txt</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/SKILL.md" rel="noopener"><code>SKILL.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/for-ai-agents-next.md" rel="noopener"><code>wiki/pages/for-ai-agents-next.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="comparisons.html"><span>Previous</span>Comparisons</a>
