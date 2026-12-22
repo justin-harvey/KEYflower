@@ -19,7 +19,7 @@ import {
   loadManifest, validateManifest, pagesOf, buildLinkMap, makeResolver, buildWiki, diffWiki, hasH1,
 } from "../scripts/build-wiki.mjs";
 import {
-  GENERATORS, harvestTooltips, glossaryEntries, libraryExports, llmsPurposes, RELEASED,
+  GENERATORS, harvestTooltips, glossaryEntries, libraryExports, llmsPurposes, RELEASED, preRewritePage, archiveDirs,
 } from "../scripts/wiki-gen.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -273,8 +273,9 @@ console.log("\n6. W1: security + crypto pages");
   const merged = plain(files.get("security-model.html")).toLowerCase();
   const missing = [];
   let leads = 0;
+  // Rewritten pages are read as they stood before the rewrite (wiki/archive/).
   for (const f of readdirSync(join(ROOT, "site")).filter((n) => n.endsWith(".html"))) {
-    const html = readFileSync(join(ROOT, "site", f), "utf8");
+    const html = preRewritePage(ROOT, f);
     for (const sec of html.matchAll(/<section id="(?:boundaries|honest)">([\s\S]*?)<\/section>|<h3>Honest boundaries<\/h3>([\s\S]*?)<\/ul>/g)) {
       for (const [, b] of (sec[1] || sec[2]).matchAll(/<b>([\s\S]*?)<\/b>/g)) {
         leads++;
@@ -372,7 +373,7 @@ console.log("\n8. W3: feature pages");
     return out;
   };
   for (const [f, minCards] of [["agents.html", 6], ["identity.html", 6], ["files.html", 6], ["bouquet.html", 11]]) {
-    const cards = cardsOf(f, readFileSync(join(ROOT, "site", f), "utf8"));
+    const cards = cardsOf(f, preRewritePage(ROOT, f));
     const missing = new Set();
     let terms = 0;
     for (const c of cards) {
@@ -396,7 +397,7 @@ console.log("\n8. W3: feature pages");
   const FP = "0123456789abcdef0123456789abcdef";
   const tp = readFileSync(join(ROOT, "wiki/pages/tool-policy.md"), "utf8");
   const wikiDoc = JSON.parse(tp.match(/```json\n([\s\S]*?)```/)[1].replace("<alice fingerprint>", FP));
-  const agents = readFileSync(join(ROOT, "site/agents.html"), "utf8");
+  const agents = preRewritePage(ROOT, "agents.html");
   const siteDoc = JSON.parse(ent(agents.match(/(\{ "v": 1, "default": "deny",[\s\S]*?\} \} \})<\/pre>/)[1]).replace("<alice fingerprint>", FP));
   for (const [name, doc] of [["tool-policy page", wikiDoc], ["agents page", siteDoc]]) {
     const pol = createMcpPolicy(doc);
@@ -430,7 +431,7 @@ console.log("\n8. W3: feature pages");
   check("TRANSPORTS.md no longer says a transport only has to move bytes", !/only has to move bytes/.test(src("site/lib/TRANSPORTS.md")));
   check("pairing page and marketing copy say both grains together are secret",
     /records \*\*both\*\* grains/.test(src("site/lib/TRANSPORTS.md")) && plainPage("pairing-transports").includes("Whoever holds both grains can derive the shared root")
-    && src("site/files.html").includes("Both grains") && src("site/setup/pair.html").includes("records <b>both</b> grains"));
+    && preRewritePage(ROOT, "files.html").includes("Both grains") && src("site/setup/pair.html").includes("records <b>both</b> grains"));
 }
 
 // ---------------------------------------------------------------------------
@@ -511,11 +512,22 @@ console.log("\n9. W4: reference pages");
   // the harvester: every data-tip on site/*.html and on the portal's two
   // hand-written tools (W6 moved them to site/setup/), and each tooltip's word.
   {
-    const html = readdirSync(join(ROOT, "site")).filter((f) => f.endsWith(".html")).map((f) => src(`site/${f}`))
-      .concat(["site/setup/pair.html", "site/setup/garden.html"].map(src));
-    const total = html.reduce((n, h) => n + (h.match(/data-tip="/g) || []).length, 0);
+    // Archived pre-rewrite pages (wiki/archive/) count too, so a rewrite that
+    // cuts tooltips never drops them from the glossary; a tooltip the live page
+    // still carries word for word is one tooltip, not two.
+    const pagesHtml = readdirSync(join(ROOT, "site")).filter((f) => f.endsWith(".html")).map((f) => [f, src(`site/${f}`)])
+      .concat(["setup/pair.html", "setup/garden.html"].map((f) => [f, src(`site/${f}`)]))
+      .concat(archiveDirs(ROOT).flatMap((d) => readdirSync(d).filter((f) => f.endsWith(".html")).map((f) => [f, readFileSync(join(d, f), "utf8")])));
+    const raw = new Set();
+    let archived = 0;
+    for (const [f, h] of pagesHtml) {
+      for (const m of h.matchAll(/data-tip="([^"]*)"[^>]*>([\s\S]*?)<\//g)) raw.add(`${f}|${m[1].replace(/\s+/g, " ")}|${m[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim()}`);
+    }
+    for (const d of archiveDirs(ROOT)) for (const f of readdirSync(d).filter((x) => x.endsWith(".html"))) archived += (readFileSync(join(d, f), "utf8").match(/data-tip="/g) || []).length;
+    const total = raw.size;
     const tips = harvestTooltips(ROOT);
-    check(`harvester finds every data-tip on the site (${tips.length} of ${total})`, tips.length === total && total >= 100);
+    check(`harvester finds every data-tip on the site and its archive (${tips.length} of ${total})`, tips.length === total && total >= 110);
+    check(`archived pre-rewrite pages keep their tooltips in the glossary (${archived})`, archiveDirs(ROOT).length >= 1 && archived >= 55);
     const text = plainText(main(page("glossary"))).toLowerCase();
     const missing = [...new Set(tips.map((t) => t.term))].filter((t) => !text.includes(t.toLowerCase()));
     check(`glossary has every tooltip term (${new Set(tips.map((t) => t.term.toLowerCase())).size} distinct)`, missing.length === 0, missing.join(", "));
@@ -573,7 +585,7 @@ console.log("\n9. W4: reference pages");
 
   // Numbers and facts on the hand-written pages match their sources.
   {
-    const agents = src("site/agents.html"), landing = src("site/index.html"), filesPage = src("site/files.html");
+    const [agents, landing, filesPage] = ["agents.html", "index.html", "files.html"].map((f) => preRewritePage(ROOT, f));
     const bench = plainText(main(page("benchmarks")));
     for (const [claim, where] of [["~6 to 11 ms", agents], ["~3,150x", agents], ["~235 ms", agents], ["~6.7 ms", agents], ["~433 ms", agents], ["3 turns", agents], ["~6 to 11 ms", landing], ["~235 ms", landing], ["50% frame loss", filesPage]]) {
       check(`benchmarks page quotes the site's "${claim}"`, where.includes(claim) && bench.includes(claim));

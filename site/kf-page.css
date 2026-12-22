@@ -187,3 +187,9 @@ h2 .lead { color: var(--leaf); font-style: italic; }
   .stats { grid-template-columns: 1fr 1fr; }
   .stat .v { font-size: 17px; }
 }
+
+/* "Learn how it works" / "Set it up" links at the foot of a plain card (W7). */
+.card .go { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; }
+.card .go a { color: var(--gold); text-decoration: none; }
+.card .go a:hover, .card .go a:focus-visible { text-decoration: underline; }
+.boundary-more { margin-top: 10px; font-size: 14px; }

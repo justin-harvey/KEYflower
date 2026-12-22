@@ -6,8 +6,10 @@
 // Verifies:
 //   1. Zero JS/console errors across all pages (ignoring offline CDN PixiJS).
 //   2. Zero em dashes across user-facing copy on all pages.
-//   1b. Feature pages (agents/identity/files): release content lives on the page
-//      that owns it, quick-start tabs switch, glossary tooltips present.
+//   1b. Feature pages (agents/identity/files): plain cards that each end in a
+//      wiki link, no command blocks (they live in the portal), short limits.
+//   1d. Plain language on the four W7 pages (scripts/plain-copy.mjs), and their
+//      old technical copy on the wiki and portal pages that own it.
 //   1c. Phone (390px): no page scrolls sideways and the masthead stays one row.
 //   3. setup/garden.html Topology Map geometry: every node's text elements sit strictly
 //      inside its circle disc (no text-circle collisions), no two plot circles
@@ -172,6 +174,9 @@ async function openCleanPage(path) {
 
 try {
   // --- 1. index.html ---------------------------------------------------------
+  // W7 rewrote the landing and the three feature pages in plain language
+  // (SITE-WIKI-SPLIT.md): the technical copy they used to carry now lives on the
+  // wiki and portal pages that own it, checked in 1d.
   console.log("\n1. site/index.html");
   {
     const { page, errors } = await openCleanPage("index.html");
@@ -185,31 +190,30 @@ try {
         hasEmDash: text.includes("\u2014") || [...document.querySelectorAll(".term[data-tip]")].some((el) => (el.getAttribute("data-tip") || "").includes("\u2014")),
         hasNav: !!document.querySelector("nav.kf-nav"),
         hasPaths: ["agents.html", "identity.html", "files.html"].every((h) => pathHrefs.includes(h)),
-        hasAudit: text.includes("WIRE-FORMAT.md") && text.includes("test:fuzz"),
-        gateCounts: [...text.matchAll(/(\d+) \/ (\d+)(?: checks)?/g)].filter((m) => m[1] === m[2]).map((m) => m[1]),
-        hasV031: text.includes("bench:quick") && text.includes("14 domains") && text.includes("CNSA 2.0"),
+        getStarted: [...document.querySelectorAll(".hero .cta a")].some((a) => a.getAttribute("href") === "setup/index.html" && /Get started/.test(a.textContent)),
+        gateCounts: [...text.matchAll(/(\d+) \/ (\d+)(?: checks| passing)?/g)].filter((m) => m[1] === m[2]).map((m) => m[1]),
         figVisible: !!fig && fig.width > 400 && fig.height > 100,
         heroSvgVisible: !!heroSvg && heroSvg.width > 400 && heroSvg.height > 200,
         tooltipCount: document.querySelectorAll(".term[data-tip]").length,
-        pathTooltipCount: document.querySelectorAll("#paths .term[data-tip]").length,
+        deepLinks: ["wiki/architecture.html", "wiki/security-model.html", "wiki/benchmarks.html"].every((h) => !!document.querySelector(`main a[href="${h}"]`)),
       };
     });
     check("index.html has zero em dashes (body + tooltips)", !info.hasEmDash);
     check("index.html renders unified masthead nav", info.hasNav);
     check("index.html routes to the agents, identity and files pages", info.hasPaths);
-    check("index.html synced to Audit Prep (WIRE-FORMAT, fuzz)", info.hasAudit);
+    check("index.html hero leads with Get started into the setup portal (no install command)", info.getStarted);
     {
-      // The landing's "N / N checks" must match the README's npm test count, so
+      // The landing's "N / N" must match the README's npm test count, so
       // the two can't drift apart (W6 bug: both said 186 long after the gate grew).
       const readmeGate = readFileSync(join(HERE, "..", "README.md"), "utf8").match(/^npm test\s+#[^(]*\((\d+) checks/m)?.[1];
       check(`index.html test gate count matches README npm test (${readmeGate})`,
         !!readmeGate && info.gateCounts.length >= 2 && info.gateCounts.every((n) => n === readmeGate), info.gateCounts.join(", "));
     }
-    check("index.html synced to v0.3.1 (benchmarks, 14 domains, CNSA 2.0)", info.hasV031);
+    check("index.html links the wiki for architecture, limits and numbers", info.deepLinks);
     check("index.html renders hero botanical SVG and FIG. 01 schematic", info.heroSvgVisible && info.figVisible);
-    check("index.html has glossary tooltips incl. #paths", info.tooltipCount >= 20 && info.pathTooltipCount >= 3, `total=${info.tooltipCount} paths=${info.pathTooltipCount}`);
+    check("index.html keeps tooltips to the few plain survivors (1 to 4)", info.tooltipCount >= 1 && info.tooltipCount <= 4, `total=${info.tooltipCount}`);
     const tipCheck = await page.evaluate(() => {
-      const el = document.querySelector("#paths .term[data-tip]");
+      const el = document.querySelector(".term[data-tip]");
       el.focus();
       const cs = getComputedStyle(el, "::after");
       return {
@@ -223,39 +227,77 @@ try {
 
   // --- 1b. feature pages -----------------------------------------------------
   console.log("\n1b. site/agents.html, identity.html, files.html");
-  for (const [file, navLabel, mustInclude, minTips] of [
-    ["agents.html", "Agents", ["kf pair", "kf relay serve", "kf mcp serve", "--policy", "MAX_SKIP"], 10],
-    ["identity.html", "Identity", ["ID1-ID5", "revoked.json", "*.kfsig", "kf id trust", "@alias"], 6],
-    ["files.html", "Files", ["kf encrypt", "TPM 2.0", "kf pollinate", "kf live", "--epoch"], 10],
+  for (const [file, navLabel, setupHref, minCards] of [
+    ["agents.html", "Agents", "setup/connect-agents.html", 6],
+    ["identity.html", "Identity", "setup/identity.html", 5],
+    ["files.html", "Files", "setup/first-key.html", 6],
   ]) {
     const { page, errors } = await openCleanPage(file);
     check(`${file} loads with zero page/console errors`, errors.length === 0, errors.join("; "));
     const info = await page.evaluate(() => {
       const text = document.body.innerText;
+      const cards = [...document.querySelectorAll("#how .card")];
       return {
-        text,
         hasEmDash: text.includes("—") || [...document.querySelectorAll(".term[data-tip]")].some((el) => (el.getAttribute("data-tip") || "").includes("—")),
         current: document.querySelector('nav.kf-nav .kf-links a[aria-current="page"]')?.textContent.trim() || null,
         tooltipCount: document.querySelectorAll(".term[data-tip]").length,
-        visiblePanels: [...document.querySelectorAll('[role="tabpanel"]')].filter((p) => !p.hidden).length,
-        tabCount: document.querySelectorAll('[role="tab"]').length,
+        cards: cards.length,
+        cardsLearn: cards.filter((c) => [...c.querySelectorAll(".go a")].some((a) => /^wiki\/[\w-]+\.html/.test(a.getAttribute("href")) && /Learn how it works/.test(a.textContent))).length,
+        heroSetup: [...document.querySelectorAll(".page-hero .cta a")].map((a) => a.getAttribute("href")),
+        commandBlocks: document.querySelectorAll("pre, [role=tab], .copy").length,
+        boundaries: document.querySelectorAll("#boundaries li").length,
+        boundaryMore: !!document.querySelector('#boundaries a[href^="wiki/security-model.html"]'),
       };
     });
-    const missing = mustInclude.filter((s) => !info.text.includes(s));
     check(`${file} has zero em dashes (body + tooltips)`, !info.hasEmDash);
     check(`${file} marks "${navLabel}" as the current nav page`, info.current === navLabel, `current=${info.current}`);
-    check(`${file} carries its feature content (${mustInclude.join(", ")})`, missing.length === 0, `missing=${missing.join(", ")}`);
-    check(`${file} has glossary tooltips`, info.tooltipCount >= minTips, `total=${info.tooltipCount}`);
-    const tabs = await page.evaluate(() => {
-      const second = document.querySelectorAll('[role="tab"]')[1];
-      if (!second) return { ok: false };
-      second.click();
-      const target = document.getElementById(second.getAttribute("aria-controls"));
-      const visible = [...document.querySelectorAll('[role="tabpanel"]')].filter((p) => !p.hidden);
-      return { ok: second.getAttribute("aria-selected") === "true" && visible.length === 1 && visible[0] === target };
-    });
-    check(`${file} quick-start tabs show one panel and switch on click`, info.tabCount >= 3 && info.visiblePanels === 1 && tabs.ok, JSON.stringify({ tabs: info.tabCount, visible: info.visiblePanels, ...tabs }));
+    check(`${file} hero's first button is Set it up (${setupHref})`, info.heroSetup[0] === setupHref, info.heroSetup.join(", "));
+    check(`${file} every card ends in "Learn how it works" on the wiki (${info.cardsLearn} of ${info.cards})`, info.cards >= minCards && info.cardsLearn === info.cards);
+    check(`${file} carries no command blocks, tabs or copy buttons (they live in the portal)`, info.commandBlocks === 0, `found=${info.commandBlocks}`);
+    check(`${file} keeps a short honest-limits list linked to the security model`, info.boundaries >= 2 && info.boundaries <= 4 && info.boundaryMore, `items=${info.boundaries}`);
+    check(`${file} keeps tooltips to the few plain survivors (at most 3)`, info.tooltipCount <= 3, `total=${info.tooltipCount}`);
     await page.close();
+  }
+
+  // --- 1d. plain language on the rewritten pages; their old technical copy on
+  // the wiki and portal pages that own it ------------------------------------
+  console.log("\n1d. Plain language (W7 pages) and where their technical copy went");
+  {
+    const { plainCopyFindings, readerText, acronymsIn } = await import("../scripts/plain-copy.mjs");
+    const acronyms = new Set();
+    for (const file of ["index.html", "agents.html", "identity.html", "files.html"]) {
+      const html = readFileSync(join(SITE, file), "utf8");
+      const found = plainCopyFindings(html, file);
+      check(`${file} copy is plain: no commands, flags, file names, file modes, module names or codes; acronyms on budget`, found.length === 0, found.join("; "));
+      acronymsIn(readerText(html)).forEach((a) => acronyms.add(a));
+      check(`${file} has a plain <title> and meta description`, plainCopyFindings(`${html.match(/<title>[\s\S]*?<\/title>/)[0]}${html.match(/<meta name="description"[^>]*>/)[0]}`, file).length === 0);
+    }
+    check(`the four pages use 5 or fewer acronyms (${[...acronyms].join(", ")})`, acronyms.size <= 5);
+    // The checker itself: the pre-W7 copies it replaced must fail it.
+    const old = readFileSync(join(HERE, "..", "wiki/archive/pre-w7/identity.html"), "utf8");
+    check("plain-language checker flags the pre-W7 identity page (commands, flags, codes)", plainCopyFindings(old, "identity.html").length >= 5);
+    for (const [owner, terms] of [
+      ["wiki/agent-tunnels.html", ["kf pair", "kf mcp serve", "--policy", "MAX_SKIP"]],
+      ["setup/connect-agents.html", ["kf relay serve", "kf mcp serve", "--expect"]],
+      ["wiki/identity.html", ["ID5", "revoked.json", "*.kfsig", "kf id trust", "@alias"]],
+      ["wiki/keys-and-files.html", ["kf encrypt", "--epoch"]],
+      ["wiki/hardware-binding.html", ["TPM 2.0"]],
+      ["wiki/pairing-transports.html", ["kf pollinate"]],
+      ["wiki/living-keys.html", ["kf live"]],
+      ["wiki/audit-pack.html", ["WIRE-FORMAT.md"]],
+      ["wiki/benchmarks.html", ["test:fuzz", "bench:quick", "~6 to 11 ms", "~235 ms"]],
+      ["wiki/cnsa-fips.html", ["CNSA 2.0"]],
+    ]) {
+      const { page, errors } = await openCleanPage(owner);
+      const text = await page.evaluate(() => document.body.innerText);
+      const missing = terms.filter((t) => !text.includes(t));
+      check(`${owner} carries the moved technical copy (${terms.join(", ")})`, errors.length === 0 && missing.length === 0, `missing=${missing.join(", ")} ${errors.join("; ")}`);
+      await page.close();
+    }
+    {
+      const arch = readFileSync(join(SITE, "wiki/architecture.html"), "utf8");
+      check("wiki/architecture.html carries the 14 signing domains the landing dropped", arch.includes("<strong>14</strong> domains"));
+    }
   }
 
   // --- 1c. phone layout across every page ------------------------------------

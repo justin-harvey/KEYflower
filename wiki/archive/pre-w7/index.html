@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KEYflower: Post-Quantum Keystore, Peer Identity &amp; Agentic MCP Tunnels</title>
+<meta name="description" content="A zero-dependency, MIT-licensed post-quantum keystore, ML-DSA-87 peer identity and CRL toolkit, air-gapped pollination, authenticated ML-KEM-1024 agent pairing, blind WebSocket relay, and policy-gated MCP tunnels on Node 24+." />
+<link rel="icon" type="image/svg+xml" href="favicon.svg" />
+<link rel="stylesheet" href="brand.css" />
+<link rel="stylesheet" href="kf-page.css" />
+<script src="tooltips.js" defer></script>
+<script src="kf-page.js" defer></script>
+<style>
+  /* ---------- Hero ---------- */
+  .hero {
+    position: relative;
+    min-height: 70vh;
+    max-height: 820px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    overflow: hidden;
+    border-bottom: 1px solid var(--hairline);
+    background:
+      radial-gradient(ellipse 68% 58% at 50% 34%, rgba(126, 214, 132, 0.11), transparent 68%),
+      radial-gradient(ellipse 46% 36% at 50% 62%, rgba(231, 190, 77, 0.08), transparent 72%),
+      #050806;
+  }
+  .hero-backdrop {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 0; opacity: 0.9;
+  }
+  .hero iframe {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    border: 0; display: block; z-index: 1;
+    mix-blend-mode: screen; opacity: 0.92;
+  }
+  .hero::after {
+    content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+    background: linear-gradient(to bottom, rgba(7, 10, 8, 0.25) 0%, rgba(7, 10, 8, 0.15) 40%, rgba(7, 10, 8, 0.86) 74%, var(--bg) 100%);
+  }
+  .scroll-note {
+    position: absolute; top: 16px; left: 22px; right: 22px; z-index: 3;
+    display: flex; justify-content: space-between;
+    font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.12em;
+    text-transform: uppercase; color: var(--ink-faint); pointer-events: none;
+  }
+  .hero-copy {
+    position: relative; z-index: 3;
+    max-width: 820px; width: 100%;
+    margin: 0 auto; padding: 96px 22px 40px;
+    text-align: center; pointer-events: none;
+  }
+  .hero-kicker {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.16em;
+    text-transform: uppercase; color: var(--leaf);
+    border: 1px solid var(--hairline-leaf); background: rgba(7, 10, 8, 0.78);
+    border-radius: var(--r-xs); padding: 4px 12px; margin-bottom: 16px;
+  }
+  .mark {
+    font-family: var(--font-display);
+    font-size: clamp(46px, 7.6vw, 84px);
+    font-weight: 500; line-height: 1.02; letter-spacing: -0.025em;
+    margin: 0; text-shadow: 0 8px 40px rgba(0, 0, 0, 0.9);
+  }
+  .mark .bud { color: var(--gold); font-style: italic; }
+  .tag {
+    margin: 16px auto 0; max-width: 640px;
+    color: var(--ink); font-size: clamp(16px, 2.1vw, 19px); line-height: 1.5;
+    text-shadow: 0 2px 18px rgba(0, 0, 0, 0.9);
+  }
+  .tag-sub {
+    margin: 10px auto 0; max-width: 640px;
+    color: var(--ink-body); font-size: clamp(13.5px, 1.6vw, 15px); line-height: 1.6;
+    text-shadow: 0 2px 18px rgba(0, 0, 0, 0.9);
+    pointer-events: auto;
+  }
+  .hero .install { margin: 20px auto 0; pointer-events: auto; }
+  .hero .cta { justify-content: center; pointer-events: auto; }
+
+
+  /* ---------- Spec strip ---------- */
+  .spec-strip { border-bottom: 1px solid var(--hairline); background: var(--bg-elev); }
+  .spec-strip-inner {
+    max-width: 1040px; margin: 0 auto; padding: 12px 22px;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 16px;
+  }
+  .spec-cell { display: flex; flex-direction: column; gap: 2px; border-left: 1px solid var(--hairline); padding-left: 12px; }
+  .spec-cell .sk { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-faint); }
+  .spec-cell .sv { font-family: var(--font-mono); font-size: 12.5px; color: var(--ink); font-weight: 600; }
+  .spec-cell .sv.gold { color: var(--gold); }
+  .spec-cell .sv.leaf { color: var(--leaf); }
+  /* ---------- Paths ---------- */
+  .paths { display: grid; gap: 14px; margin-top: 20px; }
+  @media (min-width: 860px) { .paths { grid-template-columns: repeat(3, 1fr); } }
+  .path {
+    display: flex; flex-direction: column;
+    border: 1px solid var(--hairline); border-radius: var(--r-md);
+    padding: 20px; background: var(--surface);
+    transition: border-color 0.15s ease;
+  }
+  .path:hover { border-color: var(--hairline-strong); }
+  .path-k { margin: 0 0 6px; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--leaf); }
+  .path h3 { margin: 0 0 8px; font-family: var(--font-display); font-size: 21px; font-weight: 500; line-height: 1.25; color: var(--ink); }
+  .path p { margin: 0 0 10px; font-size: 14px; }
+  .path-rep { color: var(--ink-muted); font-size: 13px !important; }
+  .path-rep i { font-style: normal; font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold); margin-right: 4px; }
+  .path .btn { margin-top: auto; align-self: flex-start; }
+  .pay-lede { max-width: 720px; margin: 10px 0 0; }
+  .pay-status { margin-top: 14px; font-size: 14px; }
+
+  /* ---------- FIG. 01 (wide screens only) ---------- */
+  .schematic-box {
+    margin: 18px 0 0; padding: 16px 18px 12px;
+    background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-md);
+  }
+  .schematic-head {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+    padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--hairline);
+    font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.12em;
+    text-transform: uppercase; color: var(--ink-muted);
+  }
+  .schematic-box svg { width: 100%; height: auto; display: block; }
+  .duo .caveats { margin-top: 0; }
+  .cnsa { margin-top: 16px; font-size: 14px; }
+
+  @media (max-width: 640px) {
+    .hero { min-height: 0; }
+    .hero-copy { padding: 64px 18px 28px; }
+    .scroll-note { left: 18px; right: 18px; }
+    .scroll-note span:last-child { display: none; }
+    .hero-kicker { font-size: 10px; letter-spacing: 0.12em; padding: 3px 10px; }
+    .spec-strip-inner { padding: 12px 18px; grid-template-columns: 1fr 1fr; }
+    .spec-cell:last-child { grid-column: 1 / -1; }
+    .spec-cell .sv { font-size: 11.5px; }
+    .path { padding: 16px; }
+    .path h3 { font-size: 19px; }
+    .path .btn { align-self: stretch; }
+    /* The four-plane diagram needs width; on phones the path cards carry the overview. */
+    #architecture { display: none; }
+    /* These pages are also in the nav, so phones get compact chips instead of cards. */
+    #explore .related { display: flex; flex-wrap: wrap; gap: 8px; }
+    #explore .related a { padding: 10px 14px; border-radius: 999px; }
+    #explore .related b { margin: 0; }
+    #explore .related span { display: none; }
+  }
+  @media (pointer: coarse) { .hero iframe { pointer-events: none; } }
+</style>
+</head>
+<body>
+
+  <!-- thumb-friendly scroll rail (touch devices) -->
+  <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
+
+  <nav class="kf-nav" aria-label="Primary navigation">
+    <div class="kf-nav-inner">
+      <a class="kf-brand" href="index.html">
+        <svg class="kf-crest" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <polygon points="32,5 55.4,18.5 55.4,45.5 32,59 8.6,45.5 8.6,18.5" stroke="#e7be4d" stroke-opacity="0.7" stroke-width="2"/>
+          <path d="M32 13 C36.5 19.5 36.5 26 32 32 C27.5 26 27.5 19.5 32 13 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+          <path d="M32 51 C36.5 44.5 36.5 38 32 32 C27.5 38 27.5 44.5 32 51 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+          <path d="M48.5 22.5 C43.5 29.2 38 31.8 32 32 C35.2 26.2 40.8 22.8 48.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M15.5 41.5 C20.5 34.8 26 32.2 32 32 C28.8 37.8 23.2 41.2 15.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M15.5 22.5 C23.2 22.8 28.8 26.2 32 32 C26 31.8 20.5 29.2 15.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M48.5 41.5 C40.8 41.2 35.2 37.8 32 32 C38 32.2 43.5 34.8 48.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <circle cx="32" cy="32" r="5" fill="#070a08" stroke="#e7be4d" stroke-width="2"/>
+        </svg>
+        <span class="kf-wordmark">KEY<span class="bud">flower</span></span>
+      </a>
+      <div class="kf-links">
+        <a href="index.html" aria-current="page">Overview</a>
+        <a href="agents.html">Agents</a>
+        <a href="identity.html">Identity</a>
+        <a href="files.html">Files</a>
+        <a href="bouquet.html">Mechanics</a>
+        <a href="setup/index.html">Set up</a>
+        <a href="wiki/index.html">Docs</a>
+        <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+        <a href="https://www.npmjs.com/package/keyflower">npm</a>
+      </div>
+      <span class="kf-stamp">v0.3.1 · <b>CNSA 2.0</b></span>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <svg class="hero-backdrop" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice" fill="none" aria-hidden="true">
+      <g stroke="rgba(216,226,214,0.08)" stroke-width="1">
+        <circle cx="600" cy="285" r="240" stroke-dasharray="3 6"/>
+        <circle cx="600" cy="285" r="175"/>
+        <circle cx="600" cy="285" r="110" stroke="rgba(231,190,77,0.14)"/>
+        <line x1="200" y1="285" x2="1000" y2="285"/>
+        <line x1="600" y1="20" x2="600" y2="550"/>
+      </g>
+      <polygon points="600,70 786,177.5 786,392.5 600,500 414,392.5 414,177.5" stroke="rgba(231,190,77,0.18)" stroke-width="1.2"/>
+      <polygon points="600,122 741,203.5 741,366.5 600,448 459,366.5 459,203.5" stroke="rgba(126,214,132,0.16)" stroke-width="1" stroke-dasharray="4 4"/>
+      <g stroke="rgba(126,214,132,0.22)" stroke-width="1.15" fill="rgba(126,214,132,0.03)">
+        <path d="M600 135 C636 185 636 235 600 285 C564 235 564 185 600 135 Z"/>
+        <path d="M600 435 C636 385 636 335 600 285 C564 335 564 385 600 435 Z"/>
+        <path d="M730 210 C688 263 644 282 600 285 C625 238 668 213 730 210 Z"/>
+        <path d="M470 360 C512 307 556 288 600 285 C575 332 532 357 470 360 Z"/>
+        <path d="M470 210 C532 213 575 238 600 285 C556 282 512 263 470 210 Z"/>
+        <path d="M730 360 C668 357 625 332 600 285 C644 288 688 307 730 360 Z"/>
+      </g>
+      <circle cx="600" cy="285" r="24" fill="#070a08" stroke="rgba(231,190,77,0.45)" stroke-width="1.5"/>
+      <circle cx="600" cy="285" r="5" fill="#e7be4d" fill-opacity="0.7"/>
+      <g fill="rgba(216,226,214,0.28)" font-family="ui-monospace, Menlo, monospace" font-size="10" letter-spacing="1.8">
+        <text x="802" y="180">ML-KEM-1024</text>
+        <text x="802" y="396">ML-DSA-87</text>
+        <text x="398" y="180" text-anchor="end">HKDF-SHA384</text>
+        <text x="398" y="396" text-anchor="end">AES-256-GCM</text>
+      </g>
+    </svg>
+
+    <iframe src="flowers/snapdragon.html" title="Animated ASCII snapdragon" loading="eager" scrolling="no"></iframe>
+
+    <div class="scroll-note">
+      <span>SPECIMEN // KEYFLOWER V2</span>
+      <span>CLICK BLOOM TO REPLAY</span>
+    </div>
+
+    <div class="hero-copy">
+      <div class="hero-kicker">Post-quantum · Zero dependencies · MIT</div>
+      <h1 class="mark">KEY<span class="bud">flower</span></h1>
+      <p class="tag"><span class="term" tabindex="0" data-tip="Still safe against a future large quantum computer, which would break today's RSA, ECC, and Diffie-Hellman handshakes.">Post-quantum</span>
+        encryption, identity and AI-agent tunnels in one zero-dependency CLI for
+        Node 24+. No cloud, no certificate authority.</p>
+      <p class="tag-sub">Replaces <span class="term" tabindex="0" data-tip="GNU Privacy Guard: the classic command-line tool for PGP file encryption and signing. Most GPG keys rely on RSA or ECC, which quantum computers can break.">GPG</span>,
+        PGP/SSH keys, <span class="term" tabindex="0" data-tip="Certificate Revocation Lists: lists of cancelled or compromised keys that peers check before trusting an identity.">CRLs</span> and
+        <span class="term" tabindex="0" data-tip="Mutual TLS: two-way encrypted connections where both sides prove identity with X.509 certificates, usually requiring a certificate authority.">mTLS</span>
+        plumbing, locks keys to <span class="term" tabindex="0" data-tip="Trusted Platform Module 2.0: a dedicated security chip built into modern motherboards that seals keys to one physical machine.">TPM 2.0</span>,
+        and runs policy-gated <span class="term" tabindex="0" data-tip="Model Context Protocol: the JSON-RPC protocol AI hosts use to talk to local or remote tool servers over stdio, sockets, or HTTP.">MCP</span>
+        tunnels from behind <span class="term" tabindex="0" data-tip="Network Address Translation: the router layer that hides home or cloud machines behind private IPs so they cannot easily accept inbound connections.">NAT</span>.</p>
+      <div class="install" aria-label="Install command">
+        <code>npm i -g keyflower</code>
+        <span class="install-meta">Node 24+ · MIT</span>
+        <button type="button" class="copy" data-copy="npm i -g keyflower" aria-label="Copy install command">Copy</button>
+      </div>
+      <div class="cta">
+        <a class="btn primary" href="#paths">Choose your path &darr;</a>
+        <a class="btn" href="https://github.com/justin-harvey/KEYflower">View on GitHub &rarr;</a>
+      </div>
+    </div>
+  </header>
+
+  <div class="spec-strip" aria-label="Cryptographic specification summary">
+    <div class="spec-strip-inner">
+      <div class="spec-cell"><span class="sk">Key Exchange</span><span class="sv gold"><span class="term" tabindex="0" data-tip="NIST FIPS 203 (formerly Kyber): a Category 5 post-quantum key encapsulation mechanism used for pairing and self-healing session rekeys.">ML-KEM-1024</span></span></div>
+      <div class="spec-cell"><span class="sk">Identity &amp; Sigs</span><span class="sv gold"><span class="term" tabindex="0" data-tip="NIST FIPS 204 (formerly Dilithium): a Category 5 post-quantum digital signature standard used across 14 domain-separated signing contexts.">ML-DSA-87</span> (14 domains)</span></div>
+      <div class="spec-cell"><span class="sk">AEAD / KDF</span><span class="sv leaf"><span class="term" tabindex="0" data-tip="Authenticated Encryption with Associated Data: AES with a 256-bit key in Galois/Counter Mode scrambles data and detects any tampering.">AES-256-GCM</span> / <span class="term" tabindex="0" data-tip="A 384-bit cryptographic hash from the SHA-2 family, selected by CNSA 2.0 for quantum-safe collision resistance and key derivation.">SHA-384</span></span></div>
+      <div class="spec-cell"><span class="sk">Runtime Deps</span><span class="sv">0 (19 ESM exports)</span></div>
+      <div class="spec-cell"><span class="sk">Test Gate</span><span class="sv leaf">205 / 205 checks</span></div>
+    </div>
+  </div>
+
+  <main>
+    <!-- ===================== Paths ===================== -->
+    <section id="paths">
+      <p class="kicker">Choose your path</p>
+      <h2>What do you need <span class="lead">to protect?</span></h2>
+      <div class="paths">
+        <article class="path">
+          <p class="path-k">AI agents &amp; MCP</p>
+          <h3>Encrypt traffic between agents</h3>
+          <p>Wrap any stdio MCP server in a post-quantum tunnel with pinned peers
+            and deny-by-default tool policy, even when both agents sit behind NAT
+            and meet through a
+            <span class="term" tabindex="0" data-tip="A minimal WebSocket forwarding server that holds zero cryptographic keys and only passes already-encrypted ciphertext between two paired peers behind NAT.">blind relay</span>.</p>
+          <p class="path-rep"><i>Replaces</i>plaintext MCP pipes, SSH port-forwards, mTLS setups</p>
+          <a class="btn primary" href="agents.html">Agents &amp; MCP &rarr;</a>
+        </article>
+        <article class="path">
+          <p class="path-k">Identity &amp; signing</p>
+          <h3>Sign, verify and revoke without a CA</h3>
+          <p>Post-quantum identity cards, scoped <code>@alias</code> pins with no
+            silent
+            <span class="term" tabindex="0" data-tip="Trust On First Use: automatically trusting whatever key a peer presents on first contact. KEYflower refuses silent TOFU and requires explicit fingerprint pinning.">TOFU</span>,
+            detached signatures, proofs of possession and a fail-closed
+            revocation list.</p>
+          <p class="path-rep"><i>Replaces</i>PGP keys, GPG signatures, SSH known_hosts, CRLs</p>
+          <a class="btn primary" href="identity.html">Identity &rarr;</a>
+        </article>
+        <article class="path">
+          <p class="path-k">Keys &amp; files</p>
+          <h3>Encrypt files and lock keys to hardware</h3>
+          <p>A passphrase keyfile, optionally sealed to the machine's TPM, that
+            encrypts files, rotates keys in RAM, and pairs devices across an air
+            gap by QR, LAN or
+            <span class="term" tabindex="0" data-tip="A tiny data-over-sound audio codec that sends bytes from a speaker to a microphone so air-gapped devices can pair with no camera or network.">sound</span>.</p>
+          <p class="path-rep"><i>Replaces</i>gpg, age, plaintext .env files, an
+            <span class="term" tabindex="0" data-tip="Hardware Security Module: a dedicated tamper-resistant appliance or USB security device used to store private keys off normal disks.">HSM</span>
+            for one host</p>
+          <a class="btn primary" href="files.html">Keys &amp; files &rarr;</a>
+        </article>
+      </div>
+    </section>
+
+    <!-- ===================== Agentic payments ===================== -->
+    <section id="payments">
+      <p class="kicker">Agentic payments · preview</p>
+      <h2>Let an agent pay, <span class="lead">inside limits you set</span></h2>
+      <p class="pay-lede">Your AI agent never holds a wallet key. It sends a
+        post-quantum signed spend intent with a reason, and a module on your own
+        <span class="term" tabindex="0" data-tip="ERC-4337 account abstraction with an ERC-7579 modular smart account: you own the account and install small modules that add rules, such as per-agent spending limits.">smart account</span>
+        decides what happens on-chain.</p>
+      <div class="paths">
+        <article class="path">
+          <p class="path-k">Within limits</p>
+          <h3>Pays right away</h3>
+          <p>Native coin, stablecoin transfers and allowlisted contract calls
+            under the per-payment cap, rolling budget and payee list execute in
+            one step.</p>
+        </article>
+        <article class="path">
+          <p class="path-k">Over the limit</p>
+          <h3>Waits for you</h3>
+          <p>New payees and bigger amounts become proposals that reach you over
+            your KEYflower tunnel and run only after your
+            <span class="term" tabindex="0" data-tip="NIST FIPS 204 post-quantum digital signature (Category 5), the same key that signs your KEYflower identity.">ML-DSA-87</span>
+            approval.</p>
+        </article>
+        <article class="path">
+          <p class="path-k">Anytime</p>
+          <h3>Kill switch</h3>
+          <p>Suspend an agent, revoke its key or uninstall the module. Even gas
+            is capped per session, so a prompt-injected agent can't drain the
+            account through fees.</p>
+        </article>
+      </div>
+      <p class="pay-status muted">Pilot ran end to end on the Avalanche Fuji
+        testnet. Unaudited, testnet only, not in the npm release yet.
+        <a href="agent-wallet.html">How the Agent Wallet works &rarr;</a></p>
+    </section>
+
+    <!-- ===================== Architecture (wide screens) ===================== -->
+    <section id="architecture">
+      <p class="kicker">How it fits together</p>
+      <h2>Four planes, <span class="lead">one keyfile</span></h2>
+      <div class="schematic-box plate">
+        <div class="schematic-head">
+          <span>FIG. 01 // Bootstrap, keystore, channels, identity</span>
+          <span>14 Domain-Separated ML-DSA-87 Contexts</span>
+        </div>
+        <svg viewBox="0 0 880 220" role="img" aria-label="KEYflower 4-plane cryptographic architecture diagram" fill="none">
+          <defs>
+            <marker id="kf-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#e7be4d" stroke-width="1.6"/>
+            </marker>
+          </defs>
+          <!-- Subtle grid ticks -->
+          <line x1="12" y1="110" x2="868" y2="110" stroke="rgba(216,226,214,0.06)" stroke-dasharray="3 5"/>
+
+          <!-- Stage 1 -->
+          <rect x="14" y="28" width="186" height="164" rx="5" fill="#0b100d" stroke="rgba(216,226,214,0.22)"/>
+          <line x1="14" y1="56" x2="200" y2="56" stroke="rgba(216,226,214,0.12)"/>
+          <text x="26" y="46" fill="#e7be4d" font-family="ui-monospace, Menlo, monospace" font-size="10" letter-spacing="1.2">01 // BOOTSTRAP</text>
+          <text x="26" y="80" fill="#eef0ea" font-family="system-ui, sans-serif" font-size="13.5" font-weight="600">Air-Gap or Online</text>
+          <text x="26" y="102" fill="#8c978a" font-family="ui-monospace, Menlo, monospace" font-size="10.5">QR · WebRTC · GGwave</text>
+          <text x="26" y="122" fill="#8c978a" font-family="ui-monospace, Menlo, monospace" font-size="10.5">kf pair (ML-KEM-1024)</text>
+          <line x1="26" y1="142" x2="188" y2="142" stroke="rgba(216,226,214,0.1)"/>
+          <text x="26" y="160" fill="#7ed684" font-family="ui-monospace, Menlo, monospace" font-size="10">Zero classical DH</text>
+          <text x="26" y="176" fill="#626d61" font-family="ui-monospace, Menlo, monospace" font-size="9.5">Pinned SHA-384 fp</text>
+
+          <!-- Arrow 1->2 -->
+          <line x1="204" y1="110" x2="232" y2="110" stroke="#e7be4d" stroke-width="1.4" marker-end="url(#kf-arrow)"/>
+
+          <!-- Stage 2 -->
+          <rect x="236" y="28" width="186" height="164" rx="5" fill="#0b100d" stroke="rgba(126,214,132,0.34)"/>
+          <line x1="236" y1="56" x2="422" y2="56" stroke="rgba(216,226,214,0.12)"/>
+          <text x="248" y="46" fill="#7ed684" font-family="ui-monospace, Menlo, monospace" font-size="10" letter-spacing="1.2">02 // KEYSTORE</text>
+          <text x="248" y="80" fill="#eef0ea" font-family="system-ui, sans-serif" font-size="13.5" font-weight="600">Root + L2 Keyring</text>
+          <text x="248" y="102" fill="#8c978a" font-family="ui-monospace, Menlo, monospace" font-size="10.5">Living RAM root (L1)</text>
+          <text x="248" y="122" fill="#8c978a" font-family="ui-monospace, Menlo, monospace" font-size="10.5">365d file keys (L2)</text>
+          <line x1="248" y1="142" x2="410" y2="142" stroke="rgba(216,226,214,0.1)"/>
+          <text x="248" y="160" fill="#e7be4d" font-family="ui-monospace, Menlo, monospace" font-size="10">0600 + TPM 2.0 (L4)</text>
+          <text x="248" y="176" fill="#626d61" font-family="ui-monospace, Menlo, monospace" font-size="9.5">PBKDF2-SHA384 + GCM</text>
+
+          <!-- Arrow 2->3 -->
+          <line x1="426" y1="110" x2="454" y2="110" stroke="#e7be4d" stroke-width="1.4" marker-end="url(#kf-arrow)"/>
+
+          <!-- Stage 3 -->
+          <rect x="458" y="28" width="186" height="164" rx="5" fill="#0b100d" stroke="rgba(231,190,77,0.34)"/>
+          <line x1="458" y1="56" x2="644" y2="56" stroke="rgba(216,226,214,0.12)"/>
+          <text x="470" y="46" fill="#e7be4d" font-family="ui-monospace, Menlo, monospace" font-size="10" letter-spacing="1.2">03 // CHANNELS</text>
+          <text x="470" y="80" fill="#eef0ea" font-family="system-ui, sans-serif" font-size="13.5" font-weight="600">Self-Healing Wire</text>
+          <text x="470" y="102" fill="#8c978a" font-family="ui-monospace, Menlo, monospace" font-size="10.5">ML-KEM-1024 ratchet</text>
+          <text x="470" y="122" fill="#8c978a" font-family="ui-monospace, Menlo, monospace" font-size="10.5">UDS · TCP · Blind WS</text>
+          <line x1="470" y1="142" x2="632" y2="142" stroke="rgba(216,226,214,0.1)"/>
+          <text x="470" y="160" fill="#7ed684" font-family="ui-monospace, Menlo, monospace" font-size="10">Deny-by-default MCP</text>
+          <text x="470" y="176" fill="#626d61" font-family="ui-monospace, Menlo, monospace" font-size="9.5">Garden L6-L7 &amp; NAT</text>
+
+          <!-- Arrow 3->4 -->
+          <line x1="648" y1="110" x2="676" y2="110" stroke="#e7be4d" stroke-width="1.4" marker-end="url(#kf-arrow)"/>
+
+          <!-- Stage 4 -->
+          <rect x="680" y="28" width="186" height="164" rx="5" fill="#0b100d" stroke="rgba(216,226,214,0.22)"/>
+          <line x1="680" y1="56" x2="866" y2="56" stroke="rgba(216,226,214,0.12)"/>
+          <text x="692" y="46" fill="#7ed684" font-family="ui-monospace, Menlo, monospace" font-size="10" letter-spacing="1.2">04 // IDENTITY (ID1-5)</text>
+          <text x="692" y="80" fill="#eef0ea" font-family="system-ui, sans-serif" font-size="13.5" font-weight="600">Trust &amp; Local CRL</text>
+          <text x="692" y="102" fill="#8c978a" font-family="ui-monospace, Menlo, monospace" font-size="10.5">@alias scoped pins</text>
+          <text x="692" y="122" fill="#8c978a" font-family="ui-monospace, Menlo, monospace" font-size="10.5">*.kfsig + PoP proofs</text>
+          <line x1="692" y1="142" x2="854" y2="142" stroke="rgba(216,226,214,0.1)"/>
+          <text x="692" y="160" fill="#e09346" font-family="ui-monospace, Menlo, monospace" font-size="10">Fail-closed revoked.json</text>
+          <text x="692" y="176" fill="#626d61" font-family="ui-monospace, Menlo, monospace" font-size="9.5">Dual-signed key rotate</text>
+        </svg>
+      </div>
+    </section>
+
+    <!-- ===================== Security ===================== -->
+    <section id="security">
+      <p class="kicker">Security model</p>
+      <h2>Why it's post-quantum, <span class="lead">and where it stops</span></h2>
+      <div class="duo">
+        <div class="panel">
+          <h3>Why post-quantum</h3>
+          <ul class="points">
+            <li><b>256-bit symmetric keys</b>
+              <span class="term" tabindex="0" data-tip="Both sides share the same secret key (like AES-256-GCM) rather than a public/private key pair. Symmetric encryption stays strong against quantum computers.">Symmetric</span>
+              AES-256-GCM keeps about 128-bit security against
+              <span class="term" tabindex="0" data-tip="A quantum search algorithm. Against symmetric keys it only halves the strength, so a 256-bit key still gives about 128-bit security.">Grover's</span> algorithm.</li>
+            <li><b>No classical key exchange</b>Keys come from off-wire pollination
+              or an authenticated ML-KEM-1024 handshake, so
+              <span class="term" tabindex="0" data-tip="Attackers record your encrypted traffic today and wait to crack it once quantum computers arrive.">harvest now, decrypt later</span>
+              finds no <span class="term" tabindex="0" data-tip="A widely used public-key system. A quantum computer running Shor's algorithm breaks it.">RSA</span> or
+              <span class="term" tabindex="0" data-tip="Elliptic-curve cryptography: the public-key crypto used almost everywhere today. Quantum computers break it too.">ECC</span>
+              handshake to record.</li>
+            <li><b>Lattice-based public keys</b>ML-KEM-1024 and ML-DSA-87 resist
+              <span class="term" tabindex="0" data-tip="The quantum algorithm that efficiently breaks RSA, ECC, and Diffie-Hellman.">Shor's algorithm</span>;
+              X25519 is only an opt-in <code>--hybrid</code> extra.</li>
+          </ul>
+        </div>
+        <div class="caveats">
+          <h3>Honest boundaries</h3>
+          <ul>
+            <li><b>Unaudited protocol:</b> the primitives are OpenSSL 3.5's, but the
+              ratchet, handshake, identity formats and framing have not had an
+              independent audit yet.</li>
+            <li><b>Not FIPS-certified:</b> stock Node 24 has no validated
+              <span class="term" tabindex="0" data-tip="Federal Information Processing Standards 140-3: the US/Canadian government benchmark for validating cryptographic software modules in regulated deployments.">FIPS 140-3</span>
+              module, so CNSA 2.0 alignment covers the algorithms only.</li>
+            <li><b>Endpoints:</b> protects keys at rest and traffic in transit, not a
+              compromised host or its RAM.</li>
+            <li><b>Metadata:</b> headers, counters, timing and sizes are
+              <span class="term" tabindex="0" data-tip="Additional Authenticated Data: metadata left readable on the wire for routing, but cryptographically locked to the GCM tag so any tampering causes decryption to fail.">authenticated</span>,
+              not hidden.</li>
+            <li><b>Non-goals:</b> no SSO, VPN, global CA, multi-device fan-out or
+              browser-side PQ crypto.</li>
+          </ul>
+        </div>
+      </div>
+      <p class="cnsa muted">Every new flower uses only
+        <span class="term" tabindex="0" data-tip="Commercial National Security Algorithm Suite 2.0: the NSA's required set of post-quantum algorithms for national-security systems.">CNSA 2.0</span>
+        algorithms, named in one file (<code>src/suite.mjs</code>) that the test
+        suite enforces across 33 modules. Curious why it's called a flower? The
+        <a href="bouquet.html">mechanics explainer</a> walks through the
+        metaphor.</p>
+    </section>
+
+    <!-- ===================== Proof ===================== -->
+    <section id="proof">
+      <p class="kicker">Proof</p>
+      <h2>Measured, <span class="lead">not claimed</span></h2>
+      <div class="stats">
+        <div class="stat"><span class="v">205 / 205</span><span class="k">checks in the full test gate</span></div>
+        <div class="stat"><span class="v">~6 to 11 ms</span><span class="k">p50 encrypted MCP round trip</span></div>
+        <div class="stat"><span class="v">~235 ms</span><span class="k">to recover a tunnel after a dropped link</span></div>
+        <div class="stat"><span class="v">100%</span><span class="k">of red-team MITM and policy escapes blocked</span></div>
+      </div>
+      <p class="docs muted">Loopback benchmarks, no substitute for an audit.
+        Verify with <code>npm test</code>, <code>npm run test:fuzz</code> and
+        <code>npm run bench:quick</code>. Audit pack:
+        <a href="https://github.com/justin-harvey/KEYflower/blob/main/CRYPTO.md"><code>CRYPTO.md</code></a> ·
+        <a href="https://github.com/justin-harvey/KEYflower/blob/main/CRYPTO-INVENTORY.md"><code>CRYPTO-INVENTORY.md</code></a> ·
+        <a href="https://github.com/justin-harvey/KEYflower/blob/main/WIRE-FORMAT.md"><code>WIRE-FORMAT.md</code></a> ·
+        <a href="https://github.com/justin-harvey/KEYflower/blob/main/tunnel/PRODUCTION-GATES.md"><code>PRODUCTION-GATES.md</code></a>.
+        More numbers on the <a href="agents.html#benchmarks">agents page</a>.</p>
+    </section>
+
+    <!-- ===================== Explore ===================== -->
+    <section id="explore">
+      <p class="kicker">Try it in the browser</p>
+      <div class="related">
+        <a href="bouquet.html"><b>Mechanics &rarr;</b><span>Seeds vs. entropy, one-way growth and self-healing, step by step.</span></a>
+        <a href="setup/garden.html"><b>Garden &rarr;</b><span>Ring, star and mesh topologies with per-tenant key health.</span></a>
+        <a href="setup/pair.html"><b>Pollinate &rarr;</b><span>Swap pollen between two devices by paste, QR, LAN or sound.</span></a>
+      </div>
+      <p class="qs-note muted">AI agents can read <a href="llms.txt"><code>llms.txt</code></a>
+        or the portable <a href="SKILL.md"><code>SKILL.md</code></a> skill.</p>
+    </section>
+  </main>
+
+  <footer class="kf-foot">
+    <div class="foot-inner">
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · MIT · post-quantum keystore, peer identity &amp; agentic tunnels</span>
+      <span>·</span>
+      <a href="agents.html">Agents</a>
+      <a href="identity.html">Identity</a>
+      <a href="files.html">Files</a>
+      <a href="bouquet.html">Mechanics</a>
+      <a href="setup/index.html">Set up</a>
+      <a href="setup/garden.html">Garden view</a>
+      <a href="setup/pair.html">Pair devices</a>
+      <a href="wiki/index.html">Docs</a>
+      <a href="llms.txt">llms.txt</a>
+      <a href="SKILL.md">SKILL.md</a>
+      <a href="BRAND-GUIDE.md">Brand Guide</a>
+      <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+      <a href="https://www.npmjs.com/package/keyflower">npm</a>
+    </div>
+  </footer>
+
+</body>
+</html>

@@ -46,7 +46,7 @@ npm install keyflower       # 19 ESM subpath exports in 0.3.1 (`keyflower`, `key
 For AI agents: see [SKILL.md](./SKILL.md) (Agent Skills format, live at [keyf1ower.netlify.app/SKILL.md](https://keyf1ower.netlify.app/SKILL.md)) and [site/llms.txt](./site/llms.txt) (live at [keyf1ower.netlify.app/llms.txt](https://keyf1ower.netlify.app/llms.txt)). For self-hosting a blind zero-trust WebSocket relay (Docker / Fly.io), see [relay/README.md](./relay/README.md).
 
 ```bash
-npm test                # full zero-dep gate (205 checks; §0 agility across 48 modules; KATs, CLI, chat, tunnels, L1-L7, ID1-ID5, online relay, fuzz, fountain skins)
+npm test                # full zero-dep gate (206 checks; §0 agility across 49 modules; KATs, CLI, chat, tunnels, L1-L7, ID1-ID5, online relay, fuzz, fountain skins)
 npm run test:cnsa-only  # full gate under KEYFLOWER_REQUIRE_CNSA2=1 (refuses legacy v1 everywhere)
 npm run test:online     # online ML-KEM-1024 handshake, blind WS relay, --room auto, CRL/pinning & encrypted MCP-over-relay E2E (55 checks)
 npm run test:fuzz       # deterministic fuzz & property suite: canonical(), AEAD, padding, ratchet, containers, ID1-ID5, fountain (43 checks)

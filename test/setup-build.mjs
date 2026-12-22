@@ -26,6 +26,7 @@ import {
 } from "../scripts/build-setup.mjs";
 import { buildPolicy, defaultMethods, parseList, isBlocking } from "../site/setup/policy-builder.mjs";
 import { createMcpPolicy } from "../tunnel/mcp-policy.mjs";
+import { preRewritePage } from "../scripts/wiki-gen.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 let pass = 0, fail = 0;
@@ -95,11 +96,14 @@ console.log("\n2. Done-when: every command on the marketing site is in the porta
 const portalLines = new Set([...files.values()].flatMap(preBlocks).flatMap(commandLines));
 const portalText = [...portalLines].join("\n");
 {
+  // Rewritten marketing pages count as they stood before the rewrite
+  // (wiki/archive/), so the portal must keep every command they ever showed.
   const marketing = readdirSync(join(ROOT, "site")).filter((f) => f.endsWith(".html")).concat(["setup/garden.html", "setup/pair.html"]);
+  const page = (f) => (f.startsWith("setup/") ? read(`site/${f}`) : preRewritePage(ROOT, f));
   let blocks = 0, lines = 0;
   const missing = [];
   for (const f of marketing) {
-    for (const b of preBlocks(read(`site/${f}`))) {
+    for (const b of preBlocks(page(f))) {
       const ls = commandLines(b);
       if (!ls.length) continue;
       blocks++;
@@ -112,7 +116,7 @@ const portalText = [...portalLines].join("\n");
   // `npm run bench:quick`, `node ratchet.mjs`): each command path is in the portal.
   const inline = new Set();
   for (const f of marketing) {
-    for (const m of read(`site/${f}`).matchAll(/<code[^>]*>([\s\S]*?)<\/code>/g)) {
+    for (const m of page(f).matchAll(/<code[^>]*>([\s\S]*?)<\/code>/g)) {
       const c = decode(m[1]).trim();
       if (!/^(kf|npm|node) /.test(c)) continue;
       const words = [];

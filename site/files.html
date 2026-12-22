@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>KEYflower keys &amp; files: post-quantum file encryption, TPM 2.0 binding &amp; air-gapped pairing</title>
-<meta name="description" content="A passphrase-protected post-quantum keyfile that encrypts files, seals to a TPM 2.0 chip, rotates keys in RAM, pairs devices across an air gap by QR, LAN or sound, and runs a self-healing encrypted chat. Zero dependencies, Node 24+." />
+<title>KEYflower keys &amp; files: encrypt files, lock your key to your computer</title>
+<meta name="description" content="One password-protected key that encrypts your files, can be locked to the security chip in your computer, and pairs with another device without going online. Safe from future quantum computers." />
 <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 <link rel="stylesheet" href="brand.css" />
 <link rel="stylesheet" href="kf-page.css" />
@@ -42,21 +42,20 @@
         <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
         <a href="https://www.npmjs.com/package/keyflower">npm</a>
       </div>
-      <span class="kf-stamp">v0.3.1 · <b>CNSA 2.0</b></span>
+      <span class="kf-stamp">v0.3.1 · <b>Open source</b></span>
     </div>
   </nav>
 
   <header class="page-hero">
     <div class="page-hero-inner">
       <p class="crumb"><a href="index.html">KEYflower</a> / Keys &amp; files</p>
-      <h1>Encrypt files and <span class="lead">lock keys to hardware</span></h1>
-      <p class="lede">One passphrase-protected keyfile, optionally sealed to your
-        machine's <span class="term" tabindex="0" data-tip="Trusted Platform Module 2.0: a dedicated security chip built into modern motherboards that seals keys to one physical machine.">TPM 2.0</span>
-        chip, that encrypts files, rotates keys in RAM, pairs with another device
-        across an air gap, and runs a self-healing encrypted chat. KEYflower calls
-        it a <i>flower</i>.</p>
+      <h1>Encrypt files and <span class="lead">lock your key to your computer</span></h1>
+      <p class="lede">One password-protected key that encrypts your files, can be
+        locked to the security chip already in your computer, and pairs with
+        another device without ever going online. KEYflower calls it a
+        <span class="term" tabindex="0" data-tip="KEYflower's name for your key file. Like a plant, it is planted once, grows fresh keys over time, and pairs with another flower by swapping pollen.">flower</span>.</p>
       <div class="cta">
-        <a class="btn primary" href="#quick-start">Quick start &darr;</a>
+        <a class="btn primary" href="setup/first-key.html">Set it up &rarr;</a>
         <a class="btn" href="#how">What it does &darr;</a>
       </div>
     </div>
@@ -66,181 +65,99 @@
     <section id="replaces">
       <p class="kicker">What it replaces</p>
       <ul class="replaces">
-        <li><span class="term" tabindex="0" data-tip="GNU Privacy Guard: the classic command-line tool for PGP file encryption and signing. Most GPG keys rely on RSA or ECC, which quantum computers can break.">gpg</span>, <code>age</code> and OpenSSL <code>enc</code> scripts for files</li>
-        <li>Plaintext <code>.env</code> files and private keys sitting on disk</li>
-        <li>Keyfiles that work anywhere once stolen, or an
-          <span class="term" tabindex="0" data-tip="Hardware Security Module: a dedicated tamper-resistant appliance or USB security device used to store private keys off normal disks.">HSM</span>
-          just to tie a key to one host</li>
-        <li>Long-lived static API keys and cron jobs that rotate them</li>
-        <li><span class="term" tabindex="0" data-tip="The classic way two parties agree on a shared key over an open line. A quantum computer can break it, so KEYflower avoids it.">Diffie-Hellman</span>
-          key exchange, or secrets pasted into chat or email</li>
-        <li>PGP-encrypted messages with no
-          <span class="term" tabindex="0" data-tip="Stealing today's key still cannot unlock yesterday's messages because prior keys are erased after use.">forward secrecy</span></li>
+        <li>Passwords and keys sitting in plain files</li>
+        <li>Keys that work anywhere once stolen</li>
+        <li>Secrets pasted into chat or email</li>
+        <li>Long-lived keys nobody ever changes</li>
       </ul>
     </section>
 
     <section id="how">
       <p class="kicker">What it does</p>
-      <h2>One keyfile, <span class="lead">six jobs</span></h2>
+      <h2>One key file, <span class="lead">six jobs</span></h2>
       <div class="cards">
         <div class="card" id="encrypt">
           <h3><span class="n">01</span>Encrypt files</h3>
-          <p>Your keys live in one <code>0600</code> file protected by your
-            passphrase
-            (<span class="term" tabindex="0" data-tip="Password-Based Key Derivation Function 2 (NIST SP 800-132): intentionally slow stretching that makes offline passphrase guessing expensive.">PBKDF2-HMAC-SHA384</span>
-            + AES-256-GCM, written atomically). Each file gets its own key from a
-            stable storage keyring on a 365-day rotation, so rotating other keys
-            never locks you out. Add <code>--epoch</code> for files that should
-            become unreadable after the next <code>kf grow</code>.</p>
-          <p class="cmd"><code>kf plant</code> · <code>kf encrypt|decrypt</code> · <code>kf storage</code></p>
+          <p>Your keys live in one file protected by your password. Each file
+            gets its own key, and old files stay readable when your keys change,
+            unless you mark a file to expire the next time your key grows.</p>
+          <p class="go"><a href="wiki/keys-and-files.html">Learn how it works &rarr;</a><a href="setup/first-key.html">Set it up &rarr;</a></p>
         </div>
         <div class="card" id="tpm">
-          <h3><span class="n">02</span>Lock keys to this machine</h3>
-          <p>Seals the flower's secrets under a 256-bit key held by the TPM 2.0
-            chip, on top of your passphrase. A stolen file plus the passphrase
-            still won't open on another computer. <code>--recovery</code> writes an
-            offline, passphrase-only backup first.</p>
-          <p class="cmd"><code>kf plant --bind</code> · <code>kf bind|unbind</code> · Linux, <code>tpm2-tools</code></p>
+          <h3><span class="n">02</span>Lock your key to this computer</h3>
+          <p>Seal your key to the security chip already in your computer, on top
+            of your password. A stolen file plus your password still won't open
+            anywhere else. You can make an offline backup first. Linux for
+            now.</p>
+          <p class="go"><a href="wiki/hardware-binding.html">Learn how it works &rarr;</a><a href="setup/lock-to-computer.html">Set it up &rarr;</a></p>
         </div>
         <div class="card" id="live">
-          <h3><span class="n">03</span>RAM-only rotating keys</h3>
-          <p>A living flower evolves its root in memory on a timer from fresh OS
-            randomness, hands short-lived epoch keys to local processes over an
-            <span class="term" tabindex="0" data-tip="Newline-Delimited JSON: one self-contained JSON object per line, easy to stream and pipe between CLI tools and background services.">NDJSON</span>
-            REPL, and never writes the live root to disk. Paired machines re-key
-            each other through <code>0600</code> file-drop folders.</p>
-          <p class="cmd"><code>kf live</code> · <code>kf live prekey</code></p>
+          <h3><span class="n">03</span>Keys that keep changing</h3>
+          <p>A living key grows fresh keys in memory, hands short-lived keys to
+            your apps, and never writes the live one to disk. Paired machines
+            keep each other up to date.</p>
+          <p class="go"><a href="wiki/living-keys.html">Learn how it works &rarr;</a><a href="setup/living-keys.html">Set it up &rarr;</a></p>
         </div>
         <div class="card" id="pair">
-          <h3><span class="n">04</span>Pair across an air gap</h3>
-          <p>Two devices swap signed pollen bundles out of band: USB, animated QR
-            <span class="term" tabindex="0" data-tip="Rateless erasure coding (Luby Transform): streams endless mixed droplets so the receiver rebuilds the whole payload from any ~K frames, even if frames are dropped.">fountain codes</span>,
-            serverless LAN
-            <span class="term" tabindex="0" data-tip="Web Real-Time Communication: direct peer-to-peer browser data channels that cross a local Wi-Fi or LAN without a cloud server.">WebRTC</span>,
-            or sound via
-            <span class="term" tabindex="0" data-tip="A tiny data-over-sound audio codec that sends bytes from a speaker to a microphone so air-gapped devices can pair with no camera or network.">GGwave</span>.
-            You read the fingerprint aloud to confirm it, and the shared root is
-            derived locally, with no key exchange on any network. Both grains
-            together are secret, so keep the transfer private.</p>
-          <p class="cmd"><code>kf pollen</code> · <code>kf pollinate</code> · <a href="setup/pair.html">pollinate in the browser</a></p>
+          <h3><span class="n">04</span>Pair without going online</h3>
+          <p>Two devices swap pairing codes by thumb drive, an animated QR code,
+            your local network or sound. You read a short code aloud to confirm,
+            and the shared key is worked out on each device, never sent. Both
+            halves together are secret, so keep the swap private.</p>
+          <p class="go"><a href="wiki/pairing-transports.html">Learn how it works &rarr;</a><a href="setup/pair-devices.html">Set it up &rarr;</a><a href="setup/pair.html">Try the pairing tool &rarr;</a></p>
         </div>
         <div class="card" id="chat">
-          <h3><span class="n">05</span>Self-healing encrypted chat</h3>
-          <p>A Signal-style
-            <span class="term" tabindex="0" data-tip="A two-party protocol that advances a symmetric key on every message (forward secrecy) and runs a fresh asymmetric key exchange on every reply (self-healing after a leak).">double ratchet</span>
-            on ML-KEM-1024 and AES-256-GCM between two pollinated flowers. One line
-            in, one line out, so you can pipe it over ssh, <code>nc</code> or
-            files. A leaked session heals after one clean round trip.</p>
-          <p class="cmd"><code>kf chat start|send|recv|live</code></p>
+          <h3><span class="n">05</span>Encrypted chat that heals itself</h3>
+          <p>Two paired devices chat with keys that change on every message. One
+            line in, one line out, so it fits into scripts. A leaked session
+            heals after one clean exchange.</p>
+          <p class="go"><a href="wiki/encrypted-chat.html">Learn how it works &rarr;</a><a href="setup/encrypted-chat.html">Set it up &rarr;</a></p>
         </div>
         <div class="card" id="views">
-          <h3><span class="n">06</span>See key age without secrets</h3>
-          <p>Each flower derives a public 16-byte visual tag (no key bits) and
-            tracks its storage key's 365-day
-            <span class="term" tabindex="0" data-tip="The planned lifetime of a cryptographic key (365 days for KEYflower storage keys) before you should rotate to a fresh key and re-seal stored files.">cryptoperiod</span>,
-            so age meters and topology maps render fully offline.</p>
-          <p class="cmd"><code>kf view</code> · <a href="bouquet.html">mechanics</a> · <a href="setup/garden.html">garden view</a></p>
+          <h3><span class="n">06</span>See a key's age without its secrets</h3>
+          <p>Each key shows a public picture and an age meter with no key
+            material in them, so you can see which keys are due for a change,
+            fully offline.</p>
+          <p class="go"><a href="wiki/key-health.html">Learn how it works &rarr;</a><a href="setup/garden.html">Open the garden view &rarr;</a></p>
         </div>
       </div>
-    </section>
-
-    <section id="quick-start">
-      <p class="kicker">Quick start</p>
-      <h2>Plant a flower, <span class="lead">put it to work</span></h2>
-      <p class="qs-install"><code>npm i -g keyflower</code> · Node 24+ · set <code>KEYFLOWER_PASSPHRASE</code> for non-interactive use</p>
-
-      <div class="tabs" role="tablist" aria-label="Keys and files quick start">
-        <button type="button" class="tab" role="tab" id="tab-files" aria-controls="qs-files" aria-selected="true">Files</button>
-        <button type="button" class="tab" role="tab" id="tab-tpm" aria-controls="qs-tpm" aria-selected="false" tabindex="-1">TPM</button>
-        <button type="button" class="tab" role="tab" id="tab-offline" aria-controls="qs-offline" aria-selected="false" tabindex="-1">Pair offline</button>
-        <button type="button" class="tab" role="tab" id="tab-chat" aria-controls="qs-chat" aria-selected="false" tabindex="-1">Chat</button>
-        <button type="button" class="tab" role="tab" id="tab-live" aria-controls="qs-live" aria-selected="false" tabindex="-1">Live keys</button>
-      </div>
-
-      <div class="tabpanel" role="tabpanel" id="qs-files" aria-labelledby="tab-files">
-        <button type="button" class="copy" data-copy-target="qs-files">Copy</button>
-<pre><span class="k">kf</span> plant --label marigold              <span class="c"># passphrase-protected 0600 flower</span>
-<span class="k">kf</span> encrypt secret.pdf                  <span class="c"># -&gt; secret.pdf.kf</span>
-<span class="k">kf</span> decrypt secret.pdf.kf -o secret.pdf
-<span class="k">kf</span> storage list                        <span class="c"># storage keys and their age</span></pre>
-      </div>
-
-      <div class="tabpanel" role="tabpanel" id="qs-tpm" aria-labelledby="tab-tpm">
-        <button type="button" class="copy" data-copy-target="qs-tpm">Copy</button>
-<pre><span class="c"># a new flower sealed to this machine, with an offline recovery file</span>
-<span class="k">kf</span> plant --label marigold --bind --recovery marigold.recovery
-
-<span class="c"># or bind a flower you already have</span>
-<span class="k">kf</span> bind --provider tpm2 --recovery marigold.recovery</pre>
-      </div>
-
-      <div class="tabpanel" role="tabpanel" id="qs-offline" aria-labelledby="tab-offline">
-        <button type="button" class="copy" data-copy-target="qs-offline">Copy</button>
-<pre><span class="c"># export your signed grain (0600: it carries secret material)</span>
-<span class="k">kf</span> pollen -o alice.pollen.json
-
-<span class="c"># move it by USB, or open the pairing tool (setup/pair.html) for QR, LAN or sound,</span>
-<span class="c"># then confirm the fingerprint your peer reads to you</span>
-<span class="k">kf</span> pollinate --peer bob.pollen.json --expect "&lt;bob fingerprint&gt;"</pre>
-      </div>
-
-      <div class="tabpanel" role="tabpanel" id="qs-chat" aria-labelledby="tab-chat">
-        <button type="button" class="copy" data-copy-target="qs-chat">Copy</button>
-<pre><span class="k">kf</span> chat start --role responder       <span class="c"># writes a signed invite file</span>
-<span class="k">kf</span> chat live                          <span class="c"># one long-lived session; pipe it anywhere</span></pre>
-      </div>
-
-      <div class="tabpanel" role="tabpanel" id="qs-live" aria-labelledby="tab-live">
-        <button type="button" class="copy" data-copy-target="qs-live">Copy</button>
-<pre><span class="k">kf</span> live --repl --json                 <span class="c"># :key :view :status as NDJSON</span>
-<span class="k">kf</span> live prekey -o alice.prekey --pollen alice.pollen.json</pre>
-      </div>
-
-      <p class="qs-note muted">Pairing online agents instead? Never send pollen over a
-        network: use <a href="agents.html#quick-start"><code>kf pair</code></a> with public ID cards.</p>
     </section>
 
     <section id="proof">
       <p class="kicker">Measured</p>
       <div class="stats">
-        <div class="stat"><span class="v">0 bits</span><span class="k">of key in the seed: a seed-replay attacker regrows the genome and still can't decrypt</span></div>
-        <div class="stat"><span class="v">100%</span><span class="k">exact pollen recovery over QR fountain codes at 50% frame loss</span></div>
-        <div class="stat"><span class="v">3 turns</span><span class="k">to lock a thief out of a chat after full session-state theft</span></div>
+        <div class="stat"><span class="v">Half the frames</span><span class="k">can be missed and a QR code pairing still arrives intact</span></div>
       </div>
-      <p class="docs muted">Reproduce with <code>node keyflower.mjs</code>, <code>node ratchet.mjs</code> and <code>npm run bench:quick</code>.</p>
+      <p class="docs muted">More numbers, and how to rerun them, are in the
+        <a href="wiki/benchmarks.html">benchmarks</a>.</p>
     </section>
 
     <section id="boundaries">
       <div class="caveats">
-        <h3>Honest boundaries for keys &amp; files</h3>
+        <h3>Honest boundaries</h3>
         <ul>
-          <li><b>A flower is a file:</b> anyone with the file and the passphrase has
-            the keys, unless it is bound to a TPM.</li>
-          <li><b>Recovery over forward secrecy:</b> backups and the storage keyring
-            keep files readable after rotation by design. Use
-            <code>--epoch</code> for files that should not survive it.</li>
-          <li><b>Not FIPS-certified:</b> stock Node 24 has no validated
-            <span class="term" tabindex="0" data-tip="Federal Information Processing Standards 140-3: the US/Canadian government benchmark for validating cryptographic software modules in regulated deployments.">FIPS 140-3</span>
-            module.</li>
-          <li><b>RAM:</b> JavaScript can't guarantee every copy of a key is wiped
-            from memory; hardware binding is the stronger guard.</li>
+          <li>Anyone with your key file and your password has your keys, unless
+            the key is locked to your computer's chip.</li>
+          <li>Not yet government-certified, and not independently audited
+            yet.</li>
         </ul>
+        <p class="boundary-more"><a href="wiki/security-model.html#files--keys-at-rest">The full security model and limits &rarr;</a></p>
       </div>
     </section>
 
     <section id="related">
       <p class="kicker">Keep going</p>
       <div class="related">
-        <a href="agents.html"><b>AI agents &amp; MCP &rarr;</b><span>Encrypted, policy-gated tunnels between agents, even behind NAT.</span></a>
-        <a href="identity.html"><b>Identity &rarr;</b><span>Sign releases, pin peers and revoke keys without a CA.</span></a>
-        <a href="setup/pair.html"><b>Pollinate &rarr;</b><span>Swap pollen between two devices by paste, QR, LAN or sound.</span></a>
+        <a href="agents.html"><b>AI agents &rarr;</b><span>Private connections between agents, with only the tools you allow.</span></a>
+        <a href="identity.html"><b>Identity &rarr;</b><span>Prove who you are and sign what you ship, with no middleman.</span></a>
+        <a href="setup/index.html"><b>Set it up &rarr;</b><span>Plant your first key, step by step.</span></a>
       </div>
     </section>
   </main>
 
   <footer class="kf-foot">
     <div class="foot-inner">
-      <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · MIT · post-quantum keystore, peer identity &amp; agentic tunnels</span>
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · Open source (MIT) · private files, identity and AI agents</span>
       <span>·</span>
       <a href="agents.html">Agents</a>
       <a href="identity.html">Identity</a>
@@ -250,8 +167,7 @@
       <a href="setup/garden.html">Garden view</a>
       <a href="setup/pair.html">Pair devices</a>
       <a href="wiki/index.html">Docs</a>
-      <a href="llms.txt">llms.txt</a>
-      <a href="SKILL.md">SKILL.md</a>
+      <a href="llms.txt">For AI agents</a>
       <a href="BRAND-GUIDE.md">Brand Guide</a>
       <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
       <a href="https://www.npmjs.com/package/keyflower">npm</a>
