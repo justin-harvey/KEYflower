@@ -515,12 +515,12 @@ try {
     const { page: stub, errors: stubErr } = await openCleanPage("wiki/identity.html");
     const s = await stub.evaluate(() => ({
       current: document.querySelector('.wiki-side a[aria-current="page"]')?.textContent.trim(),
-      soon: document.querySelector(".wiki-callout")?.innerText || "",
+      rendered: !!document.querySelector('.wiki-source[data-source="ID-DESIGN.md"] h2') && !document.querySelector(".wiki-callout"),
       srcLink: !!document.querySelector('.wiki-doc a[href$="/ID-DESIGN.md"]'),
       backToSite: document.querySelector('.kf-links a[href="../identity.html"]')?.textContent.trim(),
     }));
-    check("stub page loads with zero errors and marks itself current", stubErr.length === 0 && s.current === "Identity", stubErr.join("; "));
-    check("stub page says coming soon and links its source material", /coming soon/i.test(s.soon) && s.srcLink);
+    check("wiki page loads with zero errors and marks itself current", stubErr.length === 0 && s.current === "Identity", stubErr.join("; "));
+    check("live page (W1) renders its source doc and credits it on GitHub", s.rendered && s.srcLink);
     check("wiki masthead links back to the marketing pages", s.backToSite === "Identity");
     await stub.click(".wiki-pager .next");
     await stub.waitForLoadState("domcontentloaded");

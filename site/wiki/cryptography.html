@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="cryptography" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="cryptography" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -78,11 +78,11 @@
         <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
         <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="identity.html">Identity</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
@@ -94,11 +94,11 @@
       </ul>
       <p class="wiki-side-title">Security</p>
       <ul>
-        <li><a href="security-model.html">Security model &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="cryptography.html" aria-current="page">Cryptography at a glance</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="wire-format.html">Wire format</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="audit-pack.html">Audit pack</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="security-model.html">Security model &amp; limits</a></li>
+        <li><a href="cryptography.html" aria-current="page">Cryptography at a glance</a></li>
+        <li><a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a></li>
+        <li><a href="wire-format.html">Wire format</a></li>
+        <li><a href="audit-pack.html">Audit pack</a></li>
       </ul>
       <p class="wiki-side-title">Reference</p>
       <ul>
@@ -136,11 +136,11 @@
         <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
         <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="identity.html">Identity</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
@@ -152,11 +152,11 @@
       </ul>
       <p class="wiki-side-title">Security</p>
       <ul>
-        <li><a href="security-model.html">Security model &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="cryptography.html" aria-current="page">Cryptography at a glance</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="wire-format.html">Wire format</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="audit-pack.html">Audit pack</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="security-model.html">Security model &amp; limits</a></li>
+        <li><a href="cryptography.html" aria-current="page">Cryptography at a glance</a></li>
+        <li><a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a></li>
+        <li><a href="wire-format.html">Wire format</a></li>
+        <li><a href="audit-pack.html">Audit pack</a></li>
       </ul>
       <p class="wiki-side-title">Reference</p>
       <ul>
@@ -175,18 +175,242 @@
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#at-a-glance">At a glance</a></li>
+  <li><a href="#keyflower-crypto-inventory">KEYflower crypto inventory</a></li>
+  <li class="sub"><a href="#1-suite-v2-primitives-current-default-cnsa-20-aligned">1. Suite v2 Primitives (Current Default, CNSA 2.0 Aligned)</a></li>
+  <li class="sub"><a href="#2-legacy-suite-v1-primitives-read--migrate-only">2. Legacy Suite v1 Primitives (Read / Migrate Only)</a></li>
+  <li class="sub"><a href="#3-complete-domain-separation-registry">3. Complete Domain-Separation Registry</a></li>
+  <li class="sub"><a href="#4-data-at-rest--wire-artifact-inventory">4. Data-at-Rest &amp; Wire Artifact Inventory</a></li>
+  <li class="sub"><a href="#5-runtime-requirements--fips-mode-m6--gate-2">5. Runtime Requirements &amp; FIPS Mode (M6 / Gate 2)</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/cryptography.md">
+<p>KEYflower uses a small, fixed set of standard algorithms. The public-key
+parts are post-quantum (ML-KEM and ML-DSA), so there is nothing for a future
+quantum computer running Shor's algorithm to break. Everything else is
+symmetric (AES and SHA-384), where a quantum computer at best halves the
+effective strength, which 256-bit keys are sized for.</p>
+<h2 id="at-a-glance">At a glance<a class="anchor" href="#at-a-glance" aria-label="Link to this section">#</a></h2>
+<div class="wiki-table"><table>
+<thead><tr><th></th><th></th></tr></thead>
+<tbody>
+<tr><td><strong>Key exchange</strong></td><td>ML-KEM-1024 (FIPS 203)</td></tr>
+<tr><td><strong>Identity &amp; signatures</strong></td><td>ML-DSA-87 (FIPS 204), with a separate signing domain for every kind of signed document</td></tr>
+<tr><td><strong>Encryption</strong></td><td>AES-256-GCM</td></tr>
+<tr><td><strong>Hashing &amp; key derivation</strong></td><td>SHA-384, HKDF-SHA384</td></tr>
+<tr><td><strong>Passphrases</strong></td><td>PBKDF2-HMAC-SHA384</td></tr>
+<tr><td><strong>Runtime dependencies</strong></td><td>None. Everything runs on Node 24's built-in OpenSSL 3.5.</td></tr>
+<tr><td><strong>Where algorithms live</strong></td><td>One file, <code>src/suite.mjs</code>, enforced by the test suite</td></tr>
+</tbody>
+</table></div>
+<p>These are the CNSA 2.0 algorithms. What that does and does not mean for
+government certification is on
+<a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a>. The exact bytes each one produces
+are on <a href="wire-format.html">Wire format</a>.</p>
+<p>The full inventory below lists every primitive, what it is used for, every
+domain-separation prefix and every file and wire artifact.</p>
 </div>
-<h2 id="source-material">Source material<a class="anchor" href="#source-material" aria-label="Link to this section">#</a></h2>
+<div class="wiki-source" data-source="CRYPTO-INVENTORY.md">
+<h2 id="keyflower-crypto-inventory">KEYflower crypto inventory<a class="anchor" href="#keyflower-crypto-inventory" aria-label="Link to this section">#</a></h2>
+<p>Every cryptographic primitive KEYflower uses, where it is isolated, every HKDF
+and signature domain-separation prefix, every on-disk and wire artifact, and
+current FIPS / CNSA 2.0 readiness.</p>
 <ul>
-  <li><a href="https://github.com/justin-harvey/KEYflower/blob/main/CRYPTO-INVENTORY.md" rel="noopener"><code>CRYPTO-INVENTORY.md</code></a> on GitHub</li>
+<li><strong>Scope:</strong> Full codebase through <strong>CNSA 2.0 (M0–M6)</strong>, <strong>Tunnel/MCP (M0–M5)</strong>,
+<strong>Living/Garden (L1–L7)</strong>, <strong>Peer Identity &amp; Pinning (ID0–ID5)</strong>, and
+<strong>Online ML-KEM Handshake &amp; Zero-Trust Relay (<code>v0.3.x</code>)</strong>.</li>
+<li><strong>Runtime verified:</strong> Node <code>24.23.0</code>, OpenSSL <code>3.5.9</code>.</li>
+<li><strong>Single-file agility invariant:</strong> Every algorithm name and every <code>node:crypto</code>
+primitive call lives exclusively in <code>src/suite.mjs</code> (plus runtime key-type
+probing in <code>src/runtime.mjs</code>). <code>test/run.mjs §0</code> enforces this across all 33
+checked library, CLI, tunnel, benchmark, and script modules.</li>
+<li><strong>Companion references:</strong> <code>CRYPTO.md</code> (threat model &amp; KAT vectors),
+<code>WIRE-FORMAT.md</code> (unified binary/envelope/JSON wire layouts),
+<code>RATCHET-DESIGN.md</code> (KEM double ratchet design &amp; caveats), <code>ID-DESIGN.md</code>
+(ID0–ID5 peer identity spec), and <code>tunnel/PRODUCTION-GATES.md</code> (external gates).</li>
 </ul>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<hr />
+<h3 id="1-suite-v2-primitives-current-default-cnsa-20-aligned">1. Suite v2 Primitives (Current Default, CNSA 2.0 Aligned)<a class="anchor" href="#1-suite-v2-primitives-current-default-cnsa-20-aligned" aria-label="Link to this section">#</a></h3>
+<p>All new flowers, files, sessions, gardens, tunnels, and identity artifacts use
+suite <strong>v2</strong>. Requirements column references the
+<a href="https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/1/CSI_CNSA_2.0_FAQ_.PDF" rel="noopener">NSA CNSA 2.0 FAQ</a>.</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Primitive</th><th>Parameters</th><th>Used For</th><th>Isolated In</th><th>CNSA 2.0 Status</th></tr></thead>
+<tbody>
+<tr><td><strong>AES-256-GCM</strong></td><td>256-bit key, 96-bit nonce (enforced by <code>assertNonce</code>), 128-bit tag</td><td>Message/file AEAD (<code>KFLW</code>), pressed flowers (<code>kf2:</code>), sessions (<code>kf2sess:</code>), migration prekeys (<code>kf2pre:</code>), garden links (<code>kf2edge:</code>), fast checkpoints (<code>kf2ckpt:</code>), ratchet frames, L2 storage sealing, L4 hardware KEK wrapping</td><td><code>src/suite.mjs</code> (<code>seal</code>, <code>open</code>)</td><td>Compliant algorithm (module FIPS 140-3 validation pending Gate 2)</td></tr>
+<tr><td><strong>SHA-384</strong></td><td>384-bit digest (FIPS 180-4)</td><td>Genome digests, pollen digests, public key fingerprints (first 16 bytes = 128 bits grouped hex), release tarball digests, ID3 detached artifact digests (<code>createHasher</code> / <code>digest</code>), online handshake transcript/confirm/relay-room digests (<code>handshake.mjs</code>)</td><td><code>src/suite.mjs</code> (<code>digest</code>, <code>createHasher</code>, <code>fingerprint</code>)</td><td>Compliant algorithm</td></tr>
+<tr><td><strong>HKDF-SHA384</strong></td><td>RFC 5869 over SHA-384</td><td>Root ratcheting (<code>grow</code>), per-message keys, pollination shared root, online handshake root &amp; confirm keys (<code>handshake.mjs</code>), ratchet root/chain/AEAD/export keys, L1 living epoch views/keys, L2 per-file &amp; shared storage keys, M3 rekey epoch roots, L7 garden tunnel roots</td><td><code>src/suite.mjs</code> (<code>hkdf</code>)</td><td>Compliant (uses SHA-384)</td></tr>
+<tr><td><strong>PBKDF2-HMAC-SHA384</strong></td><td>600,000 default iterations (<code>&gt;= 100,000</code> enforced, bounded <code>&lt;= 10M</code> / <code>&lt;= 20M</code> on parse), 32-byte salt, 32-byte key (NIST SP 800-132)</td><td>Passphrase wrapping for <code>kf2:</code> flower backups, <code>kf2sess:</code>, <code>kf2pre:</code>, <code>kf2edge:</code>, and <code>kf2ckpt:</code> wrapping-key headers</td><td><code>src/suite.mjs</code> (<code>stretch</code>)</td><td>NIST-approved KDF with SHA-384</td></tr>
+<tr><td><strong>ML-KEM-1024</strong></td><td>FIPS 203 (Category 5), SPKI/PKCS#8 DER wire</td><td>Online PQ-AKE (<code>handshake.mjs</code>), double ratchet root steps (<code>ratchet.mjs</code>), prekey bundles, L3 <code>migration.mjs</code>, L6/L7 garden links, M1–M5 tunnels</td><td><code>src/suite.mjs</code> (<code>kemKeypair</code>, <code>kemEncapsulate</code>, <code>kemDecapsulate</code>)</td><td>Compliant (FIPS 203 Category 5)</td></tr>
+<tr><td><strong>ML-DSA-87</strong></td><td>FIPS 204 (Category 5), SPKI/PKCS#8 DER wire</td><td>Pollen signatures, ratchet prekey bundles, M3 rekey envelopes, L3 migrants, release tarball signatures, ID1 cards, ID3 detached signatures, ID4 proofs of possession, ID5 revocations &amp; dual-signed rotations, online handshake phases (<code>handshake.mjs</code>)</td><td><code>src/suite.mjs</code> (<code>sigKeypair</code>, <code>identityKeypair</code>, <code>signWire</code>, <code>verifyWire</code>)</td><td>Compliant (FIPS 204 Category 5)</td></tr>
+<tr><td><strong>CSPRNG</strong></td><td><code>crypto.randomBytes</code> (OpenSSL DRBG)</td><td>Plant entropy, <code>grow</code> taps, AEAD nonces, salts, storage key IDs/keys, checkpoint <code>wrapKey</code>, ID4 32-byte challenge nonces, online handshake 32-byte nonces (<code>handshake.mjs</code>), rekey salts/challenges, L4 KEKs</td><td><code>src/suite.mjs</code> (<code>randomBytes</code>)</td><td>Compliant when backed by a FIPS-validated module (Gate 2)</td></tr>
+</tbody>
+</table></div>
+<h4 id="opt-in--auxiliary-primitives-non-default-or-hardware-local">Opt-In / Auxiliary Primitives (Non-Default or Hardware-Local)<a class="anchor" href="#opt-in--auxiliary-primitives-non-default-or-hardware-local" aria-label="Link to this section">#</a></h4>
+<div class="wiki-table"><table>
+<thead><tr><th>Primitive</th><th>Parameters</th><th>Used For</th><th>Isolated In</th><th>CNSA 2.0 Notes</th></tr></thead>
+<tbody>
+<tr><td><strong>X25519</strong> <em>(opt-in <code>--hybrid</code> only)</em></td><td>RFC 7748, SPKI/PKCS#8 DER wire</td><td>Optional classical defense-in-depth leg in online handshake (<code>handshake.mjs</code>) and ratchet root steps (<code>ikm = ml_kem_1024_ss || x25519_ss</code>, negotiated inside ML-DSA-87-signed envelopes)</td><td><code>src/suite.mjs</code> (<code>HYBRID_DH</code>, <code>dhKeypair</code>, <code>dhDerive</code>)</td><td><strong>Not a CNSA 2.0 algorithm.</strong> Off by default; pure ML-KEM-1024 is the default. Adding X25519 via concatenation never weakens PQ security.</td></tr>
+<tr><td><strong>TPM 2.0 Parent Profiles</strong> <em>(L4 <code>kf bind</code> only)</em></td><td>Ordered preference: <code>sha384</code> + <code>ecc384:aes256cfb</code>, <code>rsa2048:aes256cfb</code>, <code>ecc256:aes256cfb</code>; fallback <code>sha256</code> (<code>ecc256</code> / <code>rsa2048</code>) when not in CNSA-only mode</td><td>Local TPM 2.0 storage primary parent for sealing a random 256-bit KEK (<code>TPM2_Create</code>/<code>TPM2_Load</code>/<code>TPM2_Unseal</code> via <code>tpm2-tools</code>)</td><td><code>src/suite.mjs</code> (<code>TPM_PARENT_PROFILES</code>), orchestrated in <code>src/hwkey.mjs</code></td><td>Child private blobs are symmetrically wrapped by the TPM parent's internal <code>seedValue</code> (AES-256-CFB + HMAC), not asymmetric encryption. CNSA-only mode restricts parent hashes to <code>sha384</code>.</td></tr>
+<tr><td><strong>Keccak-256</strong> <em>(EVM interop only)</em></td><td>Original Keccak padding (Ethereum), not FIPS 202 SHA3-256; OpenSSL 3.2+ <code>keccak-256</code></td><td>EIP-712 type hashes (<code>AgentIntent</code>, <code>GuardianApproval</code>), domain separator and digests, and the on-chain <code>pqAttestation</code> / <code>pqApprovalAttestation</code> = <code>keccak256(canonical(signed ML-DSA-87 doc))</code> for the ERC-3643 agent gateway (<code>agent/erc3643.mjs</code>); Agent Wallet EIP-712 <code>SpendIntent</code>, <code>SpendUserOperation</code> (session-key UserOp auth) and <code>SpendApproval</code> (owner ERC-1271 approval) digests and <code>pqAttestation</code> for <code>KeyflowerSpendModule</code> (<code>agent/wallet.mjs</code>)</td><td><code>src/suite.mjs</code> (<code>EVM_HASH</code>, <code>keccak256</code>)</td><td><strong>Not a CNSA 2.0 algorithm and not a KEYflower security primitive.</strong> Nothing KEYflower encrypts, derives or signs for its own protocols depends on it; the PQ leg of an agent intent or guardian approval is the ML-DSA-87 signature. Unavailable under a FIPS-only OpenSSL provider, where <code>kf erc3643</code> fails closed with a clear error.</td></tr>
+<tr><td><strong>CRC-32 (IEEE 802.3)</strong> <em>(non-cryptographic)</em></td><td>32-bit polynomial <code>0xedb88320</code></td><td>Browser pollination LT fountain codec reassembly/stop guard (<code>site/lib/fountain.mjs</code>)</td><td><code>site/lib/fountain.mjs</code></td><td>Not used for security. End-to-end authenticity of pollen grains is enforced by ML-DSA-87 signatures + out-of-band SHA-384 fingerprint confirmation.</td></tr>
+<tr><td><strong>RFC 3174 SHA-1 (pure JS)</strong> <em>(non-cryptographic transport framing)</em></td><td>Pure-JS SHA-1 mandated by RFC 6455 §1.3</td><td>Computing <code>Sec-WebSocket-Accept</code> during WebSocket Upgrade framing (<code>computeWsAccept</code>)</td><td><code>tunnel/ws-frame.mjs</code></td><td><strong>Not used for confidentiality, integrity, or authentication.</strong> Implemented in pure JS so <code>tunnel/ws-frame.mjs</code> never imports <code>node:crypto</code> and stays operational under OpenSSL FIPS providers that block SHA-1. All end-to-end security comes from ML-DSA-87 + ML-KEM-1024 + AES-256-GCM.</td></tr>
+</tbody>
+</table></div>
+<hr />
+<h3 id="2-legacy-suite-v1-primitives-read--migrate-only">2. Legacy Suite v1 Primitives (Read / Migrate Only)<a class="anchor" href="#2-legacy-suite-v1-primitives-read--migrate-only" aria-label="Link to this section">#</a></h3>
+<p>Suite <strong>v1</strong> is retained solely to open legacy flowers/files and run <code>kf migrate</code>
+/ <code>kf reseal</code>, and to preserve the pinned <code>CRYPTO.md §6</code> KAT vectors. In FIPS
+mode or with <code>KEYFLOWER_REQUIRE_CNSA2=1</code>, suite <strong>v1</strong> is <strong>refused everywhere</strong>.</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Primitive (v1)</th><th>Parameters</th><th>Legacy Role</th><th>CNSA 2.0 Gap</th><th>Remediation</th></tr></thead>
+<tbody>
+<tr><td><strong>AES-256-GCM</strong></td><td>256-bit key, 96-bit nonce, 128-bit tag</td><td>Message, file (<code>KFLW\x01</code>), backup, ratchet AEAD</td><td>None (algorithm OK)</td><td>Carried into v2 with authenticated headers</td></tr>
+<tr><td><strong>HKDF-SHA256 / SHA-256</strong></td><td>256-bit digest</td><td>Root/message KDFs, genome/pollen digests</td><td>SHA-384/512 required</td><td>Replaced by SHA-384 / HKDF-SHA384 in v2</td></tr>
+<tr><td><strong>scrypt</strong></td><td><code>N=2^15</code>, <code>r=8</code>, <code>p=1</code>, 16-byte salt, 32-byte key</td><td>Passphrase wrapping for v1 backups</td><td>Not a NIST-approved KDF</td><td>Replaced by PBKDF2-HMAC-SHA384 in v2</td></tr>
+<tr><td><strong>ML-KEM-768</strong></td><td>FIPS 203 Category 3</td><td>Legacy ratchet root step</td><td>ML-KEM-1024 required</td><td>Replaced by ML-KEM-1024 in v2</td></tr>
+<tr><td><strong>Signatures</strong></td><td>None</td><td>Legacy pollen &amp; prekeys unsigned</td><td>ML-DSA-87 required</td><td>Added ML-DSA-87 in v2</td></tr>
+</tbody>
+</table></div>
+<hr />
+<h3 id="3-complete-domain-separation-registry">3. Complete Domain-Separation Registry<a class="anchor" href="#3-complete-domain-separation-registry" aria-label="Link to this section">#</a></h3>
+<h4 id="31-signature-domains-ml-dsa-87-suite-v2-19-disjoint-contexts">3.1 Signature Domains (ML-DSA-87, Suite v2, 19 Disjoint Contexts)<a class="anchor" href="#31-signature-domains-ml-dsa-87-suite-v2-19-disjoint-contexts" aria-label="Link to this section">#</a></h4>
+<p>Every ML-DSA-87 signature signs <code>UTF-8(&quot;&lt;prefix&gt;\n&quot; + &lt;payload&gt;)</code> (or <code>&lt;prefix&gt;\n || &lt;fixed binary fields&gt;</code> for Avalanche L1 on-chain precompile auth). No prefix can
+collide with another.</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Prefix</th><th>Payload</th><th>Module</th><th>Feature</th></tr></thead>
+<tbody>
+<tr><td><code>keyflower/v2/pollen\n</code></td><td><code>canonical(body)</code></td><td><code>keyflower.mjs</code></td><td>Signed pollen grain</td></tr>
+<tr><td><code>keyflower/v2/migrant\n</code></td><td><code>canonical(body)</code></td><td><code>migration.mjs</code></td><td>L3 periodic migration envelope</td></tr>
+<tr><td><code>keyflower/v2/release\n</code></td><td><code>&lt;sha384-hex&gt;</code></td><td><code>scripts/release.mjs</code></td><td>Signed release tarball (<code>.sig</code>)</td></tr>
+<tr><td><code>keyflower/ratchet/v2/prekey\n</code></td><td><code>canonical(body)</code></td><td><code>ratchet.mjs</code></td><td>Signed ML-KEM (+ optional X25519) prekey bundle</td></tr>
+<tr><td><code>keyflower/ratchet/v2/rekey\n</code></td><td><code>canonical(body)</code></td><td><code>tunnel/reliable-frame.mjs</code></td><td>M3 3-way <code>rekey</code> (<code>request</code>/<code>offer</code>/<code>confirm</code>)</td></tr>
+<tr><td><code>keyflower/v2/id-card\n</code></td><td><code>canonical(body)</code></td><td><code>identity.mjs</code></td><td>ID1 public identity card (<code>*.id.json</code>)</td></tr>
+<tr><td><code>keyflower/v2/id-sign\n</code></td><td><code>canonical(body)</code></td><td><code>identity.mjs</code></td><td>ID3 detached artifact signature (<code>*.kfsig</code>)</td></tr>
+<tr><td><code>keyflower/v2/id-proof\n</code></td><td><code>canonical(body)</code></td><td><code>identity.mjs</code></td><td>ID4 challenge-response proof (<code>*.proof.json</code>)</td></tr>
+<tr><td><code>keyflower/v2/id-revoke\n</code></td><td><code>canonical(body)</code></td><td><code>identity.mjs</code></td><td>ID5 revocation certificate (<code>*.revoke.json</code>)</td></tr>
+<tr><td><code>keyflower/v2/id-rotate-old\n</code></td><td><code>canonical(body)</code></td><td><code>identity.mjs</code></td><td>ID5 outgoing key signature (<code>*.rotate.json</code>)</td></tr>
+<tr><td><code>keyflower/v2/id-rotate-new\n</code></td><td><code>canonical(body)</code></td><td><code>identity.mjs</code></td><td>ID5 incoming key signature (<code>*.rotate.json</code>)</td></tr>
+<tr><td><code>keyflower/v2/online-hello\n</code></td><td><code>canonical(body)</code></td><td><code>handshake.mjs</code></td><td>Online PQ-AKE Phase 1 initiator hello (<code>kf pair</code>)</td></tr>
+<tr><td><code>keyflower/v2/online-accept\n</code></td><td><code>canonical(body)</code></td><td><code>handshake.mjs</code></td><td>Online PQ-AKE Phase 2 responder accept (<code>kf pair</code>)</td></tr>
+<tr><td><code>keyflower/v2/online-confirm\n</code></td><td><code>canonical(body)</code></td><td><code>handshake.mjs</code></td><td>Online PQ-AKE Phase 3 initiator confirm (<code>kf pair</code>)</td></tr>
+<tr><td><code>keyflower/v2/erc3643-intent\n</code></td><td><code>canonical(body)</code></td><td><code>agent/erc3643.mjs</code></td><td>ERC-3643 agent intent document (<code>kf erc3643</code>, <code>ERC3643-AGENT.md</code>)</td></tr>
+<tr><td><code>keyflower/v2/erc3643-approval\n</code></td><td><code>canonical(body)</code></td><td><code>agent/erc3643.mjs</code></td><td>ERC-3643 guardian PQ approval / veto document (<code>kf erc3643 approve</code>, <code>ERC3643-AGENT.md</code>)</td></tr>
+<tr><td><code>keyflower/v2/erc3643-l1-intent\n</code></td><td><code>intentId (32B) || operator (20B) || pqFp (16B)</code></td><td><code>agent/erc3643.mjs</code></td><td>Avalanche L1 on-chain ML-DSA-87 operator intent auth (<code>submitPq</code>/<code>submitWithPq</code>, <code>contracts/AVALANCHE-L1-MLDSA87.md</code>)</td></tr>
+<tr><td><code>keyflower/v2/erc3643-l1-approval\n</code></td><td><code>approvalDigest (32B) || guardian (20B) || pqFp (16B)</code></td><td><code>agent/erc3643.mjs</code></td><td>Avalanche L1 on-chain ML-DSA-87 guardian approval/veto auth (<code>approveByPqSig</code>/<code>approveBySigWithPq</code>, <code>contracts/AVALANCHE-L1-MLDSA87.md</code>)</td></tr>
+<tr><td><code>keyflower/v2/agent-spend\n</code></td><td><code>canonical(body)</code></td><td><code>agent/wallet.mjs</code></td><td>Agent Wallet spend intent document (<code>PAY</code>/<code>TRANSFER</code>/<code>CALL</code>, kind <code>keyflower/agent-spend/v1</code>, committed on-chain as <code>pqAttestation</code> in the EIP-712 <code>SpendIntent</code>, <code>AGENT-WALLET-PLAN.md</code>)</td></tr>
+<tr><td><code>keyflower/v2/agent-spend-approval\n</code></td><td><code>canonical(body)</code></td><td><code>agent/wallet.mjs</code></td><td>Agent Wallet owner decision (<code>APPROVE</code>/<code>DENY</code> on one over-limit proposal by intent id, kind <code>keyflower/agent-spend-approval/v1</code>; cited on-chain as <code>pqApprovalAttestation</code> in the EIP-712 <code>SpendDecision</code> and the <code>ProposalDecided</code> event; `kf wallet approve</td></tr>
+</tbody>
+</table></div>
+<h4 id="32-hkdf-info--salt-domains">3.2 HKDF Info &amp; Salt Domains<a class="anchor" href="#32-hkdf-info--salt-domains" aria-label="Link to this section">#</a></h4>
+<p><code>hkdf(s, ikm, salt, info, len, domain)</code> passes <code>Buffer.from(&quot;${domain}/${info}&quot;)</code>
+as the HKDF <code>info</code> parameter (<code>s.domain</code> = <code>keyflower/v2</code> or <code>keyflower/v1</code>;
+<code>s.ratchetDomain</code> = <code>keyflower/ratchet/v2</code> or <code>keyflower/ratchet/v1</code>).</p>
+<div class="wiki-table"><table>
+<thead><tr><th>HKDF <code>info</code> String</th><th>Salt</th><th>Output Len</th><th>Module</th><th>Purpose</th></tr></thead>
+<tbody>
+<tr><td><code>&lt;domain&gt;/root</code></td><td><code>genomeDigest</code></td><td>32 B</td><td><code>keyflower.mjs</code></td><td>Initial flower root from <code>plant()</code> entropy</td></tr>
+<tr><td><code>&lt;domain&gt;/ratchet/&lt;gen&gt;</code></td><td><code>genomeDigest</code></td><td>32 B</td><td><code>keyflower.mjs</code></td><td>Symmetric root advance in <code>grow()</code></td></tr>
+<tr><td><code>&lt;domain&gt;/msgkey</code></td><td>12 B nonce</td><td>32 B</td><td><code>keyflower.mjs</code></td><td>Per-message / <code>--epoch</code> file AEAD key</td></tr>
+<tr><td><code>&lt;domain&gt;/shared-root</code></td><td><code>&lt;domain&gt;/pair</code></td><td>32 B</td><td><code>keyflower.mjs</code></td><td>Pollination shared root from sorted pollen digests</td></tr>
+<tr><td><code>&lt;domain&gt;/living/epoch/view</code></td><td><code>u64be(epoch)</code></td><td>16 B</td><td><code>keyflower.mjs</code>, <code>living.mjs</code></td><td>Public visual tag for current epoch (L1/L5)</td></tr>
+<tr><td><code>&lt;domain&gt;/living/epoch/&lt;purpose&gt;</code></td><td><code>u64be(epoch)</code></td><td>caller <code>len</code></td><td><code>living.mjs</code></td><td>Ephemeral epoch-scoped derived key (L1)</td></tr>
+<tr><td><code>&lt;domain&gt;/storage/pair/id</code></td><td>empty</td><td>8 B</td><td><code>storage.mjs</code></td><td>Deterministic shared storage key ID post-pollination (L2)</td></tr>
+<tr><td><code>&lt;domain&gt;/storage/pair/key</code></td><td>empty</td><td>32 B</td><td><code>storage.mjs</code></td><td>Deterministic shared storage key post-pollination (L2)</td></tr>
+<tr><td><code>&lt;domain&gt;/storage/file/&lt;keyId&gt;</code></td><td>32 B <code>fileSalt</code></td><td>32 B</td><td><code>storage.mjs</code></td><td>Unique per-file AEAD key (L2)</td></tr>
+<tr><td><code>&lt;domain&gt;/edge:&lt;edgeId&gt;</code></td><td><code>keyflower/garden-tunnel/v1</code></td><td>32 B</td><td><code>garden.mjs</code></td><td>Garden-backed <code>kf tunnel</code>/<code>kf mcp</code> root key (L7)</td></tr>
+<tr><td><code>&lt;ratchetDomain&gt;/root</code></td><td><code>rootKey</code></td><td>64 B</td><td><code>ratchet.mjs</code></td><td>Next <code>(rootKey || chainKey)</code> from ML-KEM (or <code>ML-KEM || X25519</code>) secret</td></tr>
+<tr><td><code>&lt;ratchetDomain&gt;/msg</code></td><td>empty</td><td>32 B</td><td><code>ratchet.mjs</code></td><td>Per-message chain key output</td></tr>
+<tr><td><code>&lt;ratchetDomain&gt;/chain</code></td><td>empty</td><td>32 B</td><td><code>ratchet.mjs</code></td><td>Next symmetric chain key</td></tr>
+<tr><td><code>&lt;ratchetDomain&gt;/aead</code></td><td>empty</td><td>44 B</td><td><code>ratchet.mjs</code></td><td>Per-message <code>(32 B AES key || 12 B GCM nonce)</code></td></tr>
+<tr><td><code>&lt;ratchetDomain&gt;/export/&lt;label&gt;</code></td><td>empty</td><td>caller <code>len</code></td><td><code>ratchet.mjs</code></td><td>Session key exporter (e.g. <code>&quot;living&quot;</code> in L3 migration)</td></tr>
+<tr><td><code>&lt;ratchetDomain&gt;/rekey/epoch/&lt;epoch&gt;</code></td><td>32 B random <code>salt</code></td><td>32 B</td><td><code>tunnel/reliable-frame.mjs</code></td><td>Fresh epoch root during M3 authenticated rekey</td></tr>
+<tr><td><code>&lt;domain&gt;/online-handshake/root</code></td><td><code>transcriptHash</code> (48 B)</td><td>32 B</td><td><code>handshake.mjs</code></td><td>Initial ratchet <code>sharedRoot</code> from <code>ss1 || ss2 [|| dhSS]</code> (<code>kf pair</code>)</td></tr>
+<tr><td><code>&lt;domain&gt;/online-handshake/confirm</code></td><td><code>transcriptHash</code> (48 B)</td><td>32 B</td><td><code>handshake.mjs</code></td><td>Key-confirmation input key for constant-time <code>confirmTag</code> (<code>kf pair</code>)</td></tr>
+</tbody>
+</table></div>
+<p><em>(SHA-384 digest domain prefixes in <code>handshake.mjs</code>: <code>&lt;domain&gt;/online-handshake/transcript\n</code> for handshake transcript hashing, and <code>&lt;domain&gt;/relay-room\n</code> for deterministic opaque <code>--room auto</code> derivation via <code>deriveRelayRoom()</code>.)</em></p>
+<h4 id="33-dedicated-aad-prefixes">3.3 Dedicated AAD Prefixes<a class="anchor" href="#33-dedicated-aad-prefixes" aria-label="Link to this section">#</a></h4>
+<div class="wiki-table"><table>
+<thead><tr><th>AAD Format</th><th>Module</th><th>Bound Data</th></tr></thead>
+<tbody>
+<tr><td><code>keyflower/v&lt;v&gt;/hw\n</code> + <code>canonical({v,label,seed,generation,pub,provider,handle})</code></td><td><code>keyflower.mjs</code></td><td>L4 hardware-wrapped inner secrets (<code>rootKey</code>, <code>identity.priv</code>, <code>storage</code>)</td></tr>
+<tr><td><code>u16be(hlen) || headerJSON</code></td><td><code>keyflower.mjs</code>, <code>session.mjs</code>, <code>src/tunnel-session.mjs</code></td><td>Suite ID, KDF parameters, and checkpoint <code>wrapKey</code> metadata</td></tr>
+<tr><td><code>&quot;KFLW&quot; || version(1) || u32be(hlen) || headerJSON</code></td><td><code>cli.mjs</code></td><td>Sealed v2 <code>.kf</code> file header (<code>suite</code>, optional <code>keyId</code>, <code>label</code>, <code>generation</code>)</td></tr>
+<tr><td><code>canonical(header)</code></td><td><code>ratchet.mjs</code></td><td>Ratchet frame header (<code>v</code>, <code>pub</code>, <code>ct</code>, <code>pn</code>, <code>n</code>, optional <code>dh</code>)</td></tr>
+</tbody>
+</table></div>
+<hr />
+<h3 id="4-data-at-rest--wire-artifact-inventory">4. Data-at-Rest &amp; Wire Artifact Inventory<a class="anchor" href="#4-data-at-rest--wire-artifact-inventory" aria-label="Link to this section">#</a></h3>
+<p>See <code>WIRE-FORMAT.md</code> for full byte-level layouts and size ceilings.</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Artifact</th><th>Marker / Kind</th><th>Primitives Used</th><th>Permissions</th><th>Sensitivity</th></tr></thead>
+<tbody>
+<tr><td>Flower file (<code>*.flower</code>, v2)</td><td><code>kf2:</code></td><td>PBKDF2-HMAC-SHA384 + AES-256-GCM (+ optional L4 TPM KEK inner AEAD)</td><td><code>0600</code> (atomic)</td><td><strong>Secret</strong> (live root, ML-DSA-87 priv, L2 storage keyring)</td></tr>
+<tr><td>Flower file (<code>*.flower</code>, v1 legacy)</td><td>raw base64</td><td>scrypt + AES-256-GCM</td><td><code>0600</code> (atomic)</td><td><strong>Secret</strong> (<code>kf migrate</code> upgrades to v2)</td></tr>
+<tr><td>Sealed file (<code>*.kf</code>, v2 L2 default)</td><td><code>KFLW\x02</code> + <code>keyId</code></td><td>HKDF-SHA384 (<code>fileSalt</code>) + AES-256-GCM (AAD = prefix)</td><td><code>0644</code> / caller</td><td>Ciphertext (survives <code>kf grow</code>)</td></tr>
+<tr><td>Sealed file (<code>*.kf</code>, v2 <code>--epoch</code> / v1)</td><td><code>KFLW\x02</code> (no <code>keyId</code>) / <code>KFLW\x01</code></td><td>HKDF root <code>msgkey</code> + AES-256-GCM</td><td><code>0644</code> / caller</td><td>Ciphertext (locked out by <code>kf grow</code>)</td></tr>
+<tr><td>Pollen grain (<code>*.pollen.json</code>)</td><td><code>{ v:2, genome, identity, [prekey], sig }</code></td><td>SHA-384 + ML-DSA-87</td><td><code>0600</code></td><td><strong>Secret</strong> (derives shared root; delete after pollination)</td></tr>
+<tr><td>Signed prekey invite (<code>*.invite.json</code>)</td><td><code>{ v:2, prekey, identity, [hybrid, dhPrekey], sig }</code></td><td>ML-KEM-1024 (+ optional X25519) + ML-DSA-87</td><td><code>0644</code></td><td>Public (must pin with <code>--expect</code>)</td></tr>
+<tr><td>Chat / tunnel session (<code>*.session</code>)</td><td><code>kf2sess:</code></td><td>PBKDF2-HMAC-SHA384 + AES-256-GCM</td><td><code>0600</code> (atomic)</td><td><strong>Secret</strong> (live ratchet keys &amp; skipped-key cache)</td></tr>
+<tr><td>Tunnel checkpoint (<code>*.session.ckpt</code>)</td><td><code>kf2ckpt:</code></td><td>PBKDF2-wrapped 32 B <code>wrapKey</code> + per-save AES-256-GCM</td><td><code>0600</code> (atomic)</td><td><strong>Secret</strong> (live ratchet + unacked <strong>ciphertext</strong> only)</td></tr>
+<tr><td>Migration prekey (<code>*.prekey</code>)</td><td><code>kf2pre:</code></td><td>PBKDF2-HMAC-SHA384 + AES-256-GCM</td><td><code>0600</code> (atomic)</td><td><strong>Secret</strong> (responder ML-KEM private key)</td></tr>
+<tr><td>Garden link (<code>edges/*.link</code>)</td><td><code>kf2edge:</code></td><td>PBKDF2-HMAC-SHA384 + AES-256-GCM</td><td><code>0600</code> (atomic)</td><td><strong>Secret</strong> (pairwise <code>sharedRoot</code> + prekeys + pinned bundles)</td></tr>
+<tr><td>Garden manifest (<code>garden.json</code>)</td><td>JSON topology &amp; plot metadata</td><td>SHA-384 fingerprints only (no private keys)</td><td><code>0600</code> / <code>0644</code></td><td>Metadata (integrity-sensitive)</td></tr>
+<tr><td>MCP policy (<code>policy.json</code>)</td><td>JSON peer allowlist</td><td>Keyed by verified ML-DSA-87 fingerprint</td><td><code>0444</code> / <code>0600</code></td><td>Integrity-critical (no secrets)</td></tr>
+<tr><td>Public identity card (<code>*.id.json</code>)</td><td><code>keyflower/id/v1</code></td><td>ML-DSA-87 (<code>id-card</code>)</td><td><code>0644</code></td><td><strong>Public, zero-secret</strong></td></tr>
+<tr><td>Detached signature (<code>*.kfsig</code>)</td><td><code>keyflower/sig/v1</code></td><td>SHA-384 + ML-DSA-87 (<code>id-sign</code>)</td><td><code>0644</code></td><td><strong>Public</strong></td></tr>
+<tr><td>Auth challenge / proof</td><td><code>keyflower/id-challenge/v1</code>, <code>keyflower/id-proof/v1</code></td><td>CSPRNG 32 B nonce + ML-DSA-87 (<code>id-proof</code>)</td><td><code>0644</code> / transient</td><td><strong>Public / transient</strong></td></tr>
+<tr><td>Revocation cert (<code>*.revoke.json</code>)</td><td><code>keyflower/id-revoke/v1</code></td><td>ML-DSA-87 (<code>id-revoke</code>)</td><td><code>0600</code> (<code>--prepare</code>) / <code>0644</code> (published)</td><td>Sensitive while held offline; public once published</td></tr>
+<tr><td>Rotation cert (<code>*.rotate.json</code>)</td><td><code>keyflower/id-rotate/v1</code></td><td>Dual ML-DSA-87 (<code>id-rotate-old</code> + <code>id-rotate-new</code>)</td><td><code>0644</code></td><td><strong>Public</strong></td></tr>
+<tr><td>Local trust store (<code>trusted.json</code>)</td><td><code>keyflower/trusted-peers/v1</code></td><td>Pinned SPKI keys &amp; SHA-384 fingerprints</td><td><code>0600</code> (atomic)</td><td>Integrity-critical local trust anchor</td></tr>
+<tr><td>Local CRL (<code>revoked.json</code>)</td><td><code>keyflower/revoked-peers/v1</code></td><td>Self-authenticating ML-DSA-87 tombstones (re-verified on load)</td><td><code>0600</code> (atomic)</td><td>Integrity-critical local revocation state</td></tr>
+<tr><td>Online handshake wire (<code>kf pair</code>)</td><td><code>keyflower/online-handshake/v1</code></td><td>Ephemeral ML-KEM-1024 (+ optional X25519) + ML-DSA-87 + HKDF-SHA384</td><td>transient wire</td><td>Authenticated ephemeral AKE (zero static secrets transmitted)</td></tr>
+<tr><td>Blind WS relay framing (<code>kf relay serve</code>)</td><td><code>keyflower-relay/v1</code> (RFC 6455)</td><td>Pure-JS RFC 3174 SHA-1 Upgrade digest + optional Bearer token</td><td>transient wire</td><td>Blind ciphertext forwarder (zero keys, zero disk writes)</td></tr>
+<tr><td>Release signature (<code>*.tgz.sig</code>)</td><td><code>{ suite:2, digest, sig }</code></td><td>SHA-384 + ML-DSA-87 (<code>release</code>)</td><td><code>0644</code></td><td><strong>Public</strong> (<code>keys/release.pub</code>)</td></tr>
+</tbody>
+</table></div>
+<hr />
+<h3 id="5-runtime-requirements--fips-mode-m6--gate-2">5. Runtime Requirements &amp; FIPS Mode (M6 / Gate 2)<a class="anchor" href="#5-runtime-requirements--fips-mode-m6--gate-2" aria-label="Link to this section">#</a></h3>
+<p>Node <code>&gt;= 24</code> (OpenSSL 3.5+) is required for native ML-KEM-1024 and ML-DSA-87,
+enforced by <code>package.json</code> <code>&quot;engines&quot;</code> and <code>src/runtime.mjs</code> / <code>src/guard.mjs</code>.</p>
+<p>The M6 readiness checklist is executable via <code>npm run fips:check</code>
+(<code>scripts/fips-check.mjs</code>) and <code>npm run test:fips</code> (<code>scripts/test-fips.mjs</code>),
+and guarded against regressions by <code>test/run.mjs §11</code>.</p>
 <ul>
-  <li><a href="../index.html">Landing page, spec bar</a></li>
+<li><strong>Default Node 24 binaries cannot enter FIPS mode:</strong> official builds
+statically link OpenSSL 3.5.9 without a FIPS provider (<code>crypto.getFips() === 0</code>).
+<code>npm run test:fips</code> detects this and exits 0 with a clear <code>SKIPPED</code> line; on a
+FIPS-capable Node host it runs the entire test gate under <code>--force-fips</code>.</li>
+<li><strong>Automatic CNSA-only policy:</strong> under FIPS mode (or when
+<code>KEYFLOWER_REQUIRE_CNSA2=1</code> is set), <code>src/suite.mjs</code> refuses suite v1
+everywhere and restricts TPM parent profile selection to <code>sha384</code>. CI runs both
+default and <code>KEYFLOWER_REQUIRE_CNSA2=1</code> gates on every push and PR.</li>
+<li><strong>Open checks requiring a real FIPS 140-3 host (Gate 2):</strong>
+<ol>
+<li>Confirm <code>npm run fips:check</code> Check 0 reports <code>--force-fips</code> active.</li>
+<li>Confirm Check 1 passes ML-KEM-1024 and ML-DSA-87 round-trips <strong>and</strong>
+manually verify the OpenSSL FIPS provider's CMVP certificate includes
+FIPS 203 and FIPS 204 inside its validated boundary.</li>
+<li>Confirm Check 2 resolves the FIPS 140-3 IG C.H / SP 800-38D external
+AES-GCM IV question (switch <code>src/suite.mjs</code> <code>seal()</code> to provider-generated
+IVs if the target FIPS provider rejects caller-supplied 96-bit nonces).</li>
+<li>Run <code>npm run test:fips</code> and record the host, OpenSSL FIPS provider version,
+and CMVP certificate number here.</li>
+</ol></li>
 </ul>
+<p><strong>Latest host check (2026-12-06, Node <code>24.23.0</code>, OpenSSL <code>3.5.9</code>, non-FIPS build):</strong></p>
+<ul>
+<li>Check 0: process not in FIPS mode; no OpenSSL FIPS provider linked.</li>
+<li>Check 1: <code>ml-kem-1024</code> and <code>ml-dsa-87</code> round-trips PASS (default provider).</li>
+<li>Check 2: <code>aes-256-gcm</code> external-IV round-trip PASS (default provider; must be
+re-verified on a FIPS host).</li>
+<li>Verdict: primitives usable; FIPS boundary validation still pending a real FIPS
+140-3 host. Validation belongs to the crypto module vendor (OpenSSL), not to
+KEYflower.</li>
+</ul>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/cryptography.md" rel="noopener"><code>wiki/pages/cryptography.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/CRYPTO-INVENTORY.md" rel="noopener"><code>CRYPTO-INVENTORY.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="security-model.html"><span>Previous</span>Security model &amp; limits</a>

@@ -1,4 +1,4 @@
-# KEYflower Tunnel — Pre-Production External Gates
+# KEYflower Tunnel: Pre-Production External Gates
 
 **Status:** Engineering milestones **M0–M5**, **L1–L7**, **ID0–ID5**, the
 **4-pillar benchmark harness**, and the **`v0.3.x` online ML-KEM handshake +
@@ -20,7 +20,7 @@ closed and signed off.**
 
 ---
 
-## Gate 1 — Independent Cryptographic Audit
+## Gate 1: Independent Cryptographic Audit
 
 KEYflower reuses vetted Node 24 / OpenSSL 3.5 primitives (`ML-KEM-1024`, `ML-DSA-87`,
 `AES-256-GCM`, `HKDF-SHA384`, `PBKDF2-HMAC-SHA384`, plus opt-in `X25519`), all
@@ -31,36 +31,36 @@ review.
 ### Audit scope
 See `../CRYPTO-INVENTORY.md` (full primitive & domain-separation inventory) and
 `../WIRE-FORMAT.md` (unified binary/envelope/JSON wire specification).
-- `src/suite.mjs` — algorithm parameters, domain separation, 12-byte nonce guard,
+- `src/suite.mjs`: algorithm parameters, domain separation, 12-byte nonce guard,
   `canonical()` injectivity, CNSA-only policy enforcement, TPM parent profile ordering.
-- `keyflower.mjs`, `storage.mjs`, `living.mjs`, `migration.mjs`, `src/hwkey.mjs` —
+- `keyflower.mjs`, `storage.mjs`, `living.mjs`, `migration.mjs`, `src/hwkey.mjs`:
   flower backups (`kf2:`), L2 per-file storage keyring, L3 signed migration envelopes,
   L4 TPM 2.0 KEK wrapping (`keyflower/v2/hw\n` AAD).
-- `ratchet.mjs` — KEM double ratchet state machine, root-step folding (`ikm = kem_ss || dh_ss`
+- `ratchet.mjs`: KEM double ratchet state machine, root-step folding (`ikm = kem_ss || dh_ss`
   in `--hybrid` mode), header AAD binding, `MAX_SKIP` (1,024) and `MAX_SKIP_CHAINS` (4)
   skipped-key cache pruning and zeroing.
-- `session.mjs`, `garden.mjs` — authenticated `kf2sess:` / `kf2pre:` / `kf2edge:` envelopes,
+- `session.mjs`, `garden.mjs`: authenticated `kf2sess:` / `kf2pre:` / `kf2edge:` envelopes,
   per-plot passphrases, and L7 garden tunnel root derivation (`keyflower/garden-tunnel/v1`).
-- `identity.mjs` — ID1–ID5 ML-DSA-87 identity cards, `trusted.json` `@alias` scoping,
+- `identity.mjs`: ID1–ID5 ML-DSA-87 identity cards, `trusted.json` `@alias` scoping,
   detached `*.kfsig` signatures, single-use challenge-response proofs, revocation
   certificates, dual-signed key rotation (`id-rotate-old`/`id-rotate-new`), and
   fail-closed self-authenticating `revoked.json` CRL.
-- `src/tunnel-session.mjs` — serialized actor queue, atomic rollback on decrypt failure,
+- `src/tunnel-session.mjs`: serialized actor queue, atomic rollback on decrypt failure,
   `kf2ckpt:` fast AEAD checkpoint wrapping-key construction and authenticated KDF headers.
-- `tunnel/reliable-frame.mjs` — `msg`/`ack`/`rekey` envelope, unacked ciphertext-only
+- `tunnel/reliable-frame.mjs`: `msg`/`ack`/`rekey` envelope, unacked ciphertext-only
   replay buffer (zero key reuse, zero plaintext on disk), `(epoch, header.pub, header.n)`
   duplicate suppression with GCM tag verification, and ML-DSA-87 authenticated 3-way
   `rekey` (`request` -> `offer` -> `confirm`) with monotonic epochs and hybrid-downgrade guard.
-- `tunnel/padding.mjs` — optional fixed-bucket inner UTF-8 framing (`kf2pad:1:`) and
+- `tunnel/padding.mjs`: optional fixed-bucket inner UTF-8 framing (`kf2pad:1:`) and
   atomic rollback on malformed/unpadded payloads.
-- `tunnel/net-transport.mjs` — pre-AEAD `MAX_SKIP` DoS surface mitigation (bounded frames,
+- `tunnel/net-transport.mjs`: pre-AEAD `MAX_SKIP` DoS surface mitigation (bounded frames,
   immediate disconnect on first forged frame, per-peer sliding-window rate limiter).
-- `handshake.mjs` — 3-message mutually authenticated ephemeral ML-KEM-1024 (+ optional
+- `handshake.mjs`: 3-message mutually authenticated ephemeral ML-KEM-1024 (+ optional
   X25519 `--hybrid`) online handshake (`online-hello`/`online-accept`/`online-confirm`),
   transcript hashing, HKDF root/confirm derivation, constant-time `confirmTag` check,
   fail-closed pinning/CRL enforcement, hybrid downgrade refusal, and opaque
   `deriveRelayRoom()` (`--room auto`).
-- `tunnel/ws-frame.mjs`, `tunnel/relay-server.mjs`, `tunnel/relay-transport.mjs` —
+- `tunnel/ws-frame.mjs`, `tunnel/relay-server.mjs`, `tunnel/relay-transport.mjs`:
   RFC 6455 frame parsing & pure-JS RFC 3174 SHA-1 Upgrade framing digest, stateless
   blind forwarding, 2-peer room cap, per-IP/rate/frame/pending bounds, Bearer auth
   constant-time check, and hard-fail handshake error handling.
@@ -70,7 +70,7 @@ See `../CRYPTO-INVENTORY.md` (full primitive & domain-separation inventory) and
 
 ---
 
-## Gate 2 — Real FIPS 140-3 OpenSSL Provider Validation
+## Gate 2: Real FIPS 140-3 OpenSSL Provider Validation
 
 Stock official Node 24 binaries link OpenSSL 3.5 without an active FIPS provider
 (`crypto.getFips() === 0`). KEYflower's code is FIPS-ready (automatically enforcing
@@ -94,7 +94,7 @@ automate the host checks, but validation belongs to the underlying OpenSSL FIPS 
 
 ---
 
-## Gate 3 — Operational Review of At-Rest Key & Wrapping-Key Hygiene
+## Gate 3: Operational Review of At-Rest Key & Wrapping-Key Hygiene
 
 KEYflower uses a **keyfile threat model**, not a hardware security module (HSM) or secure
 enclave. Before deploying in production, operations teams must review and accept or
@@ -106,7 +106,7 @@ mitigate the following boundaries:
 | `~/.keyflower/*.flower` | `0600` (atomic) | Flower rootKey, genome, ML-DSA-87 private key | Passphrase-wrapped (`PBKDF2-HMAC-SHA384` + `AES-256-GCM`); escrows live root until rotated via `kf grow` |
 | `*.session` | `0600` (atomic) | Live ratchet state (KEM/X25519 keys, chains, skipped keys) | Written on cold start and clean shutdown; escrows live ratchet state |
 | `*.session.ckpt` | `0600` (atomic) | Live ratchet state + unacked **ciphertext** buffer (`_meta`) | Encrypted under per-session random 32-byte `wrapKey` (itself PBKDF2-wrapped in header); zero plaintext on disk; removed on clean `close()` |
-| `*.pollen.json` | `0600` | Shared-root pollen secret + ML-DSA-87 signature | **Secret material** — whoever holds both peers' pollen grains derives the shared root; handle out-of-band and delete after pollination |
+| `*.pollen.json` | `0600` | Shared-root pollen secret + ML-DSA-87 signature | **Secret material**: whoever holds both peers' pollen grains derives the shared root; handle out-of-band and delete after pollination |
 | `*.invite.json` | `0644` | Public ML-DSA-87 signed prekey bundle | Public, but must be pinned with `--expect <fingerprint>` out-of-band |
 | `*.id.json`, `*.kfsig`, `*.rotate.json` | `0644` | Public ML-DSA-87 identity card / detached sig / dual-signed rotation | Public, zero-secret; pin via `trusted.json` / `--expect` |
 | `*.revoke.json` | `0600` (`--prepare`) / `0644` | Signed ML-DSA-87 revocation tombstone | Keep offline/private if pre-generated with `--prepare`; public once published |
@@ -148,7 +148,7 @@ mitigate the following boundaries:
 
 ---
 
-## Gate 4 — Signed Release Publication
+## Gate 4: Signed Release Publication
 
 The project ML-DSA-87 release signing keypair (`keys/release.pub` committed,
 fingerprint `680a 0f7f 69bb 4eed e915 0897 aa83 d085`; private seed stored offline outside

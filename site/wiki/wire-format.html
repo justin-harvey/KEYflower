@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="wire-format" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="wire-format" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -78,11 +78,11 @@
         <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
         <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="identity.html">Identity</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
@@ -94,11 +94,11 @@
       </ul>
       <p class="wiki-side-title">Security</p>
       <ul>
-        <li><a href="security-model.html">Security model &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="cryptography.html">Cryptography at a glance</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="wire-format.html" aria-current="page">Wire format</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="audit-pack.html">Audit pack</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="security-model.html">Security model &amp; limits</a></li>
+        <li><a href="cryptography.html">Cryptography at a glance</a></li>
+        <li><a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a></li>
+        <li><a href="wire-format.html" aria-current="page">Wire format</a></li>
+        <li><a href="audit-pack.html">Audit pack</a></li>
       </ul>
       <p class="wiki-side-title">Reference</p>
       <ul>
@@ -136,11 +136,11 @@
         <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
         <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="identity.html">Identity</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
@@ -152,11 +152,11 @@
       </ul>
       <p class="wiki-side-title">Security</p>
       <ul>
-        <li><a href="security-model.html">Security model &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="cryptography.html">Cryptography at a glance</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="wire-format.html" aria-current="page">Wire format</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="audit-pack.html">Audit pack</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="security-model.html">Security model &amp; limits</a></li>
+        <li><a href="cryptography.html">Cryptography at a glance</a></li>
+        <li><a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a></li>
+        <li><a href="wire-format.html" aria-current="page">Wire format</a></li>
+        <li><a href="audit-pack.html">Audit pack</a></li>
       </ul>
       <p class="wiki-side-title">Reference</p>
       <ul>
@@ -175,18 +175,310 @@
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#1-general-parsing--encoding-invariants">1. General Parsing &amp; Encoding Invariants</a></li>
+  <li><a href="#2-binary--base64-prefixed-at-rest-containers">2. Binary &amp; Base64-Prefixed At-Rest Containers</a></li>
+  <li><a href="#3-pollination-ratchet--tunnel-wire-formats">3. Pollination, Ratchet &amp; Tunnel Wire Formats</a></li>
+  <li><a href="#4-peer-identity--pinning-artifacts-id1id5-identitymjs">4. Peer Identity &amp; Pinning Artifacts (ID1–ID5, identity.mjs)</a></li>
+  <li><a href="#5-browser-pollination-transport-frames-sitelib">5. Browser Pollination Transport Frames (site/lib/)</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="WIRE-FORMAT.md">
+<p><em>Consolidated specification for external cryptographic review (Gate 1 in
+<code>tunnel/PRODUCTION-GATES.md</code>) and interoperability testing. All algorithms are
+sourced solely from <code>src/suite.mjs</code>.</em></p>
+<hr />
+<h2 id="1-general-parsing--encoding-invariants">1. General Parsing &amp; Encoding Invariants<a class="anchor" href="#1-general-parsing--encoding-invariants" aria-label="Link to this section">#</a></h2>
+<ol>
+<li><strong>Canonical JSON (<code>src/suite.mjs</code> <code>canonical()</code>):</strong> All hashed or signed JSON
+objects use deterministic key-sorted JSON with no extraneous whitespace.
+<code>canonical()</code> is <strong>injective</strong>: it throws <code>TypeError</code> on <code>undefined</code>,
+non-finite numbers (<code>NaN</code>, <code>Infinity</code>, <code>-Infinity</code>), <code>bigint</code>, symbols,
+functions, and non-plain objects (<code>Buffer</code>, typed arrays, <code>Date</code>, class
+instances).</li>
+<li><strong>Pre-<code>JSON.parse</code> size bounds:</strong> Every network or untrusted-artifact parser
+checks byte length <strong>before</strong> calling <code>JSON.parse</code>:
+<ul>
+<li>Wire frames &amp; reliable envelopes: <code>DEFAULT_MAX_FRAME_BYTES = 1 MiB</code></li>
+<li>Public identity cards (<code>*.id.json</code>) &amp; rotation certs (<code>*.rotate.json</code>): <code>64 KiB</code></li>
+<li>Detached signatures (<code>*.kfsig</code>), proofs (<code>*.proof.json</code>), revocation certs (<code>*.revoke.json</code>): <code>32 KiB</code></li>
+<li>Challenges (<code>*.challenge.json</code>): <code>16 KiB</code></li>
+<li>Trust store (<code>trusted.json</code>) &amp; local CRL (<code>revoked.json</code>): <code>2 MiB</code></li>
+</ul></li>
+<li><strong>Prototype-pollution rejection:</strong> Untrusted identity/trust/CRL JSON inputs
+reject own properties named <code>__proto__</code>, <code>constructor</code>, or <code>prototype</code>.</li>
+<li><strong>Public/Private key wire encoding:</strong> SPKI DER base64 for public keys;
+PKCS#8 DER base64 for private keys. Every verification checks
+<code>keyAlgorithm(pub)</code> against the suite's exact expected algorithm (<code>ml-kem-1024</code>,
+<code>ml-dsa-87</code>, or <code>x25519</code> in hybrid mode).</li>
+<li><strong>Fingerprints:</strong> First 16 bytes of <code>SHA-384(SPKI_DER)</code> formatted as 8
+space-separated 4-hex lowercase groups (<code>xxxx xxxx ... xxxx</code>), always
+recomputed from the SPKI wire key on verification.</li>
+<li><strong>Nonces:</strong> <code>seal()</code> and <code>open()</code> strictly require a 12-byte <code>Buffer</code> or
+<code>Uint8Array</code> (<code>assertNonce</code>).</li>
+<li><strong>Work-factor caps:</strong> Passphrase-wrapped envelopes validate <code>kdf.kind</code> and
+<code>kdf.hash</code> against the suite before running PBKDF2, and enforce
+<code>100,000 &lt;= iterations &lt;= MAX_ITERATIONS</code> (<code>20,000,000</code> for <code>kf2:</code> flower
+backups; <code>10,000,000</code> for <code>kf2sess:</code> / <code>kf2pre:</code> / <code>kf2edge:</code> / <code>kf2ckpt:</code>).</li>
+</ol>
+<hr />
+<h2 id="2-binary--base64-prefixed-at-rest-containers">2. Binary &amp; Base64-Prefixed At-Rest Containers<a class="anchor" href="#2-binary--base64-prefixed-at-rest-containers" aria-label="Link to this section">#</a></h2>
+<h3 id="21-sealed-file-container-kf-climjs">2.1 Sealed File Container (<code>*.kf</code>, <code>cli.mjs</code>)<a class="anchor" href="#21-sealed-file-container-kf-climjs" aria-label="Link to this section">#</a></h3>
+<p>Binary layout:</p>
+<div class="wiki-code" id="code-1"><button class="copy" type="button" data-copy-target="code-1">Copy</button><pre><code>+--------+------------+--------------+---------------+-------------------+
+| &quot;KFLW&quot; | version(1) | u32be(hlen)  | header(UTF-8) | body              |
++--------+------------+--------------+---------------+-------------------+
+|&lt;-------------------- AAD in version 2 ------------&gt;|</code></pre></div>
+<ul>
+<li><strong>Version 1 (suite v1, legacy):</strong>
+<ul>
+<li><code>header</code>: <code>{&quot;label&quot;: string, &quot;generation&quot;: number}</code> (diagnostic only, <strong>not</strong> AAD)</li>
+<li><code>body</code>: <code>nonce(12) | tag(16) | ciphertext</code></li>
+<li>Key: <code>HKDF-SHA256(rootKey, nonce, &quot;keyflower/v1/msgkey&quot;, 32)</code></li>
+</ul></li>
+<li><strong>Version 2, L2 storage-key default (<code>header.keyId</code> present):</strong>
+<ul>
+<li><code>header</code>: <code>{&quot;suite&quot;: 2, &quot;keyId&quot;: &quot;&lt;16-hex&gt;&quot;, &quot;label&quot;: string, &quot;generation&quot;: number}</code></li>
+<li><code>body</code>: <code>fileSalt(32) | nonce(12) | tag(16) | ciphertext</code></li>
+<li>AAD: entire prefix (<code>&quot;KFLW&quot; || 0x02 || u32be(hlen) || header</code>)</li>
+<li>Key: <code>HKDF-SHA384(storageKey, fileSalt, &quot;keyflower/v2/storage/file/&lt;keyId&gt;&quot;, 32)</code></li>
+</ul></li>
+<li><strong>Version 2, explicit <code>--epoch</code> (no <code>header.keyId</code>):</strong>
+<ul>
+<li><code>header</code>: <code>{&quot;suite&quot;: 2, &quot;label&quot;: string, &quot;generation&quot;: number}</code></li>
+<li><code>body</code>: <code>nonce(12) | tag(16) | ciphertext</code></li>
+<li>AAD: entire prefix</li>
+<li>Key: <code>HKDF-SHA384(rootKey, nonce, &quot;keyflower/v2/msgkey&quot;, 32)</code></li>
+</ul></li>
+</ul>
+<h3 id="22-pressed-flower-backup-flower-keyflowermjs">2.2 Pressed Flower Backup (<code>*.flower</code>, <code>keyflower.mjs</code>)<a class="anchor" href="#22-pressed-flower-backup-flower-keyflowermjs" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>Suite v1 (legacy, no prefix):</strong>
+<div class="wiki-code" id="code-2"><button class="copy" type="button" data-copy-target="code-2">Copy</button><pre><code>base64( salt(16) | nonce(12) | tag(16) | ciphertext )</code></pre></div>
+Key: <code>scrypt(passphrase, salt, N=32768, r=8, p=1, dkLen=32)</code>. No AAD.</li>
+<li><strong>Suite v2 (<code>kf2:</code> prefix):</strong>
+<div class="wiki-code" id="code-3"><button class="copy" type="button" data-copy-target="code-3">Copy</button><pre><code>&quot;kf2:&quot; + base64( u16be(hlen) | header(UTF-8) | salt(32) | nonce(12) | tag(16) | ciphertext )</code></pre></div>
+<ul>
+<li><code>header</code>: <code>{&quot;suite&quot;: 2, &quot;kdf&quot;: {&quot;kind&quot;: &quot;pbkdf2&quot;, &quot;hash&quot;: &quot;sha384&quot;, &quot;iterations&quot;: 600000}}</code></li>
+<li>AAD: <code>u16be(hlen) || header</code></li>
+<li>Key: <code>PBKDF2-HMAC-SHA384(passphrase, salt, iterations, 32)</code></li>
+<li>Decrypted JSON payload: <code>{ v: 2, label, seed, generation, genome, rootKey, identity, storage }</code> (or with <code>hw</code> inner binding below).</li>
+</ul></li>
+<li><strong>L4 Hardware-Bound Inner Wrapper (<code>p.hw</code> inside decrypted <code>kf2:</code> payload):</strong>
+<ul>
+<li>Sensitive fields (<code>rootKey</code>, <code>identity.priv</code>, <code>storage</code>) are removed from the
+outer JSON (leaving <code>identity: { pub }</code>) and encrypted under a 256-bit KEK
+sealed to the hardware provider (<code>src/hwkey.mjs</code>):
+<div class="wiki-code" id="code-4"><button class="copy" type="button" data-copy-target="code-4">Copy</button><pre><code class="language-json">&quot;hw&quot;: {
+  &quot;provider&quot;: &quot;tpm2&quot;,
+  &quot;handle&quot;: { &quot;...provider-specific handle...&quot; },
+  &quot;blob&quot;: { &quot;v&quot;: 1, &quot;suite&quot;: 2, &quot;nonce&quot;: &quot;&lt;b64-12B&gt;&quot;, &quot;tag&quot;: &quot;&lt;b64-16B&gt;&quot;, &quot;ct&quot;: &quot;&lt;b64&gt;&quot; }
+}</code></pre></div></li>
+<li>Inner AEAD AAD:
+<code>UTF-8(&quot;keyflower/v2/hw\n&quot; + canonical({ v, label, seed, generation, pub, provider, handle }))</code>.</li>
+</ul></li>
+</ul>
+<h3 id="23-session-prekey--garden-link-envelopes-sessionmjs">2.3 Session, Prekey &amp; Garden Link Envelopes (<code>session.mjs</code>)<a class="anchor" href="#23-session-prekey--garden-link-envelopes-sessionmjs" aria-label="Link to this section">#</a></h3>
+<p>Shared authenticated base64 envelope format for three distinct prefixes:</p>
+<ul>
+<li><code>kf2sess:</code>: persisted double-ratchet session (<code>*.session</code>, mode <code>0600</code>)</li>
+<li><code>kf2pre:</code>: persisted responder ML-KEM prekey pair (<code>*.prekey</code>, mode <code>0600</code>)</li>
+<li><code>kf2edge:</code>: persisted garden edge link (<code>edges/*.link</code>, mode <code>0600</code>; <code>mode: &quot;local&quot; | &quot;endpoint&quot; | &quot;external&quot;</code>)</li>
+</ul>
+<p>Layout:</p>
+<div class="wiki-code" id="code-5"><button class="copy" type="button" data-copy-target="code-5">Copy</button><pre><code>&lt;PREFIX&gt; + base64( u16be(hlen) | header(UTF-8) | salt(32) | nonce(12) | tag(16) | ciphertext )</code></pre></div>
+<ul>
+<li><code>header</code>: <code>{&quot;v&quot;: &lt;suiteId&gt;, &quot;kdf&quot;: &lt;suite.stretch&gt;}</code></li>
+<li>AAD: <code>u16be(hlen) || header</code></li>
+<li>Inner decrypted JSON must include <code>&quot;suite&quot;: header.v</code>.</li>
+</ul>
+<h3 id="24-fast-tunnel-checkpoint-envelope-sessionckpt-srctunnel-sessionmjs">2.4 Fast Tunnel Checkpoint Envelope (<code>*.session.ckpt</code>, <code>src/tunnel-session.mjs</code>)<a class="anchor" href="#24-fast-tunnel-checkpoint-envelope-sessionckpt-srctunnel-sessionmjs" aria-label="Link to this section">#</a></h3>
+<p>Avoids per-message PBKDF2 while keeping crash-safe atomic checkpoints encrypted
+on disk (<code>0600</code>). A per-session random 32-byte <code>wrapKey</code> is passphrase-wrapped
+once in the authenticated header, and each checkpoint save runs a single
+AES-256-GCM seal under <code>wrapKey</code>:</p>
+<div class="wiki-code" id="code-6"><button class="copy" type="button" data-copy-target="code-6">Copy</button><pre><code>&quot;kf2ckpt:&quot; + base64( u16be(hlen) | header(UTF-8) | nonce(12) | tag(16) | ciphertext )</code></pre></div>
+<ul>
+<li><code>header</code>:
+<div class="wiki-code" id="code-7"><button class="copy" type="button" data-copy-target="code-7">Copy</button><pre><code class="language-json">{
+  &quot;v&quot;: 2,
+  &quot;kdf&quot;: { &quot;kind&quot;: &quot;pbkdf2&quot;, &quot;hash&quot;: &quot;sha384&quot;, &quot;iterations&quot;: 600000 },
+  &quot;wkHdr&quot;: &quot;&lt;b64(JSON {v, kdf})&gt;&quot;,
+  &quot;wkSalt&quot;: &quot;&lt;b64-32B&gt;&quot;,
+  &quot;wkNonce&quot;: &quot;&lt;b64-12B&gt;&quot;,
+  &quot;wkTag&quot;: &quot;&lt;b64-16B&gt;&quot;,
+  &quot;wkCt&quot;: &quot;&lt;b64-32B-wrapped-wrapKey&gt;&quot;
+}</code></pre></div></li>
+<li>Inner <code>wrapKey</code> AAD: <code>u16be(wkHdr.length) || wkHdr</code>.</li>
+<li>Outer checkpoint AAD: <code>u16be(hlen) || header</code>.</li>
+<li>Decrypted payload: serialized ratchet session plus optional <code>_meta</code> (reliable
+layer's unacked <strong>ciphertext-only</strong> replay queue; zero plaintext on disk).</li>
+</ul>
+<hr />
+<h2 id="3-pollination-ratchet--tunnel-wire-formats">3. Pollination, Ratchet &amp; Tunnel Wire Formats<a class="anchor" href="#3-pollination-ratchet--tunnel-wire-formats" aria-label="Link to this section">#</a></h2>
+<h3 id="31-pollen-grain-pollenjson-keyflowermjs">3.1 Pollen Grain (<code>*.pollen.json</code>, <code>keyflower.mjs</code>)<a class="anchor" href="#31-pollen-grain-pollenjson-keyflowermjs" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>Suite v1:</strong> raw serialized genome JSON (unsigned, legacy).</li>
+<li><strong>Suite v2:</strong>
+<div class="wiki-code" id="code-8"><button class="copy" type="button" data-copy-target="code-8">Copy</button><pre><code class="language-json">{
+  &quot;v&quot;: 2,
+  &quot;genome&quot;: { &quot;...serialized genome...&quot; },
+  &quot;identity&quot;: &quot;&lt;ML-DSA-87 SPKI DER b64&gt;&quot;,
+  &quot;prekey&quot;: { &quot;...optional signed prekeyBundle...&quot; },
+  &quot;sig&quot;: &quot;&lt;ML-DSA-87 sig over 'keyflower/v2/pollen\\n' + canonical(body)&gt;&quot;
+}</code></pre></div></li>
+</ul>
+<h3 id="32-signed-prekey-bundle-invitejson-ratchetmjs">3.2 Signed Prekey Bundle (<code>*.invite.json</code>, <code>ratchet.mjs</code>)<a class="anchor" href="#32-signed-prekey-bundle-invitejson-ratchetmjs" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-9"><button class="copy" type="button" data-copy-target="code-9">Copy</button><pre><code class="language-json">{
+  &quot;v&quot;: 2,
+  &quot;prekey&quot;: &quot;&lt;ML-KEM-1024 SPKI DER b64&gt;&quot;,
+  &quot;identity&quot;: &quot;&lt;ML-DSA-87 SPKI DER b64&gt;&quot;,
+  &quot;hybrid&quot;: true,
+  &quot;dhPrekey&quot;: &quot;&lt;X25519 SPKI DER b64&gt;&quot;,
+  &quot;sig&quot;: &quot;&lt;ML-DSA-87 sig over 'keyflower/ratchet/v2/prekey\\n' + canonical(body)&gt;&quot;
+}</code></pre></div>
+<p>(<code>hybrid</code> and <code>dhPrekey</code> are omitted on pure ML-KEM sessions.)</p>
+<h3 id="33-double-ratchet-wire-frame-ratchetmjs">3.3 Double-Ratchet Wire Frame (<code>ratchet.mjs</code>)<a class="anchor" href="#33-double-ratchet-wire-frame-ratchetmjs" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-10"><button class="copy" type="button" data-copy-target="code-10">Copy</button><pre><code class="language-json">{
+  &quot;header&quot;: {
+    &quot;v&quot;: 2,
+    &quot;pub&quot;: &quot;&lt;sender ML-KEM-1024 SPKI DER b64&gt;&quot;,
+    &quot;ct&quot;: &quot;&lt;ML-KEM-1024 ciphertext b64&gt;&quot;,
+    &quot;pn&quot;: 0,
+    &quot;n&quot;: 0,
+    &quot;dh&quot;: &quot;&lt;optional X25519 SPKI DER b64 when hybrid=true&gt;&quot;
+  },
+  &quot;ciphertext&quot;: &quot;&lt;AES-256-GCM ciphertext b64&gt;&quot;,
+  &quot;tag&quot;: &quot;&lt;16-byte GCM tag b64&gt;&quot;
+}</code></pre></div>
+<ul>
+<li><code>header</code> is authenticated as GCM AAD via <code>UTF-8(canonical(header))</code>.</li>
+<li>Suite v1 omits <code>header.v</code>.</li>
+<li><code>MAX_SKIP = 1024</code> skipped message keys total; <code>MAX_SKIP_CHAINS = 4</code> receiving
+chain generations retained (evicted keys are zeroed).</li>
+</ul>
+<h3 id="34-optional-fixed-bucket-inner-padding-tunnelpaddingmjs">3.4 Optional Fixed-Bucket Inner Padding (<code>tunnel/padding.mjs</code>)<a class="anchor" href="#34-optional-fixed-bucket-inner-padding-tunnelpaddingmjs" aria-label="Link to this section">#</a></h3>
+<p>Applied to plaintext <strong>inside</strong> <code>ratchetEncrypt</code> when <code>--pad-bucket &lt;64..65536&gt;</code>
+is enabled:</p>
+<div class="wiki-code" id="code-11"><button class="copy" type="button" data-copy-target="code-11">Copy</button><pre><code>kf2pad:1:&lt;8-lowercase-hex-utf8-byte-len&gt;:&lt;plaintext&gt;&lt;&quot;0&quot;...&gt;</code></pre></div>
+<ul>
+<li>Header is exactly 18 ASCII bytes (<code>&quot;kf2pad:1:&quot;</code> + 8 hex digits + <code>&quot;:&quot;</code>).</li>
+<li>Trailing ASCII <code>'0'</code> (<code>0x30</code>) bytes pad total UTF-8 byte length to an exact
+multiple of <code>bucketSize</code>. Unpadding verifies bucket alignment, header syntax,
+length bounds, and all trailing pad bytes (<code>0x30</code>).</li>
+</ul>
+<h3 id="35-reliable-framing--authenticated-rekey-tunnelreliable-framemjs">3.5 Reliable Framing &amp; Authenticated Rekey (<code>tunnel/reliable-frame.mjs</code>)<a class="anchor" href="#35-reliable-framing--authenticated-rekey-tunnelreliable-framemjs" aria-label="Link to this section">#</a></h3>
+<p>Single-line JSON envelopes (<code>v: 1</code>, <code>epoch &gt;= 0</code>), parsed with <code>DEFAULT_MAX_FRAME_BYTES</code>
+checked before <code>JSON.parse</code>:</p>
+<ul>
+<li><strong>Data message (<code>type: &quot;msg&quot;</code>):</strong>
+<div class="wiki-code" id="code-12"><button class="copy" type="button" data-copy-target="code-12">Copy</button><pre><code class="language-json">{ &quot;v&quot;: 1, &quot;type&quot;: &quot;msg&quot;, &quot;epoch&quot;: 0, &quot;seq&quot;: 1, &quot;ack&quot;: 0, &quot;frame&quot;: { &quot;...ratchet wire frame...&quot; } }</code></pre></div></li>
+<li><strong>Acknowledgement (<code>type: &quot;ack&quot;</code>):</strong>
+<div class="wiki-code" id="code-13"><button class="copy" type="button" data-copy-target="code-13">Copy</button><pre><code class="language-json">{ &quot;v&quot;: 1, &quot;type&quot;: &quot;ack&quot;, &quot;epoch&quot;: 0, &quot;ack&quot;: 1 }</code></pre></div></li>
+<li><strong>Authenticated 3-way Rekey (<code>type: &quot;rekey&quot;</code>, <code>epoch &gt;= 1</code>, <code>MAX_EPOCH_JUMP = 1024</code>):</strong>
+Every phase carries <code>identity</code> + <code>sig</code> (<code>ML-DSA-87</code> over
+<code>&quot;keyflower/ratchet/v2/rekey\n&quot; + canonical(body)</code>), pinned to
+<code>expectPeerFingerprint</code> and enforcing no hybrid downgrade:
+<ul>
+<li><code>phase: &quot;request&quot;</code>: <code>{ v: 1, type: &quot;rekey&quot;, phase: &quot;request&quot;, epoch, challenge, hybrid, identity, sig }</code></li>
+<li><code>phase: &quot;offer&quot;</code>: <code>{ v: 1, type: &quot;rekey&quot;, phase: &quot;offer&quot;, epoch, salt, challenge, hybrid, bundle, identity, sig }</code></li>
+<li><code>phase: &quot;confirm&quot;</code>: <code>{ v: 1, type: &quot;rekey&quot;, phase: &quot;confirm&quot;, epoch, salt, challenge, hybrid, identity, sig }</code></li>
+</ul></li>
+</ul>
+<h3 id="36-network-socket-framing-tunnelnet-transportmjs">3.6 Network Socket Framing (<code>tunnel/net-transport.mjs</code>)<a class="anchor" href="#36-network-socket-framing-tunnelnet-transportmjs" aria-label="Link to this section">#</a></h3>
+<p>Over Unix domain sockets (<code>0600</code>), TCP, or optional outer TLS/mTLS:</p>
+<ul>
+<li><strong><code>line</code> framing (default):</strong> UTF-8 JSON frame terminated by <code>\n</code> (<code>0x0a</code>).
+Bytes buffered beyond <code>maxFrameBytes</code> before <code>\n</code> trigger immediate disconnect
+(<code>KF_FRAME_TOO_LARGE</code>).</li>
+<li><strong><code>length</code> framing:</strong> <code>u32be(byteLen) || UTF-8 payload</code>. Frames with
+<code>byteLen === 0</code> or <code>byteLen &gt; maxFrameBytes</code>, or containing embedded <code>\n</code>/<code>\r</code>
+(smuggling guard), trigger immediate disconnect (<code>KF_FRAME_TOO_LARGE</code> /
+<code>KF_FRAME_INVALID</code>).</li>
+<li><strong>Pre-AEAD DoS mitigation:</strong> Any malformed frame or failed AEAD/envelope check
+disconnects the socket immediately and increments a per-peer sliding-window
+invalid-attempt counter (default 3 failures per 60 s window).</li>
+</ul>
+<h3 id="37-l3-living-flower-migration-envelope-migrationmjs">3.7 L3 Living-Flower Migration Envelope (<code>migration.mjs</code>)<a class="anchor" href="#37-l3-living-flower-migration-envelope-migrationmjs" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-14"><button class="copy" type="button" data-copy-target="code-14">Copy</button><pre><code class="language-json">{
+  &quot;v&quot;: 2,
+  &quot;kind&quot;: &quot;migrant&quot;,
+  &quot;msg&quot;: { &quot;...ratchet wire frame whose plaintext is {kind:'migrant', n, why}...&quot; },
+  &quot;sig&quot;: &quot;&lt;ML-DSA-87 sig over 'keyflower/v2/migrant\\n' + canonical(body)&gt;&quot;
+}</code></pre></div>
+<h3 id="38-authenticated-online-ml-kem-1024-handshake-handshakemjs">3.8 Authenticated Online ML-KEM-1024 Handshake (<code>handshake.mjs</code>)<a class="anchor" href="#38-authenticated-online-ml-kem-1024-handshake-handshakemjs" aria-label="Link to this section">#</a></h3>
+<p>Used by online agents (<code>kf pair</code>) so secret <code>0600</code> pollen grains never cross an untrusted network or relay. Pre-<code>JSON.parse</code> ceiling: <code>HANDSHAKE_MAX_BYTES = 64 KiB</code>; suite v2+ only; fail-closed identity pinning (<code>expectPeerFingerprint</code> / <code>expectPeerIdentity</code>) and local CRL (<code>isRevoked</code>) enforcement.</p>
+<ul>
+<li><strong>Phase 1 (<code>hello</code>, Initiator -&gt; Responder):</strong>
+Signed with Initiator ML-DSA-87 over <code>UTF-8(&quot;keyflower/v2/online-hello\n&quot; + canonical(body))</code>:
+<code>{ v: 2, kind: &quot;keyflower/online-handshake/v1&quot;, phase: &quot;hello&quot;, room, nonceA, identity, kemPub, hybrid, [dhPub], sig }</code></li>
+<li><strong>Phase 2 (<code>accept</code>, Responder -&gt; Initiator):</strong>
+Responder encapsulates <code>ss1</code> (<code>kemCt</code>) to <code>hello.kemPub</code>, mints ephemeral <code>kemPub</code> (+ optional <code>dhPub</code>) and signed ratchet <code>prekeyBundle</code>, and signs over <code>UTF-8(&quot;keyflower/v2/online-accept\n&quot; + canonical(body))</code>:
+<code>{ v: 2, kind: &quot;keyflower/online-handshake/v1&quot;, phase: &quot;accept&quot;, room, nonceA, nonceB, identity, kemCt, kemPub, prekeyBundle, hybrid, [dhPub], helloDigest, sig }</code></li>
+<li><strong>Phase 3 (<code>confirm</code>, Initiator -&gt; Responder):</strong>
+Initiator decapsulates <code>ss1</code>, encapsulates <code>ss2</code> (<code>kemCt</code>) to <code>accept.kemPub</code> (+ optional X25519 <code>dhSS</code>), computes <code>transcriptHash = SHA-384(&quot;keyflower/v2/online-handshake/transcript\n&quot; + canonical(...))</code>, derives <code>sharedRoot = HKDF-SHA384(ss1 || ss2 [|| dhSS], transcriptHash, &quot;keyflower/v2/online-handshake/root&quot;, 32)</code> and <code>confirmTag = SHA-384(HKDF-SHA384(ikm, transcriptHash, &quot;keyflower/v2/online-handshake/confirm&quot;, 32) || transcriptHash)</code>, and signs over <code>UTF-8(&quot;keyflower/v2/online-confirm\n&quot; + canonical(body))</code>:
+<code>{ v: 2, kind: &quot;keyflower/online-handshake/v1&quot;, phase: &quot;confirm&quot;, room, nonceA, nonceB, identity, kemCt, acceptDigest, confirmTag, sig }</code></li>
+<li><strong>Opaque deterministic room ID (<code>--room auto</code>):</strong>
+<code>deriveRelayRoom(fpA, fpB, { topic })</code> -&gt; <code>&quot;kf-&quot; + hex(SHA-384(&quot;keyflower/v2/relay-room\n&quot; + canonical({ peers: sorted([fpA, fpB]), topic }))[0..15])</code>.</li>
+</ul>
+<h3 id="39-zero-trust-websocket-rendezvous-relay-tunnelrelay-servermjs-tunnelrelay-transportmjs">3.9 Zero-Trust WebSocket Rendezvous Relay (<code>tunnel/relay-server.mjs</code>, <code>tunnel/relay-transport.mjs</code>)<a class="anchor" href="#39-zero-trust-websocket-rendezvous-relay-tunnelrelay-servermjs-tunnelrelay-transportmjs" aria-label="Link to this section">#</a></h3>
+<ul>
+<li>Standard RFC 6455 WebSocket (<code>RELAY_PROTOCOL = &quot;keyflower-relay/v1&quot;</code>, Upgrade <code>Sec-WebSocket-Accept</code> computed with pure-JS RFC 3174 SHA-1 in <code>tunnel/ws-frame.mjs</code> for zero-dep FIPS compatibility) over <code>ws://</code> or <code>wss://</code> at <code>/room/&lt;roomId&gt;</code> (<code>roomId</code> matching <code>/^[A-Za-z0-9._:-]{1,128}$/</code>), plus <code>GET /healthz</code> and <code>GET /</code> returning non-secret JSON stats (<code>{ ok, protocol, rooms, peers, uptimeSec }</code>).</li>
+<li>Strictly blind ciphertext forwarder: holds zero keys, writes nothing to disk, enforces 2-peer room cap (HTTP <code>409 Conflict</code> on 3rd peer), <code>401 Unauthorized</code> when <code>--auth-token</code> / <code>KEYFLOWER_RELAY_TOKEN</code> Bearer auth fails, <code>413</code> / close <code>1009</code> above <code>maxFrameBytes = 1 MiB</code>, <code>429 Too Many Requests</code> above per-IP connection cap (<code>32</code>) or max rooms (<code>1024</code>), per-connection frame rate limit (<code>120</code> frames/s), and a bounded pending queue (<code>16</code> frames / <code>256 KiB</code>, <code>30 s</code> TTL) for startup join races.</li>
+</ul>
+<hr />
+<h2 id="4-peer-identity--pinning-artifacts-id1id5-identitymjs">4. Peer Identity &amp; Pinning Artifacts (ID1–ID5, <code>identity.mjs</code>)<a class="anchor" href="#4-peer-identity--pinning-artifacts-id1id5-identitymjs" aria-label="Link to this section">#</a></h2>
+<p>Full JSON schemas and validation rules are locked in <code>ID-DESIGN.md §4</code>. Summary:</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Artifact</th><th><code>kind</code></th><th>Domain Prefix</th><th>Ceiling</th><th>File Mode</th></tr></thead>
+<tbody>
+<tr><td>Public identity card (<code>*.id.json</code>)</td><td><code>keyflower/id/v1</code></td><td><code>keyflower/v2/id-card\n</code></td><td>64 KiB</td><td><code>0644</code></td></tr>
+<tr><td>Detached signature (<code>*.kfsig</code>)</td><td><code>keyflower/sig/v1</code></td><td><code>keyflower/v2/id-sign\n</code></td><td>32 KiB</td><td><code>0644</code></td></tr>
+<tr><td>Challenge (<code>*.challenge.json</code>)</td><td><code>keyflower/id-challenge/v1</code></td><td><em>(unsigned, 32 B nonce, TTL 1–300 s)</em></td><td>16 KiB</td><td><code>0644</code> / transient</td></tr>
+<tr><td>Proof (<code>*.proof.json</code>)</td><td><code>keyflower/id-proof/v1</code></td><td><code>keyflower/v2/id-proof\n</code></td><td>32 KiB</td><td><code>0644</code> / transient</td></tr>
+<tr><td>Revocation cert (<code>*.revoke.json</code>)</td><td><code>keyflower/id-revoke/v1</code></td><td><code>keyflower/v2/id-revoke\n</code></td><td>32 KiB</td><td><code>0600</code> (<code>--prepare</code>) / <code>0644</code></td></tr>
+<tr><td>Rotation cert (<code>*.rotate.json</code>)</td><td><code>keyflower/id-rotate/v1</code></td><td><code>keyflower/v2/id-rotate-old\n</code> &amp; <code>id-rotate-new\n</code></td><td>64 KiB</td><td><code>0644</code></td></tr>
+<tr><td>Trust store (<code>trusted.json</code>)</td><td><code>keyflower/trusted-peers/v1</code></td><td><em>(local pinned SPKI + scopes)</em></td><td>2 MiB</td><td><code>0600</code> (atomic)</td></tr>
+<tr><td>Local CRL (<code>revoked.json</code>)</td><td><code>keyflower/revoked-peers/v1</code></td><td><em>(stores self-authenticating <code>id-revoke</code> certs, re-verified on load)</em></td><td>2 MiB</td><td><code>0600</code> (atomic)</td></tr>
+</tbody>
+</table></div>
+<hr />
+<h2 id="5-browser-pollination-transport-frames-sitelib">5. Browser Pollination Transport Frames (<code>site/lib/</code>)<a class="anchor" href="#5-browser-pollination-transport-frames-sitelib" aria-label="Link to this section">#</a></h2>
+<p>Transport skins move opaque gzipped pollen JSON without altering crypto.
+End-to-end authenticity relies on the grain's ML-DSA-87 signature and out-of-band
+SHA-384 fingerprint confirmation.</p>
+<h3 id="51-shared-lt-fountain-droplet-sitelibfountainmjs">5.1 Shared LT Fountain Droplet (<code>site/lib/fountain.mjs</code>)<a class="anchor" href="#51-shared-lt-fountain-droplet-sitelibfountainmjs" aria-label="Link to this section">#</a></h3>
+<p>20-byte little-endian header followed by <code>blockSize</code> XOR-coded symbol bytes:</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Offset</th><th>Type</th><th>Field</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>0</code></td><td><code>u16le</code></td><td><code>MAGIC</code></td><td><code>0x464b</code> (<code>&quot;KF&quot;</code>)</td></tr>
+<tr><td><code>2</code></td><td><code>u8</code></td><td><code>VERSION</code></td><td><code>1</code></td></tr>
+<tr><td><code>3</code></td><td><code>u8</code></td><td><code>flags</code></td><td><code>0</code></td></tr>
+<tr><td><code>4</code></td><td><code>u16le</code></td><td><code>K</code></td><td>Total source block count</td></tr>
+<tr><td><code>6</code></td><td><code>u16le</code></td><td><code>blockSize</code></td><td>Symbol byte length</td></tr>
+<tr><td><code>8</code></td><td><code>u32le</code></td><td><code>len</code></td><td>Original gzipped payload byte length</td></tr>
+<tr><td><code>12</code></td><td><code>u32le</code></td><td><code>crc</code></td><td>IEEE 802.3 CRC-32 of original gzipped payload</td></tr>
+<tr><td><code>16</code></td><td><code>u32le</code></td><td><code>seed</code></td><td><code>mulberry32</code> PRNG seed deriving <code>(degree, blockIndices)</code></td></tr>
+<tr><td><code>20..</code></td><td><code>u8[blockSize]</code></td><td><code>symbol</code></td><td>XOR of selected source blocks</td></tr>
+</tbody>
+</table></div>
+<h3 id="52-transport-skin-wrappers">5.2 Transport Skin Wrappers<a class="anchor" href="#52-transport-skin-wrappers" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>Animated QR (Fountain, default, <code>site/lib/qr-fountain.mjs</code>):</strong>
+ASCII frame <code>KF2F:&lt;base64(droplet)&gt;</code> (<code>blockSize = 580</code> -&gt; 600 B droplet -&gt; ~800 base64 chars).</li>
+<li><strong>Animated QR (Indexed legacy fallback, <code>site/lib/qr-transport.mjs</code>):</strong>
+ASCII frame <code>KF2Q:&lt;seq&gt;:&lt;total&gt;:&lt;base64(chunk)&gt;</code>.</li>
+<li><strong>GGwave Acoustic (<code>site/lib/audio-transport.mjs</code>):</strong>
+Raw binary fountain droplets (<code>blockSize = 120</code> -&gt; 140 B = <code>MAX_PACKET</code>, no ASCII prefix or base64).</li>
+<li><strong>WebRTC LAN (<code>site/lib/webrtc-transport.mjs</code>, <code>site/lib/sdp-qr.mjs</code>):</strong>
+<ul>
+<li>Serverless non-trickle SDP blob: <code>base64(UTF-8(JSON {&quot;t&quot;: &quot;offer&quot;|&quot;answer&quot;, &quot;s&quot;: sdp}))</code> (3.5 s ICE-gathering cap).</li>
+<li>Serverless SDP-over-QR (<code>site/lib/sdp-qr.mjs</code>): single-frame ASCII <code>KF2SDP:&lt;base64(gzip(sdpJson))&gt;</code> when <code>&lt;= 1,400</code> base64 chars (<code>SDP_SINGLE_MAX_B64</code>), falling back automatically to multi-frame <code>KF2F:&lt;base64(droplet)&gt;</code> LT fountain QR when larger.</li>
+<li>Reliable ordered datachannel sequence: text <code>&quot;KFG:&lt;totalGzipBytes&gt;&quot;</code> -&gt; binary chunks (<code>&lt;= 16 KiB</code>) -&gt; text <code>&quot;KFE&quot;</code>.</li>
+</ul></li>
+</ul>
 </div>
-<h2 id="source-material">Source material<a class="anchor" href="#source-material" aria-label="Link to this section">#</a></h2>
-<ul>
-  <li><a href="https://github.com/justin-harvey/KEYflower/blob/main/WIRE-FORMAT.md" rel="noopener"><code>WIRE-FORMAT.md</code></a> on GitHub</li>
-</ul>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
-<ul>
-  <li><a href="../index.html">Landing page</a></li>
-</ul>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/WIRE-FORMAT.md" rel="noopener"><code>WIRE-FORMAT.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="cnsa-fips.html"><span>Previous</span>CNSA 2.0 &amp; FIPS status</a>

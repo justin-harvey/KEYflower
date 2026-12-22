@@ -130,7 +130,7 @@
           "slug": "encrypted-chat",
           "title": "Encrypted chat & the ratchet",
           "summary": "The self-healing post-quantum double ratchet behind encrypted chat, and what it protects after a key leaks.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W1",
           "sources": ["RATCHET-DESIGN.md"],
           "from": [{ "label": "Keys & files page", "href": "../files.html" }]
@@ -166,7 +166,7 @@
           "slug": "identity",
           "title": "Identity",
           "summary": "Identity cards, pins, signatures, proofs, rotation and revocation, without a certificate company.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W1",
           "sources": ["ID-DESIGN.md"],
           "from": [{ "label": "Identity page", "href": "../identity.html" }]
@@ -235,34 +235,34 @@
           "slug": "security-model",
           "title": "Security model & limits",
           "summary": "Every honest boundary from across the site in one place: protocol, endpoints, metadata, relays, identity, files and modules.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W1",
-          "sources": [],
+          "sources": ["wiki/pages/security-model.md"],
           "from": [{ "label": "Every marketing page, \"Honest boundaries\"", "href": "../index.html" }]
         },
         {
           "slug": "cryptography",
           "title": "Cryptography at a glance",
           "summary": "Every algorithm KEYflower uses, what it is used for, and its strength.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W1",
-          "sources": ["CRYPTO-INVENTORY.md"],
+          "sources": ["wiki/pages/cryptography.md", "CRYPTO-INVENTORY.md"],
           "from": [{ "label": "Landing page, spec bar", "href": "../index.html" }]
         },
         {
           "slug": "cnsa-fips",
           "title": "CNSA 2.0 & FIPS status",
           "summary": "Which government algorithm rules KEYflower follows today, and what formal certification still needs.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W1",
-          "sources": [],
+          "sources": ["wiki/pages/cnsa-fips.md"],
           "from": [{ "label": "Landing page", "href": "../index.html" }]
         },
         {
           "slug": "wire-format",
           "title": "Wire format",
           "summary": "The exact bytes of every KEYflower envelope, prefix and signed document.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W1",
           "sources": ["WIRE-FORMAT.md"],
           "from": [{ "label": "Landing page", "href": "../index.html" }]
@@ -271,7 +271,7 @@
           "slug": "audit-pack",
           "title": "Audit pack",
           "summary": "The cryptographic design, test vectors and production gates an auditor needs.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W1",
           "sources": ["CRYPTO.md", "tunnel/PRODUCTION-GATES.md"],
           "from": [{ "label": "Landing page", "href": "../index.html" }]

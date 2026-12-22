@@ -192,9 +192,12 @@ function liveBody(page, manifest, linkMap, root, problems) {
     for (const b of broken) problems.push(`${page.slug}: ${file} links to missing ${b}`);
     return `<div class="wiki-source" data-source="${escapeAttr(file)}">\n${out}\n</div>`;
   }).join("\n");
-  const toc = headings.filter((h) => h.level === 2);
+  // List H2s; a page with fewer than three (typically several sources, whose
+  // H1s became H2s) lists H3s under them too, so long pages still get a map.
+  let toc = headings.filter((h) => h.level === 2);
+  if (toc.length < 3) toc = headings.filter((h) => h.level === 2 || h.level === 3);
   const tocHtml = toc.length >= 3
-    ? `<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>\n${toc.map((h) => `  <li><a href="#${escapeAttr(h.id)}">${escapeHtml(h.text)}</a></li>`).join("\n")}\n</ul></nav>\n`
+    ? `<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>\n${toc.map((h) => `  <li${h.level === 3 ? ' class="sub"' : ""}><a href="#${escapeAttr(h.id)}">${escapeHtml(h.text)}</a></li>`).join("\n")}\n</ul></nav>\n`
     : "";
   const src = page.sources.map((s) => `<a href="${escapeAttr(sourceLink(manifest, s))}" rel="noopener"><code>${escapeHtml(s)}</code></a>`).join(", ");
   return `${tocHtml}${html}\n<p class="wiki-from">Rendered from ${src} on GitHub.</p>`;

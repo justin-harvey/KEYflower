@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="audit-pack" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="audit-pack" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -78,11 +78,11 @@
         <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
         <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="identity.html">Identity</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
@@ -94,11 +94,11 @@
       </ul>
       <p class="wiki-side-title">Security</p>
       <ul>
-        <li><a href="security-model.html">Security model &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="cryptography.html">Cryptography at a glance</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="wire-format.html">Wire format</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="audit-pack.html" aria-current="page">Audit pack</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="security-model.html">Security model &amp; limits</a></li>
+        <li><a href="cryptography.html">Cryptography at a glance</a></li>
+        <li><a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a></li>
+        <li><a href="wire-format.html">Wire format</a></li>
+        <li><a href="audit-pack.html" aria-current="page">Audit pack</a></li>
       </ul>
       <p class="wiki-side-title">Reference</p>
       <ul>
@@ -136,11 +136,11 @@
         <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
         <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="identity.html">Identity</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
@@ -152,11 +152,11 @@
       </ul>
       <p class="wiki-side-title">Security</p>
       <ul>
-        <li><a href="security-model.html">Security model &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="cryptography.html">Cryptography at a glance</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="wire-format.html">Wire format</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="audit-pack.html" aria-current="page">Audit pack</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="security-model.html">Security model &amp; limits</a></li>
+        <li><a href="cryptography.html">Cryptography at a glance</a></li>
+        <li><a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a></li>
+        <li><a href="wire-format.html">Wire format</a></li>
+        <li><a href="audit-pack.html" aria-current="page">Audit pack</a></li>
       </ul>
       <p class="wiki-side-title">Reference</p>
       <ul>
@@ -175,19 +175,784 @@
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#keyflower-cryptographic-design">KEYflower cryptographic design</a></li>
+  <li class="sub"><a href="#1-what-this-is-one-paragraph">1. What this is (one paragraph)</a></li>
+  <li class="sub"><a href="#2-primitives-none-rolled-by-hand">2. Primitives (none rolled by hand)</a></li>
+  <li class="sub"><a href="#3-threat-model">3. Threat model</a></li>
+  <li class="sub"><a href="#4-post-quantum-and-cnsa-20-claims-precise-version">4. Post-quantum and CNSA 2.0 claims (precise version)</a></li>
+  <li class="sub"><a href="#5-the-two-design-lessons-why-the-construction-looks-the-way-it-does">5. The two design lessons (why the construction looks the way it does)</a></li>
+  <li class="sub"><a href="#6-known-answer-test-vectors">6. Known-answer test vectors</a></li>
+  <li class="sub"><a href="#7-crypto-work-status">7. Crypto work: status</a></li>
+  <li class="sub"><a href="#8-signatures-and-identity-suite-v2-ml-dsa-87">8. Signatures and identity (suite v2, ML-DSA-87)</a></li>
+  <li class="sub"><a href="#9-storage-keys-living-flower-milestone-l2">9. Storage keys (living-flower milestone L2)</a></li>
+  <li class="sub"><a href="#10-automatic-migration-living-flower-milestone-l3">10. Automatic migration (living-flower milestone L3)</a></li>
+  <li class="sub"><a href="#11-hardware-binding-living-flower-milestone-l4">11. Hardware binding (living-flower milestone L4)</a></li>
+  <li class="sub"><a href="#12-gardens--multi-operator-mcptunnel-isolation-living-flower-milestones-l6l7">12. Gardens &amp; multi-operator MCP/tunnel isolation (living-flower milestones L6–L7)</a></li>
+  <li class="sub"><a href="#13-quantum-resistant-peer-identity--pinning-id1id5-shipped">13. Quantum-resistant peer identity &amp; pinning (ID1–ID5 shipped)</a></li>
+  <li class="sub"><a href="#14-online-agent-handshake--zero-trust-relay-handshakemjs-tunnelrelay-mjs">14. Online Agent Handshake &amp; Zero-Trust Relay (handshake.mjs, tunnel/relay-*.mjs)</a></li>
+  <li><a href="#keyflower-tunnel-pre-production-external-gates">KEYflower Tunnel: Pre-Production External Gates</a></li>
+  <li class="sub"><a href="#gate-summary">Gate Summary</a></li>
+  <li class="sub"><a href="#gate-1-independent-cryptographic-audit">Gate 1: Independent Cryptographic Audit</a></li>
+  <li class="sub"><a href="#gate-2-real-fips-140-3-openssl-provider-validation">Gate 2: Real FIPS 140-3 OpenSSL Provider Validation</a></li>
+  <li class="sub"><a href="#gate-3-operational-review-of-at-rest-key--wrapping-key-hygiene">Gate 3: Operational Review of At-Rest Key &amp; Wrapping-Key Hygiene</a></li>
+  <li class="sub"><a href="#gate-4-signed-release-publication">Gate 4: Signed Release Publication</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="CRYPTO.md">
+<h2 id="keyflower-cryptographic-design">KEYflower cryptographic design<a class="anchor" href="#keyflower-cryptographic-design" aria-label="Link to this section">#</a></h2>
+<p>Threat model, security claims, and known-answer test vectors for KEYflower
+(<code>keyflower.mjs</code>, <code>ratchet.mjs</code>, <code>handshake.mjs</code>, <code>identity.mjs</code>, <code>storage.mjs</code>,
+<code>living.mjs</code>, <code>migration.mjs</code>, <code>garden.mjs</code>, <code>src/hwkey.mjs</code>, and <code>tunnel/*</code>).
+Every claim in this document is scoped to what the code actually does: what it
+protects against, what it explicitly does <strong>not</strong>, and how to reproduce the exact
+byte outputs.</p>
+<p>KEYflower has two <strong>suites</strong>, defined in <code>src/suite.mjs</code> (the only file that names
+an algorithm):</p>
+<ul>
+<li><strong>v2, CNSA 2.0</strong> (default for new flowers since the <code>cnsa2</code> branch): domain
+<code>keyflower/v2</code>, SHA-384, HKDF-SHA384, PBKDF2-HMAC-SHA384, AES-256-GCM,
+ML-KEM-1024, ML-DSA-87.</li>
+<li><strong>v1, legacy</strong>: domain <code>keyflower/v1</code>, SHA-256, HKDF-SHA256, scrypt,
+AES-256-GCM, ML-KEM-768. Kept readable so existing flowers and files keep
+working; <code>kf migrate</code> / <code>kf reseal</code> move them to v2.</li>
+</ul>
+<p>Changing a domain, the genome layout, or <code>serializeGenome</code>'s output
+<strong>invalidates the vectors below</strong>. Both suites' vectors are enforced by
+<code>test/kat.mjs</code> on every <code>npm test</code>.</p>
+<hr />
+<h3 id="1-what-this-is-one-paragraph">1. What this is (one paragraph)<a class="anchor" href="#1-what-this-is-one-paragraph" aria-label="Link to this section">#</a></h3>
+<p>A local-first keystore and ratchet session layer that wraps key-state lifecycle
+in an artificial-life metaphor (&quot;flowers&quot; you plant, grow, and pollinate) while
+keeping all cryptography inside vetted primitives. You <strong>plant</strong> a flower,
+<strong>grow</strong> it over time, and derive per-message keys from its current state; two
+flowers can <strong>pollinate</strong> out-of-band to establish a shared root. The genome
+acts only as a deterministic state container and mixer; all cryptographic
+confidentiality, integrity, key derivation, key establishment, and signatures
+come from standard primitives (HKDF, AES-256-GCM, PBKDF2 / scrypt, ML-KEM, and
+ML-DSA), with no custom cipher or KDF. The specific algorithms are chosen by the
+flower's suite (§2): v2 (default, CNSA 2.0) or v1 (legacy).</p>
+<hr />
+<h3 id="2-primitives-none-rolled-by-hand">2. Primitives (none rolled by hand)<a class="anchor" href="#2-primitives-none-rolled-by-hand" aria-label="Link to this section">#</a></h3>
+<div class="wiki-table"><table>
+<thead><tr><th>Purpose</th><th>v2 (CNSA 2.0)</th><th>v1 (legacy)</th><th>Where</th></tr></thead>
+<tbody>
+<tr><td>Key derivation / expansion</td><td>HKDF-SHA384</td><td>HKDF-SHA256</td><td><code>kdf</code>, <code>kdfStream</code>, ratchet <code>hkdf</code></td></tr>
+<tr><td>Authenticated encryption</td><td>AES-256-GCM (128-bit tag)</td><td>same</td><td><code>encrypt</code>/<code>decrypt</code>, <code>backup</code>/<code>restore</code>, CLI files, ratchet</td></tr>
+<tr><td>Genome fingerprint / mixer</td><td>SHA-384</td><td>SHA-256</td><td><code>genomeDigest</code>, <code>pollinate</code>, <code>gardenTap</code></td></tr>
+<tr><td>Passphrase stretch (pressing)</td><td>PBKDF2-HMAC-SHA384, 600,000 iterations (NIST SP 800-132), 32-byte salt</td><td>scrypt <code>N=2^15, r=8, p=1</code></td><td><code>backup</code>/<code>restore</code></td></tr>
+<tr><td>Key establishment (online AKE &amp; ratchet)</td><td>ML-KEM-1024 (FIPS 203, Category 5)</td><td>ML-KEM-768</td><td><code>handshake.mjs</code>, <code>ratchet.mjs</code></td></tr>
+<tr><td>Signatures (identity, pollen, prekeys, ID1–ID5, online AKE, releases)</td><td>ML-DSA-87 (FIPS 204)</td><td>none</td><td>see §8, §13, §14</td></tr>
+<tr><td>Entropy source</td><td><code>crypto.randomBytes</code> (CSPRNG)</td><td>same</td><td><code>plant</code>, <code>grow</code>, <code>encrypt</code></td></tr>
+</tbody>
+</table></div>
+<p>Keys are 256-bit; AES-GCM nonces are 96-bit (12 bytes); the GCM tag is 128-bit.
+HKDF output length does not depend on the hash: message keys stay 32 bytes.</p>
+<p><strong>At-rest formats carry their suite.</strong> v2 pressed flowers start <code>kf2:</code> and bind a
+header (suite + PBKDF2 parameters) as AES-GCM AAD, so the work factor can be
+raised later and cannot be quietly lowered. v2 sealed files use version byte 2
+(<code>KFLW\x02</code>) and authenticate their whole header. v2 pollen and ratchet headers
+carry <code>v: 2</code>. Mixing suites (v1 pollen into a v2 flower, a v1 ratchet message
+into a v2 session, an ML-KEM-768 key handed to a v2 session) is refused.</p>
+<hr />
+<h3 id="3-threat-model">3. Threat model<a class="anchor" href="#3-threat-model" aria-label="Link to this section">#</a></h3>
+<h4 id="31-assets">3.1 Assets<a class="anchor" href="#31-assets" aria-label="Link to this section">#</a></h4>
+<ul>
+<li><strong>Root key</strong> (<code>flower.rootKey</code>): the current ratchet secret. Compromise =
+ability to derive all future message keys until the next ratchet step the
+attacker does not observe.</li>
+<li><strong>Message keys</strong>: per-message, derived from root + nonce. Compromise affects
+one message.</li>
+<li><strong>Plaintext</strong>: what the owner actually cares about.</li>
+</ul>
+<h4 id="32-this-is-a-keyfile-not-a-hardware-puf">3.2 This is a KEYFILE, not a hardware PUF<a class="anchor" href="#32-this-is-a-keyfile-not-a-hardware-puf" aria-label="Link to this section">#</a></h4>
+<p>The flower is a <strong>file</strong>. It can be copied. The &quot;PUF&quot; framing is about <em>how the
+key is grown</em> (an evolving, entropy-fed genome), <strong>not</strong> an un-clonable physical
+token. Anyone who exfiltrates the live flower state holds the root key. Protect
+the flower (and especially any pressed-flower backup blob) like a private key.</p>
+<h4 id="33-adversaries-we-defend-against">3.3 Adversaries we defend against<a class="anchor" href="#33-adversaries-we-defend-against" aria-label="Link to this section">#</a></h4>
+<ul>
+<li><strong>Passive wiretap.</strong> Sees ciphertext + nonce + tag. Gains nothing: AES-256-GCM
+confidentiality, and message keys are HKDF outputs, indistinguishable from
+random (see §5, Lesson 2).</li>
+<li><strong>Active tamper / forgery.</strong> Any bit flip in ciphertext, nonce, or tag fails
+the GCM MAC → <code>decrypt</code> <strong>throws</strong>, never returns wrong plaintext.</li>
+<li><strong>Seed-replay attacker.</strong> Knows the (non-secret) genome seed and can replay the
+flower's entire growth trajectory byte-for-byte. Still cannot decrypt, because
+the secret is the <strong>entropy taps</strong> folded into the root, not the dynamics (see
+§5, Lesson 1; demo #4; vector §6.2).</li>
+<li><strong>Eavesdropper on a pollination.</strong> Someone who never physically held pollen
+cannot compute the shared root (the two pollen grains are exchanged
+out-of-band).</li>
+<li><strong>Quantum adversary.</strong> See §4.</li>
+</ul>
+<h4 id="34-adversaries--failures-we-do-not-defend-against-honest-limits">3.4 Adversaries / failures we do NOT defend against (honest limits)<a class="anchor" href="#34-adversaries--failures-we-do-not-defend-against-honest-limits" aria-label="Link to this section">#</a></h4>
+<ul>
+<li><strong>Live-flower exfiltration.</strong> If the attacker steals <code>flower.rootKey</code> at time
+<em>t</em>, they can read every message from <em>t</em> forward until fresh, unobserved key
+material is folded in. The base single-flower <code>grow</code> ratchet is forward-secret
+but <strong>not self-healing</strong> on its own. For a two-party session, the optional
+<strong>KEM double ratchet</strong> (<code>ratchet.mjs</code>) adds post-compromise security: one clean
+round-trip after a full state theft locks the attacker back out (demo #4 there).
+PCS is not instant: it takes a direction change whose ML-KEM private key the
+attacker never held, and an attacker who re-steals state every round never lets
+it heal (standard double-ratchet limit). See §7 and RATCHET-DESIGN.md.</li>
+<li><strong>Pressed-flower holder + passphrase.</strong> <code>backup</code> escrows the <strong>live root key</strong>.
+A holder of the blob who also has (or brute-forces) the passphrase can decrypt
+everything from the pressing point forward. This deliberately trades a slice of
+forward secrecy for recoverability. The passphrase KDF slows brute-force but
+does not eliminate it for weak passphrases. <strong>v2 trade-off, stated plainly:</strong>
+PBKDF2-HMAC-SHA384 is NIST-approved (SP 800-132) but not memory-hard, so a
+GPU attacker gets more guesses per dollar than against v1's scrypt. 600,000
+iterations (~0.3 s per unlock) offsets part of that; a long passphrase does
+the rest.</li>
+<li><strong>Nonce reuse.</strong> AES-GCM is catastrophically broken if the same (key, nonce)
+pair encrypts two different plaintexts. <code>encrypt</code> defaults the nonce to fresh
+CSPRNG randomness per call; <strong>if a caller supplies nonces manually they must
+never repeat under the same root key.</strong> The CLI/library must preserve this.</li>
+<li><strong>Endpoint / malware, side channels, RAM scraping, rubber-hose.</strong> Out of scope.</li>
+<li><strong>Metadata.</strong> Raw file/message ciphertext length reflects plaintext length;
+for <code>kf tunnel</code> and <code>kf mcp</code>, optional fixed-bucket inner padding
+(<code>--pad-bucket &lt;64..65536&gt;</code>, <code>tunnel/padding.mjs</code>) quantizes plaintext lengths
+to bucket multiples, while headers, packet counts, and timing remain visible.</li>
+</ul>
+<hr />
+<h3 id="4-post-quantum-and-cnsa-20-claims-precise-version">4. Post-quantum and CNSA 2.0 claims (precise version)<a class="anchor" href="#4-post-quantum-and-cnsa-20-claims-precise-version" aria-label="Link to this section">#</a></h3>
+<p>KEYflower's post-quantum posture rests on three pillars, not on any &quot;physical&quot;
+property of the file:</p>
+<ul>
+<li><strong>256-bit symmetric keys (~128-bit PQ margin).</strong> Root keys, message keys, and
+AEAD keys are 256-bit secrets derived via HKDF and protected with AES-256-GCM.
+Grover's algorithm offers only a quadratic speedup on symmetric search, halving
+effective strength from 256 bits to ~128 bits, the standard PQ-safe margin.</li>
+<li><strong>Out-of-band initial key agreement.</strong> <code>pollinate</code> combines out-of-band pollen
+grains with no interactive Diffie-Hellman key exchange, leaving no DH transcript
+on the wire for harvest-now-decrypt-later capture.</li>
+<li><strong>Post-quantum asymmetric primitives by default.</strong> Where public-key operations
+are used, ML-KEM for self-healing root ratchet steps (<code>ratchet.mjs</code>) and
+ML-DSA for signing pollen, prekey bundles, and releases in suite v2, they use
+standardized post-quantum lattice algorithms (FIPS 203 ML-KEM-1024 and FIPS 204
+ML-DSA-87; native in Node 24 / OpenSSL 3.5), not RSA or classical ECC/DH.</li>
+</ul>
+<p><strong>Optional X25519 + ML-KEM hybrid (<code>kf chat start --hybrid</code>).</strong> Hybrid mode
+concatenates the X25519 shared secret with the ML-KEM shared secret into the root
+HKDF (<code>ikm = kem_ss || dh_ss</code>), never XORing them. Because the ML-KEM leg remains
+intact on its own, a quantum break of X25519 alone does not compromise the root:
+security is at least as strong as the stronger individual leg (the PQ claim holds
+via the ML-KEM leg; classical defense-in-depth holds against a lattice break).
+What <em>would</em> void the PQ claim is a scheme whose root secrecy <em>depends</em> on a
+classical step (DH-only, or XOR-combining such that the DH leg can be cancelled);
+KEYflower does neither. The only public-key primitives are ML-KEM, ML-DSA (both
+post-quantum) and, when hybrid is on, X25519 as a strictly-additive second lock.
+Because X25519 is not in CNSA 2.0, hybrid mode is opt-in and off by default.
+See §7 and RATCHET-DESIGN.md.</p>
+<p><strong>CNSA 2.0.</strong> Following NSA's December 2, 2026 post-quantum transition advisory,
+suite v2 uses only CNSA 2.0 algorithms (AES-256, SHA-384, ML-KEM-1024, ML-DSA-87,
+plus NIST-approved PBKDF2-HMAC-SHA384 for passphrases, which is outside CNSA's
+scope). That is an <em>algorithm</em> alignment claim, not a compliance or certification
+claim: full CNSA 2.0 compliance also requires a FIPS 140-3 validated cryptographic
+module and independent review, neither of which is complete yet (see
+CRYPTO-INVENTORY.md and §7).</p>
+<hr />
+<h3 id="5-the-two-design-lessons-why-the-construction-looks-the-way-it-does">5. The two design lessons (why the construction looks the way it does)<a class="anchor" href="#5-the-two-design-lessons-why-the-construction-looks-the-way-it-does" aria-label="Link to this section">#</a></h3>
+<p><strong>Lesson 1: dynamics are a mixer, not a secret (0 bits of key).</strong> Mutation rate,
+growth speed, and the whole chaotic trajectory are a <em>deterministic function of
+the seed</em>. An attacker who knows the seed reproduces them exactly. Therefore the
+genome digest is only folded in as HKDF <em>salt/mixing material</em>; the actual secret
+is the <strong>entropy taps</strong> (<code>entropy</code> at planting, <code>taps</code>/<code>randomBytes</code> and pollen
+on each <code>grow</code>). Demo #4 and vector §6.2 prove a seed-replay attacker regrows the
+genome identically and still cannot decrypt.</p>
+<p><strong>Lesson 2: never slice the raw weights.</strong> The genome is structured and
+compressible, so raw weight slices <strong>leak each other</strong> (measured: 7.36 bits/byte,
+next-byte guessable ~18× above chance). We never key off raw weights; we key off
+an <strong>HKDF expansion</strong> (8.00 bits/byte, next-byte at chance). Demo #5 shows the
+gap numerically.</p>
+<hr />
+<h3 id="6-known-answer-test-vectors">6. Known-answer test vectors<a class="anchor" href="#6-known-answer-test-vectors" aria-label="Link to this section">#</a></h3>
+<p>All values are hex. §6.1–6.5 are the original <strong>suite v1</strong> vectors (unchanged);
+§6.7 gives the same five for <strong>suite v2</strong>. <code>test/kat.mjs</code> recomputes all of them
+on every <code>npm test</code>. Reproduce by hand with §6.6 (pass <code>suite: 1</code> or <code>suite: 2</code>
+to <code>plant</code>).</p>
+<h4 id="61-hkdf-primitive">6.1 HKDF primitive<a class="anchor" href="#61-hkdf-primitive" aria-label="Link to this section">#</a></h4>
+<div class="wiki-code" id="code-1"><button class="copy" type="button" data-copy-target="code-1">Copy</button><pre><code>ikm  = 01 repeated 32 bytes
+salt = 02 repeated 32 bytes
+info = &quot;keyflower/v1/root&quot;
+len  = 32
+=&gt; c09adba326f6fe702d918630aaa7cb5cc8fac2147f6c8d9d08e2459e9d8cdd2c</code></pre></div>
+<h4 id="62-root-key-planting-determinism--lesson-1">6.2 Root key (planting): determinism + Lesson 1<a class="anchor" href="#62-root-key-planting-determinism--lesson-1" aria-label="Link to this section">#</a></h4>
+<div class="wiki-code" id="code-2"><button class="copy" type="button" data-copy-target="code-2">Copy</button><pre><code>seed    = 0x1234
+entropy = 42 repeated 32 bytes
+=&gt; rootKey(gen0) = 70fb2b4e707d81ec42deea4788e75277f643a8f881b60f83846c880e3b09784b</code></pre></div>
+<p>Same seed with a <em>different</em> entropy produces the same genome but a different
+root key; that is Lesson 1 in one vector.</p>
+<h4 id="63-growth-ratchet-3-explicit-generations">6.3 Growth ratchet (3 explicit generations)<a class="anchor" href="#63-growth-ratchet-3-explicit-generations" aria-label="Link to this section">#</a></h4>
+<div class="wiki-code" id="code-3"><button class="copy" type="button" data-copy-target="code-3">Copy</button><pre><code>start   = the gen0 flower from §6.2
+taps    = [ AA*16, BB*16, CC*16 ]   (one 16-byte tap per generation)
+=&gt; rootKey(gen3) = 4eae504d7a1296022180de0bff14c96945c3e7da6114940c096873f67cb2541b</code></pre></div>
+<h4 id="64-message-key--aes-256-gcm-encryption">6.4 Message key + AES-256-GCM encryption<a class="anchor" href="#64-message-key--aes-256-gcm-encryption" aria-label="Link to this section">#</a></h4>
+<div class="wiki-code" id="code-4"><button class="copy" type="button" data-copy-target="code-4">Copy</button><pre><code>flower     = the gen3 flower from §6.3
+nonce      = 07 repeated 12 bytes
+messageKey = 0aab32b81a059cb49dd15042bad507d9d8ad7bd6651fe444b123b52ddb7ac2d7
+
+plaintext  = &quot;attack at dawn&quot;  (14 bytes, UTF-8)
+ciphertext = 70bc5e8fecc5aed1b76f05d17e83
+tag        = 3373664e5d5fd5091f2e4ec7f89185a6</code></pre></div>
+<p>Flipping any bit of ciphertext/nonce/tag makes <code>decrypt</code> throw.</p>
+<h4 id="65-pollination-out-of-band-shared-root">6.5 Pollination (out-of-band shared root)<a class="anchor" href="#65-pollination-out-of-band-shared-root" aria-label="Link to this section">#</a></h4>
+<div class="wiki-code" id="code-5"><button class="copy" type="button" data-copy-target="code-5">Copy</button><pre><code>Alice: seed=0x1, entropy=11*32
+Bob:   seed=0x2, entropy=22*32
+pollinate(Alice, alicePollen, bobPollen) == pollinate(Bob, bobPollen, alicePollen)
+=&gt; shared rootKey = 71b10ed561ee034ae895f734b38a1c469ea388f75934a36e5bc9f02d28471eea</code></pre></div>
+<h4 id="66-reproduce">6.6 Reproduce<a class="anchor" href="#66-reproduce" aria-label="Link to this section">#</a></h4>
+<div class="wiki-code" id="code-6"><button class="copy" type="button" data-copy-target="code-6">Copy</button><pre><code class="language-js">// node --input-type=module, run from the repo root
+import { plant, grow, messageKey, encrypt, decrypt,
+         pollinate, pollen } from &quot;./keyflower.mjs&quot;;
+const hex = b =&gt; Buffer.from(b).toString(&quot;hex&quot;);
+
+const suite = 1; // or 2 for §6.7
+const f = plant({ label:&quot;kat&quot;, seed:0x1234, entropy:Buffer.alloc(32,0x42), suite });
+console.log(&quot;gen0&quot;, hex(f.rootKey));                          // 6.2
+grow(f, [Buffer.alloc(16,0xAA),Buffer.alloc(16,0xBB),Buffer.alloc(16,0xCC)], 3);
+console.log(&quot;gen3&quot;, hex(f.rootKey));                          // 6.3
+const nonce = Buffer.alloc(12,0x07);
+console.log(&quot;mk  &quot;, hex(messageKey(f, nonce)));               // 6.4
+const env = encrypt(f, &quot;attack at dawn&quot;, nonce);
+console.log(&quot;ct  &quot;, hex(env.ciphertext), &quot;tag&quot;, hex(env.tag)); // 6.4</code></pre></div>
+<p>Or simply <code>node test/kat.mjs --print</code>. Also: <code>node keyflower.mjs</code> runs the
+8-section self-test (round-trip, tamper rejection, forward secrecy, seed-replay
+resistance, slice-leakage, pollination, garden-grown ratchet, pressing/reviving).</p>
+<h4 id="67-suite-v2-cnsa-20-vectors">6.7 Suite v2 (CNSA 2.0) vectors<a class="anchor" href="#67-suite-v2-cnsa-20-vectors" aria-label="Link to this section">#</a></h4>
+<p>Same inputs as §6.1–6.5, with <code>suite: 2</code> (HKDF info for 6.1 is
+<code>&quot;keyflower/v2/root&quot;</code>, hash SHA-384). v2 pollen also carries a random ML-DSA-87
+identity and a randomized signature, so 6.5 pins the root derivation itself:
+<code>deriveSharedRoot(2, { v: 2, genome: A }, { v: 2, genome: B })</code>.</p>
+<div class="wiki-code" id="code-7"><button class="copy" type="button" data-copy-target="code-7">Copy</button><pre><code>6.1 hkdf       = 74625b94f17b32dd8820b3637b600317fa1edd664c8b391ae01254ad8c68bfb2
+6.2 gen0       = 26af4fefa31bc9ac66e336fa6ed57324afcea254c95045c1936470e33326102a
+6.3 gen3       = 34fc3a6d37f12f220d11689c9fce462feaddf1b30fe21aeb8c8b20cd6bb090cd
+6.4 messageKey = dfb29b210618a8b73d8ac85806993f834a4f5cfbe636499bf8ea8cdfb0efae90
+    ciphertext = b54ba786853e9e9967aaf4c9692d
+    tag        = 50f3ff19b19ecfcba7c39391dcdc42bb
+6.5 shared     = 7a1688902d05816631c93b8877abe5fdd863881e509618db14f4b3ac2bb6c525</code></pre></div>
+<p>6.1 was cross-checked against an independent HKDF-SHA384 (Python <code>hmac</code> +
+<code>hashlib</code>), not only against this code.</p>
+<hr />
+<h3 id="7-crypto-work-status">7. Crypto work: status<a class="anchor" href="#7-crypto-work-status" aria-label="Link to this section">#</a></h3>
+<p><strong>Done:</strong></p>
+<ol>
+<li><p><strong>CLI</strong> (<code>cli.mjs</code>): file encrypt/decrypt, <code>pollinate</code>, press/revive,
+<code>kf pair</code>, <code>kf relay</code>, <code>kf id</code>, <code>kf live</code>, <code>kf garden</code>, <code>kf tunnel</code>, <code>kf mcp</code>.
+The at-rest decision was resolved in favor of a <strong>passphrase-wrapped file</strong>
+(<code>PBKDF2-HMAC-SHA384</code> + <code>AES-256-GCM</code> in suite v2, legacy <code>scrypt</code> in v1,
+plus optional L4 Linux TPM 2.0 KEK wrapping, written atomically mode <code>0600</code>);
+no plaintext key on disk.</p></li>
+<li><p><strong>KEM double ratchet (self-healing)</strong> (<code>ratchet.mjs</code>): a post-quantum analog
+of the Signal Double Ratchet: a per-message symmetric chain (forward secrecy)
+plus a <strong>ML-KEM root ratchet on each direction change</strong> (ML-KEM-1024 in v2,
+ML-KEM-768 in v1), giving post-compromise security. Satisfies the §4 posture
+(post-quantum KEM, no interactive DH). Full design and honest
+caveats in <strong>RATCHET-DESIGN.md</strong>; <code>node ratchet.mjs</code> runs its self-test
+(multi-turn conversation, forward secrecy, self-healing after a full state
+compromise, header/ciphertext tamper rejection, out-of-order delivery).
+<strong>Not audited</strong>; it implements a known pattern, it is not a reviewed protocol.</p></li>
+<li><p><strong>CNSA 2.0 suite (v2)</strong> (branch <code>cnsa2</code>, 2026-12-03): in response to NSA's
+Dec 2, 2026 post-quantum guidance. Versioned suites in <code>src/suite.mjs</code> (the
+only file that names an algorithm); SHA-384 / HKDF-SHA384; PBKDF2-HMAC-SHA384
+for passphrases; ML-KEM-1024 ratchet; ML-DSA-87 identity signing pollen,
+prekeys and releases; <code>kf migrate</code> / <code>kf reseal</code>; v1 vectors and data still
+work. In FIPS mode (or with <code>KEYFLOWER_REQUIRE_CNSA2=1</code>) v1 is refused
+entirely (&quot;CNSA-only mode&quot;, tested by <code>npm run test:cnsa-only</code>). A real FIPS
+run is still pending: the stock Node 24 build has no FIPS provider (see
+CRYPTO-INVENTORY.md, which also lists the AES-GCM IV question to check).</p></li>
+</ol>
+<p><strong>Remaining follow-ups:</strong> a FIPS 140-3 validated OpenSSL provider deployment
+(the code is ready; the module is not ours to validate); third-party review of
+the v2 protocol, ratchet, and tunnel framing before any non-toy use; and
+publishing signed release artifacts alongside tagged releases (the ML-DSA-87
+project key is generated, <code>keys/release.pub</code> is committed, and <code>v0.1.0</code>,
+<code>v0.2.0</code>, and <code>v0.3.1</code> are signed and verified via <code>npm run release:sign</code> /
+<code>npm run release:verify</code>, with <code>keyflower@0.3.1</code> published to public npm).
+The X25519 + ML-KEM hybrid is <strong>implemented as an opt-in</strong>
+(<code>kf chat start --hybrid</code>), not the default: it is a strictly-additive
+classical leg concatenated into the root HKDF (see §4). It is off by default
+precisely because X25519 is not a CNSA 2.0 algorithm, so a pure CNSA 2.0
+deployment leaves it off; a deployment that wants belt-and-suspenders
+defense-in-depth during the transition turns it on.</p>
+<p>Previously deferred items that have since shipped: browser pollination
+transports over a shared LT fountain core (<code>site/pollinate.html</code>: animated QR,
+serverless WebRTC LAN, GGwave acoustic; plus <code>kf pollen --prekey</code>), per-chain
+skipped-key cache pruning (<code>MAX_SKIP_CHAINS = 4</code>, with zeroing on eviction) and
+reliable tunnel duplicate suppression + authenticated <code>rekey</code> past <code>MAX_SKIP</code>
+(<code>tunnel/reliable-frame.mjs</code>), and genome-driven deterministic rendering /
+cryptoperiod wilting (<code>viewTag()</code> domain-separated public tag, <code>phenotype.mjs</code>,
+<code>garden-view.mjs</code>, <code>site/bouquet.html</code>, <code>site/garden.html</code>; strictly public
+inputs, zero secret bits exposed).</p>
+<hr />
+<h3 id="8-signatures-and-identity-suite-v2-ml-dsa-87">8. Signatures and identity (suite v2, ML-DSA-87)<a class="anchor" href="#8-signatures-and-identity-suite-v2-ml-dsa-87" aria-label="Link to this section">#</a></h3>
+<p><strong>What is signed.</strong> Each v2 flower has an ML-DSA-87 identity keypair (FIPS 204,
+the CNSA 2.0 signature algorithm), stored inside the passphrase-wrapped flower
+file. It signs:</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Object</th><th>Signed bytes</th><th>Checked by</th></tr></thead>
+<tbody>
+<tr><td>Pollen</td><td><code>keyflower/v2/pollen\n</code> + canonical JSON of <code>{ v, genome, identity, [prekey] }</code></td><td><code>pollinate</code> (both grains, always)</td></tr>
+<tr><td>Ratchet prekey bundle</td><td><code>keyflower/ratchet/v2/prekey\n</code> + canonical JSON of <code>{ v, prekey, identity }</code></td><td><code>initInitiator</code> (v2 refuses an unsigned or invalid bundle)</td></tr>
+<tr><td>Release artifacts</td><td><code>keyflower/v2/release\n</code> + SHA-384 hex of the file</td><td><code>scripts/release.mjs verify</code></td></tr>
+</tbody>
+</table></div>
+<p><em>(For the complete 14-context ML-DSA-87 domain registry (including L3 migrants §10, M3 rekeys, ID1–ID5 §13, and online handshake phases §14), see §13 below and <code>CRYPTO-INVENTORY.md</code> §3.1.)</em></p>
+<p><strong>What a signature proves, and what it doesn't.</strong> A valid signature proves the
+pollen or prekey wasn't altered after its owner signed it. It does <em>not</em> prove
+who the owner is: anyone can sign their own substitute pollen. Authenticity
+comes from comparing the 32-hex-digit <strong>identity fingerprint</strong> (SHA-384 of the
+public key, shown by <code>kf info</code> and <code>kf pollen</code>) out-of-band, or enforcing it
+with <code>kf pollinate --expect &quot;&lt;fingerprint&gt;&quot;</code> / <code>initInitiator(..., { peerIdentity })</code>.</p>
+<p><strong>Design decisions.</strong></p>
+<ul>
+<li>The shared root hashes the pollen <em>body</em> (not the signature), because ML-DSA
+signatures are randomized; re-exporting pollen changes the signature, not the
+root. The identity key is in the body, so both sides must agree on both
+identities to derive the same root.</li>
+<li>Only the prekey bundle is signed, not every ratchet turn. Per-turn ML-DSA-87
+would add 4,627 bytes to each direction change; the KEM step is already bound
+to the signed prekey and the shared root.</li>
+<li>The identity key does not feed the root key. The secret is still the entropy
+taps (§5, Lesson 1).</li>
+<li>Pollen is still a shared <strong>secret</strong> (whoever holds both grains can derive the
+root). Signing doesn't change that: hand it over out-of-band only. <code>kf pollen
+-o</code> now writes it mode 0600.</li>
+</ul>
+<p><strong>Release key.</strong> <code>npm run release:keygen -- --key &lt;path outside the repo&gt;</code> makes
+the project key; commit only <code>keys/release.pub</code>. The private key is written mode
+0600 and should live offline or in an HSM. The project key has been generated
+(fingerprint <code>680a 0f7f 69bb 4eed e915 0897 aa83 d085</code>); its public half is
+committed at <code>keys/release.pub</code> and the private half is kept offline outside the
+repository. Sign a release with <code>npm run release:sign -- &lt;artifact&gt; --key &lt;path&gt;</code>
+and verify with <code>npm run release:verify -- &lt;artifact&gt;</code>.</p>
+<hr />
+<h3 id="9-storage-keys-living-flower-milestone-l2">9. Storage keys (living-flower milestone L2)<a class="anchor" href="#9-storage-keys-living-flower-milestone-l2" aria-label="Link to this section">#</a></h3>
+<p><strong>Why.</strong> A root that ratchets forward can't protect long-lived stored files:
+every <code>grow</code> (and every tick of a living flower) locked out files sealed before
+it. Default suite v2 files now sit under a separate, stable <strong>storage key</strong>;
+the ratcheting root keeps its job for sessions, identity, epoch keys, and
+explicit <code>--epoch</code> root-sealed files.</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Piece</th><th>Construction</th></tr></thead>
+<tbody>
+<tr><td>Storage key</td><td>256-bit random, with an 8-byte id and creation time, in a keyring inside the passphrase-wrapped flower (<code>storage.mjs</code>)</td></tr>
+<tr><td>Per-file key</td><td>HKDF-SHA384(storage key, salt = 32 random bytes, info = <code>keyflower/v2/storage/file/&lt;id&gt;</code>); one AES-GCM key per file, so the random-nonce limit of a long-lived GCM key never applies</td></tr>
+<tr><td>File format</td><td><code>KFLW</code> version 2, header <code>{ suite, keyId, label, generation }</code>; body <code>fileSalt(32) ‖ nonce(12) ‖ tag(16) ‖ ct</code>; everything before the body is AAD</td></tr>
+<tr><td>Rotation</td><td><code>kf storage rotate</code> makes a new current key; the old one is retired but kept, so its files open until <code>kf reseal</code> moves them; <code>kf storage prune --force</code> then deletes it</td></tr>
+<tr><td>Cryptoperiod</td><td>Default 365 days (NIST SP 800-57's term); <code>kf info</code> reports age and flags an expired key</td></tr>
+<tr><td>Pollination</td><td>Both flowers derive the same storage key and id from the shared root (<code>storage/pair/id</code>, <code>storage/pair/key</code>), so files either seals open on both, even after either grows</td></tr>
+<tr><td>Epoch-bound files</td><td><code>kf encrypt --epoch</code> seals under the ratcheting root (version 2 header without <code>keyId</code>, authenticated AAD) so <code>kf grow</code> permanently locks out disposable task/tenant artifacts</td></tr>
+</tbody>
+</table></div>
+<p><strong>Trade-off, stated plainly.</strong> Storage-keyed files lose forward secrecy against
+someone who steals the flower file <em>and</em> its passphrase: the keyring is in
+there. That is the price of not losing your own data. Sessions and <code>--epoch</code>
+artifacts keep forward secrecy through the ratcheting/living root. Milestone L4
+(§11) adds optional device hardware binding so a copied flower file plus
+passphrase cannot be opened on another machine.</p>
+<p>Root-sealed files (v1, pre-L2 v2, and <code>--epoch</code> v2 with no <code>keyId</code>) open until
+the flower grows past them; <code>kf reseal</code> moves them onto the current storage key.</p>
+<hr />
+<h3 id="10-automatic-migration-living-flower-milestone-l3">10. Automatic migration (living-flower milestone L3)<a class="anchor" href="#10-automatic-migration-living-flower-milestone-l3" aria-label="Link to this section">#</a></h3>
+<p><strong>What a migrant is.</strong> One step of the KEM double ratchet between two
+pollinated flowers (§7, RATCHET-DESIGN.md): ML-KEM-1024 encapsulation to the
+peer's latest ratchet key, wrapped as <code>{ v, kind: &quot;migrant&quot;, msg, sig }</code> where
+<code>sig</code> is the sender's ML-DSA-87 signature over <code>keyflower/v2/migrant\n</code> +
+canonical JSON of the rest. The receiver checks it against the identity pinned
+from the peer's verified pollen. About 10 KB per migrant as JSON.</p>
+<p><strong>Why on a timer.</strong> Post-compromise security only kicks in when the session
+takes fresh KEM steps. Migrating every interval (default 60 s), with or without
+messages, bounds how long a full state theft stays useful: the thief can follow
+until the robbed side takes its next step with a keypair the thief never saw
+and the peer answers it: one round, about two intervals (<code>node migration.mjs</code>,
+test 3).</p>
+<p><strong>Turn-taking.</strong> This KEM ratchet keeps only its current keypair, so the two
+sides must never step at once. A side steps only on its turn (after hearing
+from the peer). If its migrant seems lost it re-sends in the same chain, with no
+new step, which is always safe. Which side starts is decided by comparing
+identity keys.</p>
+<p><strong>Living flowers.</strong> After each step both ends derive the same export key
+(<code>export/living</code>, domain-separated from message keys) and fold it into their
+living flower's root next to its own random tap.</p>
+<p><strong>Transports.</strong> In memory (tests) and file drop: signed, encrypted JSON files,
+mode 0600, written atomically into the peer's inbox folder, which can be any
+shared or synced directory. Network transports (<code>tunnel/net-transport.mjs</code>)
+handle interactive streams separately.</p>
+<p><strong>Limits.</strong> An attacker who holds the stolen identity key and is actively in
+the middle during the window can keep impersonating; the window closes only if
+the real peers' migrants get through. Signing every migrant (4,627 bytes) is a
+deliberate choice for a low-frequency channel; interactive tunnel/chat traffic
+does not sign per message.</p>
+<hr />
+<h3 id="11-hardware-binding-living-flower-milestone-l4">11. Hardware binding (living-flower milestone L4)<a class="anchor" href="#11-hardware-binding-living-flower-milestone-l4" aria-label="Link to this section">#</a></h3>
+<p><strong>Goal.</strong> By default a flower file is a passphrase-wrapped keyfile (§3.2):
+anyone who copies the file <em>and</em> knows the passphrase can open it on any
+machine. Hardware binding (<code>src/hwkey.mjs</code>, <code>kf plant --bind</code>, <code>kf bind</code>,
+<code>kf unbind</code>) adds an inner device lock so a flower file is <strong>bound to its
+device</strong>: copying the file and passphrase to another machine fails with a
+clear hardware error rather than <code>&quot;wrong passphrase&quot;</code>.</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Piece</th><th>Construction</th></tr></thead>
+<tbody>
+<tr><td>Outer layer</td><td>Unchanged suite v2 passphrase wrap (<code>kf2:</code>, PBKDF2-HMAC-SHA384 + AES-256-GCM with header AAD)</td></tr>
+<tr><td>Inner layer</td><td>Random 256-bit key-encryption key (KEK) held by device hardware; wraps <code>{ rootKey, identityPriv, storage }</code> under AES-256-GCM (<code>src/suite.mjs</code> <code>seal</code>/<code>open</code>) with fresh 12-byte nonce per save</td></tr>
+<tr><td>Inner AAD</td><td><code>keyflower/v2/hw\n</code> + canonical JSON of <code>{ v, label, seed, generation, pub, provider, handle }</code>, binding the wrapped secrets to that flower and provider handle</td></tr>
+<tr><td>Payload layout</td><td>When bound, <code>storage</code>, <code>identity.priv</code>, and <code>rootKey</code> are absent from the outer JSON payload and live only inside <code>hw.blob</code>; <code>hw</code> carries <code>{ provider, handle, blob }</code></td></tr>
+<tr><td>Linux TPM 2.0 (<code>tpm2</code>)</td><td>Talks to <code>/dev/tpmrm0</code> via <code>tpm2-tools</code> (<code>tpm2_createprimary</code>, <code>tpm2_create</code>, <code>tpm2_load</code>, <code>tpm2_unseal</code>). Deterministic Owner-hierarchy storage parent requiring 256-bit AES symmetric wrapping (<code>aes256cfb</code>, from <code>src/suite.mjs</code> <code>TPM_PARENT_PROFILES</code>; SHA-384 preferred and required in CNSA-only mode; never downgrades to AES-128). Sealed child uses <code>fixedtpm|fixedparent|userwithauth</code> (non-duplicable). The 32-byte KEK is passed only on stdin and read only from stdout (never argv or temp files). Non-PCR-bound by default (survives BIOS/kernel updates while staying bound to this TPM chip).</td></tr>
+<tr><td>Mock provider (<code>mock</code>)</td><td>Software-only provider for CI and tests (<code>--provider mock</code>), explicitly labelled <strong>not hardware-bound</strong>; never selected by default</td></tr>
+<tr><td>Recovery</td><td>Optional explicit offline passphrase-only copy via <code>--recovery &lt;file&gt;</code> (mode <code>0600</code>), plus <code>kf unbind</code> while on the bound device. No recovery copy is written unless requested.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Why TPM 2.0 local sealing aligns with the post-quantum posture.</strong> For local
+<code>TPM2_Create</code> / <code>TPM2_Load</code> / <code>TPM2_Unseal</code>, the TPM encrypts the sealed KEK's
+private blob using a symmetric key derived from the storage parent's internal
+<code>seedValue</code> (protected by the parent's <code>aes256cfb</code> symmetric cipher and HMAC),
+not under RSA/ECC asymmetric encryption.</p>
+<p><strong>Honest limits (not &quot;unclonable&quot;).</strong> Hardware binding stops offline copying of
+a flower file + passphrase to another machine. It does <strong>not</strong> defend against
+active malware running on the <em>same</em> booted device as the user (if an attacker
+controls the host and captures the passphrase, they can ask the local TPM to
+unseal). Hardware binding applies only to suite v2 flowers; the in-memory
+living root (<code>living.mjs</code>) never touches disk and is unaffected. Losing the
+bound device (or clearing the TPM) permanently loses access unless an offline
+<code>--recovery</code> copy was saved beforehand.</p>
+<hr />
+<h3 id="12-gardens--multi-operator-mcptunnel-isolation-living-flower-milestones-l6l7">12. Gardens &amp; multi-operator MCP/tunnel isolation (living-flower milestones L6–L7)<a class="anchor" href="#12-gardens--multi-operator-mcptunnel-isolation-living-flower-milestones-l6l7" aria-label="Link to this section">#</a></h3>
+<p><strong>Goal.</strong> Coordinate multiple isolated <code>LivingFlower</code> instances (<code>garden.mjs</code>,
+<code>kf garden</code>) under one lifecycle: per-tenant / per-task flower plots, optional
+per-plot operator passphrases (<code>--own-passphrase</code>, <code>kf garden passwd</code>), multi-peer
+L3 migration topologies (<code>ring</code>, <code>star</code>, <code>mesh</code>, or explicit links), garden-backed
+<code>kf tunnel</code> / <code>kf mcp</code> endpoints with domain-separated tunnel roots, live
+deny-by-default MCP policy sync on <code>kf garden retire</code>, aggregated L2/L5 storage
+cryptoperiod wilting alerts, and clean single-plot or whole-garden RAM wipes.</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Piece</th><th>Construction</th></tr></thead>
+<tbody>
+<tr><td>Plot isolation</td><td>Each plot is a full suite v2 flower (<code>plots/&lt;name&gt;.flower</code>, mode <code>0600</code>) with its own ML-DSA-87 identity, living root, and L2 storage keyring (optionally L4 TPM-bound).</td></tr>
+<tr><td>Per-plot passphrases (L7)</td><td>Plots may share one garden passphrase (L6) or use independent operator passphrases (<code>kf garden plant --own-passphrase</code>, <code>kf garden passwd &lt;plot&gt;</code>, <code>KEYFLOWER_PLOT_PASSPHRASE_&lt;PLOT&gt;</code>). Each local edge <code>(A, B)</code> writes per-plot isolated endpoint files (<code>edges/&lt;edgeId&gt;.&lt;a&gt;.link</code> sealed under <code>A</code>'s passphrase, <code>edges/&lt;edgeId&gt;.&lt;b&gt;.link</code> sealed under <code>B</code>'s passphrase, mode <code>0600</code>) containing ONLY that plot's <code>ownPrekey</code> + <code>sharedRoot</code> + the peer's public signed <code>peerBundle</code>. When plots have distinct passphrases and no shared garden secret, no combined <code>edges/&lt;edgeId&gt;.link</code> is written.</td></tr>
+<tr><td>Pairwise edge independence</td><td>Each migration link <code>(A, B)</code> mints fresh per-edge ML-KEM-1024 prekeys (<code>responderPrekey</code>) and derives its own pairwise <code>sharedRoot</code> via <code>deriveSharedRoot</code> from the two verified ML-DSA-87 signed pollen grains (with embedded prekey bundles), without mutating either plot's personal root or sharing tenant storage keyrings. A third plot <code>C</code> in the same garden cannot decrypt or forge <code>A &lt;-&gt; B</code> migrants.</td></tr>
+<tr><td>Garden-backed tunnel root (L7)</td><td><code>openGardenTunnelEndpoint</code> derives a domain-separated 32-byte <code>tunnelRoot</code> via <code>HKDF-SHA384(ikm=edge.sharedRoot, salt=&quot;keyflower/garden-tunnel/v1&quot;, info=&quot;keyflower/v2/edge:&lt;edgeId&gt;&quot;)</code> so L7 <code>kf tunnel</code> / <code>kf mcp</code> double ratchets are cryptographically independent from L3 <code>Migration</code> ratchets sharing the same edge. <code>kf tunnel</code> / <code>kf mcp --garden DIR --plot A --peer B</code> unlocks ONLY plot <code>A</code>, auto-pins the peer's verified ML-DSA-87 fingerprint, and stores sessions under <code>sessions/&lt;A&gt;--&lt;B&gt;.session</code> (<code>0600</code>).</td></tr>
+<tr><td>Live MCP policy sync (L7)</td><td>`kf garden policy grant</td></tr>
+<tr><td>On-disk workspace</td><td>Directory mode <code>0700</code>. <code>garden.json</code> (<code>0600</code>) holds strictly PUBLIC metadata (names, tenant/task labels, <code>ownPassphrase</code> flag, policy pointer, identity fingerprints, public 16-byte <code>view()</code> tags, storage creation timestamps, and edge topology; zero secrets). Secrets live exclusively in <code>plots/&lt;name&gt;.flower</code>, <code>edges/*.link</code>, and <code>sessions/*.session</code>.</td></tr>
+<tr><td>RAM-only runtime</td><td><code>Garden</code> (<code>garden.mjs</code>) refuses <code>JSON.stringify</code> (<code>toJSON()</code> throws); <code>stop()</code> stops all migration timers, closes transports, and calls <code>LivingFlower.stop()</code> on every plot. <code>retirePlot(name)</code> / <code>kf garden retire &lt;name&gt; [--scrub]</code> stops and removes only the links touching <code>&lt;name&gt;</code>, advances its task epoch (<code>rotateTaskEpoch</code>), scrubs <code>.link</code> / <code>.session</code> files (and optionally <code>plots/&lt;name&gt;.flower</code>), and leaves sibling plots and unrelated edges running untouched.</td></tr>
+<tr><td>Public multi-flower viewer</td><td><code>site/flowers/lib/garden-view.mjs</code> + <code>site/garden.html</code> render only public <code>view()</code> tags, storage health ratios, and topology edges (<code>garden.html#g=...</code>); no keys or passphrases ever enter the browser.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Honest limits.</strong> Even with per-plot passphrases, running multiple plots inside
+one <code>kf garden live</code> process provides cryptographic key separation and clean
+per-plot retirement, not OS-process or memory-address-space isolation; for strict
+OS isolation, run each operator's <code>kf tunnel</code> / <code>kf mcp</code> endpoint in its own
+process/container (which only requires that plot's passphrase and isolated
+endpoint link). Pairwise migration and garden-backed tunnels inherit the same
+unaudited-ratchet and same-host active-malware boundaries documented in §10 and
+§11.</p>
+<hr />
+<h3 id="13-quantum-resistant-peer-identity--pinning-id1id5-shipped">13. Quantum-resistant peer identity &amp; pinning (ID1–ID5 shipped)<a class="anchor" href="#13-quantum-resistant-peer-identity--pinning-id1id5-shipped" aria-label="Link to this section">#</a></h3>
+<p><strong>Goal.</strong> Separate public post-quantum peer identity from secret <code>pollen</code>
+exchange (<code>0600</code>) by building a zero-dependency ML-DSA-87 identity card, local
+pinning store, detached artifact signing, nonce-bound challenge-response proof
+of possession, and signed revocation/rotation layer on top of suite v2's
+existing ML-DSA-87 identity keypair (<code>ID-DESIGN.md</code>).</p>
+<p><strong>Signature domain-separation registry (all 19 ML-DSA-87 signatures sign
+<code>UTF-8(&quot;&lt;prefix&gt;\n&quot; + &lt;payload&gt;)</code> or <code>&lt;prefix&gt;\n || &lt;fixed binary fields&gt;</code> for Avalanche L1 precompile auth; canonical mirror in <code>CRYPTO-INVENTORY.md</code> §3.1):</strong></p>
+<div class="wiki-table"><table>
+<thead><tr><th>Prefix</th><th>Payload</th><th>Status</th><th>Module</th></tr></thead>
+<tbody>
+<tr><td><code>keyflower/v2/pollen\n</code></td><td><code>canonical(body)</code></td><td>Shipped</td><td><code>keyflower.mjs</code></td></tr>
+<tr><td><code>keyflower/v2/migrant\n</code></td><td><code>canonical(body)</code></td><td>Shipped</td><td><code>migration.mjs</code></td></tr>
+<tr><td><code>keyflower/v2/release\n</code></td><td><code>&lt;sha384-hex&gt;</code></td><td>Shipped</td><td><code>scripts/release.mjs</code></td></tr>
+<tr><td><code>keyflower/ratchet/v2/prekey\n</code></td><td><code>canonical(body)</code></td><td>Shipped</td><td><code>ratchet.mjs</code></td></tr>
+<tr><td><code>keyflower/ratchet/v2/rekey\n</code></td><td><code>canonical(body)</code></td><td>Shipped</td><td><code>tunnel/reliable-frame.mjs</code></td></tr>
+<tr><td><code>keyflower/v2/id-card\n</code></td><td><code>canonical(body)</code></td><td>Shipped (ID1)</td><td><code>identity.mjs</code></td></tr>
+<tr><td><code>keyflower/v2/id-sign\n</code></td><td><code>canonical(body)</code></td><td>Shipped (ID3)</td><td><code>identity.mjs</code></td></tr>
+<tr><td><code>keyflower/v2/id-proof\n</code></td><td><code>canonical(body)</code></td><td>Shipped (ID4)</td><td><code>identity.mjs</code></td></tr>
+<tr><td><code>keyflower/v2/id-revoke\n</code></td><td><code>canonical(body)</code></td><td>Shipped (ID5)</td><td><code>identity.mjs</code></td></tr>
+<tr><td><code>keyflower/v2/id-rotate-old\n</code></td><td><code>canonical(body)</code></td><td>Shipped (ID5)</td><td><code>identity.mjs</code></td></tr>
+<tr><td><code>keyflower/v2/id-rotate-new\n</code></td><td><code>canonical(body)</code></td><td>Shipped (ID5)</td><td><code>identity.mjs</code></td></tr>
+<tr><td><code>keyflower/v2/online-hello\n</code></td><td><code>canonical(body)</code></td><td>Shipped (<code>v0.3.0</code>)</td><td><code>handshake.mjs</code></td></tr>
+<tr><td><code>keyflower/v2/online-accept\n</code></td><td><code>canonical(body)</code></td><td>Shipped (<code>v0.3.0</code>)</td><td><code>handshake.mjs</code></td></tr>
+<tr><td><code>keyflower/v2/online-confirm\n</code></td><td><code>canonical(body)</code></td><td>Shipped (<code>v0.3.0</code>)</td><td><code>handshake.mjs</code></td></tr>
+<tr><td><code>keyflower/v2/erc3643-intent\n</code></td><td><code>canonical(body)</code></td><td>On <code>main</code> (unreleased)</td><td><code>agent/erc3643.mjs</code></td></tr>
+<tr><td><code>keyflower/v2/erc3643-approval\n</code></td><td><code>canonical(body)</code></td><td>On <code>main</code> (unreleased)</td><td><code>agent/erc3643.mjs</code></td></tr>
+<tr><td><code>keyflower/v2/erc3643-l1-intent\n</code></td><td><code>intentId (32B) || operator (20B) || pqFp (16B)</code></td><td>On <code>main</code> (unreleased)</td><td><code>agent/erc3643.mjs</code></td></tr>
+<tr><td><code>keyflower/v2/erc3643-l1-approval\n</code></td><td><code>approvalDigest (32B) || guardian (20B) || pqFp (16B)</code></td><td>On <code>main</code> (unreleased)</td><td><code>agent/erc3643.mjs</code></td></tr>
+<tr><td><code>keyflower/v2/agent-spend\n</code></td><td><code>canonical(body)</code></td><td>On <code>main</code> (unreleased)</td><td><code>agent/wallet.mjs</code></td></tr>
+</tbody>
+</table></div>
+<p><strong>Invariants locked by ID0 (<code>ID-DESIGN.md</code>):</strong></p>
+<ul>
+<li><strong>Suite v2+ only:</strong> Requires <code>s.sig</code> (<code>ML-DSA-87</code> + <code>SHA-384</code>); legacy suite
+v1 flowers have no identity key and are refused cleanly.</li>
+<li><strong>Zero-secret public cards (ID1):</strong> <code>*.id.json</code> (<code>0644</code>) carries only the ML-DSA-87
+SPKI public key and public metadata (never <code>rootKey</code>, <code>genome</code>, <code>storage</code>,
+<code>priv</code>, <code>hw</code>, <code>prekey</code>, or <code>sharedRoot</code>), keeping public identity completely
+separate from secret <code>pollen</code>.</li>
+<li><strong>Local trust store &amp; <code>@alias</code> pinning (ID2):</strong> <code>&lt;KEYFLOWER_HOME&gt;/trusted.json</code>
+(<code>0600</code>, atomic writes via <code>src/fs.mjs</code>, 2 MiB pre-<code>JSON.parse</code> ceiling,
+<code>--trust-store</code> override) pins verified identity cards under strict aliases
+with canonical scopes (<code>pollen</code>, <code>tunnel</code>, <code>sign</code>, <code>auth</code>), optional expiry,
+key-type and fingerprint-consistency checks on load, and silent-TOFU refusal
+(overwriting an existing alias with a different key requires <code>--force</code> or an
+ID5 rotation certificate). Resolving <code>--expect @&lt;alias&gt;</code> enforces the caller's
+required scope (<code>kf pollinate</code>/<code>kf garden link</code> → <code>pollen</code>;
+<code>kf chat</code>/<code>kf tunnel</code>/<code>kf mcp</code>/<code>kf live</code> → <code>tunnel</code>; <code>kf id verify</code> → <code>sign</code>;
+<code>kf id verify-proof</code> → <code>auth</code>) and full SPKI public-key equality, failing
+closed on unknown, out-of-scope, expired, or tampered entries.</li>
+<li><strong>Detached artifact signatures (ID3):</strong> <code>*.kfsig</code> (<code>0644</code>, atomic writes,
+32 KiB pre-<code>JSON.parse</code> ceiling) binds a suite SHA-384 payload digest
+(buffered or streaming via <code>src/suite.mjs</code> <code>createHasher</code>) and a mandatory
+printable-ASCII <code>context</code> (<code>1..128</code> chars, default <code>&quot;file&quot;</code>) under domain
+<code>keyflower/v2/id-sign\n</code>. Verifiers (<code>kf id verify &lt;file|-&gt; --sig &lt;file.kfsig|-&gt;</code>)
+recompute the payload digest, check exact <code>context</code> equality, reject
+cross-domain/key-substituted/redundant-fingerprint/secret-leaking artifacts,
+enforce <code>--expect &lt;fpr|@alias&gt;</code> (<code>sign</code> scope), and support L4 TPM-bound
+flowers. <code>scripts/release.mjs</code> (<code>keyflower/v2/release\n</code>) remains untouched.</li>
+<li><strong>Challenge-response proof of possession (ID4):</strong> <code>createChallenge</code> /
+<code>proveChallenge</code> / <code>verifyChallengeProof</code> and stateful
+<code>createChallengeVerifier</code> (<code>kf id challenge|prove|verify-proof</code>) prove live
+possession of a suite v2 ML-DSA-87 identity under domain
+<code>keyflower/v2/id-proof\n</code> (<code>*.challenge.json</code> max 16 KiB, <code>*.proof.json</code> max
+32 KiB, <code>0644</code>/transient). Each challenge mints a 32-byte CSPRNG nonce (64
+lowercase hex chars), enforces bounded <code>1s..300s</code> TTL (default <code>60s</code>, default
+<code>30s</code> clock skew), requires an exact <code>audience</code> match (relay defense), and
+supports optional channel <code>binding</code> (e.g. outer TLS exporter).
+<code>createChallengeVerifier</code> enforces single-use nonce consumption (deleting
+each nonce immediately on first valid verification, refusing forged proofs
+without burning pending nonces, and sweeping expired entries), while
+<code>kf id verify-proof --expect @alias</code> enforces the <code>auth</code> trust-store scope
+and L4 TPM-bound flowers prove seamlessly.</li>
+<li><strong>Revocation certificates, dual-signed rotation &amp; local fail-closed CRL (ID5):</strong>
+<ul>
+<li><em>Revocation tombstones (<code>*.revoke.json</code>, max 32 KiB):</em> <code>createRevocationCert</code> /
+<code>verifyRevocationCert</code> (<code>kf id revoke [--prepare]</code>, <code>kf id crl verify</code>) sign
+under <code>keyflower/v2/id-revoke\n</code> with allowed reasons <code>compromised</code>,
+<code>retired</code>, <code>superseded</code>, or <code>unspecified</code>. <code>--prepare -o &lt;file&gt;</code> writes mode
+<code>0600</code> for offline safekeeping so an owner can publish a valid revocation
+even if the host or TPM is lost.</li>
+<li><em>Dual-signed key rotation (<code>*.rotate.json</code>, max 64 KiB, <code>0644</code>):</em>
+<code>createRotationCert</code> / <code>verifyRotationCert</code> (<code>kf id rotate</code>, <code>kf id verify-rotation</code>)
+require distinct <code>oldIdentity !== newIdentity</code> and bind <code>oldSig</code> under
+<code>keyflower/v2/id-rotate-old\n</code> and <code>newSig</code> under <code>keyflower/v2/id-rotate-new\n</code>
+so role signatures can never be swapped. Valid rotation certificates update
+pinned aliases in <code>trusted.json</code> without <code>--force</code> (<code>kf id trust &lt;alias&gt; [card] --rotation &lt;cert&gt;</code>
+/ <code>rotateTrustedPeer</code>).</li>
+<li><em>Fail-closed local CRL (<code>&lt;KEYFLOWER_HOME&gt;/revoked.json</code>, mode <code>0600</code>, atomic,
+max 2 MiB):</em> <code>loadCrl</code> / <code>saveCrl</code> / <code>importRevocation</code> (<code>kf id crl import|list|check</code>)
+store and cryptographically re-verify every signed revocation certificate on
+load (refusing forged entries or reason downgrades). <code>&quot;compromised&quot;</code>
+tombstones can never be downgraded and invalidate any rotation certificate
+signed by that compromised key; revoked fingerprints override <code>trusted.json</code>,
+<code>garden.json</code>, and <code>--expect</code> across <code>kf id verify</code>, <code>kf id verify-proof</code>,
+<code>kf id trust</code>, <code>kf pollinate</code>, <code>kf pair</code>, <code>kf chat start</code>, <code>kf live</code>,
+<code>kf tunnel</code>, <code>kf mcp</code>, and <code>kf garden link</code>.</li>
+<li><em>L7 garden bridge:</em> <code>kf garden retire &lt;plot&gt; --emit-revocation &lt;file&gt;</code>
+(<code>retireInGarden</code>) signs and writes a revocation tombstone before rotating or
+scrubbing <code>plots/&lt;plot&gt;.flower</code>, so offline peers outside the garden can
+import it into their local CRL.</li>
+</ul></li>
+<li><strong>Canonical fingerprint &amp; injective JSON:</strong> Fingerprints are always recomputed
+from <code>identity</code> via <code>src/suite.mjs</code> <code>fingerprint()</code>; all signed payloads use
+injective <code>canonical(body)</code> with pre-<code>JSON.parse</code> byte ceilings and
+prototype-pollution guards.</li>
+<li><strong>Honest non-goals:</strong> This is local-first post-quantum peer identity, not
+web login/SSO (OIDC/SAML/OAuth2), not WebAuthn/FIDO2, and not a global CA/PKI.
+It inherits KEYflower's keyfile / host-RAM boundary (§3.4, §11).</li>
+</ul>
+<hr />
+<h3 id="14-online-agent-handshake--zero-trust-relay-handshakemjs-tunnelrelay-mjs">14. Online Agent Handshake &amp; Zero-Trust Relay (<code>handshake.mjs</code>, <code>tunnel/relay-*.mjs</code>)<a class="anchor" href="#14-online-agent-handshake--zero-trust-relay-handshakemjs-tunnelrelay-mjs" aria-label="Link to this section">#</a></h3>
+<p>Secret <code>0600</code> pollen grains (<code>*.pollen</code>) are designed for offline/air-gapped
+exchange (QR, acoustic GGwave, USB) and must <strong>never</strong> be transmitted over an
+untrusted network or public relay. For online agents behind NAT/firewalls,
+KEYflower provides a mutually authenticated 3-message ephemeral ML-KEM-1024
+handshake (<code>handshake.mjs</code>, <code>kf pair</code>) over a stateless blind WebSocket
+rendezvous relay (<code>tunnel/relay-server.mjs</code>, <code>tunnel/relay-transport.mjs</code>):</p>
+<ul>
+<li><strong>Three dedicated ML-DSA-87 signature domains</strong> (disjoint from all 11
+existing domains in §13 / <code>ID-DESIGN.md</code>): <code>keyflower/v2/online-hello\n</code>,
+<code>keyflower/v2/online-accept\n</code>, and <code>keyflower/v2/online-confirm\n</code>.</li>
+<li><strong>Mutual post-quantum forward secrecy:</strong> both initiator and responder
+contribute fresh ephemeral ML-KEM-1024 shared secrets (<code>ss1 || ss2</code>, plus
+optional ephemeral X25519 <code>|| dhSS</code> under <code>--hybrid</code> with strict downgrade
+refusal) salted with the full SHA-384 transcript hash into HKDF-SHA384 to
+derive the initial ratchet <code>sharedRoot</code> and explicit constant-time key
+confirmation tag (<code>confirmTag</code>). Ephemeral secrets are wiped immediately on
+completion.</li>
+<li><strong>Fail-closed pinning &amp; CRL:</strong> both sides require <code>--expect &lt;FPR|@alias&gt;</code>
+(no silent TOFU) and re-check the local CRL (<code>revoked.json</code>) before accepting
+any peer identity.</li>
+<li><strong>Blind relay boundary:</strong> the relay sees only opaque room IDs (obscured via
+<code>--room auto</code> -&gt; <code>deriveRelayRoom()</code>), timing, and frame sizes (use
+<code>--pad-bucket</code> to quantize plaintext length). It holds zero keys, sees zero
+plaintext, and cannot impersonate or MITM pinned peers.</li>
+<li><strong>Honest status:</strong> like <code>ratchet.mjs</code>, <code>handshake.mjs</code> implements a standard
+authenticated KEM key-exchange pattern over OpenSSL 3.5's vetted primitives
+and awaits independent third-party cryptographic review (Gate 1).</li>
+</ul>
 </div>
-<h2 id="source-material">Source material<a class="anchor" href="#source-material" aria-label="Link to this section">#</a></h2>
+<div class="wiki-source" data-source="tunnel/PRODUCTION-GATES.md">
+<h2 id="keyflower-tunnel-pre-production-external-gates">KEYflower Tunnel: Pre-Production External Gates<a class="anchor" href="#keyflower-tunnel-pre-production-external-gates" aria-label="Link to this section">#</a></h2>
+<p><strong>Status:</strong> Engineering milestones <strong>M0–M5</strong>, <strong>L1–L7</strong>, <strong>ID0–ID5</strong>, the
+<strong>4-pillar benchmark harness</strong>, and the <strong><code>v0.3.x</code> online ML-KEM handshake +
+blind WebSocket relay</strong> are complete for local/LAN/relay prototyping and
+evaluation. <strong>Do not make any regulated-production, FIPS-compliance, or
+security-certification claim until every external gate below is explicitly
+closed and signed off.</strong></p>
+<hr />
+<h3 id="gate-summary">Gate Summary<a class="anchor" href="#gate-summary" aria-label="Link to this section">#</a></h3>
+<div class="wiki-table"><table>
+<thead><tr><th>#</th><th>Gate</th><th>Owner</th><th>Current Status</th><th>Blocking For</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Independent cryptographic audit (<code>ratchet.mjs</code>, <code>handshake.mjs</code>, M1/M3/M5 framing, ID1–ID5, relay)</td><td>External auditor</td><td><strong>Open</strong></td><td>Any production or regulated claim</td></tr>
+<tr><td>2</td><td>FIPS 140-3 OpenSSL provider validation (<code>npm run test:fips</code>)</td><td>Ops / FIPS host owner</td><td><strong>Open</strong></td><td>FIPS / CNSA 2.0 compliance claim</td></tr>
+<tr><td>3</td><td>Operational review: at-rest key, wrapping-key, relay &amp; host hygiene</td><td>Security engineering / Ops</td><td><strong>Open</strong></td><td>Production deployment</td></tr>
+<tr><td>4</td><td>Signed release artifact publication</td><td>Project maintainer</td><td><strong>Closed (<code>v0.1.0</code>, <code>v0.2.0</code>, <code>v0.3.1</code> signed &amp; published; live on npm)</strong></td><td>Public distribution</td></tr>
+</tbody>
+</table></div>
+<hr />
+<h3 id="gate-1-independent-cryptographic-audit">Gate 1: Independent Cryptographic Audit<a class="anchor" href="#gate-1-independent-cryptographic-audit" aria-label="Link to this section">#</a></h3>
+<p>KEYflower reuses vetted Node 24 / OpenSSL 3.5 primitives (<code>ML-KEM-1024</code>, <code>ML-DSA-87</code>,
+<code>AES-256-GCM</code>, <code>HKDF-SHA384</code>, <code>PBKDF2-HMAC-SHA384</code>, plus opt-in <code>X25519</code>), all
+confined to <code>src/suite.mjs</code> (enforced by <code>test/run.mjs §0</code>). However, the protocol
+constructions built on top of them have <strong>not</strong> undergone third-party cryptographic
+review.</p>
+<h4 id="audit-scope">Audit scope<a class="anchor" href="#audit-scope" aria-label="Link to this section">#</a></h4>
+<p>See <code>../CRYPTO-INVENTORY.md</code> (full primitive &amp; domain-separation inventory) and
+<code>../WIRE-FORMAT.md</code> (unified binary/envelope/JSON wire specification).</p>
 <ul>
-  <li><a href="https://github.com/justin-harvey/KEYflower/blob/main/CRYPTO.md" rel="noopener"><code>CRYPTO.md</code></a> on GitHub</li>
-  <li><a href="https://github.com/justin-harvey/KEYflower/blob/main/tunnel/PRODUCTION-GATES.md" rel="noopener"><code>tunnel/PRODUCTION-GATES.md</code></a> on GitHub</li>
+<li><code>src/suite.mjs</code>: algorithm parameters, domain separation, 12-byte nonce guard,
+<code>canonical()</code> injectivity, CNSA-only policy enforcement, TPM parent profile ordering.</li>
+<li><code>keyflower.mjs</code>, <code>storage.mjs</code>, <code>living.mjs</code>, <code>migration.mjs</code>, <code>src/hwkey.mjs</code>:
+flower backups (<code>kf2:</code>), L2 per-file storage keyring, L3 signed migration envelopes,
+L4 TPM 2.0 KEK wrapping (<code>keyflower/v2/hw\n</code> AAD).</li>
+<li><code>ratchet.mjs</code>: KEM double ratchet state machine, root-step folding (<code>ikm = kem_ss || dh_ss</code>
+in <code>--hybrid</code> mode), header AAD binding, <code>MAX_SKIP</code> (1,024) and <code>MAX_SKIP_CHAINS</code> (4)
+skipped-key cache pruning and zeroing.</li>
+<li><code>session.mjs</code>, <code>garden.mjs</code>: authenticated <code>kf2sess:</code> / <code>kf2pre:</code> / <code>kf2edge:</code> envelopes,
+per-plot passphrases, and L7 garden tunnel root derivation (<code>keyflower/garden-tunnel/v1</code>).</li>
+<li><code>identity.mjs</code>: ID1–ID5 ML-DSA-87 identity cards, <code>trusted.json</code> <code>@alias</code> scoping,
+detached <code>*.kfsig</code> signatures, single-use challenge-response proofs, revocation
+certificates, dual-signed key rotation (<code>id-rotate-old</code>/<code>id-rotate-new</code>), and
+fail-closed self-authenticating <code>revoked.json</code> CRL.</li>
+<li><code>src/tunnel-session.mjs</code>: serialized actor queue, atomic rollback on decrypt failure,
+<code>kf2ckpt:</code> fast AEAD checkpoint wrapping-key construction and authenticated KDF headers.</li>
+<li><code>tunnel/reliable-frame.mjs</code>: <code>msg</code>/<code>ack</code>/<code>rekey</code> envelope, unacked ciphertext-only
+replay buffer (zero key reuse, zero plaintext on disk), <code>(epoch, header.pub, header.n)</code>
+duplicate suppression with GCM tag verification, and ML-DSA-87 authenticated 3-way
+<code>rekey</code> (<code>request</code> -&gt; <code>offer</code> -&gt; <code>confirm</code>) with monotonic epochs and hybrid-downgrade guard.</li>
+<li><code>tunnel/padding.mjs</code>: optional fixed-bucket inner UTF-8 framing (<code>kf2pad:1:</code>) and
+atomic rollback on malformed/unpadded payloads.</li>
+<li><code>tunnel/net-transport.mjs</code>: pre-AEAD <code>MAX_SKIP</code> DoS surface mitigation (bounded frames,
+immediate disconnect on first forged frame, per-peer sliding-window rate limiter).</li>
+<li><code>handshake.mjs</code>: 3-message mutually authenticated ephemeral ML-KEM-1024 (+ optional
+X25519 <code>--hybrid</code>) online handshake (<code>online-hello</code>/<code>online-accept</code>/<code>online-confirm</code>),
+transcript hashing, HKDF root/confirm derivation, constant-time <code>confirmTag</code> check,
+fail-closed pinning/CRL enforcement, hybrid downgrade refusal, and opaque
+<code>deriveRelayRoom()</code> (<code>--room auto</code>).</li>
+<li><code>tunnel/ws-frame.mjs</code>, <code>tunnel/relay-server.mjs</code>, <code>tunnel/relay-transport.mjs</code>:
+RFC 6455 frame parsing &amp; pure-JS RFC 3174 SHA-1 Upgrade framing digest, stateless
+blind forwarding, 2-peer room cap, per-IP/rate/frame/pending bounds, Bearer auth
+constant-time check, and hard-fail handshake error handling.</li>
 </ul>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<h4 id="exit-criteria">Exit criteria<a class="anchor" href="#exit-criteria" aria-label="Link to this section">#</a></h4>
 <ul>
-  <li><a href="../index.html">Landing page</a></li>
+<li>Written audit report with all Critical/High/Medium findings remediated and regression-tested.</li>
 </ul>
+<hr />
+<h3 id="gate-2-real-fips-140-3-openssl-provider-validation">Gate 2: Real FIPS 140-3 OpenSSL Provider Validation<a class="anchor" href="#gate-2-real-fips-140-3-openssl-provider-validation" aria-label="Link to this section">#</a></h3>
+<p>Stock official Node 24 binaries link OpenSSL 3.5 without an active FIPS provider
+(<code>crypto.getFips() === 0</code>). KEYflower's code is FIPS-ready (automatically enforcing
+CNSA-only mode under FIPS), and <code>scripts/fips-check.mjs</code> / <code>scripts/test-fips.mjs</code>
+automate the host checks, but validation belongs to the underlying OpenSSL FIPS module.</p>
+<h4 id="required-checks-on-a-real-fips-140-3-host">Required checks on a real FIPS 140-3 host<a class="anchor" href="#required-checks-on-a-real-fips-140-3-host" aria-label="Link to this section">#</a></h4>
+<ol>
+<li>Run <code>npm run fips:check</code> and confirm:
+<ul>
+<li>Check 0 reports Node entered FIPS mode (<code>--force-fips</code> active).</li>
+<li>Check 1 confirms <code>ML-KEM-1024</code> and <code>ML-DSA-87</code> round-trips succeed under the active
+FIPS provider, <strong>and</strong> manually verify the provider's CMVP certificate covers FIPS 203
+and FIPS 204 inside its validated boundary (release notes alone are insufficient).</li>
+<li>Check 2 resolves the <strong>FIPS 140-3 IG C.H / SP 800-38D external AES-GCM IV</strong> question:
+<code>src/suite.mjs</code> <code>seal()</code> currently supplies caller-provided 96-bit nonces (CSPRNG
+for files/backups/checkpoints, HKDF-derived for ratchet frames). If the target FIPS
+provider rejects externally supplied GCM IVs, switch <code>seal()</code> to provider-generated
+IVs before deployment.</li>
+</ul></li>
+<li>Run <code>npm run test:fips</code> and confirm the full gate passes (not SKIPPED) under <code>--force-fips</code>.</li>
+<li>Record host details, OpenSSL FIPS provider version, CMVP certificate number, and test
+results in <code>../CRYPTO-INVENTORY.md</code>.</li>
+</ol>
+<hr />
+<h3 id="gate-3-operational-review-of-at-rest-key--wrapping-key-hygiene">Gate 3: Operational Review of At-Rest Key &amp; Wrapping-Key Hygiene<a class="anchor" href="#gate-3-operational-review-of-at-rest-key--wrapping-key-hygiene" aria-label="Link to this section">#</a></h3>
+<p>KEYflower uses a <strong>keyfile threat model</strong>, not a hardware security module (HSM) or secure
+enclave. Before deploying in production, operations teams must review and accept or
+mitigate the following boundaries:</p>
+<h4 id="on-disk-artifacts-inventory">On-disk artifacts inventory<a class="anchor" href="#on-disk-artifacts-inventory" aria-label="Link to this section">#</a></h4>
+<div class="wiki-table"><table>
+<thead><tr><th>Artifact</th><th>Permissions</th><th>Contains</th><th>Escrow / Exposure Trade-off</th></tr></thead>
+<tbody>
+<tr><td><code>~/.keyflower/*.flower</code></td><td><code>0600</code> (atomic)</td><td>Flower rootKey, genome, ML-DSA-87 private key</td><td>Passphrase-wrapped (<code>PBKDF2-HMAC-SHA384</code> + <code>AES-256-GCM</code>); escrows live root until rotated via <code>kf grow</code></td></tr>
+<tr><td><code>*.session</code></td><td><code>0600</code> (atomic)</td><td>Live ratchet state (KEM/X25519 keys, chains, skipped keys)</td><td>Written on cold start and clean shutdown; escrows live ratchet state</td></tr>
+<tr><td><code>*.session.ckpt</code></td><td><code>0600</code> (atomic)</td><td>Live ratchet state + unacked <strong>ciphertext</strong> buffer (<code>_meta</code>)</td><td>Encrypted under per-session random 32-byte <code>wrapKey</code> (itself PBKDF2-wrapped in header); zero plaintext on disk; removed on clean <code>close()</code></td></tr>
+<tr><td><code>*.pollen.json</code></td><td><code>0600</code></td><td>Shared-root pollen secret + ML-DSA-87 signature</td><td><strong>Secret material</strong>: whoever holds both peers' pollen grains derives the shared root; handle out-of-band and delete after pollination</td></tr>
+<tr><td><code>*.invite.json</code></td><td><code>0644</code></td><td>Public ML-DSA-87 signed prekey bundle</td><td>Public, but must be pinned with <code>--expect &lt;fingerprint&gt;</code> out-of-band</td></tr>
+<tr><td><code>*.id.json</code>, <code>*.kfsig</code>, <code>*.rotate.json</code></td><td><code>0644</code></td><td>Public ML-DSA-87 identity card / detached sig / dual-signed rotation</td><td>Public, zero-secret; pin via <code>trusted.json</code> / <code>--expect</code></td></tr>
+<tr><td><code>*.revoke.json</code></td><td><code>0600</code> (<code>--prepare</code>) / <code>0644</code></td><td>Signed ML-DSA-87 revocation tombstone</td><td>Keep offline/private if pre-generated with <code>--prepare</code>; public once published</td></tr>
+<tr><td><code>trusted.json</code> / <code>revoked.json</code></td><td><code>0600</code> (atomic)</td><td>Pinned SPKI keys + scopes / self-authenticating CRL tombstones</td><td>Integrity-critical local trust &amp; revocation anchors</td></tr>
+<tr><td><code>*.prekey</code> / <code>edges/*.link</code></td><td><code>0600</code> (atomic)</td><td><code>kf2pre:</code> / <code>kf2edge:</code> passphrase-wrapped migration &amp; garden links</td><td>Secret material; isolated per plot under L7 <code>--own-passphrase</code></td></tr>
+<tr><td><code>garden.json</code></td><td><code>0600</code> / <code>0644</code></td><td>Garden topology &amp; public SHA-384 fingerprints (no secrets)</td><td>Integrity-critical workspace metadata</td></tr>
+<tr><td><code>policy.json</code></td><td>read-only</td><td>Peer fingerprint -&gt; MCP method/tool/resource allowlist</td><td>Integrity-critical: protect against unauthorized modification (e.g., <code>0444</code> owned by root/service admin)</td></tr>
+</tbody>
+</table></div>
+<h4 id="ram--lifecycle-hygiene">RAM &amp; lifecycle hygiene<a class="anchor" href="#ram--lifecycle-hygiene" aria-label="Link to this section">#</a></h4>
+<ul>
+<li><strong>In-memory secrets:</strong> The unwrapped 32-byte checkpoint <code>wrapKey</code>, active ratchet keys,
+and volatile <code>unackedPlaintexts</code> (used only to re-encrypt unacknowledged messages across
+an authenticated <code>rekey</code>) live in Node process RAM while a tunnel runs. <code>actor.close()</code>
+zeroes key buffers (<code>wrapKey</code>, <code>rootKey</code>, <code>CKs</code>, <code>CKr</code>, <code>skipped</code>), but JavaScript strings
+(such as <code>unackedPlaintexts</code> or <code>passphrase</code>) are garbage-collected by V8 and cannot be
+deterministically scrubbed from heap memory.</li>
+<li><strong>Task/tenant epoch rotation (<code>kf grow</code>):</strong> Between sensitive tasks or tenants, run
+<code>kf grow --tenant &lt;id&gt; --task &lt;id&gt; --retire-session &lt;session&gt;</code> to advance the flower
+with fresh CSPRNG entropy (permanently locking out prior <code>--epoch</code> root-sealed <code>.kf</code>
+artifacts while keeping L2 storage-key files readable) and scrub + unlink retired
+session/checkpoint files. Rotate and prune storage keys separately via
+<code>kf storage rotate</code> / <code>kf storage prune --force</code> when retiring durable files.</li>
+<li><strong>Physical erasure caveat:</strong> <code>scrubAndUnlink()</code> performs best-effort zero-overwrite
+before unlinking, which does <strong>not</strong> guarantee physical block erasure on SSD wear-leveling
+controllers or copy-on-write/journaling filesystems (APFS, btrfs, ZFS). Use full-disk
+encryption and ephemeral RAM-backed storage (<code>tmpfs</code>) for high-sensitivity sessions.</li>
+<li><strong>Passphrase delivery:</strong> Avoid passing <code>KEYFLOWER_PASSPHRASE</code> on command lines or
+world-readable unit files; use a secret manager or private root-only environment file.</li>
+<li><strong>Process &amp; tool isolation:</strong> <code>tunnel/mcp-policy.mjs</code> enforces deny-by-default JSON-RPC
+authorization keyed off verified ML-DSA-87 <code>identityFingerprint</code> (post-verification,
+pre-execution). It does <strong>not</strong> replace OS/container sandboxing for the spawned MCP server
+child process.</li>
+<li><strong>Metadata &amp; blind relay exposure:</strong> Without <code>--pad-bucket</code>, ciphertext length matches plaintext length.
+Even with <code>--pad-bucket &lt;BYTES&gt;</code>, plaintext length is only hidden up to bucket granularity,
+while ratchet headers (<code>pub</code>, <code>ct</code>, <code>pn</code>, <code>n</code>), reliable envelope counters (<code>seq</code>, <code>ack</code>,
+<code>epoch</code>), packet counts, and timing remain observable on the wire. On a WebSocket relay
+(<code>kf relay serve</code>), room IDs, peer IP addresses, and frame timing are visible to the relay
+operator; use <code>--room auto</code> to obscure peer fingerprints, terminate TLS (<code>wss://</code>), and
+gate private relays with <code>KEYFLOWER_RELAY_TOKEN</code> (<code>--auth-token</code>).</li>
+</ul>
+<hr />
+<h3 id="gate-4-signed-release-publication">Gate 4: Signed Release Publication<a class="anchor" href="#gate-4-signed-release-publication" aria-label="Link to this section">#</a></h3>
+<p>The project ML-DSA-87 release signing keypair (<code>keys/release.pub</code> committed,
+fingerprint <code>680a 0f7f 69bb 4eed e915 0897 aa83 d085</code>; private seed stored offline outside
+the repository) signed <strong><code>v0.1.0</code></strong>, <strong><code>v0.2.0</code></strong>, and <strong><code>v0.3.1</code></strong>, published as GitHub
+Releases with each <code>keyflower-&lt;version&gt;.tgz</code> and <code>keyflower-&lt;version&gt;.tgz.sig</code> attached
+(and <code>keyflower@0.3.1</code> published live on npm). Repeat for every future tag:</p>
+<ol>
+<li>Build release tarball (<code>npm pack</code>).</li>
+<li>Sign with <code>npm run release:sign -- &lt;tarball&gt; --key &lt;offline-release.key&gt;</code>.</li>
+<li>Verify independently with <code>npm run release:verify -- &lt;tarball&gt;</code> against
+<code>keys/release.pub</code>.</li>
+<li>Publish tarball + <code>.sig</code> together with the tagged release.</li>
+</ol>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/CRYPTO.md" rel="noopener"><code>CRYPTO.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/tunnel/PRODUCTION-GATES.md" rel="noopener"><code>tunnel/PRODUCTION-GATES.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="wire-format.html"><span>Previous</span>Wire format</a>

@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="cnsa-fips" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="cnsa-fips" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -78,11 +78,11 @@
         <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
         <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="identity.html">Identity</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
@@ -94,11 +94,11 @@
       </ul>
       <p class="wiki-side-title">Security</p>
       <ul>
-        <li><a href="security-model.html">Security model &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="cryptography.html">Cryptography at a glance</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="cnsa-fips.html" aria-current="page">CNSA 2.0 &amp; FIPS status</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="wire-format.html">Wire format</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="audit-pack.html">Audit pack</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="security-model.html">Security model &amp; limits</a></li>
+        <li><a href="cryptography.html">Cryptography at a glance</a></li>
+        <li><a href="cnsa-fips.html" aria-current="page">CNSA 2.0 &amp; FIPS status</a></li>
+        <li><a href="wire-format.html">Wire format</a></li>
+        <li><a href="audit-pack.html">Audit pack</a></li>
       </ul>
       <p class="wiki-side-title">Reference</p>
       <ul>
@@ -136,11 +136,11 @@
         <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
         <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="identity.html">Identity</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
@@ -152,11 +152,11 @@
       </ul>
       <p class="wiki-side-title">Security</p>
       <ul>
-        <li><a href="security-model.html">Security model &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="cryptography.html">Cryptography at a glance</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="cnsa-fips.html" aria-current="page">CNSA 2.0 &amp; FIPS status</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="wire-format.html">Wire format</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="audit-pack.html">Audit pack</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="security-model.html">Security model &amp; limits</a></li>
+        <li><a href="cryptography.html">Cryptography at a glance</a></li>
+        <li><a href="cnsa-fips.html" aria-current="page">CNSA 2.0 &amp; FIPS status</a></li>
+        <li><a href="wire-format.html">Wire format</a></li>
+        <li><a href="audit-pack.html">Audit pack</a></li>
       </ul>
       <p class="wiki-side-title">Reference</p>
       <ul>
@@ -175,14 +175,98 @@
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
-</div>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#cnsa-20-the-algorithms">CNSA 2.0: the algorithms</a></li>
+  <li><a href="#fips-140-3-the-module">FIPS 140-3: the module</a></li>
+  <li class="sub"><a href="#check-your-own-host">Check your own host</a></li>
+  <li class="sub"><a href="#what-a-real-fips-host-still-has-to-show">What a real FIPS host still has to show</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/cnsa-fips.md">
+<p>Two different U.S. government rules come up when people ask whether
+KEYflower is &quot;approved&quot;. They are easy to mix up, and KEYflower is in a
+different place on each.</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Rule</th><th>What it covers</th><th>KEYflower today</th></tr></thead>
+<tbody>
+<tr><td><strong>CNSA 2.0</strong> (NSA)</td><td>Which algorithms to use for national-security systems, including the post-quantum ones</td><td><strong>Aligned on algorithms.</strong> Every new flower uses only CNSA 2.0 algorithms.</td></tr>
+<tr><td><strong>FIPS 140-3</strong> (NIST)</td><td>Whether a specific crypto <em>module</em> (the code that runs the algorithms) has been tested and certified</td><td><strong>Not certified.</strong> Stock Node 24 ships no validated module.</td></tr>
+</tbody>
+</table></div>
+<p>In short: KEYflower is built on the algorithms the U.S. government requires
+for its own secrets. Formal certification is still ahead, and it belongs to
+the crypto module's vendor (OpenSSL), not to KEYflower.</p>
+<h2 id="cnsa-20-the-algorithms">CNSA 2.0: the algorithms<a class="anchor" href="#cnsa-20-the-algorithms" aria-label="Link to this section">#</a></h2>
+<p>Suite v2, the default for every new flower, file, session, garden, tunnel and
+identity artifact, uses:</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Job</th><th>Algorithm</th><th>Standard</th></tr></thead>
+<tbody>
+<tr><td>Key exchange</td><td>ML-KEM-1024</td><td>FIPS 203, Category 5</td></tr>
+<tr><td>Signatures</td><td>ML-DSA-87</td><td>FIPS 204, Category 5</td></tr>
+<tr><td>Encryption</td><td>AES-256-GCM</td><td></td></tr>
+<tr><td>Hashing and key derivation</td><td>SHA-384, HKDF-SHA384</td><td>FIPS 180-4, RFC 5869</td></tr>
+<tr><td>Passphrases</td><td>PBKDF2-HMAC-SHA384 (600,000 iterations by default)</td><td>NIST SP 800-132</td></tr>
+</tbody>
+</table></div>
+<p>How it is enforced:</p>
 <ul>
-  <li><a href="../index.html">Landing page</a></li>
+<li><strong>One file names every algorithm.</strong> All algorithm names and crypto calls
+live in <code>src/suite.mjs</code>. The test suite fails if any other checked module
+names an algorithm or calls the crypto library directly, so swapping an
+algorithm is a one-file change.</li>
+<li><strong>CNSA-only mode.</strong> Set <code>KEYFLOWER_REQUIRE_CNSA2=1</code> (or run under FIPS
+mode) and the legacy suite v1 is refused everywhere, and hardware binding
+only accepts SHA-384 chip profiles. CI runs the full test gate both ways on
+every push.</li>
+<li><strong>Migration.</strong> <code>kf migrate</code> and <code>kf reseal</code> move old suite v1 flowers and
+files onto suite v2.</li>
+<li><strong>The one classical exception is opt-in.</strong> <code>--hybrid</code> adds X25519 next to
+ML-KEM in chat and handshakes. X25519 is not a CNSA 2.0 algorithm, so it is
+off by default, and it can only add strength because the ML-KEM part still
+carries the post-quantum claim on its own.</li>
 </ul>
+<p>The full list, including legacy and auxiliary primitives, is on
+<a href="cryptography.html">Cryptography at a glance</a>.</p>
+<h2 id="fips-140-3-the-module">FIPS 140-3: the module<a class="anchor" href="#fips-140-3-the-module" aria-label="Link to this section">#</a></h2>
+<p>Official Node 24 builds include OpenSSL 3.5 without a FIPS provider, so they
+cannot enter FIPS mode at all. Until KEYflower runs on a host with a validated
+FIPS 140-3 provider, the honest claim is &quot;CNSA 2.0 algorithms&quot;, not &quot;FIPS
+validated&quot;.</p>
+<h3 id="check-your-own-host">Check your own host<a class="anchor" href="#check-your-own-host" aria-label="Link to this section">#</a></h3>
+<p>Two commands turn the readiness checklist into probes you can run anywhere,
+including a real FIPS host:</p>
+<div class="wiki-code" id="code-1"><button class="copy" type="button" data-copy-target="code-1">Copy</button><pre><code class="language-bash">npm run fips:check   # three probes and a verdict
+npm run test:fips    # the whole test gate under --force-fips, or SKIPPED</code></pre></div>
+<p><code>fips:check</code> runs three probes, pulling every algorithm name from
+<code>src/suite.mjs</code>:</p>
+<ol>
+<li><strong>FIPS mode status.</strong> Is this process in FIPS mode, and can this Node
+build enter it at all (<code>node --force-fips</code>)? Informational.</li>
+<li><strong>Post-quantum primitives usable.</strong> ML-KEM-1024 and ML-DSA-87 round-trips
+under whatever provider is active. A failure here is a hard fail.</li>
+<li><strong>Externally supplied AES-GCM nonces.</strong> KEYflower picks its own 96-bit
+nonces. Some FIPS providers require the module to generate them instead
+(FIPS 140-3 guidance IG C.H and SP 800-38D); this probe surfaces that.</li>
+</ol>
+<p>On a normal host the verdict is &quot;primitives usable; FIPS boundary validation
+still pending&quot;. <code>test:fips</code> exits cleanly with a <code>SKIPPED</code> line when no FIPS
+provider is present, instead of failing on a raw OpenSSL error.</p>
+<p>What the probes cannot do is tell you a module is certified. Only the
+module's CMVP certificate can.</p>
+<h3 id="what-a-real-fips-host-still-has-to-show">What a real FIPS host still has to show<a class="anchor" href="#what-a-real-fips-host-still-has-to-show" aria-label="Link to this section">#</a></h3>
+<p>This is Gate 2 in the <a href="audit-pack.html">production gates</a>:</p>
+<ol>
+<li><code>fips:check</code> probe 1 reports <code>--force-fips</code> active.</li>
+<li>Probe 2 passes, <strong>and</strong> the OpenSSL FIPS provider's CMVP certificate
+includes FIPS 203 and FIPS 204 inside its validated boundary.</li>
+<li>Probe 3 settles the nonce question. If the provider rejects
+caller-supplied nonces, <code>seal()</code> in <code>src/suite.mjs</code> switches to
+provider-generated ones.</li>
+<li><code>npm run test:fips</code> passes, and the host, provider version and CMVP
+certificate number are recorded in the crypto inventory.</li>
+</ol>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/cnsa-fips.md" rel="noopener"><code>wiki/pages/cnsa-fips.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="cryptography.html"><span>Previous</span>Cryptography at a glance</a>

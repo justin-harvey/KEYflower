@@ -1,4 +1,4 @@
-# CRYPTO.md — KEYflower
+# KEYflower cryptographic design
 
 Threat model, security claims, and known-answer test vectors for KEYflower
 (`keyflower.mjs`, `ratchet.mjs`, `handshake.mjs`, `identity.mjs`, `storage.mjs`,
@@ -10,10 +10,10 @@ byte outputs.
 KEYflower has two **suites**, defined in `src/suite.mjs` (the only file that names
 an algorithm):
 
-- **v2 — CNSA 2.0** (default for new flowers since the `cnsa2` branch): domain
+- **v2, CNSA 2.0** (default for new flowers since the `cnsa2` branch): domain
   `keyflower/v2`, SHA-384, HKDF-SHA384, PBKDF2-HMAC-SHA384, AES-256-GCM,
   ML-KEM-1024, ML-DSA-87.
-- **v1 — legacy**: domain `keyflower/v1`, SHA-256, HKDF-SHA256, scrypt,
+- **v1, legacy**: domain `keyflower/v1`, SHA-256, HKDF-SHA256, scrypt,
   AES-256-GCM, ML-KEM-768. Kept readable so existing flowers and files keep
   working; `kf migrate` / `kf reseal` move them to v2.
 
@@ -30,7 +30,7 @@ in an artificial-life metaphor ("flowers" you plant, grow, and pollinate) while
 keeping all cryptography inside vetted primitives. You **plant** a flower,
 **grow** it over time, and derive per-message keys from its current state; two
 flowers can **pollinate** out-of-band to establish a shared root. The genome
-acts only as a deterministic state container and mixer — all cryptographic
+acts only as a deterministic state container and mixer; all cryptographic
 confidentiality, integrity, key derivation, key establishment, and signatures
 come from standard primitives (HKDF, AES-256-GCM, PBKDF2 / scrypt, ML-KEM, and
 ML-DSA), with no custom cipher or KDF. The specific algorithms are chosen by the
@@ -100,7 +100,7 @@ the flower (and especially any pressed-flower backup blob) like a private key.
   but **not self-healing** on its own. For a two-party session, the optional
   **KEM double ratchet** (`ratchet.mjs`) adds post-compromise security: one clean
   round-trip after a full state theft locks the attacker back out (demo #4 there).
-  PCS is not instant — it takes a direction change whose ML-KEM private key the
+  PCS is not instant: it takes a direction change whose ML-KEM private key the
   attacker never held, and an attacker who re-steals state every round never lets
   it heal (standard double-ratchet limit). See §7 and RATCHET-DESIGN.md.
 - **Pressed-flower holder + passphrase.** `backup` escrows the **live root key**.
@@ -132,20 +132,20 @@ property of the file:
 - **256-bit symmetric keys (~128-bit PQ margin).** Root keys, message keys, and
   AEAD keys are 256-bit secrets derived via HKDF and protected with AES-256-GCM.
   Grover's algorithm offers only a quadratic speedup on symmetric search, halving
-  effective strength from 256 bits to ~128 bits — the standard PQ-safe margin.
+  effective strength from 256 bits to ~128 bits, the standard PQ-safe margin.
 - **Out-of-band initial key agreement.** `pollinate` combines out-of-band pollen
   grains with no interactive Diffie-Hellman key exchange, leaving no DH transcript
   on the wire for harvest-now-decrypt-later capture.
 - **Post-quantum asymmetric primitives by default.** Where public-key operations
-  are used — ML-KEM for self-healing root ratchet steps (`ratchet.mjs`) and
-  ML-DSA for signing pollen, prekey bundles, and releases (suite v2) — they use
+  are used, ML-KEM for self-healing root ratchet steps (`ratchet.mjs`) and
+  ML-DSA for signing pollen, prekey bundles, and releases in suite v2, they use
   standardized post-quantum lattice algorithms (FIPS 203 ML-KEM-1024 and FIPS 204
   ML-DSA-87; native in Node 24 / OpenSSL 3.5), not RSA or classical ECC/DH.
 
 **Optional X25519 + ML-KEM hybrid (`kf chat start --hybrid`).** Hybrid mode
 concatenates the X25519 shared secret with the ML-KEM shared secret into the root
 HKDF (`ikm = kem_ss || dh_ss`), never XORing them. Because the ML-KEM leg remains
-intact on its own, a quantum break of X25519 alone does not compromise the root —
+intact on its own, a quantum break of X25519 alone does not compromise the root:
 security is at least as strong as the stronger individual leg (the PQ claim holds
 via the ML-KEM leg; classical defense-in-depth holds against a lattice break).
 What *would* void the PQ claim is a scheme whose root secrecy *depends* on a
@@ -167,7 +167,7 @@ CRYPTO-INVENTORY.md and §7).
 
 ## 5. The two design lessons (why the construction looks the way it does)
 
-**Lesson 1 — dynamics are a mixer, not a secret (0 bits of key).** Mutation rate,
+**Lesson 1: dynamics are a mixer, not a secret (0 bits of key).** Mutation rate,
 growth speed, and the whole chaotic trajectory are a *deterministic function of
 the seed*. An attacker who knows the seed reproduces them exactly. Therefore the
 genome digest is only folded in as HKDF *salt/mixing material*; the actual secret
@@ -175,7 +175,7 @@ is the **entropy taps** (`entropy` at planting, `taps`/`randomBytes` and pollen
 on each `grow`). Demo #4 and vector §6.2 prove a seed-replay attacker regrows the
 genome identically and still cannot decrypt.
 
-**Lesson 2 — never slice the raw weights.** The genome is structured and
+**Lesson 2: never slice the raw weights.** The genome is structured and
 compressible, so raw weight slices **leak each other** (measured: 7.36 bits/byte,
 next-byte guessable ~18× above chance). We never key off raw weights; we key off
 an **HKDF expansion** (8.00 bits/byte, next-byte at chance). Demo #5 shows the
@@ -199,14 +199,14 @@ len  = 32
 => c09adba326f6fe702d918630aaa7cb5cc8fac2147f6c8d9d08e2459e9d8cdd2c
 ```
 
-### 6.2 Root key (planting) — determinism + Lesson 1
+### 6.2 Root key (planting): determinism + Lesson 1
 ```
 seed    = 0x1234
 entropy = 42 repeated 32 bytes
 => rootKey(gen0) = 70fb2b4e707d81ec42deea4788e75277f643a8f881b60f83846c880e3b09784b
 ```
 Same seed with a *different* entropy produces the same genome but a different
-root key — that is Lesson 1 in one vector.
+root key; that is Lesson 1 in one vector.
 
 ### 6.3 Growth ratchet (3 explicit generations)
 ```
@@ -275,16 +275,16 @@ identity and a randomized signature, so 6.5 pins the root derivation itself:
 
 ---
 
-## 7. Crypto work — status
+## 7. Crypto work: status
 
 **Done:**
-1. **CLI** (`cli.mjs`) — file encrypt/decrypt, `pollinate`, press/revive,
+1. **CLI** (`cli.mjs`): file encrypt/decrypt, `pollinate`, press/revive,
    `kf pair`, `kf relay`, `kf id`, `kf live`, `kf garden`, `kf tunnel`, `kf mcp`.
    The at-rest decision was resolved in favor of a **passphrase-wrapped file**
    (`PBKDF2-HMAC-SHA384` + `AES-256-GCM` in suite v2, legacy `scrypt` in v1,
    plus optional L4 Linux TPM 2.0 KEK wrapping, written atomically mode `0600`);
    no plaintext key on disk.
-2. **KEM double ratchet (self-healing)** (`ratchet.mjs`) — a post-quantum analog
+2. **KEM double ratchet (self-healing)** (`ratchet.mjs`): a post-quantum analog
    of the Signal Double Ratchet: a per-message symmetric chain (forward secrecy)
    plus a **ML-KEM root ratchet on each direction change** (ML-KEM-1024 in v2,
    ML-KEM-768 in v1), giving post-compromise security. Satisfies the §4 posture
@@ -294,7 +294,7 @@ identity and a randomized signature, so 6.5 pins the root derivation itself:
    compromise, header/ciphertext tamper rejection, out-of-order delivery).
    **Not audited**; it implements a known pattern, it is not a reviewed protocol.
 
-3. **CNSA 2.0 suite (v2)** (branch `cnsa2`, 2026-12-03) — in response to NSA's
+3. **CNSA 2.0 suite (v2)** (branch `cnsa2`, 2026-12-03): in response to NSA's
    Dec 2, 2026 post-quantum guidance. Versioned suites in `src/suite.mjs` (the
    only file that names an algorithm); SHA-384 / HKDF-SHA384; PBKDF2-HMAC-SHA384
    for passphrases; ML-KEM-1024 ratchet; ML-DSA-87 identity signing pollen,
@@ -325,7 +325,7 @@ skipped-key cache pruning (`MAX_SKIP_CHAINS = 4`, with zeroing on eviction) and
 reliable tunnel duplicate suppression + authenticated `rekey` past `MAX_SKIP`
 (`tunnel/reliable-frame.mjs`), and genome-driven deterministic rendering /
 cryptoperiod wilting (`viewTag()` domain-separated public tag, `phenotype.mjs`,
-`garden-view.mjs`, `site/bouquet.html`, `site/garden.html` — strictly public
+`garden-view.mjs`, `site/bouquet.html`, `site/garden.html`; strictly public
 inputs, zero secret bits exposed).
 
 ---
@@ -342,7 +342,7 @@ file. It signs:
 | Ratchet prekey bundle | `keyflower/ratchet/v2/prekey\n` + canonical JSON of `{ v, prekey, identity }` | `initInitiator` (v2 refuses an unsigned or invalid bundle) |
 | Release artifacts | `keyflower/v2/release\n` + SHA-384 hex of the file | `scripts/release.mjs verify` |
 
-*(For the complete 14-context ML-DSA-87 domain registry — including L3 migrants §10, M3 rekeys, ID1–ID5 §13, and online handshake phases §14 — see §13 below and `CRYPTO-INVENTORY.md` §3.1.)*
+*(For the complete 14-context ML-DSA-87 domain registry (including L3 migrants §10, M3 rekeys, ID1–ID5 §13, and online handshake phases §14), see §13 below and `CRYPTO-INVENTORY.md` §3.1.)*
 
 **What a signature proves, and what it doesn't.** A valid signature proves the
 pollen or prekey wasn't altered after its owner signed it. It does *not* prove
@@ -386,7 +386,7 @@ explicit `--epoch` root-sealed files.
 | Piece | Construction |
 |---|---|
 | Storage key | 256-bit random, with an 8-byte id and creation time, in a keyring inside the passphrase-wrapped flower (`storage.mjs`) |
-| Per-file key | HKDF-SHA384(storage key, salt = 32 random bytes, info = `keyflower/v2/storage/file/<id>`) — one AES-GCM key per file, so the random-nonce limit of a long-lived GCM key never applies |
+| Per-file key | HKDF-SHA384(storage key, salt = 32 random bytes, info = `keyflower/v2/storage/file/<id>`); one AES-GCM key per file, so the random-nonce limit of a long-lived GCM key never applies |
 | File format | `KFLW` version 2, header `{ suite, keyId, label, generation }`; body `fileSalt(32) ‖ nonce(12) ‖ tag(16) ‖ ct`; everything before the body is AAD |
 | Rotation | `kf storage rotate` makes a new current key; the old one is retired but kept, so its files open until `kf reseal` moves them; `kf storage prune --force` then deletes it |
 | Cryptoperiod | Default 365 days (NIST SP 800-57's term); `kf info` reports age and flags an expired key |
@@ -418,7 +418,7 @@ from the peer's verified pollen. About 10 KB per migrant as JSON.
 takes fresh KEM steps. Migrating every interval (default 60 s), with or without
 messages, bounds how long a full state theft stays useful: the thief can follow
 until the robbed side takes its next step with a keypair the thief never saw
-and the peer answers it — one round, about two intervals (`node migration.mjs`,
+and the peer answers it: one round, about two intervals (`node migration.mjs`,
 test 3).
 
 **Turn-taking.** This KEM ratchet keeps only its current keypair, so the two
@@ -450,7 +450,7 @@ does not sign per message.
 anyone who copies the file *and* knows the passphrase can open it on any
 machine. Hardware binding (`src/hwkey.mjs`, `kf plant --bind`, `kf bind`,
 `kf unbind`) adds an inner device lock so a flower file is **bound to its
-device** — copying the file and passphrase to another machine fails with a
+device**: copying the file and passphrase to another machine fails with a
 clear hardware error rather than `"wrong passphrase"`.
 
 | Piece | Construction |
@@ -497,7 +497,7 @@ cryptoperiod wilting alerts, and clean single-plot or whole-garden RAM wipes.
 | Pairwise edge independence | Each migration link `(A, B)` mints fresh per-edge ML-KEM-1024 prekeys (`responderPrekey`) and derives its own pairwise `sharedRoot` via `deriveSharedRoot` from the two verified ML-DSA-87 signed pollen grains (with embedded prekey bundles), without mutating either plot's personal root or sharing tenant storage keyrings. A third plot `C` in the same garden cannot decrypt or forge `A <-> B` migrants. |
 | Garden-backed tunnel root (L7) | `openGardenTunnelEndpoint` derives a domain-separated 32-byte `tunnelRoot` via `HKDF-SHA384(ikm=edge.sharedRoot, salt="keyflower/garden-tunnel/v1", info="keyflower/v2/edge:<edgeId>")` so L7 `kf tunnel` / `kf mcp` double ratchets are cryptographically independent from L3 `Migration` ratchets sharing the same edge. `kf tunnel` / `kf mcp --garden DIR --plot A --peer B` unlocks ONLY plot `A`, auto-pins the peer's verified ML-DSA-87 fingerprint, and stores sessions under `sessions/<A>--<B>.session` (`0600`). |
 | Live MCP policy sync (L7) | `kf garden policy grant|revoke|sync|show` manages deny-by-default `<garden>/policy.json` (`0600`, atomic writes via `writeAtomic`). `kf mcp serve|connect` loads policies via `loadLivePolicyFile`, which checks `statSync` (`ino`, `size`, `mtimeMs`) on `authorize()` and fails closed on corrupt/unreadable reloads. `kf garden retire <plot>` scrubs all edge endpoints and garden-managed sessions for `<plot>` and atomically revokes its ML-DSA-87 identity (plus orphaned external peer identities) from `<garden>/policy.json` and any explicit `--policy` files, causing already-running MCP tunnels to deny the retired peer on its very next JSON-RPC call. |
-| On-disk workspace | Directory mode `0700`. `garden.json` (`0600`) holds strictly PUBLIC metadata (names, tenant/task labels, `ownPassphrase` flag, policy pointer, identity fingerprints, public 16-byte `view()` tags, storage creation timestamps, and edge topology — zero secrets). Secrets live exclusively in `plots/<name>.flower`, `edges/*.link`, and `sessions/*.session`. |
+| On-disk workspace | Directory mode `0700`. `garden.json` (`0600`) holds strictly PUBLIC metadata (names, tenant/task labels, `ownPassphrase` flag, policy pointer, identity fingerprints, public 16-byte `view()` tags, storage creation timestamps, and edge topology; zero secrets). Secrets live exclusively in `plots/<name>.flower`, `edges/*.link`, and `sessions/*.session`. |
 | RAM-only runtime | `Garden` (`garden.mjs`) refuses `JSON.stringify` (`toJSON()` throws); `stop()` stops all migration timers, closes transports, and calls `LivingFlower.stop()` on every plot. `retirePlot(name)` / `kf garden retire <name> [--scrub]` stops and removes only the links touching `<name>`, advances its task epoch (`rotateTaskEpoch`), scrubs `.link` / `.session` files (and optionally `plots/<name>.flower`), and leaves sibling plots and unrelated edges running untouched. |
 | Public multi-flower viewer | `site/flowers/lib/garden-view.mjs` + `site/garden.html` render only public `view()` tags, storage health ratios, and topology edges (`garden.html#g=...`); no keys or passphrases ever enter the browser. |
 

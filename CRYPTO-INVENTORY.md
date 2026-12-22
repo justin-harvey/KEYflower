@@ -1,4 +1,4 @@
-# CRYPTO-INVENTORY.md — KEYflower
+# KEYflower crypto inventory
 
 Every cryptographic primitive KEYflower uses, where it is isolated, every HKDF
 and signature domain-separation prefix, every on-disk and wire artifact, and
@@ -65,7 +65,7 @@ mode or with `KEYFLOWER_REQUIRE_CNSA2=1`, suite **v1** is **refused everywhere**
 
 ## 3. Complete Domain-Separation Registry
 
-### 3.1 Signature Domains (ML-DSA-87, Suite v2 — 19 Disjoint Contexts)
+### 3.1 Signature Domains (ML-DSA-87, Suite v2, 19 Disjoint Contexts)
 
 Every ML-DSA-87 signature signs `UTF-8("<prefix>\n" + <payload>)` (or `<prefix>\n || <fixed binary fields>` for Avalanche L1 on-chain precompile auth). No prefix can
 collide with another.

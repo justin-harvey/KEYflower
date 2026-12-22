@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="security-model" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="security-model" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -78,11 +78,11 @@
         <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
         <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="identity.html">Identity</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
@@ -94,11 +94,11 @@
       </ul>
       <p class="wiki-side-title">Security</p>
       <ul>
-        <li><a href="security-model.html" aria-current="page">Security model &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="cryptography.html">Cryptography at a glance</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="wire-format.html">Wire format</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="audit-pack.html">Audit pack</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="security-model.html" aria-current="page">Security model &amp; limits</a></li>
+        <li><a href="cryptography.html">Cryptography at a glance</a></li>
+        <li><a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a></li>
+        <li><a href="wire-format.html">Wire format</a></li>
+        <li><a href="audit-pack.html">Audit pack</a></li>
       </ul>
       <p class="wiki-side-title">Reference</p>
       <ul>
@@ -136,11 +136,11 @@
         <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
         <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
         <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="identity.html">Identity</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
@@ -152,11 +152,11 @@
       </ul>
       <p class="wiki-side-title">Security</p>
       <ul>
-        <li><a href="security-model.html" aria-current="page">Security model &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="cryptography.html">Cryptography at a glance</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="wire-format.html">Wire format</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="audit-pack.html">Audit pack</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="security-model.html" aria-current="page">Security model &amp; limits</a></li>
+        <li><a href="cryptography.html">Cryptography at a glance</a></li>
+        <li><a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a></li>
+        <li><a href="wire-format.html">Wire format</a></li>
+        <li><a href="audit-pack.html">Audit pack</a></li>
       </ul>
       <p class="wiki-side-title">Reference</p>
       <ul>
@@ -175,14 +175,165 @@
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
-</div>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#protocol">Protocol</a></li>
+  <li><a href="#endpoints--memory">Endpoints &amp; memory</a></li>
+  <li><a href="#metadata">Metadata</a></li>
+  <li><a href="#relays">Relays</a></li>
+  <li><a href="#agents--tools">Agents &amp; tools</a></li>
+  <li><a href="#identity">Identity</a></li>
+  <li><a href="#files--keys-at-rest">Files &amp; keys at rest</a></li>
+  <li><a href="#certification">Certification</a></li>
+  <li><a href="#scope">Scope</a></li>
+  <li><a href="#website-demos">Website demos</a></li>
+  <li><a href="#modules-preview">Modules (preview)</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/security-model.md">
+<p>KEYflower protects keys stored on disk and messages sent between people and
+agents. It is built from standard, vetted algorithms, but the parts KEYflower
+adds on top have not had an outside review yet. This page collects every
+honest boundary from across the site in one place, so you can decide what it
+is fit for before you rely on it.</p>
+<p>Each marketing page keeps a short version of its own limits. The full list
+lives here, grouped by what it is about.</p>
+<h2 id="protocol">Protocol<a class="anchor" href="#protocol" aria-label="Link to this section">#</a></h2>
 <ul>
-  <li><a href="../index.html">Every marketing page, &quot;Honest boundaries&quot;</a></li>
+<li><strong>Unaudited protocol:</strong> the primitives are OpenSSL 3.5's, but the ratchet,
+online handshake, reliable framing and identity formats have not
+had an independent audit yet. The audit is Gate 1 in the
+<a href="audit-pack.html">production gates</a>.</li>
+<li><strong>Unaudited formats:</strong> identity cards, signatures, proofs and certificates
+are documented in the <a href="identity.html">identity spec</a> and the
+<a href="wire-format.html">wire format</a>, but have not had an independent audit.</li>
+<li><strong>Healing is not instant:</strong> the chat ratchet recovers after a key leak only
+once both sides have exchanged one more round of fresh keys. An attacker who
+keeps stealing state on every turn, or who controls a hacked endpoint and
+injects forged steps, prevents that recovery. Details are in
+<a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a>.</li>
+<li><strong>Skip-window probing:</strong> a sender can force up to 1,024 cheap key
+derivations per forged packet before the packet is rejected. The cap keeps
+this to a few milliseconds of CPU; it is a small denial-of-service surface,
+not a way to read messages.</li>
 </ul>
+<h2 id="endpoints--memory">Endpoints &amp; memory<a class="anchor" href="#endpoints--memory" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Endpoints:</strong> KEYflower protects keys at rest and traffic in transit. It
+does not protect a compromised computer, its memory, or the agent running on
+it.</li>
+<li><strong>RAM:</strong> JavaScript cannot guarantee that every copy of a key is wiped from
+memory. Binding a flower to the computer's security chip is the stronger
+guard.</li>
+<li><strong>Weak passphrases and malware are out of scope:</strong> saved chat sessions sit
+on disk inside the same passphrase envelope as a flower, so a weak
+passphrase or malware on the machine defeats them.</li>
+</ul>
+<h2 id="metadata">Metadata<a class="anchor" href="#metadata" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Metadata:</strong> headers, counters, timing and sizes are authenticated, not
+hidden. Ratchet headers and sequence counters travel as tamper-proof but
+readable data, so someone watching can see when keys rotate and how many
+messages were sent.</li>
+<li><strong>Message length:</strong> on plain chat, ciphertext length follows plaintext
+length. Agent tunnels can pad messages to fixed sizes (<code>--pad-bucket</code>) to
+hide it.</li>
+</ul>
+<h2 id="relays">Relays<a class="anchor" href="#relays" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Relays:</strong> a relay holds no keys and sees no plaintext, but it does see
+room IDs, peer IP addresses and timing. Self-host it and set <code>--auth-token</code>
+to control who can use it. See <a href="relay.html">Relay</a>.</li>
+</ul>
+<h2 id="agents--tools">Agents &amp; tools<a class="anchor" href="#agents--tools" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Authorization, not a sandbox:</strong> the tool policy (<code>--policy</code>) decides which
+remote calls an agent may make. It does not isolate the tools themselves, so
+run untrusted tool servers inside operating-system or container isolation
+too.</li>
+</ul>
+<h2 id="identity">Identity<a class="anchor" href="#identity" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Local trust only:</strong> there is no global certificate authority, revocation
+responder or key server. You share identity cards and revocations yourself,
+and a peer only sees a revocation once they import it.</li>
+<li><strong>The out-of-band check matters:</strong> pinning is only as good as the
+fingerprint you confirmed in person or by phone when you ran <code>--expect</code>.
+Without that check, someone who controls how the first invite is delivered
+can swap in their own signed key bundle.</li>
+<li><strong>Clocks:</strong> expiry and challenge time limits use the local clock, within a
+configurable skew.</li>
+</ul>
+<h2 id="files--keys-at-rest">Files &amp; keys at rest<a class="anchor" href="#files--keys-at-rest" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>A flower is a file:</strong> anyone with the file and the passphrase has the
+keys, unless it is bound to the computer's TPM security chip.</li>
+<li><strong>Recovery over forward secrecy:</strong> backups and the storage keyring keep
+files readable after a key rotation, by design. The storage keyring lives
+inside the passphrase-wrapped flower file, so stealing both file and
+passphrase opens stored files. Use <code>--epoch</code> for files that should not
+survive rotation.</li>
+</ul>
+<h2 id="certification">Certification<a class="anchor" href="#certification" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Not FIPS-certified:</strong> stock Node 24 has no validated FIPS 140-3 module, so
+CNSA 2.0 alignment covers the algorithm choices only. What formal
+certification still needs is on <a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a>.</li>
+</ul>
+<h2 id="scope">Scope<a class="anchor" href="#scope" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Non-goals:</strong> no single sign-on, VPN, global certificate authority,
+multi-device fan-out or post-quantum crypto inside the browser.</li>
+<li><strong>Single conversation, single device:</strong> sessions are saved between runs,
+but there is no sync across devices and no group fan-out.</li>
+</ul>
+<h2 id="website-demos">Website demos<a class="anchor" href="#website-demos" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>The browser pictures are sketches:</strong> the mechanics page runs a small
+SHA-256 + HKDF model so you can watch the steps happen. The real keystore
+uses the CNSA 2.0 suite (SHA-384, ML-KEM-1024, ML-DSA-87) and mixes in fresh
+random entropy on every step, which the page never shows.</li>
+<li><strong>The pairing page holds no passphrase:</strong> it checks fingerprints and moves
+pollen grains, then you derive the shared root locally with the command
+line tool.</li>
+<li><strong>No Bluetooth pairing:</strong> browsers can only act as a Bluetooth client, never
+the device being connected to, so two browsers cannot pair over it. Sound
+covers the same &quot;no camera, no network&quot; case instead.</li>
+</ul>
+<h2 id="modules-preview">Modules (preview)<a class="anchor" href="#modules-preview" aria-label="Link to this section">#</a></h2>
+<p>The Agent Wallet and Agent Gateway are previews. Neither should hold real
+value yet.</p>
+<h3 id="agent-wallet">Agent Wallet<a class="anchor" href="#agent-wallet" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>M0 to M5 done; testnet only.</strong> The spend module, desk and relayer are
+tested end to end on a local chain, and the pilot ran an in-limit spend and
+an over-limit owner approval on the Avalanche Fuji testnet. The
+post-quantum check on your approval happens at the desk and the relayer,
+not on-chain. Nothing is on mainnet or audited.</li>
+<li><strong>Third-party audit required before real funds.</strong> Fuzz and invariant tests
+and a threat model are done; an independent audit still gates any mainnet
+use. The full threat model is on
+<a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a>.</li>
+<li><strong>Legal review for non-personal use.</strong> Self-custody of your own funds is the
+target. Spending other people's money, or trading for them, can trigger
+money-transmission, custody or investment-adviser rules.</li>
+</ul>
+<h3 id="agent-gateway">Agent Gateway<a class="anchor" href="#agent-gateway" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>Unaudited.</strong> The gateway contract has not had a third-party review. Do not
+put real value behind it before one.</li>
+<li><strong>On-chain authorization: classical on standard EVMs, post-quantum on a
+permissioned Avalanche L1.</strong> Standard EVM chains check a classical signature
+while recording the post-quantum intent on-chain. Only a permissioned
+Avalanche L1 with the custom ML-DSA-87 verifier can check the post-quantum
+signature on-chain. See
+<a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a>.</li>
+<li><strong>Tested against real Tokeny T-REX v4.1.6 + ONCHAINID v2.2.1</strong> on a local
+test chain configured like Avalanche Fuji. Live mainnet use still needs an
+independent audit.</li>
+<li><strong>Post-quantum guardian approvals are opt-in by default.</strong> Governance has to
+bind each guardian's KEYflower fingerprint and switch the requirement on.</li>
+</ul>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/security-model.md" rel="noopener"><code>wiki/pages/security-model.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="agent-gateway-limits.html"><span>Previous</span>Agent Gateway: status &amp; limits</a>

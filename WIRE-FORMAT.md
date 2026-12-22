@@ -1,4 +1,4 @@
-# WIRE-FORMAT.md — KEYflower Unified Container & Protocol Wire Specification
+# KEYflower Unified Container & Protocol Wire Specification
 
 _Consolidated specification for external cryptographic review (Gate 1 in
 `tunnel/PRODUCTION-GATES.md`) and interoperability testing. All algorithms are
@@ -99,9 +99,9 @@ Binary layout:
 ### 2.3 Session, Prekey & Garden Link Envelopes (`session.mjs`)
 
 Shared authenticated base64 envelope format for three distinct prefixes:
-- `kf2sess:` — persisted double-ratchet session (`*.session`, mode `0600`)
-- `kf2pre:` — persisted responder ML-KEM prekey pair (`*.prekey`, mode `0600`)
-- `kf2edge:` — persisted garden edge link (`edges/*.link`, mode `0600`; `mode: "local" | "endpoint" | "external"`)
+- `kf2sess:`: persisted double-ratchet session (`*.session`, mode `0600`)
+- `kf2pre:`: persisted responder ML-KEM prekey pair (`*.prekey`, mode `0600`)
+- `kf2edge:`: persisted garden edge link (`edges/*.link`, mode `0600`; `mode: "local" | "endpoint" | "external"`)
 
 Layout:
 ```

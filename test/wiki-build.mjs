@@ -209,29 +209,73 @@ console.log("\n5. Built output");
   const idPage = a.files.get("identity.html");
   check("side nav marks the current page", idPage.includes('<a href="identity.html" aria-current="page">Identity</a>'));
   check("masthead marks Docs as current, links back to the site", idPage.includes('<a href="index.html" aria-current="page">Docs</a>') && idPage.includes('<a href="../agents.html">Agents</a>'));
-  check("stub pages say coming soon and link their sources on GitHub",
-    idPage.includes("Coming soon") && idPage.includes("https://github.com/justin-harvey/KEYflower/blob/main/ID-DESIGN.md"));
+  // Pick stubs dynamically so flipping pages live in W1..W5 never breaks these.
+  const stubWithSource = pages.find((p) => p.status === "stub" && (p.sources || []).length);
+  if (stubWithSource) {
+    const sp = a.files.get(`${stubWithSource.slug}.html`);
+    check(`stub pages say coming soon and link their sources on GitHub (${stubWithSource.slug})`,
+      sp.includes('class="wiki-callout"') && sp.includes(`https://github.com/justin-harvey/KEYflower/blob/main/${stubWithSource.sources[0]}`));
+  }
   check("module pages carry robots noindex", a.files.get("agent-wallet.html").includes('<meta name="robots" content="noindex" />') && !idPage.includes("noindex"));
   check("pager links previous and next", idPage.includes('class="prev" href="relay.html"') && idPage.includes('class="next" href="agent-wallet.html"'));
 
   // A live page renders its source, rewrites links, and adds copy buttons + a TOC.
   {
-    const m = structuredClone(manifest);
-    for (const s of m.sections) for (const p of s.pages) if (p.slug === "wire-format") p.status = "live";
-    const { files, problems } = buildWiki(ROOT, m);
-    const wf = files.get("wire-format.html") || "";
-    check("live page builds without problems (no broken repo links)", problems.length === 0, problems.join("; "));
+    const wf = a.files.get("wire-format.html") || "";
+    check("wire-format is live", pages.find((p) => p.slug === "wire-format").status === "live");
+    check("live pages build without problems (no broken repo links)", a.problems.length === 0, a.problems.join("; "));
     check("live page renders its source and credits it", wf.includes('data-source="WIRE-FORMAT.md"') && wf.includes("Rendered from") && !wf.includes('class="wiki-callout"'));
     check("live page drops the source H1 (the page title is the H1)", (wf.match(/<h1[ >]/g) || []).length === 1);
     check("live page gets copy buttons on code blocks", /<div class="wiki-code" id="code-1"><button class="copy" type="button" data-copy-target="code-1">/.test(wf));
     check("live page gets an on-this-page list", wf.includes('aria-label="On this page"'));
     check("side nav drops the soon tag once a page is live", wf.includes('<a href="wire-format.html" aria-current="page">Wire format</a></li>'));
-    const d2 = diffWiki(files);
-    check("wiki:check flags the flipped page as stale", d2.stale.includes("wire-format.html") && !d2.clean);
+    if (stubWithSource) {
+      const m = structuredClone(manifest);
+      for (const s of m.sections) for (const p of s.pages) if (p.slug === stubWithSource.slug) p.status = "live";
+      const { files, problems } = buildWiki(ROOT, m);
+      check(`a stub flipped to live builds without problems (${stubWithSource.slug})`, problems.length === 0, problems.join("; "));
+      const d2 = diffWiki(files);
+      check("wiki:check flags the flipped page as stale", d2.stale.includes(`${stubWithSource.slug}.html`) && !d2.clean);
+    }
     const fewer = new Map(a.files);
     fewer.delete("glossary.html");
     check("wiki:check flags orphan files", diffWiki(fewer).orphans.includes("glossary.html"));
   }
+}
+
+// ---------------------------------------------------------------------------
+console.log("\n6. W1: security + crypto pages");
+{
+  const manifest = loadManifest();
+  const pages = pagesOf(manifest);
+  const { files } = buildWiki();
+  const w1 = ["cryptography", "cnsa-fips", "security-model", "wire-format", "audit-pack", "encrypted-chat", "identity"];
+  check("all seven W1 pages are live", w1.every((s) => pages.find((p) => p.slug === s)?.status === "live"),
+    w1.filter((s) => pages.find((p) => p.slug === s)?.status !== "live").join(", "));
+  check("cryptography page carries the spec table and the full inventory",
+    /ML-KEM-1024 \(FIPS 203\)/.test(files.get("cryptography.html")) && files.get("cryptography.html").includes('data-source="CRYPTO-INVENTORY.md"'));
+  check("audit pack renders both CRYPTO.md and the production gates",
+    files.get("audit-pack.html").includes('data-source="CRYPTO.md"') && files.get("audit-pack.html").includes('data-source="tunnel/PRODUCTION-GATES.md"'));
+  check("CNSA & FIPS page documents all three fips:check probes",
+    ["FIPS mode status", "Post-quantum primitives usable", "Externally supplied AES-GCM nonces"].every((t) => files.get("cnsa-fips.html").includes(t)));
+
+  // Done-when for W1: every "Honest boundaries" / "Honest limits" bullet on a
+  // marketing page appears on the merged page, by its bold lead.
+  const plain = (h) => h.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&#39;|&rsquo;/g, "'").replace(/\s+/g, " ").trim();
+  const merged = plain(files.get("security-model.html")).toLowerCase();
+  const missing = [];
+  let leads = 0;
+  for (const f of readdirSync(join(ROOT, "site")).filter((n) => n.endsWith(".html"))) {
+    const html = readFileSync(join(ROOT, "site", f), "utf8");
+    for (const sec of html.matchAll(/<section id="(?:boundaries|honest)">([\s\S]*?)<\/section>|<h3>Honest boundaries<\/h3>([\s\S]*?)<\/ul>/g)) {
+      for (const [, b] of (sec[1] || sec[2]).matchAll(/<b>([\s\S]*?)<\/b>/g)) {
+        leads++;
+        const lead = plain(b).replace(/[:.]$/, "").toLowerCase();
+        if (!merged.includes(lead)) missing.push(`${f}: ${lead}`);
+      }
+    }
+  }
+  check(`security model covers every marketing boundary bullet (${leads} bullets)`, leads >= 20 && missing.length === 0, missing.join("; "));
 }
 
 console.log(`\nwiki-build: ${pass} passed, ${fail} failed`);

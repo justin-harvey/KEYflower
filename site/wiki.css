@@ -86,6 +86,7 @@
 .wiki-toc { border: 1px solid var(--hairline); border-radius: var(--r-md); background: var(--surface); padding: 12px 16px; margin: 0 0 24px; }
 .wiki-toc .wiki-side-title { margin-top: 0; }
 .wiki-toc ul { margin: 0; padding-left: 18px; font-size: 14px; }
+.wiki-toc li.sub { margin-left: 16px; font-size: 13px; list-style: circle; }
 
 .wiki-map { display: grid; gap: 14px; }
 @media (min-width: 760px) { .wiki-map { grid-template-columns: 1fr 1fr; } }

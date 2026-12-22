@@ -1,4 +1,4 @@
-# 🌼 KEYflower — self-healing ratchet design memo
+# 🌼 KEYflower: self-healing ratchet design memo
 
 _2026-12-02. Design-first, per the backlog. Implementation lands in `ratchet.mjs`._
 
@@ -8,7 +8,7 @@ KEYflower's `grow` is a **single symmetric KDF ratchet**: the root key advances
 one-way via HKDF, so a snapshot of the flower can't derive any *past* key. That
 is **forward secrecy (FS)**, and it is all we have today.
 
-What it is NOT is **post-compromise security (PCS)** — the "self-healing"
+What it is NOT is **post-compromise security (PCS)**, the "self-healing"
 property. If an attacker steals the live flower state, the one-way chain does not
 help: in a two-party conversation each side must fold in the *same* fresh entropy
 to stay in sync, and `grow`'s local `randomBytes` taps can't be reproduced by the
@@ -18,35 +18,35 @@ exactly the gap a **double ratchet** closes.
 
 The goal of this milestone: after a full state compromise, once both parties
 exchange one more round of fresh key material, the attacker is **locked back
-out** — security heals.
+out**: security heals.
 
 ## 2. The hard constraint, and why it forces a KEM
 
 A classic Signal double ratchet gets its self-healing from a **Diffie–Hellman
 ratchet**: each side periodically ships a new DH public key, both recompute a
 shared secret, and that fresh secret re-seeds the root chain. DH is the natural
-fit because it is *symmetric in roles* — both sides derive the same secret from
+fit because it is *symmetric in roles*: both sides derive the same secret from
 their own private key and the other's public key.
 
 **We cannot use X25519 (or any classical DH/ECDH).** CRYPTO.md §4/§7 stakes the
 whole post-quantum claim on there being *no Shor-breakable public-key trapdoor
 anywhere in the scheme*. A DH ratchet would reintroduce exactly that trapdoor and
-silently void the claim — a store-now-decrypt-later adversary with a quantum
+silently void the claim: a store-now-decrypt-later adversary with a quantum
 computer could break every ratchet step retroactively.
 
 So the asymmetric step must be **post-quantum**. Two honest options:
 
 | Option | In-band self-healing? | New dependency? | Verdict |
 |---|---|---|---|
-| **Out-of-band re-pollination** (symmetric only) | No — manual, needs a fresh out-of-band pollen each heal | None | Already possible today via `pollinate`; not a *protocol*, and not automatic. Keep as the manual fallback. |
-| **KEM ratchet (ML-KEM)** | **Yes** — a KEM public key + ciphertext ride in the message header | **None — native in Node** | **Chosen.** |
+| **Out-of-band re-pollination** (symmetric only) | No, manual, needs a fresh out-of-band pollen each heal | None | Already possible today via `pollinate`; not a *protocol*, and not automatic. Keep as the manual fallback. |
+| **KEM ratchet (ML-KEM)** | **Yes**: a KEM public key + ciphertext ride in the message header | **None, native in Node** | **Chosen.** |
 
 A purely symmetric scheme *cannot* give in-band PCS over a public channel: the
 attacker who holds your state sees everything you send, so recovery has to come
-from key material they can't derive — which is what public-key (here, a KEM)
+from key material they can't derive, which is what public-key (here, a KEM)
 buys. Hence a KEM is not a nicety, it is the minimum.
 
-### Hybrid (X25519 + ML-KEM) — available, opt-in, not the default
+### Hybrid (X25519 + ML-KEM): available, opt-in, not the default
 
 Apple PQ3 and Signal's PQXDH use a **hybrid** so a future break of the ML-KEM
 *implementation* still leaves classical security standing. Hybrid does **not**
@@ -63,7 +63,7 @@ prekey ride inside the signed body), so a downgrade or a swapped X25519 key is
 caught. A hybrid receiver refuses a step with no X25519 key, so there is no silent
 fall-back to KEM-only. When hybrid is off the wire is byte-for-byte unchanged.
 X25519 is not a CNSA 2.0 algorithm, so it is the one classical primitive in the
-codebase and lives — like every algorithm name — only in `src/suite.mjs`.
+codebase and lives, like every algorithm name, only in `src/suite.mjs`.
 
 ## 3. The enabling finding: ML-KEM is native in Node 24
 
@@ -86,7 +86,7 @@ v2 uses 1024. Suite v1 sessions keep ML-KEM-768 for compatibility; the two never
 interoperate (a v2 session refuses a v1 message and refuses to encapsulate to a
 768 key). Cost: the public key grows 1184 → 1568 bytes and the ciphertext
 1088 → 1568 bytes. The primitive stays vetted and
-standardized — same discipline as the rest of the scheme (HKDF-SHA384 in v2 +
+standardized, same discipline as the rest of the scheme (HKDF-SHA384 in v2 +
 AES-256-GCM underneath, novel key *management* only).
 
 ## 4. The protocol (KEM double ratchet)
@@ -96,7 +96,7 @@ Two intertwined ratchets, exactly as in Signal, with the DH step KEM-ified:
 **Symmetric chain ratchet (per message → forward secrecy).** Each direction has a
 chain key `CK`. Every message advances it: `mk = HKDF(CK, "msg")`,
 `CK' = HKDF(CK, "chain")`. `mk` is used once; losing the flower can't recover a
-spent `mk`. Cheap — no KEM on same-direction messages.
+spent `mk`. Cheap: no KEM on same-direction messages.
 
 **KEM root ratchet (per direction change → post-compromise security).** When the
 conversation turns around, the sender does one ML-KEM encapsulation to the peer's
@@ -126,7 +126,7 @@ Alice receives:  ss2 = decapsulate(skA1, ct2); (RK, CKr)=rootKDF(RK,ss2); peerPu
 *latest* published key and publish a *fresh* keypair whose private half you keep;
 the peer decapsulates the next step with the private half of the key it last
 published. The **ML-KEM encapsulation happens only on direction changes** (the
-expensive operation, once per turn) — same-direction messages just advance the
+expensive operation, once per turn); same-direction messages just advance the
 cheap symmetric chain. The resulting public key + ciphertext are then carried on
 *every* message of that chain (~4.2 KB of base64 header in v2, ~3 KB in v1), not only the first, so any
 surviving message can drive the receiver's step and reordering/small losses within
@@ -142,7 +142,7 @@ edge (`deriveGardenTunnelRoot`). None rely on classical Diffie-Hellman.
 **Binding & nonces.** The header `{ pub, ct, pn, n }` is fed as AES-256-GCM
 AAD, so tampering with it fails the tag. Per-message AEAD key+nonce are both
 derived from the unique `mk` (`HKDF(mk, "aead", 44)` → 32-byte key ‖ 12-byte
-nonce), so the (key, nonce) pair is unique by construction — no nonce-reuse risk.
+nonce), so the (key, nonce) pair is unique by construction: no nonce-reuse risk.
 
 **Out of order.** A bounded skipped-message-key cache lets normal reordering and
 small gaps within a chain decrypt. Documented limits below.
@@ -184,11 +184,11 @@ derived from it.
 - **Continuous or active-MITM state compromise.** Post-compromise security is not
   instantaneous. Healing requires a full direction change using fresh KEM
   keypairs the attacker never observed. An attacker who continuously exfiltrates
-  state on every turn — or who holds a compromised endpoint and actively injects
-  forged KEM steps — prevents recovery.
+  state on every turn, or who holds a compromised endpoint and actively injects
+  forged KEM steps, prevents recovery.
 - **Whole-chain loss on raw `ratchet.mjs` (recovered in M3 tunnels).** Because
   the KEM ciphertext rides on every message of a chain, *any* surviving message
-  establishes the step — but on raw `ratchet.mjs` / `kf chat`, if *every*
+  establishes the step, but on raw `ratchet.mjs` / `kf chat`, if *every*
   message of a new chain is dropped, the next chain can't be reached (the root
   never advances past it). For `kf tunnel` and `kf mcp`, M3
   `tunnel/reliable-frame.mjs` resolves this with AEAD-checkpointed unacked
@@ -249,14 +249,14 @@ header/ciphertext tamper rejection, and out-of-order delivery.
 
 Shipped since (all covered by `npm test`):
 
-- **CLI wiring** — `kf chat start|send|recv|live` drive the ratchet from the
+- **CLI wiring**: `kf chat start|send|recv|live` drive the ratchet from the
   terminal; the signed prekey is the invite and `--expect` pins the peer.
-- **On-disk session persistence** — `session.mjs` seals the live session under
+- **On-disk session persistence**: `session.mjs` seals the live session under
   the same passphrase envelope as a flower (`0600`), so a conversation survives
   across process invocations without desyncing the ratchet.
-- **The X25519 + ML-KEM hybrid** — now an authenticated opt-in (§2), not a
+- **The X25519 + ML-KEM hybrid**: now an authenticated opt-in (§2), not a
   follow-up.
-- **Out-of-band & online transports** — `site/pollinate.html` (Animated QR
+- **Out-of-band & online transports**: `site/pollinate.html` (Animated QR
   fountain, serverless WebRTC LAN with SDP-over-QR, GGwave acoustic) +
   `kf pollen --prekey` for air-gapped setup; `handshake.mjs` (`kf pair`) +
   `tunnel/relay-server.mjs` (`kf relay serve`) for online agents behind NAT;

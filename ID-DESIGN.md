@@ -1,6 +1,6 @@
-# 🌼 KEYflower — Quantum-Resistant Peer Identity & Pinning Design Spec (ID0–ID5)
+# 🌼 KEYflower: Quantum-Resistant Peer Identity & Pinning Design Spec (ID0–ID5)
 
-_Status: **ID0–ID5 Complete on `main` (2026-12-06)** — design and domain-separation contract locked by ID0 and implemented across `identity.mjs`, `cli.mjs`, `garden.mjs`, and `test/id-pinning.mjs` (`ID1` `66838a7`, `ID2` `b69d6df`, `ID3` `9aaa8ff`, `ID4` `ad54f4e`, `ID5` `a91ca8a`)._
+_Status: **ID0–ID5 Complete on `main` (2026-12-06)**: design and domain-separation contract locked by ID0 and implemented across `identity.mjs`, `cli.mjs`, `garden.mjs`, and `test/id-pinning.mjs` (`ID1` `66838a7`, `ID2` `b69d6df`, `ID3` `9aaa8ff`, `ID4` `ad54f4e`, `ID5` `a91ca8a`)._
 
 ---
 
@@ -83,7 +83,7 @@ Because every prefix ends in `\n` and starts with a unique path segment, no
 valid signature from one protocol flow can ever verify under another, even if
 the canonical JSON bodies happen to contain overlapping fields.
 
-### Existing Shipped Domains (Frozen — Do Not Alter)
+### Existing Shipped Domains (Frozen, Do Not Alter)
 
 | Prefix | Payload | Module |
 |---|---|---|
@@ -155,7 +155,7 @@ signed JSON document.
 | Local trust store (`trusted.json`) | `2 MiB` | `0600` (atomic) |
 | Local CRL (`revoked.json`) | `2 MiB` | `0600` (atomic) |
 
-### 4.1 ID1 — Public Identity Card (`*.id.json`)
+### 4.1 ID1: Public Identity Card (`*.id.json`)
 
 Strictly **public, zero-secret**. Safe to share over public channels, commit to
 git, or distribute to verifiers.
@@ -173,7 +173,7 @@ git, or distribute to verifiers.
 }
 ```
 
-- `expiresAt` and `claims` are optional (omitted when unset — never `undefined`
+- `expiresAt` and `claims` are optional (omitted when unset, never `undefined`
   or `null`). `claims`, when present, must be a flat plain object of string
   values (max 16 keys, max 128 chars/key, max 512 chars/value).
 - **Zero-secret invariant:** `exportIdentityCard` constructs this object from an
@@ -184,7 +184,7 @@ git, or distribute to verifiers.
 - **Expiration check:** Verifiers reject `now > Date.parse(expiresAt)` (unless
   an explicit diagnostic flag like `allowExpired` is requested in `inspect`).
 
-### 4.2 ID2 — Local Trust Store (`trusted.json`) & `@alias` Pinning
+### 4.2 ID2: Local Trust Store (`trusted.json`) & `@alias` Pinning
 
 Stored at `<KEYFLOWER_HOME>/trusted.json` (mode `0600`, atomic writes via
 `src/fs.mjs` `writeAtomic`), overridable via `--trust-store <path>`.
@@ -219,7 +219,7 @@ Stored at `<KEYFLOWER_HOME>/trusted.json` (mode `0600`, atomic writes via
   a different fingerprint unless `--force` or a valid **ID5** rotation
   certificate chaining from the currently pinned key is provided.
 
-### 4.3 ID3 — Detached Artifact Signature (`*.kfsig`)
+### 4.3 ID3: Detached Artifact Signature (`*.kfsig`)
 
 ```json
 {
@@ -244,9 +244,9 @@ Stored at `<KEYFLOWER_HOME>/trusted.json` (mode `0600`, atomic writes via
   backward-compatible for `v0.1.0`, `v0.2.0`, `v0.3.1`, and future release
   tarballs.
 
-### 4.4 ID4 — Challenge-Response Proof of Possession
+### 4.4 ID4: Challenge-Response Proof of Possession
 
-**Step 1 — Verifier issues challenge:**
+**Step 1: Verifier issues challenge:**
 ```json
 {
   "v": 2,
@@ -258,7 +258,7 @@ Stored at `<KEYFLOWER_HOME>/trusted.json` (mode `0600`, atomic writes via
 }
 ```
 
-**Step 2 — Prover returns signed proof:**
+**Step 2: Prover returns signed proof:**
 ```json
 {
   "v": 2,
@@ -284,7 +284,7 @@ Stored at `<KEYFLOWER_HOME>/trusted.json` (mode `0600`, atomic writes via
   - Optional `binding` string (e.g. outer TLS exporter or channel transcript hash)
     may be included in both challenge and proof when binding to a transport.
 
-### 4.5 ID5 — Revocation Certificates, Key Rotation & Local CRL
+### 4.5 ID5: Revocation Certificates, Key Rotation & Local CRL
 
 **Revocation certificate (`*.revoke.json`):**
 ```json

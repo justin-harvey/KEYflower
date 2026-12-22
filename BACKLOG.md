@@ -4,8 +4,8 @@ _Last updated: 2026-12-21 (wiki W0 shipped: engine + skeleton)_
 
 ## ▶ NEXT SESSION PICKUP
 
-- **▶ FIRST THING NEXT SESSION: push.** Branch `wiki/w0` holds W0 (`5b7c6ce`, already on origin) plus this backlog-only commit (local, not pushed yet). Justin said "we can push next one": push `wiki/w0`, then with his OK merge it to `main` and push (push to `main` = Netlify deploy, so the 33 "coming soon" wiki pages + Docs nav link go live on keyf1ower.netlify.app). Then cut `wiki/w1` from the merged `main`.
-- **▶ START HERE NEXT SESSION: wiki milestone W1** (security + crypto pages from existing docs). **W0 shipped 2026-12-21** on branch `wiki/w0` (wiki engine + 33 stub pages + Docs link on all marketing pages; `test:wiki` 70/70, `wiki:check` ok, `test:site` 111/111, root `npm test` 203/203). W1 to W5 are independent; each is mostly flipping manifest pages to `"live"` (see "How to make a page real" under W0). Watch-out: source docs carry em dashes, which `test:wiki` rejects.
+- **▶ START HERE NEXT SESSION: wiki milestone W2** (Concepts pages copied from marketing long-form: Why post-quantum, Flower mechanics, Key roles, Architecture, Gardens, Start here). **W1 shipped 2026-12-21** on branch `wiki/w1` (cut from `main` @ `7879e82`, which now holds W0 and is deployed). If `wiki/w1` is not yet on origin/main, push it and merge with Justin's OK first (push to `main` = Netlify deploy). W2 to W5 stay independent. Gates at W1 close (Node 24): `test:wiki` 77/77, `wiki:check` ok, `test:site` 111/111, root `npm test` 203/203.
+- **Previous START HERE: wiki milestone W1** (done, see the W1 landed note under the milestone list). W0 was pushed + fast-forward merged to `main` @ `7879e82` on 2026-12-21 (Justin OK).
 - **Previous START HERE (2026-12-21 close): Site split, milestone W0.** Plan = `SITE-WIKI-SPLIT.md` (every marketing block mapped to KEEP / WIKI / PORTAL, decisions recorded). Milestones W0 to W9 are in the section **"Wiki + setup portal milestones"** just below. Justin accepted all recommendations: wiki = static `site/wiki/` built from repo markdown by a zero-dep script, portal = `site/setup/`, Wallet + Gateway stay as short marketing preview pages, order = build + copy (no deletes) → plain rewrite → flip tests. `main` @ `6b099fa`, pushed, tree clean. Push token: `.session-tokens.env` (gitignored, see Push recipe). Always `nvm use 24`.
 - **Previous START HERE (Agent Wallet, session close 2026-12-21):** `main` @ `4f53e9e`, pushed, working tree clean. Branches pushed: `agent-wallet/indexer`, `agent-wallet/cosigner`, `agent-wallet/cosigner-fuzz`, `agent-wallet/paymaster`, `agent-wallet/relay-cli`. Shipped this session: landing `#payments` section, F5/F8 PQ-attestation indexer (`kf wallet audit`), F4 scoped decision co-signer, co-signer in the fuzz model (`COSIGNER_BOUND`, 3-seed mutant hunt), F3 paymaster allowlist (sponsored agent UserOps), `kf wallet relay`. Last full verification (Node 24): root 201, CNSA-only 191, wallet-agent 196, wallet-desk 156, gateway 140, T-REX 50, L1 49, module 267, pipeline 113, rehearsal 41, invariants 43, mutants 15/15; runtime 20,250 B. Live Fuji health: all ok except the two log-scan probes the public RPC throttles (degraded, expected).
   - **Next agent-doable:** remaining M3 follow-ups (shared `agent/mcp-stdio`, split-host outbox, per-bundle UserOp gas estimation). Watch for the possible pipeline flake noted below.
@@ -186,7 +186,7 @@ SEO flip). W1 to W5 are independent of each other once W0 lands.
   - **Flake seen once:** `test:site` "garden.html Pulse migration highlights
     active edges" (pulseCount=0) failed on one run, passed on the next two;
     timing-sensitive, predates W0.
-- [ ] **W1: Security + crypto pages from existing docs.** Wire real sources:
+- [x] **W1: Security + crypto pages from existing docs.** ✅ SHIPPED 2026-12-21 on branch `wiki/w1` (see "W1 landed" below). Wire real sources:
   `Cryptography at a glance` ← CRYPTO-INVENTORY.md + landing spec bar;
   `Wire format` ← WIRE-FORMAT.md; `Audit pack` ← CRYPTO.md +
   tunnel/PRODUCTION-GATES.md; `Encrypted chat & the ratchet` ←
@@ -196,6 +196,27 @@ SEO flip). W1 to W5 are independent of each other once W0 lands.
   identity / files / modules). `CNSA 2.0 & FIPS status` ← landing CNSA copy +
   `scripts/fips-check.mjs` behaviour. **Done when:** those 7 pages are real,
   every boundary bullet on the site appears on the merged page.
+  - **W1 landed (2026-12-21):** 7 pages live. Straight from repo docs:
+    `wire-format` (WIRE-FORMAT.md), `encrypted-chat` (RATCHET-DESIGN.md),
+    `identity` (ID-DESIGN.md), `audit-pack` (CRYPTO.md +
+    tunnel/PRODUCTION-GATES.md). Hand-written in `wiki/pages/`:
+    `cryptography.md` (plain intro + spec table, then CRYPTO-INVENTORY.md as a
+    second source), `cnsa-fips.md` (CNSA vs FIPS table, suite, enforcement,
+    the three `fips:check` probes, Gate 2 list), `security-model.md` (every
+    marketing "Honest boundaries"/"Honest limits" bullet, deduped, grouped
+    protocol / endpoints / metadata / relays / agents / identity / files /
+    certification / scope / website demos / modules, plus the ratchet doc's
+    boundaries and the bouquet + pollinate caveats). All 78 em dashes in the
+    six source docs rewritten (colons in headings and list leads, commas
+    elsewhere); heading anchors in those docs changed accordingly, nothing in
+    the repo linked to the old ones. Engine: TOC falls back to H2 + H3 when a
+    page has fewer than three H2s (multi-source pages like audit-pack now get
+    one). Tests: `test:wiki` section 6 (W1 pages live, spec table, both audit
+    sources, three probes, **security model covers every marketing boundary
+    bullet by its bold lead, 25 bullets**: add a bullet to a marketing page
+    and this fails until the merged page has it); stub/flip checks now pick
+    the first remaining stub dynamically; `test:site` identity check now
+    asserts a rendered live page.
 - [ ] **W2: Concepts pages** (copied from marketing long-form):
   `Why post-quantum` (landing security section), `The flower metaphor &
   mechanics` (bouquet.html Mechanic 01 to N incl. formulas + the two lessons),
