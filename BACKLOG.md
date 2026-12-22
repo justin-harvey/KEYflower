@@ -1,10 +1,11 @@
 # 🌼 KEYflower — Backlog & Handoff
 
-_Last updated: 2026-12-21 (site split plan + wiki milestones W0 to W9; session close)_
+_Last updated: 2026-12-21 (wiki W0 shipped: engine + skeleton)_
 
 ## ▶ NEXT SESSION PICKUP
 
-- **▶ START HERE NEXT SESSION (2026-12-21 close): Site split, milestone W0.** Plan = `SITE-WIKI-SPLIT.md` (every marketing block mapped to KEEP / WIKI / PORTAL, decisions recorded). Milestones W0 to W9 are in the section **"Wiki + setup portal milestones"** just below. Justin accepted all recommendations: wiki = static `site/wiki/` built from repo markdown by a zero-dep script, portal = `site/setup/`, Wallet + Gateway stay as short marketing preview pages, order = build + copy (no deletes) → plain rewrite → flip tests. `main` @ `6b099fa`, pushed, tree clean. Push token: `.session-tokens.env` (gitignored, see Push recipe). Always `nvm use 24`.
+- **▶ START HERE NEXT SESSION: wiki milestone W1** (security + crypto pages from existing docs). **W0 shipped 2026-12-21** on branch `wiki/w0` (wiki engine + 33 stub pages + Docs link on all marketing pages; `test:wiki` 70/70, `wiki:check` ok, `test:site` 111/111, root `npm test` 203/203). W1 to W5 are independent; each is mostly flipping manifest pages to `"live"` (see "How to make a page real" under W0). Watch-out: source docs carry em dashes, which `test:wiki` rejects.
+- **Previous START HERE (2026-12-21 close): Site split, milestone W0.** Plan = `SITE-WIKI-SPLIT.md` (every marketing block mapped to KEEP / WIKI / PORTAL, decisions recorded). Milestones W0 to W9 are in the section **"Wiki + setup portal milestones"** just below. Justin accepted all recommendations: wiki = static `site/wiki/` built from repo markdown by a zero-dep script, portal = `site/setup/`, Wallet + Gateway stay as short marketing preview pages, order = build + copy (no deletes) → plain rewrite → flip tests. `main` @ `6b099fa`, pushed, tree clean. Push token: `.session-tokens.env` (gitignored, see Push recipe). Always `nvm use 24`.
 - **Previous START HERE (Agent Wallet, session close 2026-12-21):** `main` @ `4f53e9e`, pushed, working tree clean. Branches pushed: `agent-wallet/indexer`, `agent-wallet/cosigner`, `agent-wallet/cosigner-fuzz`, `agent-wallet/paymaster`, `agent-wallet/relay-cli`. Shipped this session: landing `#payments` section, F5/F8 PQ-attestation indexer (`kf wallet audit`), F4 scoped decision co-signer, co-signer in the fuzz model (`COSIGNER_BOUND`, 3-seed mutant hunt), F3 paymaster allowlist (sponsored agent UserOps), `kf wallet relay`. Last full verification (Node 24): root 201, CNSA-only 191, wallet-agent 196, wallet-desk 156, gateway 140, T-REX 50, L1 49, module 267, pipeline 113, rehearsal 41, invariants 43, mutants 15/15; runtime 20,250 B. Live Fuji health: all ok except the two log-scan probes the public RPC throttles (degraded, expected).
   - **Next agent-doable:** remaining M3 follow-ups (shared `agent/mcp-stdio`, split-host outbox, per-bundle UserOp gas estimation). Watch for the possible pipeline flake noted below.
   - **Fuji redeploy: DEFERRED by plan (Justin, 2026-12-21).** The live pilot module (`0x9c27…1e66`) predates F4 + F3. A redeploy adds real-chain evidence, not much correctness confidence (every feature already runs end to end on the real EntryPoint v0.7 + OZ accounts locally, 15/15 mutants caught). Its value: (1) the public claim "ran on Fuji" would cover the co-signer and sponsored payments, with tx links; (2) the live health harness would watch the code we would ship, not the pre-F4 module; (3) the `co-signer` and `paymaster` runbook commands get one live run; (4) it is the base the public-bundler ERC-7562 trace must use. Cost: minutes + ~0.1 testnet AVAX from the throwaway keys, new pilot addresses, suspend the old session. **Plan: do it in ONE Fuji session together with the public-bundler trace once Justin has a Pimlico or Alchemy API key** (their Fuji sponsoring paymasters also test F3 against a real third-party sponsor, not `MockSponsorPaymaster`). Steps: redeploy (runbook 3-8) → `co-signer` → `paymaster --address <provider paymaster>` → agent UserOp via the public bundler with and without the sponsor → `verify` + `npm run health` against the new manifest → record txs here.
@@ -139,7 +140,7 @@ Phase map: **P1 = W0 to W6** (build wiki + portal, copy content in),
 **P2 = W7 to W8** (plain-language marketing rewrite), **P3 = W9** (tests +
 SEO flip). W1 to W5 are independent of each other once W0 lands.
 
-- [ ] **W0: Wiki engine + skeleton.** `scripts/build-wiki.mjs`, zero-dep: a
+- [x] **W0: Wiki engine + skeleton.** ✅ SHIPPED 2026-12-21 on branch `wiki/w0` (see "W0 landed" note below the list). `scripts/build-wiki.mjs`, zero-dep: a
   small markdown → HTML converter covering what the repo docs actually use
   (headings with anchors, paragraphs, lists, tables, fenced code, inline code,
   links, bold/italic), wrapped in a wiki page template that reuses
@@ -153,6 +154,37 @@ SEO flip). W1 to W5 are independent of each other once W0 lands.
   renders on a local serve with the full nav, every stub resolves, internal
   `.md` links between repo docs are rewritten to wiki URLs, `wiki:check`
   passes, `test:site` green.
+  - **W0 landed (2026-12-21):** `scripts/wiki-md.mjs` (zero-dep converter:
+    front matter, ATX headings with GitHub-compatible anchors, nested/ordered/task
+    lists, GFM tables incl. alignment + escaped pipes, fenced + indented code,
+    blockquotes, hr, links/images/autolinks, bold/italic/strike; raw HTML is
+    always escaped) + `scripts/build-wiki.mjs` (build / `--check`, manifest
+    validation, link homes, masthead + footer lifted from `site/index.html` so a
+    nav change shows up as a stale wiki). `wiki/manifest.json` = all 33 pages of
+    the SITE-WIKI-SPLIT tree, every one `status: "stub"` with a coming-soon body
+    that links its source docs on GitHub + where it lives on the site today;
+    module pages `noindex`. `site/wiki.css` = reading layout (sticky side nav,
+    `<details>` Wiki menu on phones, scrollable tables, Copy buttons on code via
+    kf-page.js, pager). Docs link added to masthead + footer of all 9 marketing
+    pages. New gates: `npm run test:wiki` (70 checks: converter cases, all repo
+    docs render with headings/tables intact, link rewriting, manifest covers the
+    tree, deterministic build, every relative link resolves, no em dashes, a
+    flipped-to-live page renders + flags stale) and `npm run wiki:check`, both in
+    CI; `test:site` section 7 (wiki) + wiki pages in the phone loop, 111 checks.
+  - **How to make a page real (W1 onward):** set its `status` to `"live"` in
+    `wiki/manifest.json` (and add/adjust `sources`; a hand-written page goes in
+    `wiki/pages/<slug>.md`), run `npm run wiki:build`, commit `site/wiki/`. One
+    source: its H1 is dropped (the page title is the H1). Several: each source's
+    headings shift down one level. A doc linked from another doc resolves to its
+    home page; a doc claimed by two pages needs a `homes` entry (CRYPTO.md →
+    audit-pack is already set).
+  - **W1 watch-out: the source docs contain em dashes** (e.g. RATCHET-DESIGN.md),
+    and `test:wiki` fails on any em dash in `site/wiki/`. Rewrite them in the
+    source docs (commas, per house rule) as each page goes live, rather than
+    adding a silent replace in the converter.
+  - **Flake seen once:** `test:site` "garden.html Pulse migration highlights
+    active edges" (pulseCount=0) failed on one run, passed on the next two;
+    timing-sensitive, predates W0.
 - [ ] **W1: Security + crypto pages from existing docs.** Wire real sources:
   `Cryptography at a glance` ← CRYPTO-INVENTORY.md + landing spec bar;
   `Wire format` ← WIRE-FORMAT.md; `Audit pack` ← CRYPTO.md +

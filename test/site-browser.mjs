@@ -16,6 +16,9 @@
 //      cryptoperiod slider + Rotate storage key, and #view= / #health= deep links.
 //   5. pollinate.html SDP-over-QR codec (single-frame + fountain fallback) and
 //      live WebRTC "Show offer QR" canvas rendering.
+//   7. Wiki (site/wiki/, built by scripts/build-wiki.mjs): /wiki/ renders with
+//      the full manifest nav, every page resolves with zero errors, every
+//      marketing page links to it, and wiki pages pass the phone layout check.
 //
 // Run: npm run test:site (skips cleanly with exit 0 if playwright-core is absent).
 
@@ -26,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { encodeSdpQr, createSdpQrDecoder, SDP_QR_PREFIX } from "../site/lib/sdp-qr.mjs";
+import { loadManifest, pagesOf } from "../scripts/build-wiki.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SITE = join(HERE, "..", "site");
@@ -100,8 +104,8 @@ const MIME = {
   ".md": "text/markdown; charset=utf-8",
 };
 const server = createServer((req, res) => {
-  const url = req.url.split("?")[0];
-  const file = join(SITE, url === "/" ? "index.html" : url);
+  const url = decodeURIComponent(req.url.split("?")[0]);
+  const file = join(SITE, url.endsWith("/") ? `${url}index.html` : url);
   readFile(file, (err, buf) => {
     if (err) { res.writeHead(404); res.end("not found"); return; }
     res.writeHead(200, { "content-type": MIME[extname(file)] || "application/octet-stream" });
@@ -231,7 +235,7 @@ try {
   console.log("\n1c. Phone layout (390px): no sideways scroll, one-row masthead");
   {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    for (const file of ["index.html", "agents.html", "identity.html", "files.html", "bouquet.html", "garden.html", "pollinate.html", "agent-gateway.html", "agent-wallet.html"]) {
+    for (const file of ["index.html", "agents.html", "identity.html", "files.html", "bouquet.html", "garden.html", "pollinate.html", "agent-gateway.html", "agent-wallet.html", "wiki/index.html", "wiki/wire-format.html"]) {
       const page = await ctx.newPage();
       await page.route(/cdn\.jsdelivr\.net/, (r) => r.abort());
       await page.goto(`http://localhost:${PORT}/${file}`, { waitUntil: "domcontentloaded" });
@@ -476,6 +480,79 @@ try {
     check("agent-wallet.html has all sections", w.sections);
     check("agent-wallet.html had zero JS/console errors", errors.length === 0, errors.join("; "));
     await page.close();
+  }
+
+  // --- 7. wiki (site/wiki/) -----------------------------------------------
+  console.log("\n7. site/wiki/ (wiki engine skeleton)");
+  {
+    const pages = pagesOf(loadManifest());
+    const { page, errors } = await openCleanPage("wiki/");
+    check("/wiki/ serves the wiki home with zero page/console errors", errors.length === 0, errors.join("; "));
+    const home = await page.evaluate(() => ({
+      title: document.title,
+      h1: document.querySelector("h1")?.textContent.trim(),
+      navHrefs: [...document.querySelectorAll(".wiki-side .wiki-nav a")].map((a) => a.getAttribute("href")),
+      sideVisible: !!document.querySelector(".wiki-side")?.getClientRects().length,
+      docsCurrent: document.querySelector('nav.kf-nav .kf-links a[aria-current="page"]')?.textContent.trim() || null,
+      hasEmDash: document.body.innerText.includes("\u2014"),
+      css: getComputedStyle(document.querySelector(".wiki-shell")).display,
+    }));
+    check("wiki home renders its title and heading", home.title === "KEYflower wiki" && home.h1 === "Start here", JSON.stringify(home.h1));
+    check(`wiki side nav lists every manifest page (${pages.length})`, pages.every((p) => home.navHrefs.includes(`${p.slug}.html`)) && home.navHrefs.length === pages.length, `nav=${home.navHrefs.length}`);
+    check("wiki uses the grid reading layout with the side nav on desktop", home.css === "grid" && home.sideVisible);
+    check("wiki masthead marks Docs as current", home.docsCurrent === "Docs");
+    check("wiki home has zero em dashes", !home.hasEmDash);
+    await page.close();
+
+    let bad = [];
+    for (const p of pages) {
+      const r = await fetch(`http://localhost:${PORT}/wiki/${p.slug}.html`);
+      const html = await r.text();
+      if (r.status !== 200 || !html.includes(`data-wiki-page="${p.slug}"`)) bad.push(`${p.slug}:${r.status}`);
+    }
+    check("every wiki page resolves (HTTP 200, right page)", bad.length === 0, bad.join(", "));
+
+    const { page: stub, errors: stubErr } = await openCleanPage("wiki/identity.html");
+    const s = await stub.evaluate(() => ({
+      current: document.querySelector('.wiki-side a[aria-current="page"]')?.textContent.trim(),
+      soon: document.querySelector(".wiki-callout")?.innerText || "",
+      srcLink: !!document.querySelector('.wiki-doc a[href$="/ID-DESIGN.md"]'),
+      backToSite: document.querySelector('.kf-links a[href="../identity.html"]')?.textContent.trim(),
+    }));
+    check("stub page loads with zero errors and marks itself current", stubErr.length === 0 && s.current === "Identity", stubErr.join("; "));
+    check("stub page says coming soon and links its source material", /coming soon/i.test(s.soon) && s.srcLink);
+    check("wiki masthead links back to the marketing pages", s.backToSite === "Identity");
+    await stub.click(".wiki-pager .next");
+    await stub.waitForLoadState("domcontentloaded");
+    check("pager Next goes to the next page in nav order", stub.url().endsWith("/wiki/agent-wallet.html"), stub.url());
+    await stub.close();
+
+    const missingDocs = [];
+    for (const file of ["index.html", "agents.html", "identity.html", "files.html", "bouquet.html", "garden.html", "pollinate.html", "agent-gateway.html", "agent-wallet.html"]) {
+      const html = await (await fetch(`http://localhost:${PORT}/${file}`)).text();
+      const nav = html.match(/<div class="kf-links">[\s\S]*?<\/div>/)?.[0] || "";
+      const foot = html.match(/<footer class="kf-foot">[\s\S]*?<\/footer>/)?.[0] || "";
+      if (!nav.includes('href="wiki/index.html">Docs<') || !foot.includes('href="wiki/index.html">Docs<')) missingDocs.push(file);
+    }
+    check("every marketing page links Docs in its masthead and footer", missingDocs.length === 0, missingDocs.join(", "));
+
+    const { page: land } = await openCleanPage("index.html");
+    await land.click('.kf-links a[href="wiki/index.html"]');
+    await land.waitForLoadState("domcontentloaded");
+    check("Docs link on the landing page opens the wiki", land.url().endsWith("/wiki/index.html") && (await land.title()) === "KEYflower wiki", land.url());
+    await land.close();
+
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const ph = await ctx.newPage();
+    await ph.goto(`http://localhost:${PORT}/wiki/identity.html`, { waitUntil: "domcontentloaded" });
+    const m = await ph.evaluate(() => ({
+      side: !!document.querySelector(".wiki-side")?.getClientRects().length,
+      menu: !!document.querySelector(".wiki-menu")?.getClientRects().length,
+    }));
+    await ph.click(".wiki-menu summary");
+    const opened = await ph.evaluate(() => document.querySelector(".wiki-menu").open && document.querySelectorAll(".wiki-menu .wiki-nav a").length);
+    check("on a phone the side nav folds into a tap-to-open Wiki menu", !m.side && m.menu && opened === pages.length, JSON.stringify({ ...m, opened }));
+    await ctx.close();
   }
 } finally {
   await browser.close();

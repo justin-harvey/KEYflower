@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>For AI agents · KEYflower wiki</title>
+<meta name="description" content="The machine-readable docs: llms.txt and the KEYflower skill." />
+<meta name="generator" content="scripts/build-wiki.mjs (do not edit by hand, run npm run wiki:build)" />
+<link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+<link rel="stylesheet" href="../brand.css" />
+<link rel="stylesheet" href="../kf-page.css" />
+<link rel="stylesheet" href="../wiki.css" />
+<script src="../kf-page.js" defer></script>
+</head>
+<body class="wiki" data-wiki-page="for-ai-agents" data-wiki-status="stub">
+
+  <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
+
+  <nav class="kf-nav" aria-label="Primary navigation">
+    <div class="kf-nav-inner">
+      <a class="kf-brand" href="../index.html">
+        <svg class="kf-crest" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <polygon points="32,5 55.4,18.5 55.4,45.5 32,59 8.6,45.5 8.6,18.5" stroke="#e7be4d" stroke-opacity="0.7" stroke-width="2"/>
+          <path d="M32 13 C36.5 19.5 36.5 26 32 32 C27.5 26 27.5 19.5 32 13 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+          <path d="M32 51 C36.5 44.5 36.5 38 32 32 C27.5 38 27.5 44.5 32 51 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+          <path d="M48.5 22.5 C43.5 29.2 38 31.8 32 32 C35.2 26.2 40.8 22.8 48.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M15.5 41.5 C20.5 34.8 26 32.2 32 32 C28.8 37.8 23.2 41.2 15.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M15.5 22.5 C23.2 22.8 28.8 26.2 32 32 C26 31.8 20.5 29.2 15.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M48.5 41.5 C40.8 41.2 35.2 37.8 32 32 C38 32.2 43.5 34.8 48.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <circle cx="32" cy="32" r="5" fill="#070a08" stroke="#e7be4d" stroke-width="2"/>
+        </svg>
+        <span class="kf-wordmark">KEY<span class="bud">flower</span></span>
+      </a>
+      <div class="kf-links">
+        <a href="../index.html">Overview</a>
+        <a href="../agents.html">Agents</a>
+        <a href="../identity.html">Identity</a>
+        <a href="../files.html">Files</a>
+        <a href="../bouquet.html">Mechanics</a>
+        <a href="../garden.html">Garden</a>
+        <a href="../pollinate.html">Pollinate</a>
+        <a href="index.html" aria-current="page">Docs</a>
+        <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+        <a href="https://www.npmjs.com/package/keyflower">npm</a>
+      </div>
+      <span class="kf-stamp">v0.3.1 · <b>CNSA 2.0</b></span>
+    </div>
+  </nav>
+
+  <header class="page-hero wiki-hero">
+    <div class="page-hero-inner">
+      <p class="crumb"><a href="../index.html">KEYflower</a> / <a href="index.html">Wiki</a> / Project</p>
+      <h1>For AI agents</h1>
+      <p class="lede">The machine-readable docs: llms.txt and the KEYflower skill.</p>
+    </div>
+  </header>
+
+  <div class="wiki-shell">
+    <details class="wiki-menu">
+      <summary>Wiki menu</summary>
+      <nav class="wiki-nav" aria-label="Wiki pages (compact)">
+      <p class="wiki-side-title">Start here</p>
+      <ul>
+        <li><a href="index.html">Start here</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+      </ul>
+      <p class="wiki-side-title">Concepts</p>
+      <ul>
+        <li><a href="why-post-quantum.html">Why post-quantum</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="key-roles.html">Key roles</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="architecture.html">Architecture</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="gardens.html">Gardens &amp; topologies</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+      </ul>
+      <p class="wiki-side-title">Features</p>
+      <ul>
+        <li><a href="keys-and-files.html">Keys &amp; files</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="hardware-binding.html">Hardware binding</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="identity.html">Identity</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+      </ul>
+      <p class="wiki-side-title">Modules (preview)</p>
+      <ul>
+        <li><a href="agent-wallet.html">Agent Wallet: how it works</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-gateway.html">Agent Gateway: how it works</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+      </ul>
+      <p class="wiki-side-title">Security</p>
+      <ul>
+        <li><a href="security-model.html">Security model &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="cryptography.html">Cryptography at a glance</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="wire-format.html">Wire format</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="audit-pack.html">Audit pack</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+      </ul>
+      <p class="wiki-side-title">Reference</p>
+      <ul>
+        <li><a href="cli.html">CLI reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="library-api.html">Library API</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="glossary.html">Glossary</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="benchmarks.html">Benchmarks</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="comparisons.html">Comparisons</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+      </ul>
+      <p class="wiki-side-title">Project</p>
+      <ul>
+        <li><a href="for-ai-agents.html" aria-current="page">For AI agents</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="releases.html">Releases &amp; changelog</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+      </ul>
+      </nav>
+    </details>
+    <aside class="wiki-side">
+      <nav class="wiki-nav" aria-label="Wiki pages">
+      <p class="wiki-side-title">Start here</p>
+      <ul>
+        <li><a href="index.html">Start here</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+      </ul>
+      <p class="wiki-side-title">Concepts</p>
+      <ul>
+        <li><a href="why-post-quantum.html">Why post-quantum</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="key-roles.html">Key roles</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="architecture.html">Architecture</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="gardens.html">Gardens &amp; topologies</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+      </ul>
+      <p class="wiki-side-title">Features</p>
+      <ul>
+        <li><a href="keys-and-files.html">Keys &amp; files</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="hardware-binding.html">Hardware binding</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="identity.html">Identity</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+      </ul>
+      <p class="wiki-side-title">Modules (preview)</p>
+      <ul>
+        <li><a href="agent-wallet.html">Agent Wallet: how it works</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-gateway.html">Agent Gateway: how it works</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+      </ul>
+      <p class="wiki-side-title">Security</p>
+      <ul>
+        <li><a href="security-model.html">Security model &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="cryptography.html">Cryptography at a glance</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="wire-format.html">Wire format</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="audit-pack.html">Audit pack</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+      </ul>
+      <p class="wiki-side-title">Reference</p>
+      <ul>
+        <li><a href="cli.html">CLI reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="library-api.html">Library API</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="glossary.html">Glossary</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="benchmarks.html">Benchmarks</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="comparisons.html">Comparisons</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+      </ul>
+      <p class="wiki-side-title">Project</p>
+      <ul>
+        <li><a href="for-ai-agents.html" aria-current="page">For AI agents</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="releases.html">Releases &amp; changelog</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+      </ul>
+      </nav>
+    </aside>
+    <main class="wiki-main">
+      <article class="wiki-doc">
+<div class="wiki-callout">
+  <p class="wiki-tag">Coming soon</p>
+  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
+</div>
+<h2 id="source-material">Source material<a class="anchor" href="#source-material" aria-label="Link to this section">#</a></h2>
+<ul>
+  <li><a href="https://github.com/justin-harvey/KEYflower/blob/main/SKILL.md" rel="noopener"><code>SKILL.md</code></a> on GitHub</li>
+  <li><a href="https://github.com/justin-harvey/KEYflower/blob/main/site/llms.txt" rel="noopener"><code>site/llms.txt</code></a> on GitHub</li>
+</ul>
+<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<ul>
+  <li><a href="../llms.txt">llms.txt</a></li>
+  <li><a href="../SKILL.md">SKILL.md</a></li>
+</ul>
+      </article>
+      <nav class="wiki-pager" aria-label="Previous and next page">
+    <a class="prev" href="comparisons.html"><span>Previous</span>Comparisons</a>
+    <a class="next" href="releases.html"><span>Next</span>Releases &amp; changelog</a>
+      </nav>
+    </main>
+  </div>
+
+  <footer class="kf-foot">
+    <div class="foot-inner">
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · MIT · post-quantum keystore, peer identity &amp; agentic tunnels</span>
+      <span>·</span>
+      <a href="../agents.html">Agents</a>
+      <a href="../identity.html">Identity</a>
+      <a href="../files.html">Files</a>
+      <a href="../bouquet.html">Mechanics</a>
+      <a href="../garden.html">Garden</a>
+      <a href="../pollinate.html">Pollinate</a>
+      <a href="index.html">Docs</a>
+      <a href="../llms.txt">llms.txt</a>
+      <a href="../SKILL.md">SKILL.md</a>
+      <a href="../BRAND-GUIDE.md">Brand Guide</a>
+      <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+      <a href="https://www.npmjs.com/package/keyflower">npm</a>
+    </div>
+  </footer>
+</body>
+</html>

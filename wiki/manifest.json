@@ -1,0 +1,358 @@
+{
+  "title": "KEYflower wiki",
+  "repo": "https://github.com/justin-harvey/KEYflower",
+  "branch": "main",
+  "homes": {
+    "CRYPTO.md": "audit-pack",
+    "site/llms.txt": "for-ai-agents"
+  },
+  "sections": [
+    {
+      "title": "Start here",
+      "pages": [
+        {
+          "slug": "index",
+          "title": "Start here",
+          "summary": "What KEYflower is, what it is for, and where to read next, on one page.",
+          "layout": "home",
+          "status": "stub",
+          "milestone": "W2",
+          "sources": [],
+          "from": [{ "label": "Landing page", "href": "../index.html" }]
+        }
+      ]
+    },
+    {
+      "title": "Concepts",
+      "pages": [
+        {
+          "slug": "why-post-quantum",
+          "title": "Why post-quantum",
+          "summary": "Why keys made today need to survive a future quantum computer, and what that means for how KEYflower is built.",
+          "status": "stub",
+          "milestone": "W2",
+          "sources": [],
+          "from": [{ "label": "Landing page, security section", "href": "../index.html" }]
+        },
+        {
+          "slug": "flower-mechanics",
+          "title": "The flower metaphor & mechanics",
+          "summary": "Plant, grow, cross-pollinate: how a flower turns into key material, with the formulas and the two lessons baked in.",
+          "status": "stub",
+          "milestone": "W2",
+          "sources": [],
+          "from": [{ "label": "Mechanics page", "href": "../bouquet.html" }]
+        },
+        {
+          "slug": "key-roles",
+          "title": "Key roles",
+          "summary": "The different jobs a key does in KEYflower (identity, storage, session, living) and why they are kept apart.",
+          "status": "stub",
+          "milestone": "W2",
+          "sources": [],
+          "from": [{ "label": "Mechanics page, role cards", "href": "../bouquet.html" }]
+        },
+        {
+          "slug": "architecture",
+          "title": "Architecture",
+          "summary": "How the keystore, identity, ratchet, tunnels and relay fit together, and the signing domains that keep them separate.",
+          "status": "stub",
+          "milestone": "W2",
+          "sources": [],
+          "from": [{ "label": "Landing page, FIG. 01", "href": "../index.html" }]
+        },
+        {
+          "slug": "gardens",
+          "title": "Gardens & topologies",
+          "summary": "Running many flowers together: ring, star and mesh topologies, per-plot passphrases and live revocation.",
+          "status": "stub",
+          "milestone": "W2",
+          "sources": [],
+          "from": [
+            { "label": "Garden view", "href": "../garden.html" },
+            { "label": "Agents page", "href": "../agents.html" }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Features",
+      "pages": [
+        {
+          "slug": "keys-and-files",
+          "title": "Keys & files",
+          "summary": "One passphrase-protected keyfile that encrypts and decrypts files, and how it is stored at rest.",
+          "status": "stub",
+          "milestone": "W3",
+          "sources": [],
+          "from": [{ "label": "Keys & files page", "href": "../files.html" }]
+        },
+        {
+          "slug": "hardware-binding",
+          "title": "Hardware binding",
+          "summary": "Sealing a flower to the security chip in one computer, so the keyfile is useless anywhere else.",
+          "status": "stub",
+          "milestone": "W3",
+          "sources": [],
+          "from": [{ "label": "Keys & files page", "href": "../files.html" }]
+        },
+        {
+          "slug": "living-keys",
+          "title": "Living keys",
+          "summary": "Keys that rotate on a timer in memory only, and the stable storage keyring that sits beside them.",
+          "status": "stub",
+          "milestone": "W3",
+          "sources": [],
+          "from": [{ "label": "Keys & files page", "href": "../files.html" }]
+        },
+        {
+          "slug": "key-health",
+          "title": "Key health",
+          "summary": "View tags and cryptoperiods: how to tell at a glance whether a key is fresh, due, or overdue.",
+          "status": "stub",
+          "milestone": "W3",
+          "sources": [],
+          "from": [{ "label": "Mechanics page", "href": "../bouquet.html" }]
+        },
+        {
+          "slug": "pairing-transports",
+          "title": "Pairing transports",
+          "summary": "Pairing two devices without a network: QR fountain, local network, sound and USB, compared.",
+          "status": "stub",
+          "milestone": "W3",
+          "sources": ["site/lib/TRANSPORTS.md"],
+          "from": [
+            { "label": "Keys & files page", "href": "../files.html" },
+            { "label": "Pollinate", "href": "../pollinate.html" }
+          ]
+        },
+        {
+          "slug": "encrypted-chat",
+          "title": "Encrypted chat & the ratchet",
+          "summary": "The self-healing post-quantum double ratchet behind encrypted chat, and what it protects after a key leaks.",
+          "status": "stub",
+          "milestone": "W1",
+          "sources": ["RATCHET-DESIGN.md"],
+          "from": [{ "label": "Keys & files page", "href": "../files.html" }]
+        },
+        {
+          "slug": "agent-tunnels",
+          "title": "Agent tunnels",
+          "summary": "Encrypted tunnels between AI agents: sockets, the three-message handshake, reliable framing and checkpoints.",
+          "status": "stub",
+          "milestone": "W3",
+          "sources": ["tunnel/README.md"],
+          "from": [{ "label": "Agents page", "href": "../agents.html" }]
+        },
+        {
+          "slug": "tool-policy",
+          "title": "Tool policy reference",
+          "summary": "The deny-by-default policy file that decides which tools a remote agent may call.",
+          "status": "stub",
+          "milestone": "W3",
+          "sources": [],
+          "from": [{ "label": "Agents page", "href": "../agents.html" }]
+        },
+        {
+          "slug": "relay",
+          "title": "Relay",
+          "summary": "The blind rendezvous relay that connects agents behind routers without seeing their traffic.",
+          "status": "stub",
+          "milestone": "W3",
+          "sources": ["relay/README.md"],
+          "from": [{ "label": "Agents page", "href": "../agents.html" }]
+        },
+        {
+          "slug": "identity",
+          "title": "Identity",
+          "summary": "Identity cards, pins, signatures, proofs, rotation and revocation, without a certificate company.",
+          "status": "stub",
+          "milestone": "W1",
+          "sources": ["ID-DESIGN.md"],
+          "from": [{ "label": "Identity page", "href": "../identity.html" }]
+        }
+      ]
+    },
+    {
+      "title": "Modules (preview)",
+      "pages": [
+        {
+          "slug": "agent-wallet",
+          "title": "Agent Wallet: how it works",
+          "summary": "A wallet an AI agent can spend from, inside limits a person sets and can revoke.",
+          "status": "stub",
+          "milestone": "W5",
+          "noindex": true,
+          "sources": ["AGENT-WALLET-PLAN.md"],
+          "from": [{ "label": "Agent Wallet page", "href": "../agent-wallet.html" }]
+        },
+        {
+          "slug": "agent-wallet-limits",
+          "title": "Agent Wallet: status & limits",
+          "summary": "What the Agent Wallet does not protect against yet, from its threat model.",
+          "status": "stub",
+          "milestone": "W5",
+          "noindex": true,
+          "sources": ["AGENT-WALLET-THREAT-MODEL.md", "contracts/WALLET-FUJI-RUNBOOK.md"],
+          "from": [{ "label": "Agent Wallet page", "href": "../agent-wallet.html" }]
+        },
+        {
+          "slug": "agent-wallet-roadmap",
+          "title": "Agent Wallet: roadmap",
+          "summary": "The milestones the Agent Wallet has shipped and the ones still ahead.",
+          "status": "stub",
+          "milestone": "W5",
+          "noindex": true,
+          "sources": [],
+          "from": [{ "label": "Agent Wallet page", "href": "../agent-wallet.html" }]
+        },
+        {
+          "slug": "agent-gateway",
+          "title": "Agent Gateway: how it works",
+          "summary": "Letting AI agents propose actions on regulated tokens, with people approving each one.",
+          "status": "stub",
+          "milestone": "W5",
+          "noindex": true,
+          "sources": ["ERC3643-AGENT.md"],
+          "from": [{ "label": "Agent Gateway page", "href": "../agent-gateway.html" }]
+        },
+        {
+          "slug": "agent-gateway-limits",
+          "title": "Agent Gateway: status & limits",
+          "summary": "Where the Agent Gateway stands today, and the on-chain quantum-resistant verification it depends on.",
+          "status": "stub",
+          "milestone": "W5",
+          "noindex": true,
+          "sources": ["contracts/AVALANCHE-L1-MLDSA87.md", "contracts/FUJI-RUNBOOK.md"],
+          "from": [{ "label": "Agent Gateway page", "href": "../agent-gateway.html" }]
+        }
+      ]
+    },
+    {
+      "title": "Security",
+      "pages": [
+        {
+          "slug": "security-model",
+          "title": "Security model & limits",
+          "summary": "Every honest boundary from across the site in one place: protocol, endpoints, metadata, relays, identity, files and modules.",
+          "status": "stub",
+          "milestone": "W1",
+          "sources": [],
+          "from": [{ "label": "Every marketing page, \"Honest boundaries\"", "href": "../index.html" }]
+        },
+        {
+          "slug": "cryptography",
+          "title": "Cryptography at a glance",
+          "summary": "Every algorithm KEYflower uses, what it is used for, and its strength.",
+          "status": "stub",
+          "milestone": "W1",
+          "sources": ["CRYPTO-INVENTORY.md"],
+          "from": [{ "label": "Landing page, spec bar", "href": "../index.html" }]
+        },
+        {
+          "slug": "cnsa-fips",
+          "title": "CNSA 2.0 & FIPS status",
+          "summary": "Which government algorithm rules KEYflower follows today, and what formal certification still needs.",
+          "status": "stub",
+          "milestone": "W1",
+          "sources": [],
+          "from": [{ "label": "Landing page", "href": "../index.html" }]
+        },
+        {
+          "slug": "wire-format",
+          "title": "Wire format",
+          "summary": "The exact bytes of every KEYflower envelope, prefix and signed document.",
+          "status": "stub",
+          "milestone": "W1",
+          "sources": ["WIRE-FORMAT.md"],
+          "from": [{ "label": "Landing page", "href": "../index.html" }]
+        },
+        {
+          "slug": "audit-pack",
+          "title": "Audit pack",
+          "summary": "The cryptographic design, test vectors and production gates an auditor needs.",
+          "status": "stub",
+          "milestone": "W1",
+          "sources": ["CRYPTO.md", "tunnel/PRODUCTION-GATES.md"],
+          "from": [{ "label": "Landing page", "href": "../index.html" }]
+        }
+      ]
+    },
+    {
+      "title": "Reference",
+      "pages": [
+        {
+          "slug": "cli",
+          "title": "CLI reference",
+          "summary": "Every kf command and flag, generated from the CLI itself so it never drifts.",
+          "status": "stub",
+          "milestone": "W4",
+          "sources": [],
+          "from": [{ "label": "Every quick-start on the site", "href": "../files.html" }]
+        },
+        {
+          "slug": "library-api",
+          "title": "Library API",
+          "summary": "The importable entry points of the keyflower package, one section each.",
+          "status": "stub",
+          "milestone": "W4",
+          "sources": [],
+          "from": [{ "label": "llms.txt", "href": "../llms.txt" }]
+        },
+        {
+          "slug": "glossary",
+          "title": "Glossary",
+          "summary": "Every term the site explains in a tooltip, collected, deduplicated and sorted.",
+          "status": "stub",
+          "milestone": "W4",
+          "sources": [],
+          "from": [{ "label": "Tooltips across the site", "href": "../index.html" }]
+        },
+        {
+          "slug": "benchmarks",
+          "title": "Benchmarks",
+          "summary": "How fast KEYflower is, how it was measured, and how to reproduce the numbers.",
+          "status": "stub",
+          "milestone": "W4",
+          "sources": ["bench/README.md"],
+          "from": [{ "label": "Agents page", "href": "../agents.html" }]
+        },
+        {
+          "slug": "comparisons",
+          "title": "Comparisons",
+          "summary": "What KEYflower replaces, and how it compares with GPG, age, SSH keys, mTLS and hardware security modules.",
+          "status": "stub",
+          "milestone": "W4",
+          "sources": [],
+          "from": [{ "label": "Feature pages, \"what it replaces\"", "href": "../files.html" }]
+        }
+      ]
+    },
+    {
+      "title": "Project",
+      "pages": [
+        {
+          "slug": "for-ai-agents",
+          "title": "For AI agents",
+          "summary": "The machine-readable docs: llms.txt and the KEYflower skill.",
+          "status": "stub",
+          "milestone": "W4",
+          "sources": ["SKILL.md", "site/llms.txt"],
+          "from": [
+            { "label": "llms.txt", "href": "../llms.txt" },
+            { "label": "SKILL.md", "href": "../SKILL.md" }
+          ]
+        },
+        {
+          "slug": "releases",
+          "title": "Releases & changelog",
+          "summary": "What shipped in each version, and how releases are signed.",
+          "status": "stub",
+          "milestone": "W4",
+          "sources": [],
+          "from": [{ "label": "GitHub releases", "href": "https://github.com/justin-harvey/KEYflower/releases" }]
+        }
+      ]
+    }
+  ]
+}

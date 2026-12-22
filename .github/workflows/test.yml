@@ -25,6 +25,8 @@ jobs:
         run: npm run bench:quick
       - name: FIPS readiness probe & harness check
         run: npm run fips:check && npm run test:fips
+      - name: Wiki engine checks and site/wiki/ freshness
+        run: npm run test:wiki && npm run wiki:check
 
   # Old runtimes must fail fast with a readable message, not a stack trace.
   old-node-guard:
