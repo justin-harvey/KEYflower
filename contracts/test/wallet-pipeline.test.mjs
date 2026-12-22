@@ -19,7 +19,7 @@
 // Hardhat Network (EDR) in-process, chainId 43113, Cancun; the desk child
 // reaches it through a tiny local HTTP JSON-RPC bridge.
 import { ethers } from "ethers";
-import { readFileSync, existsSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { readFileSync, existsSync, mkdtempSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, dirname, basename } from "node:path";
@@ -136,9 +136,9 @@ const ENV = { ...process.env, KEYFLOWER_HOME: HOME, KEYFLOWER_PASSPHRASE: "walle
 const kf = (...args) => spawnSync(process.execPath, [CLI, ...args], { env: ENV, encoding: "utf8" });
 // Async child for commands that use --rpc: the JSON-RPC bridge lives in this
 // process, so a blocking spawnSync would deadlock it.
-function kfAsync(args, input = "") {
+function kfAsync(args, input = "", env = {}) {
   return new Promise((resolve) => {
-    const c = spawn(process.execPath, [CLI, ...args], { env: ENV, stdio: ["pipe", "pipe", "pipe"] });
+    const c = spawn(process.execPath, [CLI, ...args], { env: { ...ENV, ...env }, stdio: ["pipe", "pipe", "pipe"] });
     let stdout = "", stderr = "";
     c.stdout.on("data", (d) => { stdout += d; });
     c.stderr.on("data", (d) => { stderr += d; });
@@ -397,14 +397,35 @@ section("6a. F3: a sponsored agent UserOp, only through a paymaster the owner al
   await rejects(() => relaySpendBundle(bundle, opts), /paymaster .* is not allowed .*setAgentPaymaster/, "relayer refuses a paymaster the owner has not allowed, before signing or gas");
   await rejects(() => relaySpendBundle(bundle, { ...opts, mode: "relayer" }), /only applies to mode "userop"/, "a paymaster on the relayer path is refused (the relayer pays its own gas)");
   await ownerModule("setAgentPaymaster", [PM, true]);
+
+  // M3 follow-up: `kf wallet relay` runs the same relayer from the main CLI
+  // (here over a copy of the bundle in its own outbox, so the shared one is untouched).
+  const relayOut = join(tmp, "relay-outbox");
+  mkdirSync(relayOut, { recursive: true });
+  writeFileSync(join(relayOut, basename(b.bundlePath)), readFileSync(b.bundlePath));
+  const gasPayer = ethers.Wallet.createRandom();
+  await (await deployer.sendTransaction({ to: gasPayer.address, value: E(1) })).wait();
+  const relayArgs = ["wallet", "relay", "--rpc", RPC_URL, "--policy", policyFile, "--expect", DESK_FP, "--outbox", relayOut, "--mode", "userop", "--entry-point", EP, "--paymaster", PM, "--json"];
+  const noKey = await kfAsync(relayArgs);
+  check(noKey.status !== 0 && /needs SESSION_KEY/.test(noKey.stderr), "kf wallet relay without SESSION_KEY: refused (keys only from the environment)");
+  const noPin = await kfAsync(relayArgs.filter((a, i, arr) => a !== "--expect" && arr[i - 1] !== "--expect"), "", { SESSION_KEY: sessionKey.privateKey });
+  check(noPin.status !== 0 && /pin the agent desk's identity with --expect/.test(noPin.stderr), "kf wallet relay without --expect: refused (the desk must be pinned)");
   const acctBefore = (await bal(A)) + (await ep.balanceOf(A));
   const pmBefore = await ep.balanceOf(PM);
   const payeeBefore = await bal(P[0]);
-  const r = await relaySpendBundle(bundle, opts);
-  const ev = r.receipt.logs.map((l) => { try { return ep.interface.parseLog(l); } catch { return null; } }).find((x) => x?.name === "UserOperationEvent");
-  check(r.status === "executed" && ev?.args.paymaster.toLowerCase() === PM && (await bal(P[0])) - payeeBefore === E(0.01), "sponsored UserOp executed through the allowed paymaster; payee +0.01 AVAX");
+  const run = await kfAsync(relayArgs, "", { SESSION_KEY: sessionKey.privateKey, RELAYER_KEY: gasPayer.privateKey });
+  let out = null;
+  try { out = JSON.parse(run.stdout); } catch {}
+  const tx = out?.spends?.[0]?.txHash;
+  const rcpt = tx ? await provider.getTransactionReceipt(tx) : null;
+  const ev = rcpt?.logs.map((l) => { try { return ep.interface.parseLog(l); } catch { return null; } }).find((x) => x?.name === "UserOperationEvent");
+  check(run.status === 0 && out?.spends?.length === 1 && out.spends[0].status === "executed" && existsSync(join(relayOut, OUTBOX_DIRS.sent, basename(b.bundlePath))),
+    `kf wallet relay --mode userop --paymaster: bundle verified, executed, moved to sent/${run.status ? ` (exit ${run.status}: ${out?.spends?.[0]?.reason ?? run.stderr.trim()})` : ""}`);
+  check(ev?.args.paymaster.toLowerCase() === PM && (await bal(P[0])) - payeeBefore === E(0.01), "sponsored UserOp executed through the allowed paymaster; payee +0.01 AVAX");
   check(acctBefore - ((await bal(A)) + (await ep.balanceOf(A))) === E(0.01) && pmBefore - (await ep.balanceOf(PM)) === ev.args.actualGasCost,
     "the account paid only the 0.01 AVAX; the sponsor's deposit paid the gas");
+  const again = await kfAsync(relayArgs, "", { SESSION_KEY: sessionKey.privateKey, RELAYER_KEY: gasPayer.privateKey });
+  check(again.status === 0 && JSON.parse(again.stdout).spends.length === 0, "a second pass finds nothing queued (exit 0)");
   await ownerModule("setAgentPaymaster", [PM, false]);
 }
 

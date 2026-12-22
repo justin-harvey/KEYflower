@@ -1,7 +1,8 @@
 // `kf wallet …` — CLI wiring for the Agent Wallet desk (Agent Wallet M3).
 // cli.mjs dispatches here so the main CLI stays small. Names no algorithm; no node:crypto.
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { resolve, basename } from "node:path";
 import { identityFingerprint } from "../keyflower.mjs";
 import { fingerprintToBytes16, normalizeHexBytes } from "./intent-core.mjs";
@@ -37,6 +38,17 @@ Agent Wallet (an AI agent spends from your ERC-4337 / ERC-7579 smart account, wi
                                                             spend and owner decision against a verified ML-DSA-87
                                                             document in the outbox; exit 2 on any alert (a spend
                                                             with no PQ document = leaked session key)
+  kf wallet relay --rpc URL --policy FILE --expect FPR|@alias [--outbox DIR] [--owner FPR|@alias]
+                  [--mode relayer|userop --entry-point 0x.. [--paymaster 0x.. [--paymaster-data 0x..]
+                  [--paymaster-gas V,P]]] [--crl FILE] [--watch [--interval SEC]] [--json]
+                                                            the PQ-gated relayer: verify each queued ML-DSA-87
+                                                            bundle against the pinned desk + the on-chain session,
+                                                            then submit it (and, with --owner, the owner's
+                                                            decisions). Same outbox as kf wallet serve by default.
+                                                            Keys from the environment only: SESSION_KEY (agent
+                                                            session key), RELAYER_KEY (pays gas), CO_SIGNER_KEY (F4).
+                                                            Needs the contracts/ EVM deps (cd contracts && npm i).
+                                                            One pass exits 1 if any bundle was rejected
   kf wallet verify <bundle.json|doc.json> [--expect FPR|@alias] [--policy FILE] [--crl FILE] [--json]
                                                             verify an ML-DSA-87 spend intent or owner decision
                                                             (and its bundle header)
@@ -60,6 +72,22 @@ Owner approvals (over-limit spends wait for you; you sign with YOUR flower, on y
 
 function readJson(path, what, die) {
   try { return JSON.parse(readFileSync(resolve(path), "utf8")); } catch (e) { return die(`cannot read ${what} ${path}: ${e.message}`); }
+}
+
+// The relayer needs ethers (EVM signing + RPC), which lives with the contracts/
+// tooling; the rest of kf stays zero-dependency. Load it only for `wallet relay`.
+async function loadWalletRelayer(die) {
+  const url = new URL("../contracts/scripts/wallet-relay.mjs", import.meta.url);
+  const dir = fileURLToPath(new URL("../contracts/", import.meta.url));
+  if (!existsSync(fileURLToPath(url))) return die(`wallet relay: the relayer is not installed (${fileURLToPath(url)} is missing)`);
+  try {
+    return await import(url.href);
+  } catch (e) {
+    if (e?.code === "ERR_MODULE_NOT_FOUND" && /ethers/.test(e.message)) {
+      return die(`wallet relay needs the relayer's EVM dependency (ethers), which ships with the contracts/ tooling. Run  cd ${dir} && npm install --no-audit --no-fund`);
+    }
+    return die(`wallet relay: cannot load the relayer: ${e?.message ?? e}`);
+  }
 }
 
 export async function runWallet(sub, { opts, pos, extra = [], file, home, loadFlower, promptHidden, die, ok, resolveCliExpect, cliRevocationChecker, version = "0" }) {
@@ -258,6 +286,45 @@ export async function runWallet(sub, { opts, pos, extra = [], file, home, loadFl
       } finally {
         await client.close();
       }
+      return;
+    }
+
+    case "relay": {
+      if (!opts.rpc) die("wallet relay needs --rpc URL");
+      const policy = opts.policy ? loadPolicy() : null;
+      const module = policy?.module ?? opts.module;
+      if (!module) die("wallet relay needs --policy FILE (the session's spend policy; the relayer checks its on-chain hash)");
+      const expectFingerprint = requireAgentPin();
+      const ownerFingerprint = opts.owner ? resolveCliExpect({ ...opts, expect: opts.owner }, "sign").fingerprint : null;
+      const mode = opts.mode ?? "relayer";
+      if (mode !== "relayer" && mode !== "userop") die('--mode must be "relayer" or "userop"');
+      if (mode === "userop" && !opts["entry-point"]) die("--mode userop needs --entry-point 0x.. (the ERC-4337 EntryPoint v0.7)");
+      const env = process.env;
+      if (!env.SESSION_KEY) die("wallet relay needs SESSION_KEY=0x… in the environment (the agent's EVM session key; keys are never taken as flags)");
+      if (env.OWNER_KEY && !env.CO_SIGNER_KEY) console.error("warning: OWNER_KEY puts an owner key on this host; prefer a scoped decision co-signer (CO_SIGNER_KEY, threat model F4)");
+      const interval = opts.interval === undefined ? 3 : Number(opts.interval);
+      if (!Number.isFinite(interval) || interval < 1) die("--interval must be >= 1 second");
+      const relay = await loadWalletRelayer(die);
+      const quiet = Boolean(opts.json);
+      const r = await relay.runRelayer({
+        rpc: opts.rpc, module, expectFingerprint, outbox, mode, entryPoint: opts["entry-point"] ?? null,
+        paymaster: guard(() => relay.paymasterFromFlags((k) => opts[k])), policy, ownerFingerprint,
+        // re-read the CRL on every check, so a long --watch run sees new revocations
+        isRevoked: (fp) => cliRevocationChecker(opts).isRevoked(fp),
+        keys: { session: env.SESSION_KEY, relayer: env.RELAYER_KEY, coSigner: env.CO_SIGNER_KEY, owner: env.OWNER_KEY },
+        watch: Boolean(opts.watch), intervalMs: interval * 1000,
+        log: quiet ? () => {} : (m) => console.log(m), error: quiet ? () => {} : (m) => console.error(m),
+      }).catch((e) => die(`wallet relay: ${e?.message ?? e}`));
+      if (opts.watch) {
+        if (!quiet) ok(`relaying ${outbox} every ${interval}s (Ctrl-C to stop)`);
+        return;
+      }
+      r.stop();
+      const p = r.passes[0];
+      const rejected = [...p.spends, ...p.decisions].filter((x) => x.status === "rejected");
+      if (opts.json) console.log(JSON.stringify({ chainId: r.chainId, module, outbox, mode, ...p }, null, 2));
+      else ok(`relayed ${outbox}: ${p.spends.length} spend bundle(s)${ownerFingerprint ? `, ${p.decisions.length} decision(s)` : ""}, ${rejected.length} rejected`);
+      if (rejected.length) process.exitCode = 1;
       return;
     }
 

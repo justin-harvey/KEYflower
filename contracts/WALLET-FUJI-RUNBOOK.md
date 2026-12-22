@@ -125,6 +125,8 @@ relay() { SESSION_KEY=$SESSION_KEY RELAYER_KEY=$RELAYER_KEY node scripts/wallet-
 pay() { echo "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"wallet_pay\",\"arguments\":{\"to\":\"$PAYEE\",\"amount\":\"$1\",\"reason\":\"$2\"}}}" | "${DESK[@]}"; }
 ```
 
+`relay` is the same relayer as `kf wallet relay` (M3 follow-up): `SESSION_KEY=$SESSION_KEY RELAYER_KEY=$RELAYER_KEY node ../cli.mjs wallet relay --rpc $RPC --policy policy.json --expect "$DESK_FP" --outbox outbox` does the same pass, resolves `@alias` pins and the kf revocation list, defaults `--outbox` to the desk's own, and exits 1 if a bundle was rejected. Either works for this runbook.
+
 In production an agent reaches the desk over the KEYflower tunnel (`kf mcp serve --policy … -- kf wallet serve …`); for the pilot, one JSON-RPC line on stdin stands in for the agent:
 
 ```bash

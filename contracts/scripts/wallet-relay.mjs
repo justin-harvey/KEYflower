@@ -522,6 +522,55 @@ export function walletArtifact(name) {
   return JSON.parse(readFileSync(join(ARTIFACTS, `${name}.json`), "utf8"));
 }
 
+// ------------------------------------------------------- relayer loop
+// One relayer, shared by this script's CLI and `kf wallet relay`: drains the
+// spend outbox (and, with an owner pin, the decision outbox) once, or every
+// `intervalMs` with `watch`. Keys come from `keys` (hex private keys):
+// session (required), relayer (pays gas; default the session key), coSigner
+// (F4) or owner (legacy, discouraged). Returns { passes, stop }.
+export async function runRelayer({
+  rpc, module, expectFingerprint, outbox, mode = "relayer", entryPoint = null, paymaster = null,
+  policy = null, ownerFingerprint = null, isRevoked = null, keys = {}, watch = false, intervalMs = 3000,
+  log = console.log, error = console.error,
+}) {
+  if (!rpc || !module || !expectFingerprint || !outbox) throw new Error("runRelayer needs rpc, module, expectFingerprint and outbox");
+  if (!keys.session) throw new Error("runRelayer needs the agent's EVM session key (SESSION_KEY)");
+  if (mode === "userop" && !entryPoint) throw new Error('mode "userop" needs --entry-point (the ERC-4337 EntryPoint v0.7 address)');
+  if (paymaster && mode !== "userop") throw new Error('--paymaster only applies to --mode userop (the relayer path pays its own gas)');
+  // One request per HTTP call: some public RPCs (and simple proxies) refuse JSON-RPC batches.
+  const provider = new ethers.JsonRpcProvider(rpc, undefined, { batchMaxCount: 1 });
+  const { chainId } = await provider.getNetwork();
+  const sessionSigner = new ethers.Wallet(keys.session, provider);
+  // NonceManager: an owner decision sends decide then executeApproved back to
+  // back; a cached pending nonce would make the second one collide.
+  const sender = new ethers.NonceManager(keys.relayer ? new ethers.Wallet(keys.relayer, provider) : sessionSigner);
+  // F4: prefer a scoped decision co-signer (setDecisionCoSigner) to a hot owner key.
+  // Leave both unset when owners sign on their own device (ownerSignature in the bundle).
+  const coSigner = keys.coSigner ? new ethers.Wallet(keys.coSigner, provider) : null;
+  const ownerSigner = keys.owner ? new ethers.Wallet(keys.owner, provider) : null;
+  const passes = [];
+  let running = false, timer = null;
+  const pass = async () => {
+    if (running) return null;
+    running = true;
+    try {
+      const spends = await processWalletOutbox({ outbox, sessionSigner, sender, chainId: chainId.toString(), module, expectFingerprint, mode, entryPoint, paymaster, policy, isRevoked, log, error });
+      // M4: owner decisions, only with a pinned owner identity.
+      const decisions = ownerFingerprint
+        ? await processDecisionOutbox({ outbox, sender, ownerSigner, coSigner, chainId: chainId.toString(), module, expectOwnerFingerprint: ownerFingerprint, expectAgentFingerprint: expectFingerprint, isRevoked, log, error })
+        : [];
+      const r = { at: new Date().toISOString(), spends, decisions };
+      passes.push(r);
+      return r;
+    } finally {
+      running = false;
+    }
+  };
+  await pass();
+  if (watch) timer = setInterval(() => pass().catch((e) => error(`relayer pass failed: ${e?.message ?? e}`)), intervalMs);
+  return { chainId: chainId.toString(), passes, pass, stop: () => { if (timer) clearInterval(timer); provider.destroy?.(); } };
+}
+
 // ---------------------------------------------------------------- CLI
 async function cli() {
   const args = process.argv.slice(2);
@@ -537,9 +586,6 @@ async function cli() {
   };
   const rpc = opt("rpc"), module = opt("module"), expect = opt("expect"), outbox = resolve(opt("outbox") ?? ".");
   const mode = opt("mode") ?? "relayer", entryPoint = opt("entry-point");
-  // F3: --paymaster 0x… [--paymaster-data 0x…] [--paymaster-gas VERIFICATION,POSTOP] (userop mode)
-  const pmAddr = opt("paymaster"), pmGas = opt("paymaster-gas")?.split(",").map((x) => BigInt(x.trim()));
-  const paymaster = pmAddr ? { address: pmAddr, data: opt("paymaster-data") ?? "0x", ...(pmGas ? { verificationGasLimit: pmGas[0], postOpGasLimit: pmGas[1] ?? 0n } : {}) } : null;
   const crlPath = resolve(opt("crl") ?? defaultCrlPath());
   if (!rpc || !module || !expect || !process.env.SESSION_KEY || (mode === "userop" && !entryPoint)) {
     console.error("usage: SESSION_KEY=0x… [RELAYER_KEY=0x…] [CO_SIGNER_KEY=0x… | OWNER_KEY=0x…] node scripts/wallet-relay.mjs --rpc URL --module 0x… --expect FPR --outbox DIR [--mode relayer|userop --entry-point 0x… [--paymaster 0x… [--paymaster-data 0x…] [--paymaster-gas V,P]]] [--policy FILE] [--owner FPR] [--crl FILE] [--watch]");
@@ -551,35 +597,27 @@ async function cli() {
     process.exit(1);
   }
   const policyFile = opt("policy");
-  const policy = policyFile ? JSON.parse(readFileSync(resolve(policyFile), "utf8")) : null;
-  const provider = new ethers.JsonRpcProvider(rpc);
-  const { chainId } = await provider.getNetwork();
-  const sessionSigner = new ethers.Wallet(process.env.SESSION_KEY, provider);
-  // NonceManager: an owner decision sends decideProposalBySig then executeApproved
-  // back to back; a cached pending nonce would make the second one collide.
-  const sender = new ethers.NonceManager(process.env.RELAYER_KEY ? new ethers.Wallet(process.env.RELAYER_KEY, provider) : sessionSigner);
-  const ownerFp = opt("owner") ?? null;
-  // The owner co-signer: only signs SpendDecision for an owner-PQ-signed document.
-  // Leave OWNER_KEY unset when owners sign on their own device (ownerSignature in the bundle).
-  const ownerSigner = process.env.OWNER_KEY ? new ethers.Wallet(process.env.OWNER_KEY, provider) : null;
-  // F4: prefer a scoped decision co-signer (setDecisionCoSigner) to a hot owner key.
-  const coSigner = process.env.CO_SIGNER_KEY ? new ethers.Wallet(process.env.CO_SIGNER_KEY, provider) : null;
-  let running = false;
-  const pass = async () => {
-    if (running) return;
-    running = true;
-    try {
-      await processWalletOutbox({ outbox, sessionSigner, sender, chainId: chainId.toString(), module, expectFingerprint: expect, mode, entryPoint, paymaster, policy, isRevoked });
-      // M4: owner decisions, only with a pinned owner identity (--owner).
-      if (ownerFp) {
-        await processDecisionOutbox({ outbox, sender, ownerSigner, coSigner, chainId: chainId.toString(), module, expectOwnerFingerprint: ownerFp, expectAgentFingerprint: expect, isRevoked });
-      }
-    } finally {
-      running = false;
-    }
-  };
-  await pass();
-  if (args.includes("--watch")) setInterval(pass, 3000);
+  try {
+    await runRelayer({
+      rpc, module, expectFingerprint: expect, outbox, mode, entryPoint, paymaster: paymasterFromFlags(opt),
+      policy: policyFile ? JSON.parse(readFileSync(resolve(policyFile), "utf8")) : null,
+      ownerFingerprint: opt("owner") ?? null, isRevoked, watch: args.includes("--watch"),
+      keys: { session: process.env.SESSION_KEY, relayer: process.env.RELAYER_KEY, coSigner: process.env.CO_SIGNER_KEY, owner: process.env.OWNER_KEY },
+    });
+  } catch (e) {
+    console.error(e?.message ?? e);
+    process.exit(1);
+  }
+}
+
+// F3: --paymaster 0x… [--paymaster-data 0x…] [--paymaster-gas VERIFICATION,POSTOP] (userop mode).
+// `opt(name)` returns a flag's value or undefined.
+export function paymasterFromFlags(opt) {
+  const address = opt("paymaster");
+  if (!address) return null;
+  const g = opt("paymaster-gas");
+  const gas = g ? g.split(",").map((x) => BigInt(x.trim())) : null;
+  return { address, data: opt("paymaster-data") ?? "0x", ...(gas ? { verificationGasLimit: gas[0], postOpGasLimit: gas[1] ?? 0n } : {}) };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) cli();
