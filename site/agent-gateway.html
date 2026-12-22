@@ -132,10 +132,10 @@
         <div class="card plate">
           <div class="tier-tag bad">Value · approval + delay</div>
           <h3>Forced transfer, mint, burn, recover</h3>
-          <p>Guardian approval plus a time delay (1 hour by default). The contract refuses any setting that would make these immediate.</p>
+          <p>Guardian approval plus a time delay (1 hour by default, tunable up to 30 days). The contract refuses any setting that drops the guardian approval.</p>
         </div>
       </div>
-      <p style="margin-top:16px">The worst a misbehaving or prompt-injected agent can do is freeze some things within its budget, and any single guardian can reverse that.</p>
+      <p style="margin-top:16px">The worst a misbehaving or prompt-injected agent can do is freeze some things within its budget. Any single guardian can stop the agent at once, and undoing a freeze goes through a guardian-approved proposal.</p>
     </section>
 
     <section id="how">

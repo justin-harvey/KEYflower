@@ -59,7 +59,7 @@ ERC-3643 agent gateway (AI agents act on permissioned tokens through dual-signed
         [--intent-id 0x..] [--action ACTION] [--fingerprint FPR] [--zgres URL]
         [--zgres-token TOKEN] [--json]
                                                             answer "why was <0x..> frozen?" queries with
-                                                            verifiable on-chain + PQ citations (local JSONL or zgres)
+                                                            verifiable on-chain + PQ citations (local JSONL or zgres); alias: query
   ACTION: ${ACTIONS.map((a) => a.name).join(" | ")}
 `;
 

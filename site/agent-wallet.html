@@ -136,7 +136,7 @@
         <div class="card plate">
           <div class="tier-tag bad">Kill switches · instant</div>
           <h3>Suspend, revoke, remove</h3>
-          <p>You, or any guardian you list, can suspend an agent, revoke its post-quantum fingerprint permanently, pause the spend policy, or uninstall the module from your smart account.</p>
+          <p>Only you, acting through your own smart account, can suspend an agent, revoke its post-quantum fingerprint permanently, pause the spend policy, or uninstall the module.</p>
         </div>
       </div>
       <p style="margin-top:16px">The worst a misbehaving or prompt-injected agent can do is spend up to its remaining rolling budget at payees you already approved, and you stay in full control of the smart account.</p>
@@ -171,7 +171,7 @@
       <table>
         <thead><tr><th>Property</th><th>What it means</th></tr></thead>
         <tbody>
-          <tr><td><b>Three independent gates</b></td><td>The tunnel tool policy, desk preflight, and on-chain <code>KeyflowerSpendModule</code> each enforce bounds independently.</td></tr>
+          <tr><td><b>Independent gates</b></td><td>The tunnel tool policy, desk preflight, verifying relayer, and on-chain <code>KeyflowerSpendModule</code> each enforce bounds independently.</td></tr>
           <tr><td><b>Self-custody by design</b></td><td>Your smart account's own owner keeps full authority over the account. Installing, pausing, or uninstalling the module is always an owner action.</td></tr>
           <tr><td><b>Fail closed</b></td><td>Suspending an agent, revoking its post-quantum fingerprint, or pausing the module blocks both new intents and pending proposals immediately.</td></tr>
           <tr><td><b>No blind signing</b></td><td>The relayer refuses tampered bundles and rebuilds the EIP-712 struct from the verified post-quantum intent document.</td></tr>
@@ -212,7 +212,7 @@
       <h2>Read this before you plan around it</h2>
       <div class="honest plate">
         <ul>
-          <li><b>M0 to M5 done; testnet only.</b> M0 decisions are locked (ERC-4337 / ERC-7579 session-key module, Avalanche Fuji testnet, native coin plus one testnet stablecoin, packaged under <code>agent/</code>, payments-only v1 with M6 swaps deferred). The spend module, the <code>kf wallet serve</code> desk and the post-quantum gated relayer are tested end to end on a local chain against a real EntryPoint v0.7 and an OpenZeppelin ERC-7579 account. Over-limit spends reach you over your own tunnel; you check that the agent really asked, approve or deny with your own post-quantum key, and the chain records which signed approval decided it. The post-quantum check on your approval happens at the desk and the relayer, not on-chain. The M5 pilot ran the in-limit spend and the over-limit owner approval on Avalanche Fuji; nothing is on mainnet or audited.</li>
+          <li><b>M0 to M4 done, M5 pilot run; testnet only.</b> M0 decisions are locked (ERC-4337 / ERC-7579 session-key module, Avalanche Fuji testnet, native coin plus one testnet stablecoin, packaged under <code>agent/</code>, payments-only v1 with M6 swaps deferred). The spend module, the <code>kf wallet serve</code> desk and the post-quantum gated relayer are tested end to end on a local chain against a real EntryPoint v0.7 and an OpenZeppelin ERC-7579 account. Over-limit spends reach you over your own tunnel; you check that the agent really asked, approve or deny with your own post-quantum key, and the chain records which signed approval decided it. The post-quantum check on your approval happens at the desk and the relayer, not on-chain. The M5 pilot ran the in-limit spend and the over-limit owner approval on Avalanche Fuji; an independent run from the runbook and a public bundler trace are still open, and nothing is on mainnet or audited.</li>
           <li><b>Third-party audit required before real funds.</b> M7 fuzz and invariant tests (budgets never exceeded, no execution after revoke, gas bounded per session) and the threat-model doc are done; an independent audit still gates any mainnet use.</li>
           <li><b>Legal review for non-personal use.</b> Owner-operated self-custody of your own funds is the target. Spending other people's money, or trading on their behalf, can trigger money-transmission, custody, or investment-adviser rules.</li>
         </ul>

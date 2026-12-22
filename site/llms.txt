@@ -36,7 +36,9 @@ KEYFLOWER_PASSPHRASE="..." kf mcp serve --relay wss://relay.example.com --room a
 KEYFLOWER_PASSPHRASE="..." kf mcp connect --relay wss://relay.example.com --room auto --expect @agent-b -f a.flower -s ab.session
 ```
 
-## Programmatic ESM Entrypoints (21 Subpaths)
+## Programmatic ESM Entrypoints
+
+The npm release `keyflower@0.3.1` ships 19 of the subpaths below. `keyflower/hwkey` and `keyflower/tunnel/lifecycle` are on `main` and ship in the next release.
 
 - `keyflower`: core keystore (`plant`, `grow`, `encrypt`, `decrypt`, `backup`, `restore`, `pollen`, `pollinate`, `identityFingerprint`, `viewTag`)
 - `keyflower/handshake`: authenticated online ML-KEM-1024 key agreement (`createOnlineInitiator`, `createOnlineResponder`, `deriveRelayRoom`)

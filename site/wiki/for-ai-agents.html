@@ -241,7 +241,8 @@ KEYFLOWER_PASSPHRASE=&quot;...&quot; kf pair --relay wss://relay.example.com --r
 # 3. Tunnel MCP traffic end-to-end encrypted with deny-by-default tool authorization:
 KEYFLOWER_PASSPHRASE=&quot;...&quot; kf mcp serve --relay wss://relay.example.com --room auto --expect @agent-a --policy policy.json -f b.flower -s ab.session -- node server.mjs
 KEYFLOWER_PASSPHRASE=&quot;...&quot; kf mcp connect --relay wss://relay.example.com --room auto --expect @agent-b -f a.flower -s ab.session</code></pre></div>
-<h3 id="programmatic-esm-entrypoints-21-subpaths">Programmatic ESM Entrypoints (21 Subpaths)<a class="anchor" href="#programmatic-esm-entrypoints-21-subpaths" aria-label="Link to this section">#</a></h3>
+<h3 id="programmatic-esm-entrypoints">Programmatic ESM Entrypoints<a class="anchor" href="#programmatic-esm-entrypoints" aria-label="Link to this section">#</a></h3>
+<p>The npm release <code>keyflower@0.3.1</code> ships 19 of the subpaths below. <code>keyflower/hwkey</code> and <code>keyflower/tunnel/lifecycle</code> are on <code>main</code> and ship in the next release.</p>
 <ul>
 <li><code>keyflower</code>: core keystore (<code>plant</code>, <code>grow</code>, <code>encrypt</code>, <code>decrypt</code>, <code>backup</code>, <code>restore</code>, <code>pollen</code>, <code>pollinate</code>, <code>identityFingerprint</code>, <code>viewTag</code>)</li>
 <li><code>keyflower/handshake</code>: authenticated online ML-KEM-1024 key agreement (<code>createOnlineInitiator</code>, <code>createOnlineResponder</code>, <code>deriveRelayRoom</code>)</li>
@@ -375,7 +376,8 @@ kf garden wire --dir ./ops-garden
 kf garden policy grant acme --tools echo,add --dir ./ops-garden
 kf mcp serve --garden ./ops-garden --plot hub --peer acme --listen unix:///tmp/hub.sock -- node ./my-mcp-server.mjs
 kf garden retire acme --scrub --emit-revocation acme.revoke.json --dir ./ops-garden</code></pre></div>
-<h3 id="programmatic-esm-exports-node-24-21-subpaths">Programmatic ESM Exports (Node 24+, 21 Subpaths)<a class="anchor" href="#programmatic-esm-exports-node-24-21-subpaths" aria-label="Link to this section">#</a></h3>
+<h3 id="programmatic-esm-exports-node-24">Programmatic ESM Exports (Node 24+)<a class="anchor" href="#programmatic-esm-exports-node-24" aria-label="Link to this section">#</a></h3>
+<p>The npm release <code>keyflower@0.3.1</code> has 19 subpath exports; <code>keyflower/hwkey</code> and <code>keyflower/tunnel/lifecycle</code> are on <code>main</code> and ship in the next release.</p>
 <div class="wiki-code" id="code-10"><button class="copy" type="button" data-copy-target="code-10">Copy</button><pre><code class="language-js">import { plant, encrypt, decrypt, identityFingerprint } from &quot;keyflower&quot;;
 import { createOnlineInitiator, createOnlineResponder, deriveRelayRoom } from &quot;keyflower/handshake&quot;;
 import { initInitiator, initResponder, ratchetEncrypt, ratchetDecrypt } from &quot;keyflower/ratchet&quot;;

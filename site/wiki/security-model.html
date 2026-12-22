@@ -302,11 +302,13 @@ covers the same &quot;no camera, no network&quot; case instead.</li>
 value yet.</p>
 <h3 id="agent-wallet">Agent Wallet<a class="anchor" href="#agent-wallet" aria-label="Link to this section">#</a></h3>
 <ul>
-<li><strong>M0 to M5 done; testnet only.</strong> The spend module, desk and relayer are
-tested end to end on a local chain, and the pilot ran an in-limit spend and
-an over-limit owner approval on the Avalanche Fuji testnet. The
-post-quantum check on your approval happens at the desk and the relayer,
-not on-chain. Nothing is on mainnet or audited.</li>
+<li><strong>M0 to M4 done, M5 pilot run; testnet only.</strong> The spend module, desk and
+relayer are tested end to end on a local chain, and the pilot ran an
+in-limit spend and an over-limit owner approval on the Avalanche Fuji
+testnet. M5 is not closed: nobody has yet reproduced the runbook from the
+doc alone, and there is no public bundler trace. The post-quantum check on
+your approval happens at the desk and the relayer, not on-chain. Nothing is
+on mainnet or audited.</li>
 <li><strong>Third-party audit required before real funds.</strong> Fuzz and invariant tests
 and a threat model are done; an independent audit still gates any mainnet
 use. The full threat model is on

@@ -1,15 +1,24 @@
 # 🌼 KEYflower — Backlog & Handoff
 
-_Last updated: 2026-12-22 (W5 deployed; W6 setup portal built on `wiki/w6`, merge needs Justin's OK)_
+_Last updated: 2026-12-22 (W5 deployed; W6 setup portal + bug pass on `wiki/w6`, merge needs Justin's OK)_
 
 ## ▶ NEXT SESSION PICKUP
 
 - **▶ START HERE NEXT SESSION: W6 (setup portal) is BUILT on branch `wiki/w6`, pushed, NOT merged. Merging to `main` = Netlify deploy, so it needs Justin's OK.** Steps once he says yes:
   1. `nvm use 24`. Fetch with the Push recipe and explicit refspecs (`main:refs/remotes/origin/main`, `wiki/w6:refs/remotes/origin/wiki/w6`).
-  2. On `wiki/w6` re-run the gates: `npm run setup:check`, `npm run test:setup` (40), `npm run wiki:check`, `npm run test:wiki` (188), `npm run test:site` (141), `npm test` (205).
+  2. On `wiki/w6` re-run the gates: `npm run setup:check`, `npm run test:setup` (41), `npm run wiki:check`, `npm run test:wiki` (188), `npm run test:site` (142), `npm test` (205).
   3. `git checkout main && git merge --ff-only wiki/w6`, push `main`.
   4. Verify live after about 20 s: `https://keyf1ower.netlify.app/setup/` and every guide return 200; `/setup/pair.html` + `/setup/garden.html` work; **`/pollinate.html` and `/garden.html` answer 301 to `/setup/...`** (first real test of `site/_redirects` on Netlify), and an old `garden.html#g=...` link lands on the portal garden with its plots; `curl -sI` the old URLs.
   5. Then W7 (plain-language rewrite of landing, agents, identity, files). W7 has a human gate: Justin eyeballs the copy.
+- **W6 BUG PASS (2026-12-22, Justin: "do not merge yet, let's do the bugs first"; on `wiki/w6`, still NOT merged):** fixed the factual errors the W3 to W6 findings had parked for W7, each re-checked against the code first:
+  - agent-gateway.html: "any single guardian can reverse" a freeze -> one guardian stops the agent at once, undoing a freeze is a guardian-approved proposal (the page's own Release card already said so); value-tier delay "refuses any setting that would make these immediate" -> tunable up to 30 days, the contract refuses dropping the approval (`setActionPolicy`).
+  - agent-wallet.html: "You, or any guardian you list" can pull the kill switches -> only you, through your smart account (`suspendAgent`/`revokePqFingerprint`/`setPaused` key on `msg.sender`, no guardian role); "Three independent gates" -> "Independent gates" naming all four (matches the wiki); "M0 to M5 done" -> "M0 to M4 done, M5 pilot run" + the two open M5 items (wiki security-model mirrors it).
+  - files.html: `--epoch` "after the next rotation" -> "after the next `kf grow`"; chat responder "prints a signed invite" -> "writes a signed invite file".
+  - Counts: landing "186 / 186" -> 205 (both spots), README `npm test` 186/33 modules -> 205/48, `test:l5` 67 -> 78, `test:site` 42 -> 142; "21 subpaths" in llms.txt, README, SKILL.md (+ site copy) and landing "21 ESM exports" -> npm 0.3.1 has 19, `hwkey` + `tunnel/lifecycle` ship next. `test:site` no longer pins the literal 186: it checks the landing's N / N equals the README `npm test` count.
+  - `kf erc3643 query` alias now in the help (so the CLI reference).
+  - **Test bug found:** `test:setup`'s stale-path check used `git grep` without `--untracked`, so it passed before the W6 commit only because the new portal files were untracked; after the commit it flagged every correct `garden.html` link inside `site/setup/` (and matched `multi-tenant-garden.html`). Now `--untracked`, a hyphen ends a match, and the portal folder has its own rule (no `pollinate.html`, no `../garden.html`), which caught a stale comment in `setup/pair.html`. `test:setup` 41.
+  - Left alone on purpose: the `sound`/`authenticated` tooltips (W4 finding 5: the glossary already merges them deliberately, the hover text fits in place). Still open: bench ranges (W4 finding 3, a W7 decision), v0.3.0 has no GitHub release (W4 finding 7, outward action), the pollen design question.
+  - Gates (Node 24): `setup:check` ok, `wiki:check` ok, `test:setup` 41/41, `test:wiki` 188/188, `test:site` 142/142, root `npm test` 205/205, plus `test:online` 55, `test:fuzz` 43, `test:net` 65, `test:live` 46, `test:l5` 78, `test:l7` 55, `test:erc3643` 156, `test:id` 552, `test:garden` 65.
 - **W5 DEPLOYED 2026-12-22 (Justin OK, agreed the session before):** `main` fast-forwarded to `wiki/w5` @ `6ea12f7` and pushed; verified live: all 5 module pages (`agent-wallet`, `agent-wallet-limits`, `agent-wallet-roadmap`, `agent-gateway`, `agent-gateway-limits`) return 200, `data-wiki-status="live"`, no coming-soon callout, `noindex` kept.
 - **W6 BUILT (2026-12-22, branch `wiki/w6`):** the setup portal at `site/setup/`.
   - **Build:** new zero-dep `scripts/build-setup.mjs` (reuses `wiki-md.mjs`; `npm run setup:build` / `setup:check`) renders `setup/pages/<slug>.md` per `setup/manifest.json` into an app-like shell: masthead lifted from the landing page with "Set up" current, numbered task rail (folds into a menu on phones), "Task N of 16" header with time + "Do first" links, Mark as done progress in `localStorage` only (`site/setup.js`), Previous / Mark as done / Next bar. Guides link with checked schemes (`wiki:slug#id`, `setup:slug`, `site:page`, `repo:path`); a dead link or a missing wiki anchor fails the build. Styles in `site/setup.css` (reuses `wiki.css` content styles).

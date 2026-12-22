@@ -14,7 +14,7 @@ KEYflower replaces a stack of separate security tools (GPG/age file encryption, 
 
 | Feature (CLI) | What it replaces | How KEYflower does it |
 |---|---|---|
-| **Local file & secret encryption** (`kf plant`, `kf encrypt` / `kf decrypt`, `kf storage`) | `gpg`, `age`, OpenSSL `enc` scripts, or unencrypted `.env` / key files on disk | Stores your keys in one passphrase-locked `0600` file (PBKDF2-HMAC-SHA384 + AES-256-GCM, atomic writes). Files use a stable per-file AES-256-GCM storage keyring (365-day rotation schedule) so rotating session keys never locks you out of saved files. Add `--epoch` when you want a disposable file to become permanently unreadable after the next rotation (`kf grow`). |
+| **Local file & secret encryption** (`kf plant`, `kf encrypt` / `kf decrypt`, `kf storage`) | `gpg`, `age`, OpenSSL `enc` scripts, or unencrypted `.env` / key files on disk | Stores your keys in one passphrase-locked `0600` file (PBKDF2-HMAC-SHA384 + AES-256-GCM, atomic writes). Files use a stable per-file AES-256-GCM storage keyring (365-day rotation schedule) so rotating session keys never locks you out of saved files. Add `--epoch` when you want a disposable file to become permanently unreadable after the next `kf grow`. |
 | **Machine hardware locking** (`kf plant --bind`, `kf bind` / `kf unbind`) | Copyable private keyfiles that work on any host if stolen, or external HSMs/smartcards just to lock a key to one box | Wraps your secret keys under a 256-bit key sealed directly to your Linux machine's built-in **TPM 2.0** chip on top of your passphrase. Copying both the keyfile and passphrase to another machine fails. Optional `--recovery` writes an offline backup. |
 | **Public post-quantum identity cards, pinning, detached signing, proof of possession, rotation & revocation** (`kf id export\|inspect\|sign\|verify\|challenge\|prove\|verify-proof\|trust\|list\|untrust\|revoke\|rotate\|verify-rotation\|crl`) | PGP public keys (`.asc`), SSH public keys / `known_hosts`, `gpg --detach-sign`, or self-signed X.509 certificates + CRLs for identifying peers, signing artifacts, proving live identity, rotating keys, and revoking compromised peers | Exports a public, zero-secret JSON card (`0644`) containing an **ML-DSA-87** (FIPS 204) public key, optional key/value claims, optional expiration, and a self-signature. Anyone can inspect or verify it offline without a passphrase or CA, pin it locally in `trusted.json` (`0600`) with explicit scopes (`pollen`, `tunnel`, `sign`, `auth`) and silent-TOFU refusal, sign binary files or stdin streams into context-bound `*.kfsig` detached signatures (`kf id sign` / `kf id verify --sig`), prove live possession against nonce- and audience-bound challenges (`kf id challenge\|prove\|verify-proof` / `createChallengeVerifier`), rotate pinned keys without `--force` via dual-signed `*.rotate.json` certificates (`kf id rotate` / `kf id trust --rotation`), and enforce fail-closed offline revocations via `*.revoke.json` tombstones (`kf id revoke [--prepare]`, `kf id crl import|list|check`, `kf garden retire --emit-revocation`) stored in `revoked.json` (`0600`). |
 | **Air-gapped key pairing** (`kf pollen`, `kf pollinate`, `site/setup/pair.html`) | Online Diffie-Hellman handshakes, key-exchange servers, or pasting shared secrets over chat/email | Exchanges signed key-agreement bundles out of band via CLI pipes, USB/file drop, Animated QR codes, serverless LAN WebRTC, or acoustic audio (GGwave). Both sides verify each other's ML-DSA-87 fingerprint and derive the same 256-bit shared secret with zero interactive Diffie-Hellman traffic to harvest. |
@@ -40,19 +40,19 @@ Requires **Node 24+** (OpenSSL 3.5, for native ML-KEM / ML-DSA). Zero build step
 ```bash
 npm install -g keyflower    # installs `kf` and `keyflower` CLI binaries
 npx keyflower help          # run directly without a global install
-npm install keyflower       # 21 ESM subpath exports (`keyflower`, `keyflower/handshake`, `keyflower/identity`, `keyflower/tunnel/relay`, ...)
+npm install keyflower       # 19 ESM subpath exports in 0.3.1 (`keyflower`, `keyflower/handshake`, `keyflower/identity`, `keyflower/tunnel/relay`, ...)
 ```
 
 For AI agents: see [SKILL.md](./SKILL.md) (Agent Skills format, live at [keyf1ower.netlify.app/SKILL.md](https://keyf1ower.netlify.app/SKILL.md)) and [site/llms.txt](./site/llms.txt) (live at [keyf1ower.netlify.app/llms.txt](https://keyf1ower.netlify.app/llms.txt)). For self-hosting a blind zero-trust WebSocket relay (Docker / Fly.io), see [relay/README.md](./relay/README.md).
 
 ```bash
-npm test                # full zero-dep gate (186 checks; §0 agility across 33 modules; KATs, CLI, chat, tunnels, L1-L7, ID1-ID5, online relay, fuzz, fountain skins)
+npm test                # full zero-dep gate (205 checks; §0 agility across 48 modules; KATs, CLI, chat, tunnels, L1-L7, ID1-ID5, online relay, fuzz, fountain skins)
 npm run test:cnsa-only  # full gate under KEYFLOWER_REQUIRE_CNSA2=1 (refuses legacy v1 everywhere)
 npm run test:online     # online ML-KEM-1024 handshake, blind WS relay, --room auto, CRL/pinning & encrypted MCP-over-relay E2E (55 checks)
 npm run test:fuzz       # deterministic fuzz & property suite: canonical(), AEAD, padding, ratchet, containers, ID1-ID5, fountain (43 checks)
 npm run test:net        # UDS/TCP/TLS transport E2E, framing bounds, MAX_SKIP mitigation & reconnect replay (65 checks)
 npm run test:live       # kf live CLI E2E: RAM-only ticks, --repl epoch keys, L4 mock, air-gapped file-drop migration (46 checks)
-npm run test:l5         # L5 deterministic view-tag rendering, cryptoperiod wilting & kf view (67 checks)
+npm run test:l5         # L5 deterministic view-tag rendering, cryptoperiod wilting & kf view (78 checks)
 npm run test:garden     # L6 multi-flower gardens: ring/star/mesh topologies, tenant isolation, kf garden CLI & site viewer (65 checks)
 npm run test:l7         # L7 garden-backed MCP/tunnel endpoints, per-plot passphrases & live policy revocation (55 checks)
 npm run test:erc3643    # ERC-3643 agent intents, PQ guardian approvals, Safe ERC-1271, Avalanche L1 PQ auth & 24-event indexer/zgres store (156 checks; also in npm test)
@@ -60,7 +60,7 @@ npm run test:erc3643-evm # gateway contract + real Tokeny T-REX v4.1.6 + Avalanc
 npm run test:erc3643-trex # real Tokeny T-REX v4.1.6 + ONCHAINID v2.2.1 integration & Fuji deploy/verify suite (50 checks)
 npm run test:erc3643-l1 # permissioned Avalanche L1 on-chain ML-DSA-87 precompile (0x0300...0087) + T-REX v4.1.6 suite (49 checks)
 npm run test:id         # ID1-ID5 public ML-DSA-87 identity cards, trust store, @alias pinning, detached signing, proof of possession, rotation & local CRL (552 checks)
-npm run test:site       # headless Playwright verification of all 4 marketing site pages & SVG topology geometry (42 checks)
+npm run test:site       # headless Playwright run of the marketing pages, wiki, setup portal and tools, SVG topology geometry & redirects (142 checks)
 npm run fips:check      # FIPS 140-3 readiness probes (provider check, ML-KEM/ML-DSA, external AES-GCM IV)
 npm run bench:quick     # 4-pillar efficacy & benchmark harness (~15-25 s; `npm run bench` for full scorecard)
 node keyflower.mjs      # proves seed-replay resistance + HKDF-vs-raw-slice entropy
@@ -281,7 +281,9 @@ lives at `~/.keyflower/default.flower`; override with `-f`.
 | `growFromSim(flower, world, …)` | Grow a flower in a live simulation garden; incoming pollen is the secret tap. |
 | `backup` / `restore` | Press a flower to a passphrase-sealed blob (PBKDF2-HMAC-SHA384 + AES-GCM in v2) and revive it later. |
 
-### Programmatic ESM exports (21 entrypoints)
+### Programmatic ESM exports
+
+The npm release `keyflower@0.3.1` has 19 of these; `keyflower/hwkey` and `keyflower/tunnel/lifecycle` are on `main` and ship in the next release.
 
 | Subpath | Module | Role |
 |---|---|---|

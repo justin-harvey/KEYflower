@@ -91,7 +91,7 @@
             + AES-256-GCM, written atomically). Each file gets its own key from a
             stable storage keyring on a 365-day rotation, so rotating other keys
             never locks you out. Add <code>--epoch</code> for files that should
-            become unreadable after the next rotation.</p>
+            become unreadable after the next <code>kf grow</code>.</p>
           <p class="cmd"><code>kf plant</code> · <code>kf encrypt|decrypt</code> · <code>kf storage</code></p>
         </div>
         <div class="card" id="tpm">
@@ -186,7 +186,7 @@
 
       <div class="tabpanel" role="tabpanel" id="qs-chat" aria-labelledby="tab-chat">
         <button type="button" class="copy" data-copy-target="qs-chat">Copy</button>
-<pre><span class="k">kf</span> chat start --role responder       <span class="c"># prints a signed invite</span>
+<pre><span class="k">kf</span> chat start --role responder       <span class="c"># writes a signed invite file</span>
 <span class="k">kf</span> chat live                          <span class="c"># one long-lived session; pipe it anywhere</span></pre>
       </div>
 

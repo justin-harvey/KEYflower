@@ -215,9 +215,17 @@ console.log("\n4. The move: old URLs redirect, references updated");
   const rules = read("site/_redirects").split("\n").filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.trim().split(/\s+/).join(" "));
   for (const r of ["/pollinate.html /setup/pair.html 301", "/garden.html /setup/garden.html 301"]) check(`_redirects: ${r}`, rules.includes(r));
   check("_redirects has no rewrite of /setup (relative links need the real /setup/ path)", !rules.some((r) => r.startsWith("/setup ")));
-  const git = spawnSync("git", ["grep", "-n", "-E", "(^|[^/\\w])(site/)?(pollinate|garden)\\.html", "--", ".", ":!BACKLOG.md", ":!SITE-WIKI-SPLIT.md", ":!site/_redirects", ":!test/setup-build.mjs", ":!test/site-browser.mjs"], { cwd: ROOT, encoding: "utf8" });
-  const stale = git.stdout.split("\n").filter(Boolean).filter((l) => !/setup\/(pair|garden)\.html|"setup", "(pair|garden)\.html"/.test(l) && !/^site\/setup\/(pair|garden)\.html:/.test(l) && !/^site\/wiki\//.test(l));
+  // --untracked: the same answer before and after a commit (W6 bug: the new
+  // portal files were untracked when this first passed, so it never saw them).
+  const grep = (re, paths) => spawnSync("git", ["grep", "--untracked", "-n", "-E", re, "--", ...paths], { cwd: ROOT, encoding: "utf8" }).stdout.split("\n").filter(Boolean);
+  // Outside the portal folder, a bare or site/-prefixed tool name is the old
+  // path (a hyphen before it is another name, e.g. multi-tenant-garden.html).
+  const stale = grep("(^|[^/\\w-])(site/)?(pollinate|garden)\\.html", [".", ":!BACKLOG.md", ":!SITE-WIKI-SPLIT.md", ":!site/_redirects", ":!test/setup-build.mjs", ":!test/site-browser.mjs", ":!site/wiki", ":!site/setup", ":!setup"])
+    .filter((l) => !/setup\/(pair|garden)\.html|"setup", "(pair|garden)\.html"/.test(l));
   check("no doc, script or page outside the history files points at the old tool paths", stale.length === 0, stale.slice(0, 6).join(" | "));
+  // Inside it, garden.html IS the new tool; the old paths are one level up.
+  const staleIn = grep("pollinate\\.html|\\.\\./(site/)?garden\\.html", ["site/setup", "setup"]);
+  check("no portal page or source points at the old tool paths (pollinate.html, ../garden.html)", staleIn.length === 0, staleIn.slice(0, 6).join(" | "));
   const nav = read("site/index.html").match(/<div class="kf-links">[\s\S]*?<\/div>/)[0];
   check("landing masthead links Set up and no longer the old tool pages", nav.includes('href="setup/index.html">Set up<') && !/pollinate\.html|"garden\.html/.test(nav));
 }

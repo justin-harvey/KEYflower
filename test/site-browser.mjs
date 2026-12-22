@@ -185,7 +185,8 @@ try {
         hasEmDash: text.includes("\u2014") || [...document.querySelectorAll(".term[data-tip]")].some((el) => (el.getAttribute("data-tip") || "").includes("\u2014")),
         hasNav: !!document.querySelector("nav.kf-nav"),
         hasPaths: ["agents.html", "identity.html", "files.html"].every((h) => pathHrefs.includes(h)),
-        hasAudit: text.includes("WIRE-FORMAT.md") && text.includes("test:fuzz") && text.includes("186"),
+        hasAudit: text.includes("WIRE-FORMAT.md") && text.includes("test:fuzz"),
+        gateCounts: [...text.matchAll(/(\d+) \/ (\d+)(?: checks)?/g)].filter((m) => m[1] === m[2]).map((m) => m[1]),
         hasV031: text.includes("bench:quick") && text.includes("14 domains") && text.includes("CNSA 2.0"),
         figVisible: !!fig && fig.width > 400 && fig.height > 100,
         heroSvgVisible: !!heroSvg && heroSvg.width > 400 && heroSvg.height > 200,
@@ -196,7 +197,14 @@ try {
     check("index.html has zero em dashes (body + tooltips)", !info.hasEmDash);
     check("index.html renders unified masthead nav", info.hasNav);
     check("index.html routes to the agents, identity and files pages", info.hasPaths);
-    check("index.html synced to Audit Prep (WIRE-FORMAT, fuzz, 186 checks)", info.hasAudit);
+    check("index.html synced to Audit Prep (WIRE-FORMAT, fuzz)", info.hasAudit);
+    {
+      // The landing's "N / N checks" must match the README's npm test count, so
+      // the two can't drift apart (W6 bug: both said 186 long after the gate grew).
+      const readmeGate = readFileSync(join(HERE, "..", "README.md"), "utf8").match(/^npm test\s+#[^(]*\((\d+) checks/m)?.[1];
+      check(`index.html test gate count matches README npm test (${readmeGate})`,
+        !!readmeGate && info.gateCounts.length >= 2 && info.gateCounts.every((n) => n === readmeGate), info.gateCounts.join(", "));
+    }
     check("index.html synced to v0.3.1 (benchmarks, 14 domains, CNSA 2.0)", info.hasV031);
     check("index.html renders hero botanical SVG and FIG. 01 schematic", info.heroSvgVisible && info.figVisible);
     check("index.html has glossary tooltips incl. #paths", info.tooltipCount >= 20 && info.pathTooltipCount >= 3, `total=${info.tooltipCount} paths=${info.pathTooltipCount}`);

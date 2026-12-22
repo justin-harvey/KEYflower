@@ -123,7 +123,9 @@ kf mcp serve --garden ./ops-garden --plot hub --peer acme --listen unix:///tmp/h
 kf garden retire acme --scrub --emit-revocation acme.revoke.json --dir ./ops-garden
 ```
 
-## Programmatic ESM Exports (Node 24+, 21 Subpaths)
+## Programmatic ESM Exports (Node 24+)
+
+The npm release `keyflower@0.3.1` has 19 subpath exports; `keyflower/hwkey` and `keyflower/tunnel/lifecycle` are on `main` and ship in the next release.
 
 ```js
 import { plant, encrypt, decrypt, identityFingerprint } from "keyflower";

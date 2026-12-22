@@ -118,11 +118,13 @@ value yet.
 
 ### Agent Wallet
 
-- **M0 to M5 done; testnet only.** The spend module, desk and relayer are
-  tested end to end on a local chain, and the pilot ran an in-limit spend and
-  an over-limit owner approval on the Avalanche Fuji testnet. The
-  post-quantum check on your approval happens at the desk and the relayer,
-  not on-chain. Nothing is on mainnet or audited.
+- **M0 to M4 done, M5 pilot run; testnet only.** The spend module, desk and
+  relayer are tested end to end on a local chain, and the pilot ran an
+  in-limit spend and an over-limit owner approval on the Avalanche Fuji
+  testnet. M5 is not closed: nobody has yet reproduced the runbook from the
+  doc alone, and there is no public bundler trace. The post-quantum check on
+  your approval happens at the desk and the relayer, not on-chain. Nothing is
+  on mainnet or audited.
 - **Third-party audit required before real funds.** Fuzz and invariant tests
   and a threat model are done; an independent audit still gates any mainnet
   use. The full threat model is on
