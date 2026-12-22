@@ -609,5 +609,148 @@ console.log("\n9. W4: reference pages");
   }
 }
 
+console.log("\n10. W5: module pages (preview)");
+{
+  const manifest = loadManifest();
+  const pages = pagesOf(manifest);
+  const { files, problems } = buildWiki();
+  const src = (f) => readFileSync(join(ROOT, f), "utf8");
+  const ent = (t) => t.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&rarr;/g, "→").replace(/&amp;/g, "&");
+  const plainText = (h) => ent(h.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ");
+  const main = (h) => h.slice(h.indexOf("<main"), h.indexOf('<nav class="wiki-pager"'));
+  const page = (slug) => files.get(`${slug}.html`) || "";
+  const w5 = ["agent-wallet", "agent-wallet-limits", "agent-wallet-roadmap", "agent-gateway", "agent-gateway-limits"];
+  check("all five W5 pages are live", w5.every((s) => pages.find((p) => p.slug === s)?.status === "live"),
+    w5.filter((s) => pages.find((p) => p.slug === s)?.status !== "live").join(", "));
+  check("W5 pages build without problems", problems.length === 0, problems.join("; "));
+  check("W5 pages stay noindex, like their marketing twins",
+    w5.every((s) => pages.find((p) => p.slug === s).noindex && page(s).includes('<meta name="robots" content="noindex" />')));
+  for (const f of ["site/agent-wallet.html", "site/agent-gateway.html"]) {
+    check(`${f} is still noindex`, src(f).includes("noindex"));
+  }
+
+  // Done-when: all technical text on both marketing pages exists in the wiki.
+  // Text is compared normalized (case, punctuation, "the", "..." vs "…").
+  const norm = (t) => ` ${t.toLowerCase().replace(/…/g, "...").replace(/\bthe\b/g, " ").replace(/[^a-z0-9.@~\/_:x-]+/g, " ").replace(/[.:]+(?=\s|$)/g, " ").replace(/\s+/g, " ").trim()} `;
+  const live = new Set(pages.filter((p) => p.status === "live").map((p) => `${p.slug}.html`));
+  const corpusRaw = [...files].filter(([f]) => live.has(f)).map(([, h]) => plainText(main(h))).join("\n");
+  const corpus = norm(corpusRaw);
+  // Renamed on purpose in the wiki (marketing text was inexact); fix the card in W7.
+  const renamed = new Map([["three independent gates", "independent gates"]]);
+  for (const f of ["agent-wallet.html", "agent-gateway.html"]) {
+    const html = src(`site/${f}`);
+    const body = html.slice(html.indexOf("<main") > 0 ? html.indexOf("<main") : html.indexOf("<body"), html.lastIndexOf("<footer") > 0 ? html.lastIndexOf("<footer") : undefined);
+    const missing = [];
+    let n = 0;
+    const want = (t, kind) => {
+      const k = norm(renamed.get(norm(t).trim()) || t);
+      if (k.trim().length < 2) return;
+      n++;
+      if (!corpus.includes(k)) missing.push(`${kind}: ${t}`);
+    };
+    for (const [, c] of body.matchAll(/<code>([\s\S]*?)<\/code>/g)) want(plainText(c).trim(), "code");
+    for (const [, c] of body.matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>/g)) want(plainText(c).trim(), "card");
+    for (const [, r] of body.matchAll(/<tr>\s*<td>([\s\S]*?)<\/td>/g)) want(plainText(r).trim(), "row");
+    for (const [, pre] of body.matchAll(/<pre[^>]*>([\s\S]*?)<\/pre>/g)) {
+      for (const line of plainText(pre.replace(/\n/g, "<br>")).split(/\s*<br>\s*|\n/)) if (line.trim()) want(line.trim(), "command");
+      for (const line of ent(pre.replace(/<[^>]+>/g, "")).split("\n")) if (line.trim()) want(line.trim(), "command");
+    }
+    check(`${f}: every code term, card title, table row label and command is in the wiki (${n} items)`,
+      n >= 20 && missing.length === 0, missing.join("; "));
+  }
+
+  // Facts on the wallet page, pinned to the code.
+  const wallet = await import("../agent/wallet.mjs");
+  const walletMd = src("wiki/pages/agent-wallet.md");
+  const module_ = src("contracts/src/wallet/KeyflowerSpendModule.sol");
+  const approvable = wallet.SPEND_VIOLATIONS.filter((v) => v.approvable).map((v) => v.code);
+  check(`wallet page names exactly the approvable violations (${approvable.join(", ")})`,
+    walletMd.includes(`Only ${["zero", "one", "two", "three", "four", "five"][approvable.length]} violations can become proposals`)
+      && approvable.every((c) => walletMd.includes(`\`${c}\``)));
+  check("wallet page's never-agent-callable list matches the module's forbidden selectors",
+    ["SEL_APPROVE", "SEL_INCREASE_ALLOWANCE", "SEL_SET_APPROVAL_FOR_ALL", "SEL_PERMIT", "SEL_TRANSFER_FROM"].every((c) => module_.includes(`sel == ${c}`))
+      && ["approve", "increaseAllowance", "setApprovalForAll", "permit", "transferFrom"].every((c) => walletMd.includes(`\`${c}\``)));
+  check("wallet kill switches exist on the module, which has no guardian role",
+    ["suspendAgent", "revokePqFingerprint", "setPaused", "onUninstall"].every((f) => module_.includes(`function ${f}(`) && walletMd.includes(`\`${f}\``))
+      && !/guardian/i.test(module_) && walletMd.includes("no separate guardian role")
+      && !/any listed guardian/.test(src("AGENT-WALLET-PLAN.md")));
+  const mcp = src("agent/wallet-mcp.mjs");
+  const tools = ["wallet_pay", "wallet_transfer", "wallet_call", "wallet_status", "wallet_approvals", "wallet_decide"];
+  check("wallet page's desk tools are the desk's tools", tools.every((t) => mcp.includes(`${t}`) && walletMd.includes(`\`${t}\``)));
+  const { WALLET_EVENTS } = await import("../agent/wallet-audit.mjs");
+  const { GATEWAY_EVENTS } = await import("../agent/erc3643-audit.mjs");
+  const gwEvents = (src("contracts/src/KeyflowerAgentGateway.sol").match(/^\s*event /gm) || []).length;
+  const modEvents = (module_.match(/^\s*event /gm) || []).length;
+  check(`event counts agree with the code (wallet ${WALLET_EVENTS.length}, gateway ${GATEWAY_EVENTS.length})`,
+    WALLET_EVENTS.length === modEvents && GATEWAY_EVENTS.length === gwEvents
+      && src("AGENT-WALLET-PLAN.md").includes(`${WALLET_EVENTS.length} since`)
+      && src("ERC3643-AGENT.md").includes(`all ${GATEWAY_EVENTS.length} \`KeyflowerAgentGateway\` events`)
+      && src("contracts/FUJI-RUNBOOK.md").includes(`all ${GATEWAY_EVENTS.length} \`KeyflowerAgentGateway\` events`));
+  const fuzz = src("contracts/health/wallet-fuzz.mjs");
+  const invariants = ["VERDICT_ORACLE", "BUDGET_CAP", "NO_DEAD_EXECUTION", "VALUE_CONSERVATION", "NONCE_MONOTONIC", "PROPOSAL_FSM",
+    "ACCOUNT_ISOLATION", "STATE_RECONCILE", "SIM_FIDELITY", "GAS_BOUND", "COSIGNER_BOUND"];
+  const mutants = (src("contracts/health/mutants.mjs").match(/^\s*id: "/gm) || []).length;
+  const limits = src("wiki/pages/agent-wallet-limits.md");
+  check(`limits page's eleven invariants and fifteen mutants match the fuzzer (${mutants} mutants)`,
+    invariants.every((i) => fuzz.includes(`"${i}"`)) && mutants === 15
+      && limits.includes("eleven invariants") && limits.includes("fifteen realistic mutants"));
+  const pilot = limits.match(/module\s+`(0x[0-9a-f]{40})`/)?.[1];
+  check("limits page's Fuji pilot module is the one recorded in the backlog", !!pilot && src("BACKLOG.md").includes(pilot));
+  const plan = src("AGENT-WALLET-PLAN.md");
+  check("wallet docs agree on the 19th and 20th signing domains",
+    src("wiki/pages/agent-wallet-roadmap.md").includes("19th ML-DSA-87 signing domain") && plan.includes("19th ML-DSA-87 domain")
+      && /20th\) ML-DSA-87/.test(src("agent/wallet.mjs")));
+
+  // Facts on the gateway pages, pinned to the contract and the precompile.
+  const gw = src("contracts/src/KeyflowerAgentGateway.sol");
+  const gwMd = src("wiki/pages/agent-gateway.md");
+  check("value tier: 1 hour default delay, at most 30 days, approval can never be dropped",
+    gw.includes("uint64 delay = _isValue(a) ? 1 hours : 0;") && gw.includes("if (_isValue(action) && !needsApproval) revert InvalidConfig();")
+      && gw.includes("if (delay > 30 days) revert InvalidConfig();") && gwMd.includes("1 hour by default, at most 30 days"));
+  check("any single guardian can suspend, revoke, pause and veto; only governance unpauses",
+    ["suspendOperator(address operator)", "revokePqIdentity(bytes16 pqFingerprint)", "pauseGateway()", "veto(bytes32 intentId)"]
+      .every((f) => new RegExp(`function ${f.replace(/[()]/g, "\\$&")} external onlyGuardian`).test(gw))
+      && /function unpauseGateway\(\) external onlyGovernance/.test(gw));
+  check("gateway docs no longer say a single guardian can reverse a freeze",
+    !/any guardian can reverse/.test(src("ERC3643-AGENT.md")) && gwMd.includes("guardian threshold"));
+  const { keccak256 } = await import("../src/suite.mjs");
+  const sel = (s) => `0x${Buffer.from(keccak256(Buffer.from(s))).subarray(0, 4).toString("hex")}`;
+  const l1 = src("contracts/AVALANCHE-L1-MLDSA87.md");
+  const go = src("contracts/avalanche-l1/precompile/mldsa87/contract.go");
+  check("L1 precompile selectors in the spec are the real ABI selectors",
+    [["verify(bytes,bytes,bytes)", "verify(bytes publicKey"], ["verifyKeyflower(bytes,bytes,bytes)", "verifyKeyflower(bytes spkiPublicKey"], ["keyflowerDigest(bytes)", "keyflowerDigest(bytes spkiPublicKey"]]
+      .every(([sig, row]) => l1.split("\n").find((l) => l.includes(row))?.includes(`\`${sel(sig)}\``)));
+  check("L1 precompile gas schedule and message cap match the Go code",
+    /VerifyBaseGasCost\s+uint64 = 25000/.test(go) && /VerifyPerWordGasCost uint64 = 50/.test(go) && /DigestGasCost\s+uint64 = 3000/.test(go)
+      && /MaxMessageSize\s+= 65536/.test(go) && l1.includes("`25,000 + 50 * ceil(len(msg)/32)`") && l1.includes("`3,000`") && l1.includes("`65,536` bytes"));
+  const domains = src("CRYPTO-INVENTORY.md").split("### 3.1")[1].split("### 3.2")[0].match(/^\| `keyflower\/[^`]+\\n`/gm).map((r) => r.slice(3, -3));
+  const nth = (p) => domains.indexOf(p) + 1;
+  check("17th and 18th L1 signing domains match CRYPTO-INVENTORY order",
+    nth("keyflower/v2/erc3643-l1-intent") === 17 && nth("keyflower/v2/erc3643-l1-approval") === 18
+      && nth("keyflower/v2/agent-spend") === 19 && nth("keyflower/v2/agent-spend-approval") === 20
+      && l1.includes("99 bytes, 17th") && l1.includes("101 bytes, 18th"));
+  const help = spawnSync(process.execPath, [join(ROOT, "cli.mjs"), "--help"], { encoding: "utf8", env: { PATH: process.env.PATH, KEYFLOWER_HOME: "/nonexistent" } }).stdout;
+  const verbs = new Set([...help.matchAll(/^\s+kf (erc3643|wallet) ([a-z-]+(?:\|[a-z-]+)?)/gm)].flatMap((m) => m[2].split("|").map((v) => `${m[1]} ${v}`)));
+  const used = [];
+  for (const s of w5) for (const m of src(`wiki/pages/${s}.md`).matchAll(/kf (erc3643|wallet) ([a-z-]+)/g)) used.push(`${m[1]} ${m[2]}`);
+  const unknown = [...new Set(used)].filter((v) => !verbs.has(v));
+  check(`W5 pages name only real kf wallet / kf erc3643 commands (${new Set(used).size} used)`, used.length >= 8 && unknown.length === 0, unknown.join(", "));
+  check("no W5 page or rendered repo doc carries raw LaTeX", w5.every((s) => !/\$2\^\{/.test(page(s))));
+
+  // Every W5 page ends with "Where next": other wiki pages and a hands-on link.
+  const wikiPages = new Set(pages.map((p) => `${p.slug}.html`));
+  for (const slug of w5) {
+    const b = main(page(slug));
+    const tail = b.slice(b.lastIndexOf('<h2 id="where-next">'));
+    const hrefs = [...tail.matchAll(/href="([^"]+)"/g)].map((m) => m[1].split("#")[0]);
+    const wiki = new Set(hrefs.filter((h) => wikiPages.has(h) && h !== `${slug}.html`));
+    const tool = hrefs.filter((h) => /^\.\.\/(agents|agent-wallet|agent-gateway)\.html$/.test(h) || /\/(contracts\/(WALLET-)?FUJI-RUNBOOK\.md)$/.test(h));
+    const h2s = [...b.matchAll(/<h2 id="([^"]+)"/g)].map((m) => m[1]);
+    check(`${slug} ends with "Where next" (${wiki.size} wiki pages, ${tool.length} hands-on)`,
+      h2s.at(-1) === "where-next" && wiki.size >= 2 && tool.length >= 1, `last h2: ${h2s.at(-1)}`);
+  }
+}
+
 console.log(`\nwiki-build: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

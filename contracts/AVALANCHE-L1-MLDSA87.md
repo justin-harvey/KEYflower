@@ -31,9 +31,9 @@ On standard EVMs (Ethereum, Avalanche Fuji / C-Chain), `KeyflowerAgentGateway` a
 
 ### Why 48-Byte Full SHA-384 Key Binding (`pqFingerprint || pqKeyHashTail`)?
 
-KEYflower's human-comparable fingerprint (`bytes16 pqFingerprint`) is the first 16 bytes (`128` bits) of `SHA-384(spkiDer)`. While 128 bits is ample classically, **Grover's algorithm** reduces quantum second-preimage resistance of a 128-bit digest to $2^{64}$, which is below CNSA 2.0's post-quantum bar.
+KEYflower's human-comparable fingerprint (`bytes16 pqFingerprint`) is the first 16 bytes (`128` bits) of `SHA-384(spkiDer)`. While 128 bits is ample classically, **Grover's algorithm** reduces quantum second-preimage resistance of a 128-bit digest to 2^64, which is below CNSA 2.0's post-quantum bar.
 
-To achieve full **CNSA 2.0 Category 5** ($2^{192}$ quantum second-preimage resistance) with only **one extra storage slot** per operator or guardian and zero 2.6 KB on-chain key bloat:
+To achieve full **CNSA 2.0 Category 5** (2^192 quantum second-preimage resistance) with only **one extra storage slot** per operator or guardian and zero 2.6 KB on-chain key bloat:
 
 1. `KeyflowerAgentGateway` stores `bytes32 operatorPqKeyTail[op]` and `bytes32 guardianPqKeyTail[g]`, holding `SHA-384(spkiDer)[16..48]`.
 2. Together, `(pqFingerprint, pqKeyHashTail)` commits to the **full 384-bit SHA-384 digest** of the operator's or guardian's SPKI DER public key.
@@ -44,11 +44,11 @@ To achieve full **CNSA 2.0 Category 5** ($2^{192}$ quantum second-preimage resis
 
 Solidity constructs exact, fixed-length, injective messages directly from the on-chain structs:
 
-- **Operator intent (`intentPqMessage`, 99 bytes — 17th ML-DSA-87 domain):**
+- **Operator intent (`intentPqMessage`, 99 bytes, 17th ML-DSA-87 domain):**
   ```
   "keyflower/v2/erc3643-l1-intent\n" (31 B) || intentId (32 B) || operator (20 B) || pqFingerprint (16 B)
   ```
-- **Guardian approval / veto (`approvalPqMessage`, 101 bytes — 18th ML-DSA-87 domain):**
+- **Guardian approval / veto (`approvalPqMessage`, 101 bytes, 18th ML-DSA-87 domain):**
   ```
   "keyflower/v2/erc3643-l1-approval\n" (33 B) || approvalDigest (32 B) || guardian (20 B) || pqFingerprint (16 B)
   ```
@@ -137,4 +137,4 @@ npm run test:erc3643-l1
 # or: cd contracts && npm run test:l1
 ```
 
-*Honest note:* `contracts/avalanche-l1/` Go compilation and `go test` require a Go 1.23+ toolchain with network access for `subnet-evm` and `cloudflare/circl` modules, and the gateway contract + precompile remain unaudited — complete an independent audit and run `go test` against your target `subnet-evm` version before production use.
+*Honest note:* `contracts/avalanche-l1/` Go compilation and `go test` require a Go 1.23+ toolchain with network access for `subnet-evm` and `cloudflare/circl` modules, and the gateway contract + precompile remain unaudited. Complete an independent audit and run `go test` against your target `subnet-evm` version before production use.

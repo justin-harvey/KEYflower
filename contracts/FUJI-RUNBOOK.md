@@ -212,7 +212,7 @@ For Release-tier (`UNFREEZE_*`, `UNPAUSE`) and Value-tier (`FORCED_TRANSFER`, `M
 
 ## Step 7 — Continuous Audit Indexing & Citation Queries
 
-Index all 18 `KeyflowerAgentGateway` events from Fuji RPC, cryptographically correlate them against the ML-DSA-87 intent and guardian approval/veto documents, and answer regulator/auditor questions with citations:
+Index all 24 `KeyflowerAgentGateway` events from Fuji RPC, cryptographically correlate them against the ML-DSA-87 intent and guardian approval/veto documents, and answer regulator/auditor questions with citations:
 
 ```bash
 # Index from Fuji RPC into append-only JSONL (+ optional zgres)

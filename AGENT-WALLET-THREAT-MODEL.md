@@ -111,7 +111,7 @@ This is the strongest on-chain adversary short of the owner key.
 
 ### A9. Implementation bugs (module, account, EntryPoint)
 
-- **Mitigated by:** the 217-check module suite against the real EntryPoint v0.7 and OpenZeppelin 5.4 `AccountERC7579`; the stateful fuzzer with eleven invariants (incl. F4 `COSIGNER_BOUND`, and F3 sponsored UserOps) and an independent shadow model (`contracts/health/wallet-fuzz.mjs`, 3 seeds × 250 steps per gate run); fifteen mutants of realistic bugs, all caught (up to 3 seeds each) (`npm run test:wallet-mutants`); the persistent health harness (`npm run health`).
+- **Mitigated by:** the 267-check module suite against the real EntryPoint v0.7 and OpenZeppelin 5.4 `AccountERC7579`; the stateful fuzzer with eleven invariants (incl. F4 `COSIGNER_BOUND`, and F3 sponsored UserOps) and an independent shadow model (`contracts/health/wallet-fuzz.mjs`, 3 seeds × 250 steps per gate run); fifteen mutants of realistic bugs, all caught (up to 3 seeds each) (`npm run test:wallet-mutants`); the persistent health harness (`npm run health`).
 - **Residual:** no third-party audit yet; `TestERC7579Account` is a test account, production needs an audited ERC-7579 account (Safe7579, Kernel, Nexus); a second, independent property engine (Foundry / Echidna) is optional and not done.
 
 ## 5. Findings

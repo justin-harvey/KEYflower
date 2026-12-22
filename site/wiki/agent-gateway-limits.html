@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="agent-gateway-limits" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="agent-gateway-limits" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -87,11 +87,11 @@
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
-        <li><a href="agent-wallet.html">Agent Wallet: how it works</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="agent-gateway.html">Agent Gateway: how it works</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="agent-gateway-limits.html" aria-current="page">Agent Gateway: status &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-wallet.html">Agent Wallet: how it works</a></li>
+        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a></li>
+        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a></li>
+        <li><a href="agent-gateway.html">Agent Gateway: how it works</a></li>
+        <li><a href="agent-gateway-limits.html" aria-current="page">Agent Gateway: status &amp; limits</a></li>
       </ul>
       <p class="wiki-side-title">Security</p>
       <ul>
@@ -145,11 +145,11 @@
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
-        <li><a href="agent-wallet.html">Agent Wallet: how it works</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="agent-gateway.html">Agent Gateway: how it works</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="agent-gateway-limits.html" aria-current="page">Agent Gateway: status &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-wallet.html">Agent Wallet: how it works</a></li>
+        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a></li>
+        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a></li>
+        <li><a href="agent-gateway.html">Agent Gateway: how it works</a></li>
+        <li><a href="agent-gateway-limits.html" aria-current="page">Agent Gateway: status &amp; limits</a></li>
       </ul>
       <p class="wiki-side-title">Security</p>
       <ul>
@@ -176,19 +176,221 @@
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#where-it-stands">Where it stands</a></li>
+  <li><a href="#honest-limits">Honest limits</a></li>
+  <li><a href="#the-fuji-runbook-in-brief">The Fuji runbook, in brief</a></li>
+  <li><a href="#avalanche-l1-on-chain-ml-dsa-87-verification-precompile">Avalanche L1 On-Chain ML-DSA-87 Verification Precompile</a></li>
+  <li><a href="#where-next">Where next</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/agent-gateway-limits.md">
+<blockquote>
+<p><strong>Testnet tooling only, unaudited.</strong> Don't put real value behind the
+gateway before an independent smart-contract and cryptography audit.</p>
+</blockquote>
+<h2 id="where-it-stands">Where it stands<a class="anchor" href="#where-it-stands" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>All five roadmap items are shipped:</strong> PQ-signed guardian approvals,
+on-chain ML-DSA-87 verification on a permissioned Avalanche L1, tests
+against real Tokeny T-REX contracts plus Fuji tooling, Safe multisig
+guardians (ERC-1271), and the audit indexer. See the roadmap in the
+<a href="agent-gateway.html">design doc</a>.</li>
+<li><strong>Tested against real Tokeny T-REX v4.1.6 and ONCHAINID v2.2.1,</strong> including
+<code>SupplyLimitModule</code>, <code>CountryAllowModule</code>, signed KYC claims and wallet
+recovery, on a local EVM configured as Avalanche Fuji (<code>chainId 43113</code>).
+All ten gateway actions run against the real upstream contracts.</li>
+<li><strong>Fuji tooling is ready, but the gateway has not been broadcast.</strong>
+<code>contracts/scripts/deploy-fuji.mjs</code> plans, deploys and verifies a
+deployment, and the runbook below walks it. A live funded deployment on
+Fuji, an Avalanche L1 or mainnet still needs operator keys, and an audit
+before any real value.</li>
+</ul>
+<h2 id="honest-limits">Honest limits<a class="anchor" href="#honest-limits" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>On-chain authorization: classical on standard EVMs, post-quantum on a
+permissioned Avalanche L1.</strong> Public EVMs (Ethereum, Avalanche Fuji and
+C-Chain) cannot verify ML-DSA-87 at a sane gas cost. There the gateway
+checks an ECDSA or ERC-1271 signature and commits the post-quantum intent
+on-chain as an audit record, with the post-quantum check done off-chain by
+the relayer. On a permissioned Avalanche L1 that adds the custom
+<code>IMlDsa87Verifier</code> Subnet-EVM precompile (<code>0x0300...0087</code>, specified below
+and in <code>contracts/AVALANCHE-L1-MLDSA87.md</code>), governance can enable
+<code>setOnChainPqPolicy(true, true)</code>, and the gateway then verifies FIPS 204
+ML-DSA-87 signatures directly on-chain against full 48-byte SHA-384 public
+key digests.</li>
+<li><strong>The Go precompile has not been compiled here.</strong> Its <code>go test</code> suite needs
+a Go 1.23+ host with the Avalanche <code>subnet-evm</code> and <code>cloudflare/circl</code>
+modules. The on-chain behavior is tested instead through an in-process
+simulator backed by real OpenSSL 3.5 ML-DSA-87 (<code>npm run test:erc3643-l1</code>).</li>
+<li><strong>Unaudited.</strong> The gateway contract, the Go precompile package and the
+module have had no third-party review.</li>
+<li><strong>Post-quantum guardian approvals are opt-in.</strong> Governance binds each
+guardian's KEYflower fingerprint with <code>setGuardianPqIdentity</code> and turns on
+<code>setRequirePqApprovals(true)</code> to require ML-DSA-87-attested approvals
+(<code>approveWithPq</code> / <code>approveBySig</code>, for EOA guardians and ERC-1271 Safe
+multisigs alike). Until then a guardian's classical approval counts on its
+own. A plain <code>veto</code> always stays available as an emergency stop.</li>
+<li><strong>Keccak-256 is for EVM interop only.</strong> It binds documents into EIP-712
+structs; it is not a KEYflower security primitive and not part of CNSA 2.0.</li>
+</ul>
+<h2 id="the-fuji-runbook-in-brief">The Fuji runbook, in brief<a class="anchor" href="#the-fuji-runbook-in-brief" aria-label="Link to this section">#</a></h2>
+<p><a href="https://github.com/justin-harvey/KEYflower/blob/main/contracts/FUJI-RUNBOOK.md" rel="noopener"><code>contracts/FUJI-RUNBOOK.md</code></a> deploys the
+gateway next to real T-REX contracts on Fuji:</p>
+<ol>
+<li><strong>Identities.</strong> Plant a flower for the operator desk and one per guardian,
+and print each <code>bytes16</code> with <code>kf erc3643 info</code>. Check the local revocation
+list with <code>kf id crl verify</code>.</li>
+<li><strong>Dry run.</strong> <code>deploy-fuji.mjs --dry-run</code> checks addresses, scopes, the
+guardian threshold and fingerprint bindings against live Fuji, with no key
+and no broadcast.</li>
+<li><strong>Deploy.</strong> Either the full T-REX v4.1.6 suite plus ONCHAINID and the
+gateway, or the gateway attached to an existing T-REX token (whose owner
+then adds the gateway as agent and removes any old hot-key agents). With a
+Safe as governance, the governance calls are written to the manifest for
+the Safe to execute.</li>
+<li><strong>Verify</strong> the live deployment read-only (<code>--verify</code>), and the source on
+Snowtrace with the compiler settings the runbook lists.</li>
+<li><strong>Run the desk and relayer:</strong> <code>kf erc3643 serve</code> behind <code>kf mcp serve</code>,
+and the PQ-gated relayer, which checks the pinned operator and the live
+revocation list on every pass.</li>
+<li><strong>Guardian approvals</strong> with <code>kf erc3643 approve</code>, from EOAs or Safe
+multisigs; once the threshold and any delay are met, anyone calls
+<code>executeApproved</code>.</li>
+<li><strong>Index and audit</strong> with <code>kf erc3643 index</code> and <code>kf erc3643 audit</code>.</li>
+<li><strong>Incident response:</strong> any single guardian can <code>suspendOperator</code>,
+<code>revokePqIdentity</code>, <code>veto</code> or <code>pauseGateway</code> at once. Unpausing the
+gateway is a governance action.</li>
+</ol>
+<p>Real T-REX behaves in ways worth knowing before a pilot: a new token starts
+paused (send <code>UNPAUSE</code> through the gateway first), <code>MINT</code> and
+<code>FORCED_TRANSFER</code> enforce KYC and compliance on-chain, and <code>RECOVER</code> needs the
+token registered as an agent on its identity registry and the new wallet
+registered as a management key on the investor's ONCHAINID.</p>
 </div>
-<h2 id="source-material">Source material<a class="anchor" href="#source-material" aria-label="Link to this section">#</a></h2>
+<div class="wiki-source" data-source="contracts/AVALANCHE-L1-MLDSA87.md">
+<h2 id="avalanche-l1-on-chain-ml-dsa-87-verification-precompile">Avalanche L1 On-Chain ML-DSA-87 Verification Precompile<a class="anchor" href="#avalanche-l1-on-chain-ml-dsa-87-verification-precompile" aria-label="Link to this section">#</a></h2>
+<p><strong>Turning KEYflower's post-quantum audit commitment into on-chain post-quantum enforcement on a permissioned Avalanche L1 (Subnet-EVM).</strong></p>
+<p>On standard EVMs (Ethereum, Avalanche Fuji / C-Chain), <code>KeyflowerAgentGateway</code> authenticates operators and guardians via classical ECDSA / ERC-1271 and records ML-DSA-87 documents as audit commitments (<code>pqAttestation</code> / <code>pqApprovalAttestation</code>). On a <strong>permissioned Avalanche L1</strong>, Subnet-EVM supports custom Go precompiles in the <code>0x0300...0000</code>–<code>0x03ff...ffff</code> address space. This package adds a native <strong>FIPS 204 ML-DSA-87 + SHA-384 SPKI</strong> precompile at <code>0x0300000000000000000000000000000000000087</code> and wires <code>KeyflowerAgentGateway.sol</code> to verify operator intents and guardian approvals directly on-chain.</p>
+<hr />
+<h3 id="1-precompile-specification-imldsa87verifier">1. Precompile Specification (<code>IMlDsa87Verifier</code>)<a class="anchor" href="#1-precompile-specification-imldsa87verifier" aria-label="Link to this section">#</a></h3>
 <ul>
-  <li><a href="https://github.com/justin-harvey/KEYflower/blob/main/contracts/AVALANCHE-L1-MLDSA87.md" rel="noopener"><code>contracts/AVALANCHE-L1-MLDSA87.md</code></a> on GitHub</li>
-  <li><a href="https://github.com/justin-harvey/KEYflower/blob/main/contracts/FUJI-RUNBOOK.md" rel="noopener"><code>contracts/FUJI-RUNBOOK.md</code></a> on GitHub</li>
-</ul>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<li><strong>Canonical L1 Address:</strong> <code>0x0300000000000000000000000000000000000087</code></li>
+<li><strong>Subnet-EVM Genesis Key:</strong> <code>&quot;mlDsa87VerifierConfig&quot;: { &quot;blockTimestamp&quot;: 0 }</code></li>
+<li><strong>Algorithm:</strong> Pure FIPS 204 <strong>ML-DSA-87</strong> (NIST Category 5, context string <code>ctx = &quot;&quot;</code>) + <strong>SHA-384</strong> (FIPS 180-4)</li>
+<li><strong>Exact Byte Sizes:</strong>
 <ul>
-  <li><a href="../agent-gateway.html">Agent Gateway page</a></li>
+<li>Raw ML-DSA-87 public key: <code>2,592</code> bytes</li>
+<li>Canonical ASN.1 SPKI DER public key: <code>2,614</code> bytes (<code>22</code>-byte OID <code>2.16.840.1.101.3.4.3.19</code> header <code>30820a32300b060960864801650304031303820a2100</code> + <code>2,592</code>-byte raw key)</li>
+<li>ML-DSA-87 signature: <code>4,627</code> bytes</li>
+<li>Maximum message size: <code>65,536</code> bytes (<code>64 KiB</code> DoS bound)</li>
+</ul></li>
 </ul>
+<h4 id="abi-methods--gas-schedule">ABI Methods &amp; Gas Schedule<a class="anchor" href="#abi-methods--gas-schedule" aria-label="Link to this section">#</a></h4>
+<div class="wiki-table"><table>
+<thead><tr><th>Function</th><th>Selector</th><th>Return Size</th><th>Gas Cost</th><th>Behavior</th></tr></thead>
+<tbody>
+<tr><td><code>verify(bytes publicKey, bytes message, bytes signature) view returns (bool)</code></td><td><code>0xde8f50a1</code></td><td><code>32</code> B</td><td><code>25,000 + 50 * ceil(len(msg)/32)</code></td><td>Accepts raw <code>2,592</code> B or canonical <code>2,614</code> B SPKI DER key; returns <code>false</code> on bad key/header/sig</td></tr>
+<tr><td><code>verifyKeyflower(bytes spkiPublicKey, bytes message, bytes signature) view returns (bool, bytes16, bytes32)</code></td><td><code>0x57a2a098</code></td><td><code>96</code> B</td><td><code>25,000 + 50 * ceil(len(msg)/32)</code></td><td>Requires canonical <code>2,614</code> B SPKI DER key; verifies FIPS 204 ML-DSA-87; returns <code>(true, sha384[0..16], sha384[16..48])</code> or <code>(false, 0, 0)</code></td></tr>
+<tr><td><code>keyflowerDigest(bytes spkiPublicKey) view returns (bool, bytes16, bytes32)</code></td><td><code>0x4b71b037</code></td><td><code>96</code> B</td><td><code>3,000</code></td><td>Validates SPKI DER header and returns <code>(true, sha384[0..16], sha384[16..48])</code></td></tr>
+</tbody>
+</table></div>
+<hr />
+<h3 id="2-cryptographic-binding--quantum-security-model">2. Cryptographic Binding &amp; Quantum Security Model<a class="anchor" href="#2-cryptographic-binding--quantum-security-model" aria-label="Link to this section">#</a></h3>
+<h4 id="why-48-byte-full-sha-384-key-binding-pqfingerprint--pqkeyhashtail">Why 48-Byte Full SHA-384 Key Binding (<code>pqFingerprint || pqKeyHashTail</code>)?<a class="anchor" href="#why-48-byte-full-sha-384-key-binding-pqfingerprint--pqkeyhashtail" aria-label="Link to this section">#</a></h4>
+<p>KEYflower's human-comparable fingerprint (<code>bytes16 pqFingerprint</code>) is the first 16 bytes (<code>128</code> bits) of <code>SHA-384(spkiDer)</code>. While 128 bits is ample classically, <strong>Grover's algorithm</strong> reduces quantum second-preimage resistance of a 128-bit digest to 2^64, which is below CNSA 2.0's post-quantum bar.</p>
+<p>To achieve full <strong>CNSA 2.0 Category 5</strong> (2^192 quantum second-preimage resistance) with only <strong>one extra storage slot</strong> per operator or guardian and zero 2.6 KB on-chain key bloat:</p>
+<ol>
+<li><code>KeyflowerAgentGateway</code> stores <code>bytes32 operatorPqKeyTail[op]</code> and <code>bytes32 guardianPqKeyTail[g]</code>, holding <code>SHA-384(spkiDer)[16..48]</code>.</li>
+<li>Together, <code>(pqFingerprint, pqKeyHashTail)</code> commits to the <strong>full 384-bit SHA-384 digest</strong> of the operator's or guardian's SPKI DER public key.</li>
+<li>On every on-chain verification, <code>_verifyOnChainMlDsa</code> invokes <code>IMlDsa87Verifier.verifyKeyflower</code> via bounded <code>STATICCALL</code> and requires BOTH <code>fp == expectedFp</code> AND <code>tail == expectedTail</code>.</li>
+<li>Rotating an operator's or guardian's <code>pqFingerprint</code> automatically clears the stored <code>pqKeyHashTail</code> so a stale key commitment can never linger. If <code>pqKeyHashTail == 0</code>, on-chain PQ calls fail closed (<code>PqKeyNotRegistered</code>).</li>
+</ol>
+<h4 id="why-fixed-binary-domain-separated-messages-no-on-chain-json-parsing">Why Fixed Binary Domain-Separated Messages (No On-Chain JSON Parsing)?<a class="anchor" href="#why-fixed-binary-domain-separated-messages-no-on-chain-json-parsing" aria-label="Link to this section">#</a></h4>
+<p>Solidity constructs exact, fixed-length, injective messages directly from the on-chain structs:</p>
+<ul>
+<li><strong>Operator intent (<code>intentPqMessage</code>, 99 bytes, 17th ML-DSA-87 domain):</strong>
+<div class="wiki-code" id="code-1"><button class="copy" type="button" data-copy-target="code-1">Copy</button><pre><code>&quot;keyflower/v2/erc3643-l1-intent\n&quot; (31 B) || intentId (32 B) || operator (20 B) || pqFingerprint (16 B)</code></pre></div></li>
+<li><strong>Guardian approval / veto (<code>approvalPqMessage</code>, 101 bytes, 18th ML-DSA-87 domain):</strong>
+<div class="wiki-code" id="code-2"><button class="copy" type="button" data-copy-target="code-2">Copy</button><pre><code>&quot;keyflower/v2/erc3643-l1-approval\n&quot; (33 B) || approvalDigest (32 B) || guardian (20 B) || pqFingerprint (16 B)</code></pre></div></li>
+</ul>
+<p>Because <code>intentId = intentDigest(it)</code> covers <code>(chainId, gateway, token, action, from, to, amount, onchainId, pqAttestation, nonce, deadline)</code> and <code>pqAttestation = keccak256(canonical(signedDoc))</code> commits to the full off-chain ML-DSA-87 intent document (<code>reason</code>, <code>evidence</code>, <code>issuedAt</code>), a quantum adversary who breaks secp256k1 ECDSA <strong>cannot</strong> substitute fields, replay across chains/gateways/operators, or forge intents or approvals.</p>
+<h4 id="bounded-staticcall-defenses-in-keyfloweragentgateway_verifyonchainmldsa">Bounded <code>STATICCALL</code> Defenses in <code>KeyflowerAgentGateway._verifyOnChainMlDsa</code><a class="anchor" href="#bounded-staticcall-defenses-in-keyfloweragentgateway_verifyonchainmldsa" aria-label="Link to this section">#</a></h4>
+<ul>
+<li><code>setMlDsaVerifier</code> rejects standard EVM precompile addresses (<code>&lt;= 0xff</code>, blocking accidental misconfiguration such as <code>0x04</code> identity) and refuses clearing to <code>address(0)</code> while on-chain PQ enforcement is active.</li>
+<li><code>STATICCALL</code> prevents state mutation; copies at most <code>96</code> bytes (immune to return-bombs); enforces <code>returndatasize() == 0x60</code> (immune to empty returns from EOAs or unactivated precompiles and oversized returns); validates canonical <code>bool == 1</code> and zeroed trailing bits on <code>bytes16</code>.</li>
+</ul>
+<hr />
+<h3 id="3-on-chain-modes--kill-switches">3. On-Chain Modes &amp; Kill Switches<a class="anchor" href="#3-on-chain-modes--kill-switches" aria-label="Link to this section">#</a></h3>
+<div class="wiki-table"><table>
+<thead><tr><th>Path</th><th>Function</th><th>Auth Enforced On-Chain</th><th>Relayer Mode</th></tr></thead>
+<tbody>
+<tr><td>Classical operator</td><td><code>submit(it, ecdsaSig)</code></td><td>ECDSA only (blocked when <code>requireOnChainPqIntents = true</code>)</td><td><code>mode: &quot;ecdsa&quot;</code></td></tr>
+<tr><td>Pure PQ operator</td><td><code>submitPq(it, operator, pqPubKey, pqSig)</code></td><td>On-chain ML-DSA-87 only (no ECDSA key needed)</td><td><code>mode: &quot;pq&quot;</code></td></tr>
+<tr><td>Dual-auth operator</td><td><code>submitWithPq(it, ecdsaSig, pqPubKey, pqSig)</code></td><td>BOTH ECDSA + on-chain ML-DSA-87</td><td><code>mode: &quot;dual&quot;</code></td></tr>
+<tr><td>Pure PQ guardian</td><td><code>approveByPqSig(ap, pqPubKey, pqSig)</code></td><td>On-chain ML-DSA-87 only (no ECDSA/Safe key needed)</td><td><code>mode: &quot;pq&quot;</code></td></tr>
+<tr><td>Dual-auth guardian (EOA / Safe)</td><td><code>approveBySigWithPq(ap, sig, pqPubKey, pqSig)</code></td><td>BOTH EOA ECDSA or Safe ERC-1271 + on-chain ML-DSA-87</td><td><code>mode: &quot;dual&quot;</code> / <code>&quot;erc1271-pq&quot;</code></td></tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Retroactive safety:</strong> If governance enables <code>setOnChainPqPolicy(true, true)</code>, pre-existing classical proposals submitted before activation cannot execute (<code>OnChainPqRequired</code>).</li>
+<li><strong>Unconditional emergency stop:</strong> Classical <code>veto()</code>, <code>vetoWithPq()</code>, and <code>approveBySig(..., VETO)</code> remain unconditionally available even when <code>requireOnChainPqApprovals = true</code>.</li>
+</ul>
+<hr />
+<h3 id="4-building--running-the-permissioned-avalanche-l1-go--subnet-evm">4. Building &amp; Running the Permissioned Avalanche L1 (Go / Subnet-EVM)<a class="anchor" href="#4-building--running-the-permissioned-avalanche-l1-go--subnet-evm" aria-label="Link to this section">#</a></h3>
+<p>The Go precompile package lives in <code>contracts/avalanche-l1/</code>:</p>
+<div class="wiki-code" id="code-3"><button class="copy" type="button" data-copy-target="code-3">Copy</button><pre><code>contracts/avalanche-l1/
+├── go.mod
+├── genesis.json                          # chainId 431130 + mlDsa87VerifierConfig + allowlists
+└── precompile/mldsa87/
+    ├── config.go                         # Subnet-EVM upgrade config (blockTimestamp)
+    ├── module.go                         # Module registration at 0x0300...0087
+    ├── contract.go                       # FIPS 204 ML-DSA-87 (cloudflare/circl) + SHA-384 SPKI
+    ├── contract_test.go                  # Go unit tests + cross-language OpenSSL 3.5 KAT test
+    └── testdata/keyflower_kat.json       # Real KEYflower Node 24 / OpenSSL 3.5 KAT vector</code></pre></div>
+<h4 id="integrating-into-precompile-evm--subnet-evm">Integrating into <code>precompile-evm</code> / <code>subnet-evm</code><a class="anchor" href="#integrating-into-precompile-evm--subnet-evm" aria-label="Link to this section">#</a></h4>
+<ol>
+<li><p>Import the precompile package in your Avalanche L1 <code>plugin/main.go</code> (or <code>precompile-evm/plugin/main.go</code>):</p>
+<div class="wiki-code" id="code-4"><button class="copy" type="button" data-copy-target="code-4">Copy</button><pre><code class="language-go">import _ &quot;github.com/justin-harvey/keyflower-avalanche-l1/precompile/mldsa87&quot;</code></pre></div></li>
+<li><p>Run the Go unit &amp; cross-language KAT suite on a Go 1.23+ host:</p>
+<div class="wiki-code" id="code-5"><button class="copy" type="button" data-copy-target="code-5">Copy</button><pre><code class="language-bash">cd contracts/avalanche-l1
+go mod tidy
+go test -v ./precompile/mldsa87/...</code></pre></div></li>
+<li><p>Launch your local or institutional permissioned Avalanche L1 with <code>contracts/avalanche-l1/genesis.json</code> (e.g. via <code>avalanche blockchain create</code> / <code>avalanche blockchain deploy</code> with your custom Subnet-EVM binary).</p></li>
+<li><p>Configure the gateway on your L1:</p>
+<div class="wiki-code" id="code-6"><button class="copy" type="button" data-copy-target="code-6">Copy</button><pre><code class="language-bash"># Print bytes16 fingerprint + bytes32 SHA-384 key tail
+kf erc3643 info -f op.flower
+kf erc3643 info -f guardian1.flower
+
+# Governance calls on the L1 gateway
+#   setMlDsaVerifier(0x0300000000000000000000000000000000000087)
+#   setOperator(opAddr, opFpBytes16, scopes, ...)
+#   setOperatorPqKeyTail(opAddr, opKeyHashTail)
+#   setGuardianPqIdentity(g1Addr, g1FpBytes16)
+#   setGuardianPqKeyTail(g1Addr, g1KeyHashTail)
+#   setOnChainPqPolicy(true, true)
+
+# Prepare and approve with --l1 to attach on-chain ML-DSA-87 auth bundles
+kf erc3643 prepare FREEZE_PARTIAL --chain-id 431130 --gateway 0x... --operator 0x... \
+  --token 0x... --from 0x... --amount 50000 --reason &quot;Margin call&quot; --l1 -f op.flower
+kf erc3643 approve bundle.json --guardian 0x... --reason &quot;Cure elapsed&quot; --l1 -f guardian1.flower</code></pre></div></li>
+</ol>
+<hr />
+<h3 id="5-local-automated-verification-real-openssl-35-fips-204-precompile">5. Local Automated Verification (Real OpenSSL 3.5 FIPS 204 Precompile)<a class="anchor" href="#5-local-automated-verification-real-openssl-35-fips-204-precompile" aria-label="Link to this section">#</a></h3>
+<p>Even without a live Go Subnet-EVM node, <code>contracts/scripts/l1-precompile-sim.mjs</code> registers the exact <code>IMlDsa87Verifier</code> precompile at <code>0x0300000000000000000000000000000000000087</code> inside an in-process Ganache EVM backed by real Node 24 OpenSSL 3.5 FIPS 204 ML-DSA-87 + SHA-384 verification and exact Subnet-EVM gas metering:</p>
+<div class="wiki-code" id="code-7"><button class="copy" type="button" data-copy-target="code-7">Copy</button><pre><code class="language-bash">npm run test:erc3643-l1
+# or: cd contracts &amp;&amp; npm run test:l1</code></pre></div>
+<p><em>Honest note:</em> <code>contracts/avalanche-l1/</code> Go compilation and <code>go test</code> require a Go 1.23+ toolchain with network access for <code>subnet-evm</code> and <code>cloudflare/circl</code> modules, and the gateway contract + precompile remain unaudited. Complete an independent audit and run <code>go test</code> against your target <code>subnet-evm</code> version before production use.</p>
+</div>
+<div class="wiki-source" data-source="wiki/pages/agent-gateway-limits-next.md">
+<h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>The design, tiers and use cases:</strong> <a href="agent-gateway.html">Agent Gateway: how it works</a>.</li>
+<li><strong>Every boundary across KEYflower:</strong> <a href="security-model.html">Security model &amp; limits</a>.</li>
+<li><strong>The signing domains, including the two L1 ones:</strong> <a href="audit-pack.html">Audit pack</a>.</li>
+<li><strong>Try it:</strong> deploy on Fuji with <a href="https://github.com/justin-harvey/KEYflower/blob/main/contracts/FUJI-RUNBOOK.md" rel="noopener"><code>contracts/FUJI-RUNBOOK.md</code></a>; the marketing page is the <a href="../agent-gateway.html">Agent Gateway page</a>.</li>
+</ul>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/agent-gateway-limits.md" rel="noopener"><code>wiki/pages/agent-gateway-limits.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/contracts/AVALANCHE-L1-MLDSA87.md" rel="noopener"><code>contracts/AVALANCHE-L1-MLDSA87.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/agent-gateway-limits-next.md" rel="noopener"><code>wiki/pages/agent-gateway-limits-next.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="agent-gateway.html"><span>Previous</span>Agent Gateway: how it works</a>

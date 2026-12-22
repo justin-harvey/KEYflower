@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="agent-wallet" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="agent-wallet" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -87,11 +87,11 @@
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
-        <li><a href="agent-wallet.html" aria-current="page">Agent Wallet: how it works</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="agent-gateway.html">Agent Gateway: how it works</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-wallet.html" aria-current="page">Agent Wallet: how it works</a></li>
+        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a></li>
+        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a></li>
+        <li><a href="agent-gateway.html">Agent Gateway: how it works</a></li>
+        <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a></li>
       </ul>
       <p class="wiki-side-title">Security</p>
       <ul>
@@ -145,11 +145,11 @@
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
-        <li><a href="agent-wallet.html" aria-current="page">Agent Wallet: how it works</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="agent-gateway.html">Agent Gateway: how it works</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-wallet.html" aria-current="page">Agent Wallet: how it works</a></li>
+        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a></li>
+        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a></li>
+        <li><a href="agent-gateway.html">Agent Gateway: how it works</a></li>
+        <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a></li>
       </ul>
       <p class="wiki-side-title">Security</p>
       <ul>
@@ -176,18 +176,170 @@
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#the-problem">The problem</a></li>
+  <li><a href="#the-rule-routine-spends-move-fast-exceptions-wait-for-you">The rule: routine spends move fast, exceptions wait for you</a></li>
+  <li><a href="#how-it-works-spend-intents-never-raw-wallet-keys">How it works: spend intents, never raw wallet keys</a></li>
+  <li><a href="#safety-model-your-smart-account-stays-yours">Safety model: your smart account stays yours</a></li>
+  <li><a href="#where-it-fits">Where it fits</a></li>
+  <li><a href="#what-it-is-not">What it is not</a></li>
+  <li><a href="#where-next">Where next</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/agent-wallet.md">
+<p><strong>Agent Wallet</strong> lets an AI agent pay and transfer from an ERC-4337 /
+ERC-7579 smart account that you own. The agent can spend only inside limits
+that a module on your account enforces on-chain. It never holds a key that can
+exceed them, and every request it makes carries a reason signed with
+ML-DSA-87.</p>
+<blockquote>
+<p><strong>Preview module, testnet only.</strong> Nothing here is audited or on mainnet. See
+<a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a> before you plan
+around it.</p>
+</blockquote>
+<h2 id="the-problem">The problem<a class="anchor" href="#the-problem" aria-label="Link to this section">#</a></h2>
+<p>If you want an AI agent to pay for APIs, settle a vendor invoice, top up gas
+or call an allowlisted contract, you usually face two bad choices. You can put
+a hot private key in its environment and hope a prompt injection never drains
+the account. Or you can click approve on every small payment yourself.</p>
+<p>Agent Wallet keeps custody in your own smart account and gives each agent an
+on-chain spend policy it cannot bypass.</p>
+<h2 id="the-rule-routine-spends-move-fast-exceptions-wait-for-you">The rule: routine spends move fast, exceptions wait for you<a class="anchor" href="#the-rule-routine-spends-move-fast-exceptions-wait-for-you" aria-label="Link to this section">#</a></h2>
+<div class="wiki-table"><table>
+<thead><tr><th>Tier</th><th>What</th><th>How it runs</th></tr></thead>
+<tbody>
+<tr><td>Within limits: pay, transfer, allowlisted calls</td><td>Native coin (<code>PAY</code>), ERC-20 transfers (<code>TRANSFER</code>), allowlisted contract calls (<code>CALL</code>)</td><td>Executes in one step when it fits the per-transaction cap, the window budget and the payee or call allowlist</td></tr>
+<tr><td>Over a limit: new payees and larger amounts</td><td>A larger amount, a new payee, or a call sending more value than allowed</td><td>Becomes a write-once on-chain proposal. Nothing moves until you approve it</td></tr>
+<tr><td>Kill switches: suspend, revoke, remove</td><td>Suspend one agent, revoke its post-quantum fingerprint, pause every agent on the account, or uninstall the module</td><td>Take effect at once, including for proposals you already approved</td></tr>
+</tbody>
+</table></div>
+<p>Only four violations can become proposals: <code>OVER_PER_TX</code>, <code>OVER_WINDOW</code>,
+<code>PAYEE_NOT_ALLOWED</code> and <code>CALL_VALUE_OVER_MAX</code>. Anything else (wrong chain,
+expired session, missing reason, an asset or call that is not allowlisted, a
+bad nonce) is refused outright and signs nothing.</p>
+<p>The kill switches are calls your smart account makes for itself
+(<code>suspendAgent</code>, <code>revokePqFingerprint</code>, <code>setPaused</code>, and uninstalling through
+<code>onUninstall</code>). The module has no separate guardian role: you, as the account
+owner, hold every switch.</p>
+<p>The worst a misbehaving or prompt-injected agent can do is spend what is left
+of its window budget at payees and calls you already allowlisted, plus at most
+the session's gas allowance in fees if you let it send UserOps. You stay in
+full control of the account.</p>
+<h2 id="how-it-works-spend-intents-never-raw-wallet-keys">How it works: spend intents, never raw wallet keys<a class="anchor" href="#how-it-works-spend-intents-never-raw-wallet-keys" aria-label="Link to this section">#</a></h2>
+<p>An agent never sends a transaction. It sends a <strong>spend intent</strong>
+(<code>keyflower/agent-spend/v1</code>): one asset, one action, a payee or contract call,
+an amount, a deadline and a mandatory reason. The intent crosses four
+independent gates:</p>
+<ol>
+<li><strong>Encrypted, policy-scoped channel.</strong> You and the agent talk over a
+KEYflower MCP tunnel (ML-KEM-1024 ratchet, pinned identity; see
+<a href="agent-tunnels.html">Agent tunnels</a>). A deny-by-default tool policy decides
+which of <code>wallet_pay</code>, <code>wallet_transfer</code>, <code>wallet_call</code> and
+<code>wallet_status</code> each peer may call (<a href="tool-policy.html">Tool policy reference</a>).</li>
+<li><strong>Desk preflight and post-quantum signature.</strong> The wallet desk
+(<code>kf wallet serve</code>) checks per-asset caps, the window budget, payee and
+call allowlists, deadlines and the reason. Then it signs the intent with
+its own ML-DSA-87 identity. With <code>--rpc</code> it first checks that the on-chain
+session is bound to this desk's fingerprint and this exact policy, takes
+the nonce from the chain, and merges the module's own verdict.</li>
+<li><strong>Verifying relayer.</strong> Before any blockchain key signs, the relayer
+(<code>kf wallet relay</code>) verifies the ML-DSA-87 document against the pinned desk
+and your local revocation list, checks the live session, and rebuilds the
+EIP-712 spend struct from the verified document, refusing any bundle whose
+header does not match it, so a tampered bundle cannot trick the signer.</li>
+<li><strong>On-chain module (<code>KeyflowerSpendModule</code>).</strong> Installed on your account as
+an ERC-7579 validator and executor, it enforces per-agent caps, windows,
+allowlists, sequential nonces, deadlines, write-once proposals and the kill
+switches, whatever the layers above it say.</li>
+</ol>
+<p>Every execution commits <code>pqAttestation</code>, the keccak256 of the signed
+post-quantum intent document, inside the signed EIP-712 <code>SpendIntent</code>. So you
+can always match each on-chain transfer to the exact request and reason that
+produced it, and <code>kf wallet audit</code> raises an alert for any spend that has no
+matching document (the sign of a leaked session key).</p>
+<h3 id="who-holds-which-key">Who holds which key<a class="anchor" href="#who-holds-which-key" aria-label="Link to this section">#</a></h3>
+<div class="wiki-table"><table>
+<thead><tr><th>Party</th><th>Holds</th><th>Cannot</th></tr></thead>
+<tbody>
+<tr><td>The AI agent (LLM)</td><td>Nothing. It calls desk tools over the tunnel</td><td>Sign anything, choose its nonce, or reach the owner tools</td></tr>
+<tr><td>The wallet desk</td><td>The desk flower (ML-DSA-87): the identity bound on-chain as the session's <code>pqFingerprint</code></td><td>Pay gas or submit a transaction</td></tr>
+<tr><td>The relayer</td><td>The agent's EVM session key (<code>SESSION_KEY</code>, in a KMS or HSM in production) and the gas-paying key</td><td>Sign for a document it has not verified</td></tr>
+<tr><td>You (owner)</td><td>The account's owner key, and your own flower for signing decisions</td><td>(Sovereign over the account)</td></tr>
+</tbody>
+</table></div>
+<h3 id="over-limit-spends-your-post-quantum-approval">Over-limit spends: your post-quantum approval<a class="anchor" href="#over-limit-spends-your-post-quantum-approval" aria-label="Link to this section">#</a></h3>
+<p>An over-limit spend lands on-chain as a proposal. The desk, started with
+<code>--owner &lt;your fingerprint&gt;</code>, offers two more tools, <code>wallet_approvals</code> and
+<code>wallet_decide</code>. In the tunnel policy you grant those to your own peer only,
+and deny them to the agent's. On your own
+machine, <code>kf wallet review</code> lists each request verified against the pinned
+desk. You sign APPROVE or DENY with your own flower
+(<code>kf wallet approve</code> / <code>kf wallet deny</code>, kind
+<code>keyflower/agent-spend-approval/v1</code>). The desk and relayer verify it against
+your pinned fingerprint, and the chain records which signed decision settled
+the proposal (<code>ProposalDecided</code> carries its <code>pqApprovalAttestation</code>).</p>
+<p>That ML-DSA-87 check on your decision happens at the desk and the relayer.
+On-chain, the authority is still your account's own owner key (ERC-1271), or a
+scoped decision co-signer you registered.</p>
+<h2 id="safety-model-your-smart-account-stays-yours">Safety model: your smart account stays yours<a class="anchor" href="#safety-model-your-smart-account-stays-yours" aria-label="Link to this section">#</a></h2>
+<div class="wiki-table"><table>
+<thead><tr><th>Property</th><th>What it means</th></tr></thead>
+<tbody>
+<tr><td>Independent gates</td><td>The tunnel tool policy, the desk preflight, the relayer and the on-chain <code>KeyflowerSpendModule</code> each enforce bounds on their own. The module holds the line even if everything above it lies</td></tr>
+<tr><td>Self-custody by design</td><td>Your account's owner keeps full authority. Installing, configuring, pausing or uninstalling the module is always an owner action</td></tr>
+<tr><td>Fail closed</td><td>Suspending an agent, revoking its fingerprint, pausing the account or uninstalling the module blocks new intents and pending or approved proposals at once</td></tr>
+<tr><td>No blind signing</td><td>The relayer refuses tampered bundles and rebuilds the EIP-712 struct from the verified post-quantum document</td></tr>
+<tr><td>No replay or overwrites</td><td>Chain id and module address are in the signed domain, nonces are strictly sequential per agent per account (and survive re-registration and uninstall), deadlines are enforced, and proposals are write-once</td></tr>
+<tr><td>Never agent-callable</td><td><code>approve</code>, <code>increaseAllowance</code>, <code>setApprovalForAll</code>, EIP-2612 <code>permit</code> and <code>transferFrom</code> are refused, as are calls to the account or module itself and a <code>CALL</code> to a budgeted token (which must use <code>TRANSFER</code>)</td></tr>
+<tr><td>Bounded gas</td><td>A per-session gas allowance caps what the agent's UserOps can ever cost the account in fees. A policy without <code>gasAllowance</code> allows no agent UserOps at all</td></tr>
+<tr><td>Reuses shipped primitives</td><td>Built on KEYflower's tunnels, deny-by-default MCP policy, <a href="identity.html">identity</a> (ID1 to ID5, revocation list) and the shared intent core in <code>agent/intent-core.mjs</code>, extracted from the ERC-3643 gateway's <code>agent/erc3643.mjs</code></td></tr>
+</tbody>
+</table></div>
+<h2 id="where-it-fits">Where it fits<a class="anchor" href="#where-it-fits" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Pay-per-call AI and compute.</strong> Let an agent settle API, RPC or inference
+invoices in a stablecoin up to a daily allowance, without clicks.</li>
+<li><strong>Recurring vendor payouts.</strong> Allowlist known supplier addresses and monthly
+caps. A new payee or an over-budget invoice escalates to you over the
+tunnel.</li>
+<li><strong>Gas and service refills.</strong> Keep worker or relayer addresses funded within
+tight per-transaction and per-hour limits.</li>
+<li><strong>Scoped contract calls.</strong> Allow specific target contracts and function
+selectors. Each call commits a hash of its calldata (<code>dataHash</code>). The module
+checks the target, selector and value, not the arguments, so allowlist only
+calls whose every argument is safe for the agent to choose.</li>
+<li><strong>Optional single-venue swaps (deferred).</strong> A future opt-in adapter (M6)
+would decode swap calldata on-chain to enforce the token pair, maximum input
+and minimum output, never trusting a selector allowlist alone. It is not
+built.</li>
+<li><strong>Signed spend receipts.</strong> Every automatic payment and every over-limit
+approval leaves an ML-DSA-87 signed document tied to the on-chain
+transaction by its attestation.</li>
+</ul>
+<h2 id="what-it-is-not">What it is not<a class="anchor" href="#what-it-is-not" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Not custody of anyone else's funds.</strong> It targets owner-operated
+self-custody of your own smart account, not pooled customer deposits or
+third-party asset management.</li>
+<li><strong>Not the ERC-3643 Agent Gateway.</strong> The <a href="agent-gateway.html">Agent Gateway</a>
+lets agents perform issuer compliance and admin actions on someone else's
+regulated token. Agent Wallet lets an agent spend your own funds under your
+own rules.</li>
+<li><strong>Not a trading strategy or a fiat payment rail.</strong> The agent decides what to
+pay; the module only bounds what it is allowed to spend. Fiat APIs are out
+of scope for v1.</li>
+<li><strong>Not on by default.</strong> KEYflower core stays zero-dependency. The wallet is
+an optional module under <code>agent/</code>, and its EVM tooling is dev-only, under
+<code>contracts/</code>.</li>
+</ul>
+<h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>What it does not protect against yet:</strong> <a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a>.</li>
+<li><strong>What shipped and what is ahead:</strong> <a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a>.</li>
+<li><strong>The tunnel the agent talks over:</strong> <a href="agent-tunnels.html">Agent tunnels</a> and <a href="tool-policy.html">Tool policy reference</a>.</li>
+<li><strong>Try it:</strong> the <a href="../agents.html">agents quick start</a> sets up the tunnel; the Fuji pilot runbook, <a href="https://github.com/justin-harvey/KEYflower/blob/main/contracts/WALLET-FUJI-RUNBOOK.md" rel="noopener"><code>contracts/WALLET-FUJI-RUNBOOK.md</code></a>, deploys the module on testnet. The marketing page is the <a href="../agent-wallet.html">Agent Wallet page</a>.</li>
+</ul>
 </div>
-<h2 id="source-material">Source material<a class="anchor" href="#source-material" aria-label="Link to this section">#</a></h2>
-<ul>
-  <li><a href="https://github.com/justin-harvey/KEYflower/blob/main/AGENT-WALLET-PLAN.md" rel="noopener"><code>AGENT-WALLET-PLAN.md</code></a> on GitHub</li>
-</ul>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
-<ul>
-  <li><a href="../agent-wallet.html">Agent Wallet page</a></li>
-</ul>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/agent-wallet.md" rel="noopener"><code>wiki/pages/agent-wallet.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="identity.html"><span>Previous</span>Identity</a>

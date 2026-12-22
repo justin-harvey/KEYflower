@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="agent-gateway" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="agent-gateway" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -87,11 +87,11 @@
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
-        <li><a href="agent-wallet.html">Agent Wallet: how it works</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="agent-gateway.html" aria-current="page">Agent Gateway: how it works</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-wallet.html">Agent Wallet: how it works</a></li>
+        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a></li>
+        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a></li>
+        <li><a href="agent-gateway.html" aria-current="page">Agent Gateway: how it works</a></li>
+        <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a></li>
       </ul>
       <p class="wiki-side-title">Security</p>
       <ul>
@@ -145,11 +145,11 @@
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
-        <li><a href="agent-wallet.html">Agent Wallet: how it works</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="agent-gateway.html" aria-current="page">Agent Gateway: how it works</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-wallet.html">Agent Wallet: how it works</a></li>
+        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a></li>
+        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a></li>
+        <li><a href="agent-gateway.html" aria-current="page">Agent Gateway: how it works</a></li>
+        <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a></li>
       </ul>
       <p class="wiki-side-title">Security</p>
       <ul>
@@ -176,18 +176,296 @@
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#the-problem-a-powerful-role-held-by-a-hot-key-explained-by-email">The problem: a powerful role, held by a hot key, explained by email</a></li>
+  <li><a href="#the-rule-agents-contain-people-release-people-move-value">The rule: agents contain, people release, people move value</a></li>
+  <li><a href="#agents-send-intents-not-transactions">Agents send intents, not transactions</a></li>
+  <li><a href="#where-it-fits-machines-watch-and-contain-people-decide">Where it fits: machines watch and contain, people decide</a></li>
+  <li><a href="#what-it-is-not">What it is not</a></li>
+  <li><a href="#try-it-from-a-flower-to-an-audited-action">Try it: from a flower to an audited action</a></li>
+  <li><a href="#keyflower-erc-3643-agent-gateway">KEYflower ERC-3643 Agent Gateway</a></li>
+  <li><a href="#where-next">Where next</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/agent-gateway.md">
+<p>The <strong>ERC-3643 Agent Gateway</strong> lets AI agents act on regulated tokens without
+holding the keys to them. Agents can stop harm on their own. Only humans can
+restart things or move value. Every action carries a post-quantum signed
+record of who asked, why, and on what evidence, committed on-chain when it
+happens.</p>
+<blockquote>
+<p><strong>Preview module, testnet only, unaudited.</strong> See
+<a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a> before you rely
+on it.</p>
+</blockquote>
+<h2 id="the-problem-a-powerful-role-held-by-a-hot-key-explained-by-email">The problem: a powerful role, held by a hot key, explained by email<a class="anchor" href="#the-problem-a-powerful-role-held-by-a-hot-key-explained-by-email" aria-label="Link to this section">#</a></h2>
+<p>ERC-3643 tokens (tokenized funds, bonds, private credit, collateral) have an
+<em>agent</em> role that can freeze wallets, pause trading, force transfers, mint,
+burn and recover lost wallets. Today a person or a multisig holds that power,
+and the reason for each action lives in someone's inbox. Handing that power to
+an AI agent directly would be reckless. The gateway lets agents do the work
+without ever holding the role: the gateway contract is the token's only
+agent.</p>
+<h2 id="the-rule-agents-contain-people-release-people-move-value">The rule: agents contain, people release, people move value<a class="anchor" href="#the-rule-agents-contain-people-release-people-move-value" aria-label="Link to this section">#</a></h2>
+<div class="wiki-table"><table>
+<thead><tr><th>Tier</th><th>Actions</th><th>What happens</th></tr></thead>
+<tbody>
+<tr><td>Containment, immediate</td><td>Freeze, partial freeze, pause</td><td>Executes in the submitting transaction, still limited by scope, budget and nonce. Stopping harm can't wait for a meeting</td></tr>
+<tr><td>Release, guardian approval</td><td>Unfreeze, unpause</td><td>Becomes a proposal; a threshold of human guardians must approve before anything restarts</td></tr>
+<tr><td>Value, approval and delay</td><td>Forced transfer, mint, burn, recover</td><td>Guardian approval plus a time delay (1 hour by default, at most 30 days). Governance can tune the delay, but the contract refuses any setting that drops the guardian approval</td></tr>
+</tbody>
+</table></div>
+<p>The worst a misbehaving or prompt-injected agent can do is freeze or pause
+things within its scope and budget. Any single guardian can stop it at once
+(suspend the operator, revoke its post-quantum identity, or pause the
+gateway). Undoing its freezes is a release action, so it takes an unfreeze
+proposal and the guardian threshold, like any other restart.</p>
+<h2 id="agents-send-intents-not-transactions">Agents send intents, not transactions<a class="anchor" href="#agents-send-intents-not-transactions" aria-label="Link to this section">#</a></h2>
+<p>An intent is one requested action (token, action, accounts, amount) plus the
+agent's reason and evidence. It passes four independent gates: the encrypted,
+policy-scoped MCP tunnel (<a href="agent-tunnels.html">Agent tunnels</a>,
+<a href="tool-policy.html">Tool policy reference</a>), the desk's preflight and ML-DSA-87
+signature, the verifying relayer, and the on-chain gateway. The full pipeline,
+the dual signature that binds the post-quantum document into the EIP-712
+request, the action tiers and the safety properties are in the design below.</p>
+<p>A fingerprint of the signed document (<code>pqAttestation</code>, its keccak256) sits
+inside the signed EIP-712 request, and the gateway records it with the action.
+So the chain only executes an action whose signature covers the exact
+post-quantum document. Years later, anyone holding the event log and the
+documents can prove which agent asked, why, and that nobody rewrote the
+paperwork.</p>
+<h2 id="where-it-fits-machines-watch-and-contain-people-decide">Where it fits: machines watch and contain, people decide<a class="anchor" href="#where-it-fits-machines-watch-and-contain-people-decide" aria-label="Link to this section">#</a></h2>
+<p>Each of these is worked through in the use cases below.</p>
+<ul>
+<li><strong>Collateral and margin calls.</strong> A risk agent freezes pledged fund shares
+the moment a loan breaches its threshold; a forced transfer to the lender
+waits for the lender and the custodian to approve.</li>
+<li><strong>Sanctions screening.</strong> A screening agent freezes a confirmed match at
+once, with the screening result as evidence; unfreezing a false positive
+needs compliance sign-off.</li>
+<li><strong>Incident circuit breaker.</strong> A monitoring agent scoped only to pause and
+freeze can stop a market during an exploit; only humans restart it.</li>
+<li><strong>Fund operations.</strong> An operations agent reconciles settled cash and
+proposes mints and burns with the settlement attached; the transfer agent
+approves a queue of pre-checked proposals.</li>
+<li><strong>Lost-wallet recovery.</strong> A servicing agent handles the KYC paperwork and
+proposes the recovery; staff approve the value movement.</li>
+<li><strong>Decades-long records.</strong> Securities records outlive today's signatures.
+The ML-DSA-87 intent documents keep proving authorship after classical
+keys can be forged.</li>
+</ul>
+<h2 id="what-it-is-not">What it is not<a class="anchor" href="#what-it-is-not" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Not a trading or payments agent.</strong> It never spends from anyone's wallet,
+does no swaps, and has no idea of prices. It performs administrative and
+compliance actions on the token itself. For an agent that pays from your
+own account, see <a href="agent-wallet.html">Agent Wallet</a>.</li>
+<li><strong>Not general crypto.</strong> It only works on ERC-3643 tokens whose issuer has
+deliberately made the gateway their agent and registered each agent with
+specific limits.</li>
+<li><strong>Not on by default.</strong> Installing KEYflower gives no agent power over
+anything.</li>
+</ul>
+<h2 id="try-it-from-a-flower-to-an-audited-action">Try it: from a flower to an audited action<a class="anchor" href="#try-it-from-a-flower-to-an-audited-action" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="code-1"><button class="copy" type="button" data-copy-target="code-1">Copy</button><pre><code class="language-bash"># the agent's post-quantum identity, and the bytes16 to register on-chain
+kf plant -f op.flower --label collateral-agent
+kf erc3643 info -f op.flower
+# run the intent desk as an MCP server (put it behind kf mcp serve for a tunnel)
+kf erc3643 serve -f op.flower --chain-id 43113 --gateway 0x... --operator 0x...
+# guardian signs a post-quantum approval and auditors verify both logs
+kf erc3643 approve bundle.json -f guardian.flower --guardian 0x... --reason &quot;cure elapsed&quot; -o g1-approve.json
+kf erc3643 verify bundle.json --expect @collateral-agent --event event.json
+kf erc3643 verify-approval g1-approve.json --expect @ops-lead --event approved.json
+# index on-chain events + verified PQ docs into JSONL (or zgres) and query with citations
+kf erc3643 index --rpc https://api.avax-test.network/ext/bc/C/rpc --gateway 0x... --docs ~/.keyflower/erc3643-outbox
+kf erc3643 audit &quot;why was 0x... frozen?&quot;</code></pre></div>
+<p>Every <code>kf erc3643</code> flag is listed in the <a href="cli.html">CLI reference</a>. The full
+setup, the contract, the relayer and the test suites follow below and in
+<a href="https://github.com/justin-harvey/KEYflower/blob/main/contracts/README.md" rel="noopener"><code>contracts/</code></a>.</p>
 </div>
-<h2 id="source-material">Source material<a class="anchor" href="#source-material" aria-label="Link to this section">#</a></h2>
+<div class="wiki-source" data-source="ERC3643-AGENT.md">
+<h2 id="keyflower-erc-3643-agent-gateway">KEYflower ERC-3643 Agent Gateway<a class="anchor" href="#keyflower-erc-3643-agent-gateway" aria-label="Link to this section">#</a></h2>
+<p><strong>AI agents that can act on regulated, tokenized assets without holding the keys to them.</strong></p>
+<p>ERC-3643 (T-REX) is the standard for permissioned security tokens: tokenized funds, bonds, private credit, collateral. Every such token has an <em>agent</em> role that can freeze wallets, pause the token, force transfers, mint, burn and recover lost wallets. Today that role is a human-held hot key or a multisig, and every action it takes is explained, if at all, in an email.</p>
+<p>This feature lets AI agents carry out those agent duties safely. The agent never holds the role. It <strong>requests</strong> an action with a dual-signed <em>intent</em>. Policy decides whether the request goes through, and for anything that moves value, so do humans. The record of who asked, why, and on what evidence is signed with post-quantum cryptography and committed on-chain.</p>
+<div class="wiki-code" id="code-2"><button class="copy" type="button" data-copy-target="code-2">Copy</button><pre><code> AI agent (LLM)
+    │  MCP over a KEYflower tunnel: ML-KEM-1024 double ratchet, ML-DSA-87-pinned peer,
+    │  deny-by-default tool allowlist (tunnel/mcp-policy.mjs)              ── gate 1: WHO may ask for WHAT
+    ▼
+ kf erc3643 serve   (agent/erc3643-mcp.mjs, one MCP tool per action)
+    │  local preflight (tokens, actions, caps, mandatory reason)          ── gate 2: desk policy
+    │  ML-DSA-87-signed intent document  ──►  pqAttestation = keccak256(doc)
+    ▼
+ outbox bundle  ──►  EVM signer / relayer (contracts/scripts/relay.mjs)
+    │  verifies the PQ doc against the PINNED fingerprint, rebuilds EIP-712   ── gate 3: PQ check before any EVM signature
+    │  from the verified doc, signs with KMS/HSM, submits
+    ▼
+ KeyflowerAgentGateway  (contracts/src/KeyflowerAgentGateway.sol)          ── gate 4: on-chain policy
+    │  operator ↔ PQ fingerprint binding, scopes, budgets, nonces, expiry,
+    │  tiered approvals by human guardians, fail-closed kill switches
+    ▼
+ ERC-3643 token (the gateway is its only agent)</code></pre></div>
+<h3 id="the-intent">The intent<a class="anchor" href="#the-intent" aria-label="Link to this section">#</a></h3>
+<p>An intent is one requested agent action: <code>token, action, from, to, amount, onchainId, nonce, deadline</code>. It is signed twice:</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Leg</th><th>Algorithm</th><th>Who checks it</th><th>What it gives you</th></tr></thead>
+<tbody>
+<tr><td>Intent document (<code>keyflower/erc3643-intent/v1</code>)</td><td><strong>ML-DSA-87</strong> (FIPS 204) over <code>keyflower/v2/erc3643-intent\n</code> + canonical JSON</td><td>relayers, guardians, auditors, <code>kf erc3643 verify</code></td><td>Who asked, <strong>why</strong> (<code>reason</code>), on what <strong>evidence</strong> (suite digests), when; quantum-resistant</td></tr>
+<tr><td><code>AgentIntent</code> struct</td><td><strong>EIP-712</strong> / secp256k1</td><td>the gateway contract</td><td>On-chain authorisation the EVM can check today</td></tr>
+</tbody>
+</table></div>
+<p>The two are bound by <code>pqAttestation = keccak256(canonical(signedDoc))</code>, which is a field <em>inside</em> the EIP-712 struct. So the chain only executes an intent whose operator signature covers the exact post-quantum document. The gateway stores each operator's 16-byte KEYflower fingerprint and emits it with every action. Anyone holding the event log and the documents can then prove offline, with <code>verifyAgentIntent</code> + <code>matchExecutedEvent</code>, that:</p>
 <ul>
-  <li><a href="https://github.com/justin-harvey/KEYflower/blob/main/ERC3643-AGENT.md" rel="noopener"><code>ERC3643-AGENT.md</code></a> on GitHub</li>
+<li>each action was authorised by one specific, pinned post-quantum identity;</li>
+<li>the reason and evidence shown today are the ones that were committed at the time;</li>
+<li>nobody swapped, edited or back-filled the paperwork afterwards.</li>
 </ul>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<h3 id="pq-signed-guardian-approvals--vetoes">PQ-signed guardian approvals &amp; vetoes<a class="anchor" href="#pq-signed-guardian-approvals--vetoes" aria-label="Link to this section">#</a></h3>
+<p>Guardians follow the same dual-signed pattern so human sign-off carries the same post-quantum audit trail:</p>
 <ul>
-  <li><a href="../agent-gateway.html">Agent Gateway page</a></li>
+<li>Governance binds each guardian's 16-byte KEYflower PQ fingerprint with <code>setGuardianPqIdentity(guardian, bytes16)</code> (disjoint from operator fingerprints: one PQ identity can never be both an operator and a guardian) and can require PQ-attested approvals on-chain via <code>setRequirePqApprovals(true)</code>.</li>
+<li>A guardian signs a <code>keyflower/erc3643-approval/v1</code> document (<code>keyflower/v2/erc3643-approval\n</code>, ML-DSA-87) with <code>kf erc3643 approve</code> (or <code>--veto</code>), committing <code>chainId</code>, <code>gateway</code>, <code>guardian</code>, <code>intentId</code>, <code>decision</code>, <code>deadline</code>, <code>reason</code>, and <code>evidence</code>.</li>
+<li>The commitment <code>pqApprovalAttestation = keccak256(canonical(signedApprovalDoc))</code> is recorded on-chain either directly via <code>approveWithPq(intentId, pqApprovalAttestation)</code> / <code>vetoWithPq(intentId, pqVetoAttestation)</code> (EOA tx or Safe <code>execTransaction</code>) or gaslessly via EIP-712 <code>approveBySig(GuardianApproval, sig)</code> through <code>relayApprovalBundle()</code> (which verifies the PQ document and live CRL before signing).</li>
+<li><strong>ERC-1271 Safe multisig guardians:</strong> <code>GuardianApproval</code> binds <code>address guardian</code> inside the EIP-712 struct, and <code>approveBySig</code> authenticates contract guardians via bounded-returndata ERC-1271 <code>staticcall</code> (<code>IERC1271.isValidSignature(digest, sig) == 0x1626ba7e</code>). Safe v1.3/v1.4 <code>CompatibilityFallbackHandler</code> off-chain threshold signatures (<code>safeMessageTypedData</code> / <code>safeMessageHash</code> / <code>packSafeSignatures</code>), mixed <code>v=1</code> <code>approvedHashes</code>, and <code>SignMessageLib</code> empty (<code>0x</code>) signatures all work in both classical and mandatory-PQ modes (<code>relayApprovalBundle(..., { mode: &quot;erc1271&quot; })</code>).</li>
+<li>Anyone can prove an on-chain <code>IntentApproved</code> or <code>IntentVetoed</code> event matches the guardian's signed reasoning offline with <code>kf erc3643 verify-approval --event</code> (<code>verifyGuardianApproval</code> + <code>matchApprovalEvent</code>).</li>
+<li>Plain <code>veto(intentId)</code> (and classical <code>approveBySig</code> with <code>decision = VETO</code>, zero attestation) remains unconditionally available as an emergency stop switch even when <code>requirePqApprovals</code> is enabled. Revoking a guardian's PQ identity via <code>revokePqIdentity(fp)</code> immediately blocks that guardian's approvals (EOA or Safe, PQ or classical) on-chain and prevents re-binding.</li>
 </ul>
+<h3 id="action-tiers">Action tiers<a class="anchor" href="#action-tiers" aria-label="Link to this section">#</a></h3>
+<div class="wiki-table"><table>
+<thead><tr><th>Tier</th><th>Actions</th><th>On-chain behaviour</th></tr></thead>
+<tbody>
+<tr><td><strong>Containment</strong></td><td><code>FREEZE_ADDRESS</code>, <code>FREEZE_PARTIAL</code>, <code>PAUSE</code></td><td>Executes immediately (still scoped, budgeted, nonce-ordered, logged). Stopping harm can't wait for a meeting.</td></tr>
+<tr><td><strong>Release</strong></td><td><code>UNFREEZE_ADDRESS</code>, <code>UNFREEZE_PARTIAL</code>, <code>UNPAUSE</code></td><td>Becomes a proposal. <code>approvalThreshold</code> guardians must approve.</td></tr>
+<tr><td><strong>Value</strong></td><td><code>FORCED_TRANSFER</code>, <code>MINT</code>, <code>BURN</code>, <code>RECOVER</code></td><td>Proposal + guardian threshold + time delay (default 1 h). <strong>Governance cannot make these immediate</strong>: the contract refuses the configuration.</td></tr>
+</tbody>
+</table></div>
+<p>The asymmetry is deliberate. <strong>Agents can stop things on their own. Only humans can restart things or move value.</strong></p>
+<h3 id="safety-properties-all-tested">Safety properties (all tested)<a class="anchor" href="#safety-properties-all-tested" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>Deny by default, three times over.</strong> The MCP policy decides which agent may call which tool. The desk's local policy limits tokens, actions and amounts and requires a reason. The gateway checks scope bitmask, token allowlist, per-window call and amount budgets, operator expiry and strictly sequential nonces.</li>
+<li><strong>Fail closed, fast.</strong> Any <em>single</em> guardian can suspend an operator, pause the whole gateway, veto a proposal, or <code>revokePqIdentity</code>. That last one mirrors a KEYflower <code>compromised</code> CRL entry: the fingerprint can never be re-bound, even by governance. A suspended or revoked operator's already-approved proposals can no longer execute. Granting authority is slow (governance). Removing it is instant (any guardian).</li>
+<li><strong>No self-approval.</strong> Operators can't be guardians, and the proposer can't approve its own intent.</li>
+<li><strong>No blind signing.</strong> The reference relayer verifies the PQ document against a pinned fingerprint before the EVM key signs anything. It rebuilds the EIP-712 data from the verified document and ignores the bundle's convenience copy, so a tampered bundle can't trick the HSM.</li>
+<li><strong>No replay.</strong> The domain includes chain id and gateway address, nonces are sequential per operator, deadlines are enforced, and the desk's nonce state file is bound to one chain, gateway and operator.</li>
+<li><strong>Write-once proposals.</strong> A proposal id can never be reused. Another operator key that signs the same struct can't reset an executed or vetoed proposal to pending and inherit its approvals; the gateway reverts <code>ProposalExists</code>.</li>
+<li><strong>Shape-checked.</strong> Each action has one valid field shape (e.g. <code>FREEZE_ADDRESS</code> takes no amount). It is checked in JS before signing and again in Solidity.</li>
+</ul>
+<h3 id="use-cases">Use cases<a class="anchor" href="#use-cases" aria-label="Link to this section">#</a></h3>
+<h4 id="1-collateral-management-and-margin-calls">1. Collateral management and margin calls<a class="anchor" href="#1-collateral-management-and-margin-calls" aria-label="Link to this section">#</a></h4>
+<p><em>Tokenized T-bill fund shares pledged as collateral for a loan.</em></p>
+<p>A risk agent watches the oracle price and loan-to-value. When LTV crosses the maintenance threshold, it calls <code>erc3643_freeze_partial</code> for the pledged amount. That's containment, so it lands in the same block, with the oracle snapshot attached as evidence. The borrower's agent is notified over a KEYflower tunnel and the cure period starts. If the borrower doesn't top up, the risk agent calls <code>erc3643_forced_transfer</code> to the secured lender. That creates a proposal, and nothing moves until the lender's ops lead and the custodian (two of three guardians) approve and the delay passes. The forced transfer's on-chain record then carries a hash of the agent's reasoning, the price evidence and the cure-period notice, all signed by an identity the custodian pinned at onboarding.</p>
+<p><em>Why it matters:</em> collateral operations run around the clock, but liquidation decisions are legally and reputationally serious. This splits them the right way: machines watch and contain, people decide, and the evidence trail writes itself.</p>
+<h4 id="2-sanctions-and-aml-screening-response">2. Sanctions and AML screening response<a class="anchor" href="#2-sanctions-and-aml-screening-response" aria-label="Link to this section">#</a></h4>
+<p>A screening agent rescreens holders against updated sanctions lists. On a confident hit it calls <code>erc3643_freeze_address</code> with the screening result as evidence. Containment is instant, which is what regulators expect once a match is known. If the hit turns out to be a false positive, <code>erc3643_unfreeze_address</code> needs compliance approval. Every freeze carries a reason a regulator can read and a digest that proves it wasn't written after the fact.</p>
+<h4 id="3-circuit-breaker-for-incidents">3. Circuit breaker for incidents<a class="anchor" href="#3-circuit-breaker-for-incidents" aria-label="Link to this section">#</a></h4>
+<p>Oracle outage, exploit on a venue the token integrates with, abnormal outflows. A monitoring agent calls <code>erc3643_pause</code> immediately. <code>UNPAUSE</code> is release tier, so only humans restart the market. Scope this agent to <em>only</em> <code>PAUSE</code> and the freeze tools in both the MCP policy and the gateway. The worst it can do then is stop things, and stopping is cheap to undo.</p>
+<h4 id="4-investor-servicing-lost-key-recovery">4. Investor servicing: lost-key recovery<a class="anchor" href="#4-investor-servicing-lost-key-recovery" aria-label="Link to this section">#</a></h4>
+<p>A servicing agent handles &quot;I lost my wallet&quot; end to end. It collects KYC re-verification, checks the investor's ONCHAINID, and calls <code>erc3643_recover_wallet</code> with the KYC evidence digests. The transfer agent's staff approve. The agent does the paperwork; humans sign off on the value movement.</p>
+<h4 id="5-fund-operations-subscriptions-and-redemptions">5. Fund operations: subscriptions and redemptions<a class="anchor" href="#5-fund-operations-subscriptions-and-redemptions" aria-label="Link to this section">#</a></h4>
+<p>For tokenized funds, an operations agent reconciles incoming cash against subscription orders and proposes <code>MINT</code> once settlement is confirmed, or <code>BURN</code> on redemption. The evidence is the cash-settlement confirmation, and the transfer agent approves. The agent turns a daily manual reconciliation into a queue of pre-checked proposals with evidence attached.</p>
+<h4 id="6-legal-and-regulatory-orders">6. Legal and regulatory orders<a class="anchor" href="#6-legal-and-regulatory-orders" aria-label="Link to this section">#</a></h4>
+<p>A court order or regulator instruction to move or freeze assets becomes a <code>FORCED_TRANSFER</code> or <code>FREEZE_ADDRESS</code> intent with the order's digest as evidence, approved by legal guardians. The chain shows not just <em>that</em> a seizure happened but <em>which order</em> authorised it.</p>
+<h4 id="7-agent-to-agent-coordination-between-institutions">7. Agent-to-agent coordination between institutions<a class="anchor" href="#7-agent-to-agent-coordination-between-institutions" aria-label="Link to this section">#</a></h4>
+<p>The lender's agent, the borrower's agent and the custodian's agent already have pinned KEYflower identities and talk over ML-KEM-1024 tunnels, possibly through a blind relay across firewalls. A margin call notice, a cure-period acknowledgement or a proposed settlement is a signed KEYflower message. The action that follows is an intent the other parties can verify against the same identities. Communication and execution share one identity layer, so &quot;who said what&quot; and &quot;who did what&quot; can't drift apart.</p>
+<h4 id="8-records-that-must-stay-verifiable-for-decades">8. Records that must stay verifiable for decades<a class="anchor" href="#8-records-that-must-stay-verifiable-for-decades" aria-label="Link to this section">#</a></h4>
+<p>Securities records are kept for years, sometimes decades. An audit trail backed only by ECDSA is exposed to <em>forge-later</em> risk: once secp256k1 can be broken, an old signature no longer proves who authorised an action. The ML-DSA-87 intent documents, committed on-chain at the time, keep proving authorship after that point.</p>
+<h3 id="the-bigger-idea-agents-send-intents-not-transactions">The bigger idea: agents send intents, not transactions<a class="anchor" href="#the-bigger-idea-agents-send-intents-not-transactions" aria-label="Link to this section">#</a></h3>
+<p>Most agent stacks give an agent an API key or a wallet and hope the prompt holds. This design rests on three different primitives:</p>
+<ol>
+<li><strong>Identity, not credentials.</strong> An agent is a pinned post-quantum identity with rotation and revocation (KEYflower ID1–ID5), not a bearer secret that works for whoever holds it.</li>
+<li><strong>Authority that is scoped, budgeted, tiered and revocable.</strong> It is enforced at the transport (MCP policy), the desk (preflight) and the settlement layer (gateway), so a prompt injection or compromised model has to get past all three. The worst case is bounded by design: a few freezes within budget. Any single guardian can stop the agent at once, and undoing the freezes takes the usual guardian threshold.</li>
+<li><strong>Accountability by construction.</strong> Every action carries a reason and evidence, signed by the identity that asked and committed where the action happened.</li>
+</ol>
+<p>Agents decide. Policy and people authorise. Contracts execute. Each layer can check the others.</p>
+<h3 id="using-it">Using it<a class="anchor" href="#using-it" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-3"><button class="copy" type="button" data-copy-target="code-3">Copy</button><pre><code class="language-bash"># 1. Operator &amp; guardian identities (once). Prints the bytes16 to register on-chain.
+kf plant -f op.flower --label collateral-agent
+kf erc3643 info -f op.flower
+kf plant -f guardian1.flower --label ops-lead
+kf erc3643 info -f guardian1.flower
+
+# 2. Deploy &amp; configure (governance): contracts/README.md
+#    setTokenAllowed(token, true)
+#    setOperator(evmOperator, &lt;op bytes16&gt;, scopes, expiry, window, calls, amount)
+#    setGuardianPqIdentity(evmGuardian, &lt;guardian bytes16&gt;); setRequirePqApprovals(true)
+#    token.addAgent(gateway)
+
+# 3. Run the desk behind an encrypted, policy-scoped MCP tunnel
+KEYFLOWER_PASSPHRASE=… kf mcp serve --relay wss://relay.example --room auto --expect @risk-agent \
+  --policy desk-policy.json -f hub.flower -s hub.session -- \
+  kf erc3643 serve -f op.flower --chain-id 43113 --gateway 0x… --operator 0x… --desk-policy desk-local.json
+
+# 4. Relay (PQ-gated EVM signer; enforces local CRL live on every pass)
+OPERATOR_KEY=… node contracts/scripts/relay.mjs --rpc https://api.avax-test.network/ext/bc/C/rpc \
+  --gateway 0x… --expect &quot;&lt;op fingerprint&gt;&quot; --outbox ~/.keyflower/erc3643-outbox \
+  [--crl ~/.keyflower/revoked.json] --watch
+
+# 5. Guardian PQ-signed approval (or --veto) &amp; audit verification
+kf erc3643 approve bundle.json -f guardian1.flower --guardian 0x… --reason &quot;cure elapsed&quot; -o g1-approve.json
+kf erc3643 verify bundle.json --expect @collateral-agent --event executed.json
+kf erc3643 verify-approval g1-approve.json --expect @ops-lead --event approved.json
+
+# 6. Index on-chain events + ML-DSA-87 docs into an append-only JSONL audit store (and optional zgres)
+kf erc3643 index --rpc https://api.avax-test.network/ext/bc/C/rpc --gateway 0x… \
+  --docs ~/.keyflower/erc3643-outbox --store ~/.keyflower/erc3643-audit.jsonl \
+  [--zgres http://127.0.0.1:8787] [--watch]
+kf erc3643 audit &quot;why was 0x… frozen?&quot; --store ~/.keyflower/erc3643-audit.jsonl
+ZGRES_API_KEY=… kf erc3643 audit &quot;why was 0x… frozen?&quot; --zgres http://127.0.0.1:8787</code></pre></div>
+<p>An MCP policy that lets a monitoring agent contain but never release or move value:</p>
+<div class="wiki-code" id="code-4"><button class="copy" type="button" data-copy-target="code-4">Copy</button><pre><code class="language-json">{ &quot;v&quot;: 1, &quot;default&quot;: &quot;deny&quot;, &quot;peers&quot;: { &quot;&lt;monitor fingerprint&gt;&quot;: {
+  &quot;label&quot;: &quot;monitor&quot;,
+  &quot;methods&quot;: [&quot;initialize&quot;, &quot;notifications/*&quot;, &quot;ping&quot;, &quot;tools/list&quot;, &quot;tools/call&quot;],
+  &quot;tools&quot;: [&quot;erc3643_freeze_*&quot;, &quot;erc3643_pause&quot;, &quot;erc3643_desk_info&quot;] } } }</code></pre></div>
+<h3 id="honest-scope">Honest scope<a class="anchor" href="#honest-scope" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>On-chain authorisation: classical on standard EVMs, post-quantum on a permissioned Avalanche L1.</strong> Standard public EVMs (Ethereum, Avalanche Fuji / C-Chain) can't verify ML-DSA-87 at a sane gas cost, so there the gateway checks ECDSA / ERC-1271 and the PQ leg is an audit-grade commitment and off-chain gate. On a <strong>permissioned Avalanche L1</strong> with the custom <code>IMlDsa87Verifier</code> Subnet-EVM precompile at <code>0x0300000000000000000000000000000000000087</code> (<code>contracts/avalanche-l1/</code>, <a href="agent-gateway-limits.html">contracts/AVALANCHE-L1-MLDSA87.md</a>), governance calls <code>setMlDsaVerifier</code>, binds full 48-byte <code>SHA-384(SPKI DER)</code> key commitments (<code>pqFingerprint || pqKeyHashTail</code>, 2^192 Grover resistance), and enables <code>setOnChainPqPolicy(true, true)</code> so the gateway enforces FIPS 204 ML-DSA-87 directly on-chain in pure-PQ (<code>submitPq</code>, <code>approveByPqSig</code>) or dual-auth (<code>submitWithPq</code>, <code>approveBySigWithPq</code>) modes. Keccak-256 remains an EVM interop hash only, not a KEYflower security primitive and not CNSA 2.0.</li>
+<li><strong>Unaudited.</strong> The gateway contract, Go precompile package and this module have not had a third-party review. Don't put real value behind them before one.</li>
+<li><strong>Tested against real Tokeny T-REX v4.1.6 + ONCHAINID v2.2.1 &amp; in-process Avalanche L1 ML-DSA-87 precompile.</strong> <code>contracts/test/trex-integration.test.mjs</code> (<code>npm run test:erc3643-trex</code>) exercises all 10 gateway actions against real upstream <code>@tokenysolutions/t-rex@4.1.6</code> + <code>@onchain-id/solidity@2.2.1</code> on chainId <code>43113</code>, and <code>contracts/test/avalanche-l1-pq.test.mjs</code> (<code>npm run test:erc3643-l1</code>) exercises the real OpenSSL 3.5 FIPS 204 ML-DSA-87 precompile at <code>0x0300...0087</code> against both <code>KeyflowerAgentGateway</code> (pure-PQ, dual-auth, Safe ERC-1271 + PQ, quantum-ECDSA forgery defense, adversarial verifiers) and real T-REX v4.1.6 on chainId <code>431130</code>. Compiling and running <code>go test</code> on the Go Subnet-EVM precompile (<code>contracts/avalanche-l1/</code>) requires a Go 1.23+ host with Avalanche <code>subnet-evm</code> and <code>cloudflare/circl</code> modules; live funded broadcast on Fuji/L1/mainnet still requires operator keys and third-party audit.</li>
+<li><strong>Operational notes.</strong> An intent that is signed but never relayed leaves a nonce gap, so re-sync the desk from <code>getOperator(op).nonce</code>. Budgets are consumed when a proposal is submitted, even if it is later vetoed. One PQ identity binds to at most one operator or guardian key (never both). An intent's <code>deadline</code> bounds <em>submission</em>. A proposal then has its own expiry (<code>proposalTtl</code>, default 3 days). Approvals from a guardian who is later removed still count toward pending proposals, so veto them if that matters. On real T-REX tokens, <code>Token.init()</code> starts paused (<code>UNPAUSE</code> via the gateway before trading), <code>Token</code> must be an agent on <code>IdentityRegistry</code> for <code>RECOVER</code> (<code>recoveryAddress</code>) to work, and <code>newWallet</code> must hold a purpose-1 management key on the investor's ONCHAINID.</li>
+</ul>
+<h3 id="roadmap">Roadmap<a class="anchor" href="#roadmap" aria-label="Link to this section">#</a></h3>
+<ol>
+<li><del><strong>PQ-signed guardian approvals:</strong></del> <strong>Shipped.</strong> Guardians sign <code>keyflower/erc3643-approval/v1</code> (<code>keyflower/v2/erc3643-approval\n</code>, ML-DSA-87) via <code>kf erc3643 approve [--veto]</code>, committed on-chain via <code>approveWithPq</code> / <code>vetoWithPq</code> / EIP-712 <code>approveBySig</code>, optionally enforced by <code>setRequirePqApprovals(true)</code>, and verified offline against <code>IntentApproved</code> / <code>IntentVetoed</code> events via <code>kf erc3643 verify-approval</code>.</li>
+<li><del><strong>On-chain ML-DSA verification on a permissioned Avalanche L1:</strong></del> <strong>Shipped.</strong> Custom Subnet-EVM precompile <code>IMlDsa87Verifier</code> at canonical address <code>0x0300000000000000000000000000000000000087</code> (<code>contracts/src/interfaces/IMlDsa87Verifier.sol</code>, Go Subnet-EVM package + genesis + cross-language OpenSSL 3.5 KAT under <code>contracts/avalanche-l1/</code>, and <a href="agent-gateway-limits.html">contracts/AVALANCHE-L1-MLDSA87.md</a>); <code>KeyflowerAgentGateway.sol</code> enforces full 48-byte <code>SHA-384(SPKI DER)</code> key commitments (<code>pqFingerprint || pqKeyHashTail</code>, 2^192 Grover resistance) via bounded <code>STATICCALL</code> across pure-PQ (<code>submitPq</code>, <code>approveByPqSig</code>) and dual-auth (<code>submitWithPq</code>, <code>approveBySigWithPq</code> for EOA + Safe ERC-1271) paths with <code>setMlDsaVerifier</code> / <code>setOnChainPqPolicy</code>; zero-dep CLI <code>--l1</code> support (<code>kf erc3643 info|prepare|approve|serve</code>), 24-event audit indexer correlation (<code>IntentPqVerified</code>, <code>ApprovalPqVerified</code>), relayer modes (<code>pq</code>, <code>dual</code>, <code>erc1271-pq</code>), and real OpenSSL 3.5 FIPS 204 precompile EVM suite (<code>contracts/scripts/l1-precompile-sim.mjs</code>, <code>contracts/test/avalanche-l1-pq.test.mjs</code>, <code>npm run test:erc3643-l1</code>).</li>
+<li><del><strong>Integration tests against Tokeny's T-REX contracts and the Fuji testnet:</strong></del> <strong>Shipped.</strong> <code>contracts/scripts/trex.mjs</code> deploys the real upstream <code>@tokenysolutions/t-rex@4.1.6</code> proxy suite + <code>@onchain-id/solidity@2.2.1</code> (<code>ClaimIssuer</code>, ERC-735 claims, <code>SupplyLimitModule</code>, <code>CountryAllowModule</code>); <code>contracts/test/trex-integration.test.mjs</code> (<code>npm run test:erc3643-trex</code>, 50 checks on chainId <code>43113</code>) proves all 10 gateway actions, real KYC/compliance reverts, auto-unfreeze on <code>forcedTransfer</code>/<code>burn</code>, ONCHAINID management-key <code>recoveryAddress</code>, EOA + Safe ERC-1271 PQ approvals, and 100% ML-DSA-87 audit-indexer correlation; <code>contracts/scripts/deploy-fuji.mjs</code> (<code>--dry-run</code>, live deploy, <code>--verify</code>) and <a href="https://github.com/justin-harvey/KEYflower/blob/main/contracts/FUJI-RUNBOOK.md" rel="noopener">contracts/FUJI-RUNBOOK.md</a> provide reproducible Avalanche Fuji C-Chain deployment and live RPC verification.</li>
+<li><del><strong>ERC-1271 support so guardians can be Safe multisigs:</strong></del> <strong>Shipped.</strong> <code>GuardianApproval</code> binds <code>guardian</code> in the EIP-712 struct; <code>approveBySig</code> verifies contract guardians via bounded-returndata <code>STATICCALL</code> to <code>IERC1271.isValidSignature</code> (supporting Safe v1.3/v1.4 off-chain threshold signatures, mixed <code>v=1</code> <code>approvedHashes</code>, and <code>SignMessageLib</code> empty <code>0x</code> signatures in both classical and mandatory-PQ modes, plus direct Safe <code>execTransaction</code>), with zero-dep Safe EIP-712 helpers (<code>safeDomainSeparator</code>, <code>safeMessageTypedData</code>, <code>safeMessageHash</code>, <code>packSafeSignatures</code>) and <code>relayApprovalBundle(..., { mode: &quot;erc1271&quot; })</code>.</li>
+<li><del><strong>Event indexer that files every intent, approval and execution into an audit store (e.g. zgres) for &quot;why was this frozen?&quot; queries with citations:</strong></del> <strong>Shipped.</strong> Zero-dependency <code>agent/erc3643-audit.mjs</code> (<code>decodeGatewayLog</code>, <code>loadAuditDocuments</code>, <code>indexGatewayEvents</code>, <code>buildIntentTimelines</code>, <code>explainAudit</code>, <code>formatZgresNote</code>, <code>createZgresSink</code>) and CLI <code>kf erc3643 index</code> / <code>kf erc3643 audit</code> decode all 24 <code>KeyflowerAgentGateway</code> events directly from JSON-RPC (<code>eth_getLogs</code>) or offline log dumps, cryptographically correlate them against ML-DSA-87 intent and guardian approval/veto documents (with late-arriving doc enrichment and fail-closed tamper rejection), persist an append-only JSONL store with atomic block checkpoints, answer <code>&quot;why was &lt;0x…&gt; frozen?&quot;</code> with timelines and numbered <code>keyflower://erc3643/…</code> citations, and file structured notes into <code>zgres</code> (<code>POST /v1/memories/ingest</code>) with governed SSE recall (<code>POST /v1/memories/recall</code>).</li>
+</ol>
+<h3 id="files">Files<a class="anchor" href="#files" aria-label="Link to this section">#</a></h3>
+<div class="wiki-table"><table>
+<thead><tr><th>File</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td><code>agent/erc3643.mjs</code></td><td>Intents, guardian approvals, Safe ERC-1271 &amp; Avalanche L1 on-chain ML-DSA-87 auth helpers: shapes, EIP-712, ML-DSA-87 sign/verify, full SHA-384 key digests, attestations, event matching, preflight, calldata</td></tr>
+<tr><td><code>agent/erc3643-mcp.mjs</code></td><td>The intent desk and its stdio MCP server (with optional <code>--l1</code> on-chain PQ auth bundles)</td></tr>
+<tr><td><code>agent/erc3643-audit.mjs</code></td><td>Zero-dep event indexer (all 24 gateway events incl. L1 PQ verification), PQ doc correlator, append-only JSONL audit store, citation query engine &amp; <code>zgres</code> ingest/recall sink</td></tr>
+<tr><td><code>agent/erc3643-cli.mjs</code></td><td><code>kf erc3643 info|prepare|verify|approve|verify-approval|serve|index|audit</code> (incl. <code>--l1</code> &amp; SHA-384 key tails)</td></tr>
+<tr><td><code>src/suite.mjs</code></td><td><code>keccak256</code> (EVM interop; the only new primitive)</td></tr>
+<tr><td><code>contracts/src/KeyflowerAgentGateway.sol</code></td><td>The gateway (EOA + ERC-1271 Safe guardians + optional Avalanche L1 on-chain ML-DSA-87 precompile enforcement)</td></tr>
+<tr><td><code>contracts/src/interfaces/IERC1271.sol</code></td><td>Minimal ERC-1271 contract-signature validation interface</td></tr>
+<tr><td><code>contracts/src/interfaces/IMlDsa87Verifier.sol</code></td><td>Canonical Avalanche L1 ML-DSA-87 precompile interface (<code>0x0300...0087</code>)</td></tr>
+<tr><td><code>contracts/avalanche-l1/</code></td><td>Avalanche Subnet-EVM Go custom precompile package (<code>mldsa87</code>), permissioned L1 <code>genesis.json</code> &amp; cross-language OpenSSL 3.5 KAT</td></tr>
+<tr><td><code>contracts/AVALANCHE-L1-MLDSA87.md</code></td><td>Avalanche L1 ML-DSA-87 precompile specification, gas schedule, quantum binding proof &amp; build/deploy runbook</td></tr>
+<tr><td><code>contracts/scripts/l1-precompile-sim.mjs</code></td><td>In-process Avalanche L1 EVM simulator backed by real OpenSSL 3.5 FIPS 204 ML-DSA-87 + SHA-384 at <code>0x0300...0087</code></td></tr>
+<tr><td><code>contracts/scripts/relay.mjs</code></td><td>Reference PQ-gated signer/relayer (<code>relayBundle</code> <code>ecdsa</code>/<code>pq</code>/<code>dual</code>, <code>relayApprovalBundle</code> <code>sig</code>/<code>direct</code>/<code>erc1271</code>/<code>pq</code>/<code>dual</code>/<code>erc1271-pq</code>) and deploy helper</td></tr>
+<tr><td><code>contracts/scripts/trex.mjs</code></td><td>Real Tokeny T-REX v4.1.6 + ONCHAINID v2.2.1 deployment &amp; investor KYC onboarding helpers</td></tr>
+<tr><td><code>contracts/scripts/deploy-fuji.mjs</code></td><td>Avalanche Fuji (<code>43113</code>) / Avalanche L1 (<code>431130</code>) deployment + read-only <code>--verify</code> CLI &amp; library</td></tr>
+<tr><td><code>contracts/FUJI-RUNBOOK.md</code></td><td>Reproducible Avalanche Fuji deployment, verification, operation &amp; incident-response runbook</td></tr>
+<tr><td><code>test/erc3643-agent.mjs</code></td><td>Zero-dependency tests (vectors pinned from ethers, L1 PQ auth/CLI, 24-event indexer, citations &amp; mock <code>zgres</code>), part of <code>npm test</code></td></tr>
+<tr><td><code>contracts/test/gateway.test.mjs</code></td><td>End-to-end EVM tests incl. <code>MockSafe</code> / adversarial ERC-1271 &amp; live Ganache event indexer (<code>npm run test:erc3643-evm</code>)</td></tr>
+<tr><td><code>contracts/test/trex-integration.test.mjs</code></td><td>End-to-end integration tests against real Tokeny T-REX v4.1.6 + ONCHAINID v2.2.1 + Fuji deploy/verify CLI (<code>npm run test:erc3643-trex</code>)</td></tr>
+<tr><td><code>contracts/test/avalanche-l1-pq.test.mjs</code></td><td>End-to-end Avalanche L1 on-chain ML-DSA-87 precompile tests: pure-PQ, dual-auth, Safe+PQ, quantum forgery defense, adversarial verifiers &amp; T-REX v4.1.6 (<code>npm run test:erc3643-l1</code>)</td></tr>
+</tbody>
+</table></div>
+</div>
+<div class="wiki-source" data-source="wiki/pages/agent-gateway-next.md">
+<h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Where it stands, and the on-chain post-quantum route:</strong> <a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a>.</li>
+<li><strong>Spending your own funds instead:</strong> <a href="agent-wallet.html">Agent Wallet</a>.</li>
+<li><strong>Pinned identities, revocation and rotation:</strong> <a href="identity.html">Identity</a>.</li>
+<li><strong>Try it:</strong> the <a href="../agents.html">agents quick start</a> sets up the MCP tunnel the desk runs behind; the marketing page is the <a href="../agent-gateway.html">Agent Gateway page</a>.</li>
+</ul>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/agent-gateway.md" rel="noopener"><code>wiki/pages/agent-gateway.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/ERC3643-AGENT.md" rel="noopener"><code>ERC3643-AGENT.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/agent-gateway-next.md" rel="noopener"><code>wiki/pages/agent-gateway-next.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="agent-wallet-roadmap.html"><span>Previous</span>Agent Wallet: roadmap</a>

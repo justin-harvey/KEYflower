@@ -180,50 +180,50 @@
           "slug": "agent-wallet",
           "title": "Agent Wallet: how it works",
           "summary": "A wallet an AI agent can spend from, inside limits a person sets and can revoke.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W5",
           "noindex": true,
-          "sources": ["AGENT-WALLET-PLAN.md"],
+          "sources": ["wiki/pages/agent-wallet.md"],
           "from": [{ "label": "Agent Wallet page", "href": "../agent-wallet.html" }]
         },
         {
           "slug": "agent-wallet-limits",
           "title": "Agent Wallet: status & limits",
           "summary": "What the Agent Wallet does not protect against yet, from its threat model.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W5",
           "noindex": true,
-          "sources": ["AGENT-WALLET-THREAT-MODEL.md", "contracts/WALLET-FUJI-RUNBOOK.md"],
+          "sources": ["wiki/pages/agent-wallet-limits.md", "AGENT-WALLET-THREAT-MODEL.md", "wiki/pages/agent-wallet-limits-next.md"],
           "from": [{ "label": "Agent Wallet page", "href": "../agent-wallet.html" }]
         },
         {
           "slug": "agent-wallet-roadmap",
           "title": "Agent Wallet: roadmap",
           "summary": "The milestones the Agent Wallet has shipped and the ones still ahead.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W5",
           "noindex": true,
-          "sources": [],
+          "sources": ["wiki/pages/agent-wallet-roadmap.md", "AGENT-WALLET-PLAN.md", "wiki/pages/agent-wallet-roadmap-next.md"],
           "from": [{ "label": "Agent Wallet page", "href": "../agent-wallet.html" }]
         },
         {
           "slug": "agent-gateway",
           "title": "Agent Gateway: how it works",
           "summary": "Letting AI agents propose actions on regulated tokens, with people approving each one.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W5",
           "noindex": true,
-          "sources": ["ERC3643-AGENT.md"],
+          "sources": ["wiki/pages/agent-gateway.md", "ERC3643-AGENT.md", "wiki/pages/agent-gateway-next.md"],
           "from": [{ "label": "Agent Gateway page", "href": "../agent-gateway.html" }]
         },
         {
           "slug": "agent-gateway-limits",
           "title": "Agent Gateway: status & limits",
           "summary": "Where the Agent Gateway stands today, and the on-chain quantum-resistant verification it depends on.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W5",
           "noindex": true,
-          "sources": ["contracts/AVALANCHE-L1-MLDSA87.md", "contracts/FUJI-RUNBOOK.md"],
+          "sources": ["wiki/pages/agent-gateway-limits.md", "contracts/AVALANCHE-L1-MLDSA87.md", "wiki/pages/agent-gateway-limits-next.md"],
           "from": [{ "label": "Agent Gateway page", "href": "../agent-gateway.html" }]
         }
       ]
