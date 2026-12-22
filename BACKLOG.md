@@ -1,11 +1,11 @@
 # 🌼 KEYflower — Backlog & Handoff
 
-_Last updated: 2026-12-21 (Agent Wallet F3 / F4 / F5 / F8 follow-ups, `kf wallet relay`; session close)_
+_Last updated: 2026-12-21 (site split plan + wiki milestones W0 to W9; session close)_
 
 ## ▶ NEXT SESSION PICKUP
 
-- **Site split: marketing / wiki / setup portal (2026-12-21, plan approved):** `SITE-WIKI-SPLIT.md` maps every marketing page block to KEEP (plain rewrite), WIKI, or PORTAL. Justin accepted all four recommendations: wiki = static `site/wiki/` built from repo markdown (zero-dep script), portal = `site/setup/` (pollinate + garden move there), Wallet + Gateway stay on marketing as short preview pages, order P1 skeletons + move (no deletes) → P2 plain rewrite → P3 move `test/site-browser.mjs` technical assertions to wiki/portal. **Next agent-doable: P1.**
-- **START HERE (session close 2026-12-21):** `main` @ `4f53e9e`, pushed, working tree clean. Branches pushed: `agent-wallet/indexer`, `agent-wallet/cosigner`, `agent-wallet/cosigner-fuzz`, `agent-wallet/paymaster`, `agent-wallet/relay-cli`. Shipped this session: landing `#payments` section, F5/F8 PQ-attestation indexer (`kf wallet audit`), F4 scoped decision co-signer, co-signer in the fuzz model (`COSIGNER_BOUND`, 3-seed mutant hunt), F3 paymaster allowlist (sponsored agent UserOps), `kf wallet relay`. Last full verification (Node 24): root 201, CNSA-only 191, wallet-agent 196, wallet-desk 156, gateway 140, T-REX 50, L1 49, module 267, pipeline 113, rehearsal 41, invariants 43, mutants 15/15; runtime 20,250 B. Live Fuji health: all ok except the two log-scan probes the public RPC throttles (degraded, expected).
+- **▶ START HERE NEXT SESSION (2026-12-21 close): Site split, milestone W0.** Plan = `SITE-WIKI-SPLIT.md` (every marketing block mapped to KEEP / WIKI / PORTAL, decisions recorded). Milestones W0 to W9 are in the section **"Wiki + setup portal milestones"** just below. Justin accepted all recommendations: wiki = static `site/wiki/` built from repo markdown by a zero-dep script, portal = `site/setup/`, Wallet + Gateway stay as short marketing preview pages, order = build + copy (no deletes) → plain rewrite → flip tests. `main` @ `6b099fa`, pushed, tree clean. Push token: `.session-tokens.env` (gitignored, see Push recipe). Always `nvm use 24`.
+- **Previous START HERE (Agent Wallet, session close 2026-12-21):** `main` @ `4f53e9e`, pushed, working tree clean. Branches pushed: `agent-wallet/indexer`, `agent-wallet/cosigner`, `agent-wallet/cosigner-fuzz`, `agent-wallet/paymaster`, `agent-wallet/relay-cli`. Shipped this session: landing `#payments` section, F5/F8 PQ-attestation indexer (`kf wallet audit`), F4 scoped decision co-signer, co-signer in the fuzz model (`COSIGNER_BOUND`, 3-seed mutant hunt), F3 paymaster allowlist (sponsored agent UserOps), `kf wallet relay`. Last full verification (Node 24): root 201, CNSA-only 191, wallet-agent 196, wallet-desk 156, gateway 140, T-REX 50, L1 49, module 267, pipeline 113, rehearsal 41, invariants 43, mutants 15/15; runtime 20,250 B. Live Fuji health: all ok except the two log-scan probes the public RPC throttles (degraded, expected).
   - **Next agent-doable:** remaining M3 follow-ups (shared `agent/mcp-stdio`, split-host outbox, per-bundle UserOp gas estimation). Watch for the possible pipeline flake noted below.
   - **Fuji redeploy: DEFERRED by plan (Justin, 2026-12-21).** The live pilot module (`0x9c27…1e66`) predates F4 + F3. A redeploy adds real-chain evidence, not much correctness confidence (every feature already runs end to end on the real EntryPoint v0.7 + OZ accounts locally, 15/15 mutants caught). Its value: (1) the public claim "ran on Fuji" would cover the co-signer and sponsored payments, with tx links; (2) the live health harness would watch the code we would ship, not the pre-F4 module; (3) the `co-signer` and `paymaster` runbook commands get one live run; (4) it is the base the public-bundler ERC-7562 trace must use. Cost: minutes + ~0.1 testnet AVAX from the throwaway keys, new pilot addresses, suspend the old session. **Plan: do it in ONE Fuji session together with the public-bundler trace once Justin has a Pimlico or Alchemy API key** (their Fuji sponsoring paymasters also test F3 against a real third-party sponsor, not `MockSponsorPaymaster`). Steps: redeploy (runbook 3-8) → `co-signer` → `paymaster --address <provider paymaster>` → agent UserOp via the public bundler with and without the sponsor → `verify` + `npm run health` against the new manifest → record txs here.
 
@@ -126,6 +126,112 @@ Offline visual policy: **flower animations are decorative and online-only (PixiJ
 - **Per-plot passphrases & isolated endpoint links (`session.mjs`, `garden.mjs`, `cli.mjs`):** Added `mode: "endpoint"` to `sealEdge`/`openEdge` (`kf2edge:` envelope holding only one plot's `ownPrekey` + `sharedRoot` + peer's public signed `peerBundle`), `resolvePassphrase`, `ownPassphrase` manifest flag, `kf garden plant --own-passphrase`, `KEYFLOWER_PLOT_PASSPHRASE_<PLOT>`, and `kf garden passwd <plot>`.
 - **Garden-backed `kf tunnel` & `kf mcp` endpoints (`garden.mjs`, `tunnel/mcp-bridge.mjs`, `cli.mjs`):** Added `deriveGardenTunnelRoot` (HKDF-SHA384 `"keyflower/garden-tunnel/v1"` + `edge:<id>`), `openGardenTunnelEndpoint`, and `--garden DIR --plot A --peer B` with automatic ML-DSA-87 peer pinning and `0600` sessions under `<garden>/sessions/`.
 - **Live deny-by-default MCP policy sync (`tunnel/mcp-policy.mjs`, `garden.mjs`, `cli.mjs`):** Added `loadLivePolicyFile`, `kf garden policy show|grant|revoke|sync`, and automatic live revocation on `kf garden retire`; verified by `test/l7-garden-tunnel.mjs` (`npm run test:l7`, 55 checks, wired into `test/run.mjs` §19).
+
+## 📚 Wiki + setup portal milestones (planned 2026-12-21)
+
+Source of truth for *what* moves where: `SITE-WIKI-SPLIT.md`. These milestones
+say *in what order*, and when each is done. Rules for every milestone: one
+branch per milestone (`wiki/w0`, `wiki/w1`, ...), no em dashes, no new runtime
+dependency, `npm run test:site` stays green, and **nothing is deleted from the
+marketing pages before W7** (copy, don't cut, so no content is ever lost).
+
+Phase map: **P1 = W0 to W6** (build wiki + portal, copy content in),
+**P2 = W7 to W8** (plain-language marketing rewrite), **P3 = W9** (tests +
+SEO flip). W1 to W5 are independent of each other once W0 lands.
+
+- [ ] **W0: Wiki engine + skeleton.** `scripts/build-wiki.mjs`, zero-dep: a
+  small markdown → HTML converter covering what the repo docs actually use
+  (headings with anchors, paragraphs, lists, tables, fenced code, inline code,
+  links, bold/italic), wrapped in a wiki page template that reuses
+  `site/brand.css` + `site/kf-page.css`, with a left nav built from a manifest
+  (`wiki/manifest.json`: slug, title, source file, section). Output to
+  `site/wiki/` (committed, so Netlify needs no build step, matching today's
+  `publish = "site"`). Add `npm run wiki:build` and a `wiki:check` that fails
+  if `site/wiki/` is stale versus its sources. Stub every page from the
+  SITE-WIKI-SPLIT wiki tree with a "coming soon" body so the nav is complete.
+  Add a "Docs" link to the marketing nav + footer. **Done when:** `/wiki/`
+  renders on a local serve with the full nav, every stub resolves, internal
+  `.md` links between repo docs are rewritten to wiki URLs, `wiki:check`
+  passes, `test:site` green.
+- [ ] **W1: Security + crypto pages from existing docs.** Wire real sources:
+  `Cryptography at a glance` ← CRYPTO-INVENTORY.md + landing spec bar;
+  `Wire format` ← WIRE-FORMAT.md; `Audit pack` ← CRYPTO.md +
+  tunnel/PRODUCTION-GATES.md; `Encrypted chat & the ratchet` ←
+  RATCHET-DESIGN.md; `Identity` ← ID-DESIGN.md. New merged page
+  `Security model & limits` = every "Honest boundaries" list from all nine
+  marketing pages, deduped, grouped (protocol / endpoints / metadata / relays /
+  identity / files / modules). `CNSA 2.0 & FIPS status` ← landing CNSA copy +
+  `scripts/fips-check.mjs` behaviour. **Done when:** those 7 pages are real,
+  every boundary bullet on the site appears on the merged page.
+- [ ] **W2: Concepts pages** (copied from marketing long-form):
+  `Why post-quantum` (landing security section), `The flower metaphor &
+  mechanics` (bouquet.html Mechanic 01 to N incl. formulas + the two lessons),
+  `Key roles` (bouquet role cards), `Architecture` (landing FIG. 01 + 14
+  signing domains), `Gardens & topologies` (garden concepts + agents card 06),
+  `Start here` (one-page overview). **Done when:** all six real, each links to
+  the matching feature and portal pages.
+- [ ] **W3: Feature pages** (the mechanism text behind each marketing card):
+  `Keys & files`, `Hardware binding` (TPM), `Living keys`, `Key health`
+  (view tag + cryptoperiod), `Pairing transports` (QR fountain / LAN / sound /
+  USB comparison from files 04 + pollinate "Which transport?"), `Agent tunnels`
+  (agents 01 to 05: sockets, 3-message handshake, `--room auto`, reliable
+  framing, `MAX_SKIP`, `kf2ckpt:`), `Tool policy reference` (policy.json
+  schema), `Relay` (relay/README.md, Docker, Fly.io, `--auth-token`).
+  **Done when:** every "How it works" card on agents/identity/files/bouquet
+  has its full technical text on a wiki page.
+- [ ] **W4: Reference pages.** `CLI reference` generated from `cli.mjs` help
+  output (script, so it never drifts; fold into `wiki:check`), `Library API`
+  (the 21 subpaths from llms.txt, one section each), `Glossary` (harvest all
+  110 `.term` `data-tip` texts from `site/*.html` by script, dedupe, sort,
+  anchor each term), `Benchmarks` (agents table + landing/files proof + how to
+  reproduce: `npm test`, `test:fuzz`, `bench:quick`), `Comparisons` (the GPG /
+  PGP / age / SSH / mTLS / HSM "what it replaces" lists), `For AI agents`
+  (llms.txt + SKILL.md), `Releases & changelog`. **Done when:** CLI page lists
+  every `kf` verb, glossary has every tooltip term.
+- [ ] **W5: Module pages (preview).** `Agent Wallet: how it works / status &
+  limits / roadmap` ← agent-wallet.html gates + safety table + honest limits +
+  M0 to M7 table, AGENT-WALLET-PLAN.md, AGENT-WALLET-THREAT-MODEL.md,
+  contracts/WALLET-FUJI-RUNBOOK.md (summary). `Agent Gateway: how it works /
+  status & limits` ← agent-gateway.html, ERC3643-AGENT.md,
+  contracts/AVALANCHE-L1-MLDSA87.md, contracts/FUJI-RUNBOOK.md (summary).
+  Keep the pages `noindex` like their marketing twins. **Done when:** all
+  technical text on both marketing pages exists in the wiki.
+- [ ] **W6: Setup portal `site/setup/`.** App-like shell (same brand CSS,
+  task-list nav, not the reading layout). Guides built from every quick-start
+  tab (Install, Plant your first key, Lock it to this computer, Encrypted chat,
+  Living keys, Connect two agents, Run your own relay, Multi-tenant garden,
+  Identity share/sign/prove/rotate/revoke, Agent Gateway setup, Check your
+  install). Move the tools: `pollinate.html` → `setup/pair.html`,
+  `garden.html` → `setup/garden.html`, keeping the old URLs working via
+  Netlify redirects (`site/_redirects` 301s; **106 references** to these two
+  pages exist outside `site/` in docs and scripts, plus test paths, so update
+  or redirect them all). New `Tool policy builder` (form that writes
+  `policy.json`, client-side only, no crypto in the browser). **Done when:**
+  every command block on the marketing site exists in the portal, both tools
+  work at the new paths, old URLs redirect, `test:site` updated for new paths
+  and green.
+- [ ] **W7: Plain-language rewrite: landing, agents, identity, files.**
+  Apply SITE-WIKI-SPLIT page maps: plain hero/cards/limits, acronym budget
+  (5 or fewer: AI, QR, MCP explained once), no commands, flags, file names,
+  file modes, module names or milestone codes; each card ends in "Learn how
+  it works →" (wiki) and/or "Set it up →" (portal). Tooltips cut to only the
+  survivors. Plain `<title>` + meta descriptions. **Done when:** a grep of the
+  four pages finds no `kf `, no `--`, no `.mjs`, no `0600`, no `ID1`/`L1`-style
+  codes; Justin eyeballs the copy (human gate).
+- [ ] **W8: Plain-language rewrite: mechanics, Agent Wallet, Agent Gateway.**
+  Mechanics keeps the bouquet + slider + six plain steps, long form removed;
+  Wallet/Gateway keep problem / rule / use cases / what it is not / 3-bullet
+  limits with one "preview" line. **Done when:** same grep as W7 passes on
+  these pages; Justin eyeballs.
+- [ ] **W9: Flip tests + SEO + machine docs.** Move the technical assertions
+  in `test/site-browser.mjs` (`kf pair`, `MAX_SKIP`, `ID1-ID5`, `revoked.json`,
+  `*.kfsig`, `--epoch`, `WIRE-FORMAT.md`, `test:fuzz`, `14 domains`, tooltip
+  minimums 10/6/10) to the matching wiki/portal pages; add marketing
+  plain-language checks (no commands, no flags, acronym count within budget,
+  no em dashes). Point `site/llms.txt` + `site/SKILL.md` + README at the wiki
+  and portal; add wiki/portal pages to the sitemap if one exists (else add
+  one). **Done when:** `test:site` green with the new checks, pushed, live
+  deploy eyeballed (human gate).
 
 ## 🔧 Docs & hardening pass (2026-12-05) — `improvements/` reconciled
 
