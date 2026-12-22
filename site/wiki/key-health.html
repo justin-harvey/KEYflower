@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="key-health" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="key-health" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -73,15 +73,15 @@
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
-        <li><a href="keys-and-files.html">Keys &amp; files</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="hardware-binding.html">Hardware binding</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-health.html" aria-current="page">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="keys-and-files.html">Keys &amp; files</a></li>
+        <li><a href="hardware-binding.html">Hardware binding</a></li>
+        <li><a href="living-keys.html">Living keys</a></li>
+        <li><a href="key-health.html" aria-current="page">Key health</a></li>
+        <li><a href="pairing-transports.html">Pairing transports</a></li>
         <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
-        <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a></li>
+        <li><a href="tool-policy.html">Tool policy reference</a></li>
+        <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
@@ -131,15 +131,15 @@
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
-        <li><a href="keys-and-files.html">Keys &amp; files</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="hardware-binding.html">Hardware binding</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-health.html" aria-current="page">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="keys-and-files.html">Keys &amp; files</a></li>
+        <li><a href="hardware-binding.html">Hardware binding</a></li>
+        <li><a href="living-keys.html">Living keys</a></li>
+        <li><a href="key-health.html" aria-current="page">Key health</a></li>
+        <li><a href="pairing-transports.html">Pairing transports</a></li>
         <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
-        <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a></li>
+        <li><a href="tool-policy.html">Tool policy reference</a></li>
+        <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
@@ -175,14 +175,85 @@
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
-</div>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#the-view-tag">The view tag</a></li>
+  <li><a href="#storage-key-health">Storage key health</a></li>
+  <li><a href="#where-you-can-see-it">Where you can see it</a></li>
+  <li><a href="#what-to-do-when-a-key-is-due">What to do when a key is due</a></li>
+  <li><a href="#where-next">Where next</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/key-health.md">
+<p>You should be able to tell whether a key is fresh or overdue without ever
+showing the key. KEYflower gives every flower two <strong>public</strong> signals that
+carry no key bits: a <strong>view tag</strong> that changes with each epoch, and a
+<strong>health</strong> number for its storage key. The flower drawings on the site are
+built from nothing else.</p>
+<h2 id="the-view-tag">The view tag<a class="anchor" href="#the-view-tag" aria-label="Link to this section">#</a></h2>
+<p>Each flower derives a 16-byte (32 hex character) tag for its current epoch:
+HKDF-SHA384 of the root key, with the epoch number as salt and its own label,
+<code>living/epoch/view</code>. Because it comes from a separate HKDF label, showing or
+sharing it reveals nothing about the root key, the storage keyring, or any
+session key.</p>
 <ul>
-  <li><a href="../bouquet.html">Mechanics page</a></li>
+<li>It changes every time the flower grows or ticks, so it shows that the key
+moved on, and which epoch you are looking at.</li>
+<li>It is <strong>not</strong> an identity. To check who a peer is, compare identity
+fingerprints (<a href="identity.html">Identity</a>).</li>
+<li>The tag picks the flower's species mix and shape when it is drawn
+(<a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a>). A living flower
+gives the same tag from <code>LivingFlower.view()</code>, byte for byte.</li>
 </ul>
+<h2 id="storage-key-health">Storage key health<a class="anchor" href="#storage-key-health" aria-label="Link to this section">#</a></h2>
+<p>Storage keys have a <strong>cryptoperiod</strong>: the planned lifetime of a key before you
+should rotate (the term comes from NIST SP 800-57). For KEYflower storage keys
+it is <strong>365 days</strong>. Health (<code>cryptoperiodStatus().health</code> in <code>storage.mjs</code>)
+is simply how much of that lifetime is left:</p>
+<p><code>health = max(0, 1 - age in days / 365)</code></p>
+<div class="wiki-table"><table>
+<thead><tr><th>State</th><th>Health</th><th>Roughly</th><th>The flower</th></tr></thead>
+<tbody>
+<tr><td>fresh</td><td>0.6 and up</td><td>days 0 to 146</td><td>upright, full colour</td></tr>
+<tr><td>aging</td><td>0.25 to 0.6</td><td>days 146 to 274</td><td>starting to droop</td></tr>
+<tr><td>wilting</td><td>below 0.25</td><td>days 274 to 365</td><td>drooping, faded</td></tr>
+<tr><td>expired</td><td>0</td><td>day 365 on</td><td>dry; time to rotate</td></tr>
+</tbody>
+</table></div>
+<p>Health is a reminder, not a lock. An expired key still seals and opens files;
+KEYflower just tells you it is overdue (<code>kf view</code> adds &quot;EXPIRED: kf storage
+rotate&quot;).</p>
+<h2 id="where-you-can-see-it">Where you can see it<a class="anchor" href="#where-you-can-see-it" aria-label="Link to this section">#</a></h2>
+<div class="wiki-table"><table>
+<thead><tr><th>Where</th><th>Shows</th></tr></thead>
+<tbody>
+<tr><td><code>kf view</code> (<code>--json</code> for scripts)</td><td>Epoch, view tag, species, health, days used of 365</td></tr>
+<tr><td><code>kf info</code></td><td>The same view and storage line next to identity and binding</td></tr>
+<tr><td><code>kf live</code>, <code>:status</code> and tick events</td><td>Live epoch, view tag and storage health</td></tr>
+<tr><td><code>kf garden status</code>, <code>kf garden view --json</code></td><td>Every plot's view tag and health, plus alerts for keys that are due</td></tr>
+<tr><td><a href="../bouquet.html">Mechanics page</a></td><td>A storage-key age slider that wilts and revives the bouquet</td></tr>
+<tr><td><a href="../garden.html">Garden view</a></td><td>Health bars for every plot, fully offline</td></tr>
+</tbody>
+</table></div>
+<p>The <code>kf</code> commands unlock the flower to read its state; what they print is
+public. The two site pages need no passphrase at all: they render from the
+public tag and health alone, with no key material.</p>
+<h2 id="what-to-do-when-a-key-is-due">What to do when a key is due<a class="anchor" href="#what-to-do-when-a-key-is-due" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="code-1"><button class="copy" type="button" data-copy-target="code-1">Copy</button><pre><code class="language-bash">kf storage rotate               # new current key; the old one is kept as retired
+kf reseal *.kf                  # move your files onto the new key
+kf storage prune --force        # then drop the retired key</code></pre></div>
+<p>Rotating brings health back to 100% without touching the living epoch or the
+flower's identity. Pruning is the only step that can lose data, which is why it
+needs <code>--force</code> and should come after resealing. In a garden,
+<code>kf garden rotate NAME</code> rotates one plot's storage key. Details are on
+<a href="keys-and-files.html">Keys &amp; files</a>.</p>
+<h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>The keys being measured:</strong> <a href="keys-and-files.html">Keys &amp; files</a>.</li>
+<li><strong>Epochs that advance on their own:</strong> <a href="living-keys.html">Living keys</a>.</li>
+<li><strong>Try it:</strong> drag the age slider on the <a href="../bouquet.html">mechanics page</a>,
+or plant plots on the <a href="../garden.html">garden view</a>.</li>
+</ul>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/key-health.md" rel="noopener"><code>wiki/pages/key-health.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="living-keys.html"><span>Previous</span>Living keys</a>

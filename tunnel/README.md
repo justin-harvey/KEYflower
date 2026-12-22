@@ -1,4 +1,4 @@
-# KEYflower Tunnel — post-quantum agentic communication tunneling
+# KEYflower Tunnel: post-quantum agentic communication tunneling
 
 **What this is:** a thin, zero-dependency Node 24+ layer that wraps
 agent-to-agent and agent-to-tool (MCP) traffic inside KEYflower's existing
@@ -16,7 +16,7 @@ enforced post-verification and pre-execution).
 - `reliable-frame.mjs` (**M3**): reliable `msg`/`ack`/`rekey` framing envelope above the ratchet; caches outbound encrypted wire frames until ACKed (persisted in `kf2ckpt:`, never plaintext on disk) for ciphertext-only reconnect replay without key reuse, suppresses duplicates by `(epoch, header.pub, header.n)` with GCM tag verification, and performs ML-DSA-87 authenticated 3-way `rekey` (`request` -> `offer` -> `confirm`) pinned to `expectPeerFingerprint` with monotonic epochs and hybrid-downgrade protection (`npm run test:reliable`).
 - `mcp-bridge.mjs` (**M2** + **M3** + **L7**): concurrent bidirectional `stdio` MCP bridge (raw M2 + reconnectable M3 `startReliableHostBridge`/`startReliableResponderBridge` with `attachTransport` and `triggerRekey`), stream backpressure, pre-`JSON.parse` byte bounds, strict `stderr` isolation, live policy reload, and standardized `verifyPrekeyBundle`/`identityFingerprint` pinning (`npm run test:mcp`).
 - `net-transport.mjs` (**M4**): zero-dependency Unix domain socket (`0600`) and TCP (`node:net`) transport adapter with optional outer TLS/mTLS hook (`node:tls`, separate from E2E ML-DSA-87 pinning), bounded `line` or 4-byte uint32BE `length` framing, idle timeouts, immediate disconnect on invalid/forged frames + per-peer sliding-window rate limiting to mitigate pre-AEAD `MAX_SKIP` probing, and automatic reconnect backoff; wired into `cli.mjs` as `kf tunnel listen|connect`, `kf mcp serve|connect`, and `kf pollen --prekey` (`npm run test:net`).
-- `ws-frame.mjs` (**v0.3.0**): zero-dependency RFC 6455 WebSocket frame codec with pure-JS RFC 3174 SHA-1 Upgrade framing digest (`computeWsAccept` — zero `node:crypto` imports, FIPS-safe), pre-buffer `maxFrameBytes`, mask enforcement, and control-frame validation.
+- `ws-frame.mjs` (**v0.3.0**): zero-dependency RFC 6455 WebSocket frame codec with pure-JS RFC 3174 SHA-1 Upgrade framing digest (`computeWsAccept`, zero `node:crypto` imports, FIPS-safe), pre-buffer `maxFrameBytes`, mask enforcement, and control-frame validation.
 - `relay-server.mjs` (**v0.3.0**): stateless, zero-dependency blind WebSocket rendezvous relay server (`kf relay serve`, `keyflower-relay/v1`) over `/room/<id>` + `/healthz` with 2-peer room cap (`409`), per-IP cap, frame rate limit, bounded pending queue for startup races, optional TLS, and optional Bearer token gating (`npm run test:online`; Docker/Fly.io deployment in `../relay/`).
 - `relay-transport.mjs` (**v0.3.0**): outbound `ws://`/`wss://` relay transport client (`--relay` + `--room <id|auto>`), exponential reconnect, bridge binding (`bindBridgeToRelay`), and online PQ-AKE runner (`runOnlineHandshakeOverRelay` driving `../handshake.mjs` for `kf pair`).
 - `mcp-policy.mjs` (**M5** + **L7**): fail-closed, deny-by-default MCP authorization policy keyed off verified ML-DSA-87 `identityFingerprint` (authentication != authorization), with `loadLivePolicyFile()` for live L7 garden retirement eviction. Enforces method, `tools/call`, `resources/read|subscribe|unsubscribe` (with URI path-traversal blocking), `prompts/get`, and batch-smuggling guards post-verification and pre-execution, returning encrypted JSON-RPC `-32003` (`KF_POLICY_DENIED`) replies without invoking the MCP server child (`--policy <file.json>`, requires `--expect`).
@@ -50,7 +50,7 @@ All cryptographic primitives stay isolated in `../src/suite.mjs` (enforced by `t
 
 **KEYflower's niche:** lightweight, zero-dependency, application-layer,
 Node-to-Node tunneling where two parties want an ML-KEM-1024 double ratchet with
-ML-DSA-87 identity **without** standing up a full PKI or TLS server — ideal for
+ML-DSA-87 identity **without** standing up a full PKI or TLS server, ideal for
 local agent meshes, MCP tool bridges, and NAT-traversing online agents via a
 stateless blind WebSocket relay.
 
@@ -68,7 +68,7 @@ and outbound WebSocket (`ws://`/`wss://`) via a stateless blind rendezvous relay
 - UDP hole-punching (ICE/STUN/TURN) or QUIC (NAT traversal uses outbound
   WebSocket connections through a blind zero-trust relay instead).
 - Being a compliance boundary (see honesty notes below).
-- The browser transports in `site/lib/` (QR / WebRTC / audio) — these do **no** PQ
+- The browser transports in `site/lib/` (QR / WebRTC / audio): these do **no** PQ
   crypto and only move ~23 KB pollen grains; all ML-KEM / ML-DSA stays in Node 24.
 
 ## Honesty (carried from the rest of KEYflower)

@@ -1,11 +1,12 @@
 # 🌼 KEYflower — Backlog & Handoff
 
-_Last updated: 2026-12-21 (wiki W0 shipped: engine + skeleton)_
+_Last updated: 2026-12-21 (wiki W3 shipped on branch wiki/w3: feature pages)_
 
 ## ▶ NEXT SESSION PICKUP
 
 - **W1 + W2 DEPLOYED (2026-12-21, Justin OK):** `main` fast-forwarded to `wiki/w2` @ `d4a5b8e` and pushed (Netlify). Verified live: `/wiki/`, `/wiki/flower-mechanics.html`, `/wiki/architecture.html`, `/wiki/security-model.html`, `/wiki/audit-pack.html` all 200 + live; `bouquet.html` formula fix live. Cut `wiki/w3` from `main`.
-- **▶ START HERE NEXT SESSION: wiki milestone W3** (Feature pages). `main` @ `4a8fc7c` holds W0 + W1 + W2, deployed and verified live 2026-12-21; tree clean. Steps: `nvm use 24`, `git fetch` (Push recipe; the local `origin/main` ref goes stale after a URL push, so fetch before trusting "ahead N"), `git checkout -b wiki/w3`. Gates at W2 close (Node 24): `test:wiki` 94/94, `wiki:check` ok, `test:site` 111/111, root `npm test` 203/203. W2 pages already link every W3 page by slug, so they light up as each flips live. W3 to W5 stay independent.
+- **▶ START HERE NEXT SESSION: merge `wiki/w3` (needs Justin's OK), then wiki milestone W4** (Reference pages: CLI reference generated from `cli.mjs` help, Library API, Glossary harvested from `.term` tooltips, Benchmarks, Comparisons, For AI agents, Releases; done-when in the milestone list). W3 shipped 2026-12-21 on branch `wiki/w3` (pushed, not merged; see "W3 landed" under the milestone list). Merging = fast-forward `main` to `wiki/w3` + push (= Netlify deploy), then verify `/wiki/keys-and-files.html`, `/wiki/tool-policy.html`, `/wiki/pairing-transports.html` live. Then `git checkout -b wiki/w4` from `main`. Open design question from W3: pollen is a pure function of the two grains (see W3 finding 1).
+- **Previous START HERE: wiki milestone W3** (Feature pages, done). `main` @ `4a8fc7c` holds W0 + W1 + W2, deployed and verified live 2026-12-21; tree clean. Steps: `nvm use 24`, `git fetch` (Push recipe; the local `origin/main` ref goes stale after a URL push, so fetch before trusting "ahead N"), `git checkout -b wiki/w3`. Gates at W2 close (Node 24): `test:wiki` 94/94, `wiki:check` ok, `test:site` 111/111, root `npm test` 203/203. W2 pages already link every W3 page by slug, so they light up as each flips live. W3 to W5 stay independent.
   - **W3 kickoff map (8 pages; manifest `milestone: "W3"`):**
     - From repo docs (set `status: "live"`, keep the source): `pairing-transports` ← `site/lib/TRANSPORTS.md` (+ files.html card 04 and the pollinate "Which transport?" table, likely as a hand-written intro page + the doc as a second source, like `cryptography`), `agent-tunnels` ← `tunnel/README.md` (+ agents.html cards 01 to 05), `relay` ← `relay/README.md` (Docker, Fly.io, `--auth-token`). Strip em dashes in those source docs as they go live (`test:wiki` fails on any in `site/wiki/`; counted at W2 close: TRANSPORTS.md 17, tunnel/README.md 4, relay/README.md 0).
     - Hand-written in `wiki/pages/` (no source doc yet): `keys-and-files` (files.html cards 01/03: PBKDF2-HMAC-SHA384 + AES-256-GCM wrap, storage keyring, `--epoch`, NDJSON REPL + file-drop), `hardware-binding` (files.html card 02 + `src/hwkey.mjs`: TPM 2.0 sealing, tpm2-tools, `--recovery`, `kf bind/unbind`), `living-keys` (`living.mjs`, `kf live`, ticks, RAM-only root, `migration.mjs` timed migrants), `key-health` (bouquet L5 block: 16-byte view tag, `cryptoperiodStatus().health`, 365-day cryptoperiod, `kf storage rotate` + `kf reseal` + `prune`), `tool-policy` (agents.html `policy.json` example + `tunnel/mcp-policy.mjs` schema, deny-by-default, keyed to peer fingerprint, `kf garden policy`).
@@ -253,7 +254,7 @@ SEO flip). W1 to W5 are independent of each other once W0 lands.
     pollen-is-secret wording, four roles, domain count derived from
     ID-DESIGN.md = 14, four planes, four topologies, Start here keeps the wiki
     map + limits): 94 checks.
-- [ ] **W3: Feature pages** (the mechanism text behind each marketing card):
+- [x] **W3: Feature pages** ✅ SHIPPED 2026-12-21 on branch `wiki/w3` (see "W3 landed" below; pushed, NOT merged to `main`). (the mechanism text behind each marketing card):
   `Keys & files`, `Hardware binding` (TPM), `Living keys`, `Key health`
   (view tag + cryptoperiod), `Pairing transports` (QR fountain / LAN / sound /
   USB comparison from files 04 + pollinate "Which transport?"), `Agent tunnels`
@@ -262,6 +263,50 @@ SEO flip). W1 to W5 are independent of each other once W0 lands.
   schema), `Relay` (relay/README.md, Docker, Fly.io, `--auth-token`).
   **Done when:** every "How it works" card on agents/identity/files/bouquet
   has its full technical text on a wiki page.
+  - **W3 landed (2026-12-21):** all 8 Features pages live. Hand-written in
+    `wiki/pages/`: `keys-and-files`, `hardware-binding`, `living-keys`,
+    `key-health`, `tool-policy`. Doc-backed, as intro + repo doc + a
+    `<slug>-next.md` tail (so each page still ends with "Where next"):
+    `pairing-transports` (+ `site/lib/TRANSPORTS.md`), `agent-tunnels`
+    (+ `tunnel/README.md`), `relay` (+ `relay/README.md`). The done-when check
+    also needed CLI intros on two W1 pages: `encrypted-chat` (`kf chat ...`
+    table, + RATCHET-DESIGN.md) and `identity` (ID1 to ID5 command table,
+    + ID-DESIGN.md). Em dashes stripped from TRANSPORTS.md (17) + tunnel/README.md (4).
+    `test:wiki` section 8 (25 checks, gate now 119): every W3 page ends with
+    "Where next" linking feature + hands-on pages; **done-when**: every `<code>`
+    term in every card on agents/identity/files + bouquet role cards, mechanics
+    and L5 block (134 terms; `a|b` commands expanded, formulas skipped since
+    section 7 pins them) appears on a live wiki page; both policy examples run
+    through `createMcpPolicy`; page numbers vs code (PBKDF2 600,000, 365-day
+    cryptoperiod + wilting thresholds, MAX_SKIP 1,024, kf live defaults);
+    pollen-secrecy wording. Gates (Node 24): test:wiki 119/119, wiki:check ok,
+    test:site 111/111, root npm test 203/203, and `KEYFLOWER_HW=tpm2 npm run
+    test:hw` 14/14 on this machine's real TPM 2.0 (ecc384:aes256cfb / sha384).
+  - **W3 findings fixed (verify-against-code, like W2):**
+    1. **Pollen secrecy over transports (security wording).** `site/lib/TRANSPORTS.md`
+       said a transport "never has to be trusted, it only has to move bytes",
+       and `pollinate.html` said the transports "change nothing about
+       security". Wrong: `deriveSharedRoot` uses only the two pollen bodies, so
+       anyone who records both grains (films the QR, records the sound) derives
+       the shared root and the shared storage key (`adoptSharedStorageKey`).
+       Chat / tunnel / migration sessions stay safe (fresh ML-KEM-1024 on top).
+       Rewrote TRANSPORTS.md "The one idea", one sentence on pollinate.html and
+       files.html card 04 ("There is no key exchange on the wire to record" was
+       misleading). Still open: is a passive grain recorder worth a protocol
+       fix (e.g. fold an ML-KEM step into pollinate so the root is not a pure
+       function of the grains)? Design question for Justin, not done.
+    2. **agents.html policy example refused every real MCP client**: its
+       `methods` lacked `initialize` / `notifications/initialized` / `ping`, so
+       the session failed before `tools/list`. Added them (section 8 runs it).
+    3. bouquet.html message-key label said `keyflower/v2/msg/…`; code is
+       `keyflower/v2/msgkey` (`messageKey` in keyflower.mjs). Fixed.
+    4. **Engine bug:** `build-wiki.mjs` decided whether a multi-source file had an
+       H1 with `/^#\s/m`, so a `# comment` in a bash block demoted a whole intro
+       to H3. New exported `hasH1()` ignores fenced code; W1 pages unchanged.
+  - **W7 copy note:** files.html card 01 says `--epoch` files "become
+    unreadable after the next rotation"; precisely it is after the next
+    `kf grow` (storage-key rotation does not touch them). The wiki page says it
+    right; fix the card in the W7 rewrite.
 - [ ] **W4: Reference pages.** `CLI reference` generated from `cli.mjs` help
   output (script, so it never drifts; fold into `wiki:check`), `Library API`
   (the 21 subpaths from llms.txt, one section each), `Glossary` (harvest all

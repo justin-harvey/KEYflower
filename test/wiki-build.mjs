@@ -15,7 +15,7 @@ import { join, dirname, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderMarkdown, renderInline, slugify } from "../scripts/wiki-md.mjs";
 import {
-  loadManifest, validateManifest, pagesOf, buildLinkMap, makeResolver, buildWiki, diffWiki,
+  loadManifest, validateManifest, pagesOf, buildLinkMap, makeResolver, buildWiki, diffWiki, hasH1,
 } from "../scripts/build-wiki.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -319,6 +319,114 @@ console.log("\n7. W2: concepts pages");
   check("gardens page covers ring, star, mesh and none", ["ring", "star", "mesh", "none"].every((t) => files.get("gardens.html").includes(`<code>${t}</code>`)));
   const home = files.get("index.html");
   check("start here keeps the wiki map and the honest limits", home.includes('id="wiki-map"') && home.includes("Not yet independently audited"));
+}
+
+// ---------------------------------------------------------------------------
+console.log("\n8. W3: feature pages");
+{
+  const manifest = loadManifest();
+  const pages = pagesOf(manifest);
+  const { files } = buildWiki();
+  const w3 = ["keys-and-files", "hardware-binding", "living-keys", "key-health", "pairing-transports", "agent-tunnels", "tool-policy", "relay"];
+  // A multi-source intro with no H1 keeps its H2s, even when its bash blocks
+  // hold "# comment" lines (they once demoted the whole intro to H3).
+  check("hasH1 ignores # comments inside fenced code", hasH1("# T\n") && !hasH1("## A\n\n```bash\n# not a heading\n```\n"));
+  for (const [slug, first] of [["pairing-transports", "pollen-is-a-secret"], ["agent-tunnels", "wrap-an-mcp-server"]]) {
+    check(`${slug} intro sections stay H2 above the shifted repo doc`, (files.get(`${slug}.html`) || "").includes(`<h2 id="${first}">`));
+  }
+  check("all eight W3 pages are live", w3.every((s) => pages.find((p) => p.slug === s)?.status === "live"),
+    w3.filter((s) => pages.find((p) => p.slug === s)?.status !== "live").join(", "));
+  const features = new Set(manifest.sections.find((s) => s.title === "Features").pages.map((p) => `${p.slug}.html`));
+  const body = (h) => h.slice(h.indexOf("<main"), h.indexOf('<nav class="wiki-pager"') > 0 ? h.indexOf('<nav class="wiki-pager"') : undefined);
+  for (const slug of w3) {
+    const b = body(files.get(`${slug}.html`) || "");
+    const hrefs = [...b.matchAll(/href="([^"]+)"/g)].map((m) => m[1].split("#")[0]);
+    const feat = new Set(hrefs.filter((h) => features.has(h) && h !== `${slug}.html`));
+    const tool = new Set(hrefs.filter((h) => /^\.\.\/(setup\/[\w-]+|bouquet|garden|pollinate|agents|files|identity)\.html$/.test(h)));
+    const h2s = [...b.matchAll(/<h2 id="([^"]+)"/g)].map((m) => m[1]);
+    check(`${slug} ends with "Where next", linking feature pages (${feat.size}) and a hands-on page (${tool.size})`,
+      h2s.at(-1) === "where-next" && feat.size >= 1 && tool.size >= 1, `last h2: ${h2s.at(-1)}`);
+  }
+
+  // Done-when for W3: every "How it works" card on agents / identity / files,
+  // and every role card, mechanic and the L5 block on bouquet, has its
+  // mechanism on a live wiki page: each <code> term in the card (commands
+  // split on "a|b" into "kf x a", "kf x b"; formulas, already pinned in
+  // section 7, skipped) appears in the text of some live page.
+  const ent = (t) => t.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+  const plainText = (h) => ent(h.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ");
+  const live = new Set(pages.filter((p) => p.status === "live").map((p) => `${p.slug}.html`));
+  const corpus = [...files].filter(([f]) => live.has(f)).map(([, h]) => plainText(h)).join("\n");
+  const cardsOf = (f, html) => {
+    if (f !== "bouquet.html") return html.slice(html.indexOf('<div class="cards">')).split('<div class="card"').slice(1).map((c) => c.split("</section>")[0]);
+    const out = [...html.matchAll(/<div class="arch-card"[\s\S]*?<\/div>/g)].map((m) => m[0]);
+    const learn = html.slice(html.indexOf('<div class="learn">'));
+    out.push(...[...learn.matchAll(/<section>[\s\S]*?<\/section>/g)].map((m) => m[0]));
+    const l5 = html.indexOf("Visual model (L5)");
+    out.push(html.slice(l5, html.indexOf('<div class="lineage"', l5)));
+    return out;
+  };
+  for (const [f, minCards] of [["agents.html", 6], ["identity.html", 6], ["files.html", 6], ["bouquet.html", 11]]) {
+    const cards = cardsOf(f, readFileSync(join(ROOT, "site", f), "utf8"));
+    const missing = new Set();
+    let terms = 0;
+    for (const c of cards) {
+      for (const [, code] of c.matchAll(/<code>([\s\S]*?)<\/code>/g)) {
+        const t = plainText(code).trim().replace(/^"(.*)"$/, "$1");
+        const alt = t.match(/^(.*?)(\S+\|\S+)$/);
+        for (const term of alt ? alt[2].split("|").map((p) => alt[1] + p) : [t]) {
+          if (/ = /.test(term)) continue;
+          terms++;
+          if (!corpus.includes(term)) missing.add(term);
+        }
+      }
+    }
+    check(`${f}: every card's mechanism is on the wiki (${cards.length} cards, ${terms} terms)`,
+      cards.length >= minCards && terms >= 20 && missing.size === 0, [...missing].join("; "));
+  }
+
+  // The policy examples must actually let an MCP client start: the agents page
+  // example once omitted initialize, so a real client was refused.
+  const { createMcpPolicy, POLICY_DENIED_CODE } = await import("../tunnel/mcp-policy.mjs");
+  const FP = "0123456789abcdef0123456789abcdef";
+  const tp = readFileSync(join(ROOT, "wiki/pages/tool-policy.md"), "utf8");
+  const wikiDoc = JSON.parse(tp.match(/```json\n([\s\S]*?)```/)[1].replace("<alice fingerprint>", FP));
+  const agents = readFileSync(join(ROOT, "site/agents.html"), "utf8");
+  const siteDoc = JSON.parse(ent(agents.match(/(\{ "v": 1, "default": "deny",[\s\S]*?\} \} \})<\/pre>/)[1]).replace("<alice fingerprint>", FP));
+  for (const [name, doc] of [["tool-policy page", wikiDoc], ["agents page", siteDoc]]) {
+    const pol = createMcpPolicy(doc);
+    const ok = ["initialize", "notifications/initialized", "tools/list"].every((method) => pol.authorize(FP, { jsonrpc: "2.0", id: 1, method }).allowed)
+      && pol.authorize(FP, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "search_web" } }).allowed
+      && !pol.authorize(FP, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "delete_all" } }).allowed
+      && !pol.authorize("f".repeat(32), { jsonrpc: "2.0", id: 4, method: "initialize" }).allowed;
+    check(`${name} policy example lets a client start, calls search_*, refuses the rest`, ok);
+  }
+  check("tool-policy page denial code matches mcp-policy.mjs", tp.includes(`\`${POLICY_DENIED_CODE}\``) && tp.includes("KF_POLICY_DENIED"));
+
+  // Numbers on the pages match the code they describe.
+  const src = (f) => readFileSync(join(ROOT, f), "utf8");
+  const plainPage = (slug) => plainText(files.get(`${slug}.html`));
+  const iters = Number(src("src/suite.mjs").match(/PBKDF2_ITERATIONS = ([\d_]+)/)[1].replace(/_/g, ""));
+  check(`keys & files states the PBKDF2 work factor (${iters.toLocaleString("en-US")})`, plainPage("keys-and-files").includes(`${iters.toLocaleString("en-US")} iterations`));
+  const period = Number(src("storage.mjs").match(/DEFAULT_CRYPTOPERIOD_DAYS = (\d+)/)[1]);
+  const kh = plainPage("key-health");
+  check(`key health states the ${period}-day cryptoperiod and the wilting thresholds in phenotype.mjs`,
+    kh.includes(`**${period} days**`.replace(/\*/g, "")) && /health < 0\.6\) state = "aging"/.test(src("site/flowers/lib/phenotype.mjs"))
+    && /health < 0\.25\) state = "wilting"/.test(src("site/flowers/lib/phenotype.mjs")) && kh.includes("0.25 to 0.6") && kh.includes("0.6 and up"));
+  const skip = Number(src("ratchet.mjs").match(/const MAX_SKIP = (\d+)/)[1]);
+  check(`agent tunnels states MAX_SKIP (${skip})`, plainPage("agent-tunnels").includes(`(${skip.toLocaleString("en-US")})`));
+  const cli = src("cli.mjs");
+  check("living keys states the kf live defaults (10 s ticks, 60 s migrations, 3 resends)",
+    cli.includes('parseOptionalInt(opts.interval, "--interval", 10_000') && cli.includes("let migrateMs = 60_000, pollMs = 1_000, resendAfter = 3")
+    && /10 seconds by default/.test(plainPage("living-keys")) && /60 seconds by default/.test(plainPage("living-keys")));
+
+  // Pollen is a secret, so the transports must not be described as untrusted
+  // pipes: anyone who records both grains can derive the shared root.
+  check("TRANSPORTS.md no longer says a transport only has to move bytes", !/only has to move bytes/.test(src("site/lib/TRANSPORTS.md")));
+  check("pairing page and marketing copy say both grains together are secret",
+    /records \*\*both\*\* grains/.test(src("site/lib/TRANSPORTS.md")) && plainPage("pairing-transports").includes("Whoever holds both grains can derive the shared root")
+    && src("site/files.html").includes("Both grains") && src("site/pollinate.html").includes("records <b>both</b> grains"));
 }
 
 console.log(`\nwiki-build: ${pass} passed, ${fail} failed`);

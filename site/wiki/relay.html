@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="relay" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="relay" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -73,15 +73,15 @@
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
-        <li><a href="keys-and-files.html">Keys &amp; files</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="hardware-binding.html">Hardware binding</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="keys-and-files.html">Keys &amp; files</a></li>
+        <li><a href="hardware-binding.html">Hardware binding</a></li>
+        <li><a href="living-keys.html">Living keys</a></li>
+        <li><a href="key-health.html">Key health</a></li>
+        <li><a href="pairing-transports.html">Pairing transports</a></li>
         <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
-        <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="relay.html" aria-current="page">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a></li>
+        <li><a href="tool-policy.html">Tool policy reference</a></li>
+        <li><a href="relay.html" aria-current="page">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
@@ -131,15 +131,15 @@
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
-        <li><a href="keys-and-files.html">Keys &amp; files</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="hardware-binding.html">Hardware binding</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="keys-and-files.html">Keys &amp; files</a></li>
+        <li><a href="hardware-binding.html">Hardware binding</a></li>
+        <li><a href="living-keys.html">Living keys</a></li>
+        <li><a href="key-health.html">Key health</a></li>
+        <li><a href="pairing-transports.html">Pairing transports</a></li>
         <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
-        <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="relay.html" aria-current="page">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a></li>
+        <li><a href="tool-policy.html">Tool policy reference</a></li>
+        <li><a href="relay.html" aria-current="page">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
@@ -175,18 +175,94 @@
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#what-the-relay-can-and-cannot-see">What the relay can and cannot see</a></li>
+  <li><a href="#how-agents-use-it">How agents use it</a></li>
+  <li><a href="#keyflower-zero-trust-rendezvous-relay">KEYflower Zero-Trust Rendezvous Relay</a></li>
+  <li><a href="#where-next">Where next</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/relay.md">
+<p>Two agents behind home routers or company firewalls usually cannot reach each
+other directly. The <strong>relay</strong> solves that without becoming something you have
+to trust: both agents dial out to it, it pairs them up by room, and it forwards
+their already-encrypted frames. It holds no keys and cannot read anything.</p>
+<h2 id="what-the-relay-can-and-cannot-see">What the relay can and cannot see<a class="anchor" href="#what-the-relay-can-and-cannot-see" aria-label="Link to this section">#</a></h2>
+<div class="wiki-table"><table>
+<thead><tr><th>The relay sees</th><th>The relay never sees</th></tr></thead>
+<tbody>
+<tr><td>Room IDs (opaque with <code>--room auto</code>)</td><td>Any key, pollen or session state</td></tr>
+<tr><td>Peer IP addresses</td><td>Plaintext: every frame is end-to-end encrypted</td></tr>
+<tr><td>Frame timing and sizes (use <code>--pad-bucket</code> to blur sizes)</td><td>Which tools are called; the policy runs at the endpoints</td></tr>
+</tbody>
+</table></div>
+<p>It writes nothing to disk. By default a room holds two peers (<code>--max-peers</code>),
+so a third connection is refused. Self-host it, and set <code>--auth-token</code> (or
+<code>KEYFLOWER_RELAY_TOKEN</code>) on the relay and both agents, to control who may use
+it.</p>
+<h2 id="how-agents-use-it">How agents use it<a class="anchor" href="#how-agents-use-it" aria-label="Link to this section">#</a></h2>
+<ol>
+<li>Pair once with <code>kf pair --relay ... --room auto</code>: an authenticated
+ML-KEM-1024 handshake through the relay (no pollen is ever sent).</li>
+<li>Run <code>kf mcp</code> or <code>kf tunnel</code> with the same <code>--relay</code> and <code>--room auto</code>
+flags, using the session file the pairing saved.</li>
+</ol>
+<p><code>--room auto</code> derives the room name (<code>kf-</code> and 32 hex characters) from the
+sorted pair of pinned fingerprints, plus an optional <code>--topic</code>, so the URL
+never names either agent and two agents always meet in the same room. See
+<a href="agent-tunnels.html">Agent tunnels</a> for the handshake and the tunnel itself.</p>
+<p>The rest of this page is the relay's own README: running it locally, with
+Docker, and on Fly.io.</p>
 </div>
-<h2 id="source-material">Source material<a class="anchor" href="#source-material" aria-label="Link to this section">#</a></h2>
+<div class="wiki-source" data-source="relay/README.md">
+<h2 id="keyflower-zero-trust-rendezvous-relay">KEYflower Zero-Trust Rendezvous Relay<a class="anchor" href="#keyflower-zero-trust-rendezvous-relay" aria-label="Link to this section">#</a></h2>
+<p>A stateless, zero-dependency WebSocket (<code>ws://</code> / <code>wss://</code>) blind ciphertext forwarder for online KEYflower agents behind NAT or firewalls.</p>
+<h3 id="security-model">Security Model<a class="anchor" href="#security-model" aria-label="Link to this section">#</a></h3>
 <ul>
-  <li><a href="https://github.com/justin-harvey/KEYflower/blob/main/relay/README.md" rel="noopener"><code>relay/README.md</code></a> on GitHub</li>
+<li><strong>Zero secrets on the relay:</strong> The relay holds no keys, writes nothing to disk, and never inspects frame contents.</li>
+<li><strong>No secret pollen over the wire:</strong> Online agents pair with <code>kf pair</code> (3-message ML-DSA-87 authenticated ephemeral ML-KEM-1024 handshake with fail-closed identity pinning and local CRL checks), then run <code>kf tunnel</code> or <code>kf mcp</code> over the same relay using the resulting double-ratchet session.</li>
+<li><strong>Abuse controls:</strong> 2-peer room cap, max rooms (<code>--max-rooms</code>), per-IP connection cap (<code>--max-conns-per-ip</code>), pre-buffer frame ceiling (<code>--max-frame</code>), per-connection frame rate limit, bounded pending buffer for startup races, and optional <code>Authorization: Bearer &lt;token&gt;</code> gating via <code>--auth-token</code> or <code>KEYFLOWER_RELAY_TOKEN</code>.</li>
 </ul>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<h3 id="run-locally-node-24">Run Locally (Node 24+)<a class="anchor" href="#run-locally-node-24" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-1"><button class="copy" type="button" data-copy-target="code-1">Copy</button><pre><code class="language-bash">kf relay serve --listen 127.0.0.1:8080
+# Optional TLS, auth token, and NDJSON telemetry:
+kf relay serve --listen 0.0.0.0:8443 --tls --tls-cert cert.pem --tls-key key.pem \
+  --auth-token &quot;$KEYFLOWER_RELAY_TOKEN&quot; --max-rooms 512 --idle-ms 300000 --json
+# Health check:
+curl http://127.0.0.1:8080/healthz</code></pre></div>
+<h3 id="connect-online-agents---relay----room-auto">Connect Online Agents (<code>--relay</code> + <code>--room auto</code>)<a class="anchor" href="#connect-online-agents---relay----room-auto" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-2"><button class="copy" type="button" data-copy-target="code-2">Copy</button><pre><code class="language-bash"># 1. Pair online via ML-KEM-1024 + ML-DSA-87 (never sends secret 0600 pollen):
+kf pair --relay wss://your-app.fly.dev --room auto --role responder --expect @alice -f bob.flower -s ab.session
+kf pair --relay wss://your-app.fly.dev --room auto --role initiator --expect @bob   -f alice.flower -s ab.session
+
+# 2. Run an encrypted, policy-gated MCP tunnel over the same blind relay:
+kf mcp serve   --relay wss://your-app.fly.dev --room auto --expect @alice --policy policy.json --pad-bucket 4096 -f bob.flower -s ab.session -- node server.mjs
+kf mcp connect --relay wss://your-app.fly.dev --room auto --expect @bob --pad-bucket 4096 -f alice.flower -s ab.session</code></pre></div>
+<p><code>--room auto</code> derives an opaque deterministic room ID (<code>kf-&lt;32-hex&gt;</code>) from the
+sorted pair of pinned ML-DSA-87 fingerprints (plus optional <code>--topic</code>) so peer
+identities never appear in the relay URL (<code>/room/&lt;id&gt;</code>). Pass <code>--auth-token</code> or
+set <code>KEYFLOWER_RELAY_TOKEN</code> on both server and clients for private relays.</p>
+<h3 id="run-with-docker">Run with Docker<a class="anchor" href="#run-with-docker" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-3"><button class="copy" type="button" data-copy-target="code-3">Copy</button><pre><code class="language-bash">docker build -f relay/Dockerfile -t keyflower-relay .
+docker run --rm -p 8080:8080 keyflower-relay</code></pre></div>
+<p>Optional access token:</p>
+<div class="wiki-code" id="code-4"><button class="copy" type="button" data-copy-target="code-4">Copy</button><pre><code class="language-bash">docker run --rm -p 8080:8080 -e KEYFLOWER_RELAY_TOKEN=&quot;your-secret-token&quot; keyflower-relay</code></pre></div>
+<h3 id="deploy-to-flyio">Deploy to Fly.io<a class="anchor" href="#deploy-to-flyio" aria-label="Link to this section">#</a></h3>
+<p>Edit <code>app</code> and <code>primary_region</code> in <code>relay/fly.toml</code>, then run from the repository root:</p>
+<div class="wiki-code" id="code-5"><button class="copy" type="button" data-copy-target="code-5">Copy</button><pre><code class="language-bash">fly deploy --config relay/fly.toml --dockerfile relay/Dockerfile</code></pre></div>
+<p>Fly terminates TLS (<code>wss://your-app.fly.dev/room/&lt;id&gt;</code>), while KEYflower keeps ML-DSA-87 pinning, ML-KEM-1024 key agreement, AES-256-GCM AEAD, and deny-by-default MCP policy enforcement 100% end-to-end.</p>
+</div>
+<div class="wiki-source" data-source="wiki/pages/relay-next.md">
+<h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
 <ul>
-  <li><a href="../agents.html">Agents page</a></li>
+<li><strong>The tunnels that run over it:</strong> <a href="agent-tunnels.html">Agent tunnels</a>.</li>
+<li><strong>Who may call which tool:</strong> <a href="tool-policy.html">Tool policy reference</a>.</li>
+<li><strong>Every limit in one place:</strong> <a href="security-model.html">Security model &amp; limits</a>.</li>
+<li><strong>Try it:</strong> run the &quot;Relay &amp; pair&quot; tab of the
+<a href="../agents.html">agents quick start</a> on one machine, against
+<code>kf relay serve --listen 127.0.0.1:8080</code>.</li>
 </ul>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/relay.md" rel="noopener"><code>wiki/pages/relay.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/relay/README.md" rel="noopener"><code>relay/README.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/relay-next.md" rel="noopener"><code>wiki/pages/relay-next.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="tool-policy.html"><span>Previous</span>Tool policy reference</a>

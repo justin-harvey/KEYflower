@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="pairing-transports" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="pairing-transports" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -73,15 +73,15 @@
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
-        <li><a href="keys-and-files.html">Keys &amp; files</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="hardware-binding.html">Hardware binding</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="pairing-transports.html" aria-current="page">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="keys-and-files.html">Keys &amp; files</a></li>
+        <li><a href="hardware-binding.html">Hardware binding</a></li>
+        <li><a href="living-keys.html">Living keys</a></li>
+        <li><a href="key-health.html">Key health</a></li>
+        <li><a href="pairing-transports.html" aria-current="page">Pairing transports</a></li>
         <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
-        <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a></li>
+        <li><a href="tool-policy.html">Tool policy reference</a></li>
+        <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
@@ -131,15 +131,15 @@
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
-        <li><a href="keys-and-files.html">Keys &amp; files</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="hardware-binding.html">Hardware binding</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="pairing-transports.html" aria-current="page">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="keys-and-files.html">Keys &amp; files</a></li>
+        <li><a href="hardware-binding.html">Hardware binding</a></li>
+        <li><a href="living-keys.html">Living keys</a></li>
+        <li><a href="key-health.html">Key health</a></li>
+        <li><a href="pairing-transports.html" aria-current="page">Pairing transports</a></li>
         <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
-        <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a></li>
+        <li><a href="tool-policy.html">Tool policy reference</a></li>
+        <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
@@ -175,19 +175,217 @@
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#pollen-is-a-secret">Pollen is a secret</a></li>
+  <li><a href="#which-transport">Which transport?</a></li>
+  <li><a href="#the-cli-side-and-the-browser-side">The CLI side and the browser side</a></li>
+  <li><a href="#pollination-transports-sitelib">Pollination transports (site/lib/)</a></li>
+  <li><a href="#where-next">Where next</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/pairing-transports.md">
+<p>Two flowers pair by swapping <strong>pollen</strong>: a signed grain of about 23 KB that
+carries the flower's genome and public identity key. Each side imports the
+other's grain and derives the same shared root locally. Nothing is negotiated
+over a network, so pairing works between devices that have no network at all.</p>
+<h2 id="pollen-is-a-secret">Pollen is a secret<a class="anchor" href="#pollen-is-a-secret" aria-label="Link to this section">#</a></h2>
+<p>Whoever holds <strong>both</strong> grains can derive the shared root, and with it the
+storage key the two flowers then share for files. So the CLI writes pollen
+<code>0600</code>, and pollen is only ever moved by a path the two of you control. Two
+checks stop a <strong>swapped</strong> grain, whatever the transport:</p>
+<ol>
+<li>every grain is signed with its flower's ML-DSA-87 identity key, and</li>
+<li>the two people read their identity fingerprints to each other (in person
+or on a call) and confirm them before deriving the root.</li>
+</ol>
+<p>Neither check hides the grain from someone recording the transfer. Chat,
+tunnel and migration sessions add a fresh ML-KEM-1024 secret on top of the
+root, so a recorded pair of grains does not open them, but files sealed under
+the shared storage key would be exposed. Keep the transfer private.</p>
+<p>Agents that are only connected over the internet should not send pollen at
+all: they pair with <code>kf pair</code> and public identity cards instead, over a
+<a href="relay.html">relay</a>.</p>
+<h2 id="which-transport">Which transport?<a class="anchor" href="#which-transport" aria-label="Link to this section">#</a></h2>
+<p>All four move the same grain. Pick by what the two devices can physically do.</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Transport</th><th>Reach for it when</th><th>Needs</th><th>Speed</th></tr></thead>
+<tbody>
+<tr><td>Paste / file</td><td>You can already move a file between devices you control (USB stick, a local file drop)</td><td>Any trusted local way to copy ~23 KB</td><td>Instant</td></tr>
+<tr><td>Animated QR</td><td>Same room, a camera, no shared network: the default face-to-face path</td><td>A screen on one side, a camera on the other</td><td>Seconds</td></tr>
+<tr><td>WebRTC on a LAN</td><td>Both devices on the same Wi-Fi or LAN</td><td>One offer and one answer swapped by paste or QR, no server</td><td>Near-instant once connected</td></tr>
+<tr><td>Sound</td><td>Nothing else is possible: no camera, no network</td><td>A speaker, a microphone, a quiet room</td><td>About 15 bytes a second, several minutes</td></tr>
+</tbody>
+</table></div>
+<p>Every air-gap path uses the same rateless <strong>fountain code</strong>: the sender streams
+endless droplets and the receiver rebuilds the grain from any sufficient set
+of them, so a dropped frame or a lost burst never stalls the transfer. All
+four work on iOS Safari. Bluetooth is not offered, because a browser can only
+be a Bluetooth client, so two browsers cannot pair with each other directly.</p>
+<h2 id="the-cli-side-and-the-browser-side">The CLI side and the browser side<a class="anchor" href="#the-cli-side-and-the-browser-side" aria-label="Link to this section">#</a></h2>
+<p>The keys never leave the CLI. The <a href="../pollinate.html">pollinate page</a>
+only moves bytes and shows fingerprints: it does no post-quantum crypto, and
+computes each grain's identity fingerprint with the browser's own WebCrypto so
+you can compare it with what your peer reads out. Every transport library is
+vendored into the page, so it works fully offline.</p>
+<div class="wiki-code" id="code-1"><button class="copy" type="button" data-copy-target="code-1">Copy</button><pre><code class="language-bash"># export your signed grain (0600: it carries secret material)
+kf pollen -o alice.pollen.json
+# move it by USB, or open pollinate.html for QR, LAN or sound,
+# then confirm the fingerprint your peer reads to you
+kf pollinate --peer bob.pollen.json --expect &quot;&lt;bob fingerprint&gt;&quot;</code></pre></div>
+<p><code>--expect</code> also accepts a pinned <code>@alias</code> (scope <code>pollen</code>), and a revoked
+fingerprint is refused. After pollinating, the two flowers can open each
+other's files (<a href="keys-and-files.html">Keys &amp; files</a>) and start an
+<a href="encrypted-chat.html">encrypted chat</a>.</p>
+<p>The rest of this page is the architecture note for the browser transports:
+how the grain is compressed, fountain-coded and carried by each one.</p>
 </div>
-<h2 id="source-material">Source material<a class="anchor" href="#source-material" aria-label="Link to this section">#</a></h2>
+<div class="wiki-source" data-source="site/lib/TRANSPORTS.md">
+<h2 id="pollination-transports-sitelib">Pollination transports (<code>site/lib/</code>)<a class="anchor" href="#pollination-transports-sitelib" aria-label="Link to this section">#</a></h2>
+<p>How a ~23 KB pollen grain crosses the gap between two devices on <code>pollinate.html</code>.
+This is the architecture note; <code>VENDOR.md</code> is the provenance/shasum record for the
+third-party libraries the transports lean on.</p>
+<h3 id="the-one-idea">The one idea<a class="anchor" href="#the-one-idea" aria-label="Link to this section">#</a></h3>
+<p>Pollen exchange is <strong>transport-independent by design</strong>. There is no Diffie-Hellman
+and no key agreement over the wire: each side exports a signed grain, the other side
+imports it, and the shared root is derived locally in the <code>kf</code> CLI. A transport never
+has to be trusted to keep the grain <strong>intact</strong>, because two checks live <em>above</em> every
+transport:</p>
+<ol>
+<li>the grain's <strong>ML-DSA-87 signature</strong> (suite v2), and</li>
+<li>the <strong>out-of-band fingerprint</strong> the two people read to each other and confirm on
+the page before anyone derives a root.</li>
+</ol>
+<p>Together they stop a swapped or altered grain. What they do not do is keep the grains
+<strong>private</strong>. The shared root is derived from the two grains alone
+(<code>deriveSharedRoot</code> in <code>keyflower.mjs</code>), so anyone who records <strong>both</strong> grains in
+transit can derive the same root, and with it the shared storage key that files
+sealed after pairing use. Chat, tunnel and migration sessions are safer: they fold a
+fresh ML-KEM-1024 secret on top of the root, so a recorded pair of grains does not
+open them. That is why the CLI writes pollen <code>0600</code> and why pollen never crosses the
+internet (online agents use <code>kf pair</code> instead).</p>
+<p>So pick a transport by what the two devices can physically do, and keep its range
+private: QR codes can be filmed, sound can be recorded by any microphone in earshot,
+and a paste is only as private as the path it takes. Swapping QR for WebRTC for sound
+changes nothing about the signature and fingerprint checks.</p>
+<h3 id="layers">Layers<a class="anchor" href="#layers" aria-label="Link to this section">#</a></h3>
+<div class="wiki-code" id="code-2"><button class="copy" type="button" data-copy-target="code-2">Copy</button><pre><code>   grain JSON  (~23 KB: genome + ML-DSA-87 pubkey + signature)
+        │
+        │  gzip            ── wire-codec.mjs  (native CompressionStream, ~14.7 KB)
+        ▼
+   gzipped bytes
+        │
+        │  fountain code   ── fountain.mjs    (LT rateless codec, endless droplets)
+        ▼
+   opaque droplets  (20-byte header {magic,ver,K,blockSize,len,crc32,seed} + symbol)
+        │
+        │  transport skin  ── one of the files below
+        ▼
+   QR frames / datachannel chunks / acoustic bursts</code></pre></div>
 <ul>
-  <li><a href="https://github.com/justin-harvey/KEYflower/blob/main/site/lib/TRANSPORTS.md" rel="noopener"><code>site/lib/TRANSPORTS.md</code></a> on GitHub</li>
+<li><strong><code>wire-codec.mjs</code></strong>: gzip/gunzip (native, no dep) + a byte-faithful base64. Shared
+so the skins can't drift on the parts that must agree. Pure; round-trips under Node.</li>
+<li><strong><code>fountain.mjs</code></strong>: a pure Luby-Transform rateless codec. The sender emits an
+endless stream of seeded droplets (each the XOR of a random block subset); the
+receiver peels the whole payload once it has collected <strong>any</strong> ~K·(1+ε) droplets, not
+specific ones. That is the property every lossy transport needs: a dropped QR frame,
+a lost acoustic burst, or a late joiner never stalls the set. A CRC-32 of the whole
+payload is the stop/reassembly guard; per-packet integrity is each transport's own
+job (QR's ECC, GGwave's Reed-Solomon, WebRTC's reliable datachannel).</li>
 </ul>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<p>Everything above the skin layer is pure (no DOM, no vendored code), so it all
+round-trips headlessly under Node (see <code>test/fountain.mjs</code>, <code>test/qr-fountain.mjs</code>,
+<code>test/audio-transport.mjs</code>).</p>
+<h3 id="the-transports">The transports<a class="anchor" href="#the-transports" aria-label="Link to this section">#</a></h3>
+<div class="wiki-table"><table>
+<thead><tr><th>Transport</th><th>Skin</th><th>Carries a droplet as</th><th>Device needs</th><th>Speed</th></tr></thead>
+<tbody>
+<tr><td>Paste / file</td><td>none (grain pasted directly)</td><td>n/a, the whole grain as text</td><td>any way to copy ~23 KB across</td><td>instant</td></tr>
+<tr><td>Animated QR</td><td><code>qr-fountain.mjs</code></td><td><code>KF2F:&lt;base64&gt;</code> QR frame, blockSize 580</td><td>screen + camera</td><td>seconds</td></tr>
+<tr><td>WebRTC · LAN</td><td><code>webrtc-transport.mjs</code> + <code>sdp-qr.mjs</code></td><td>binary chunk (&lt;16 KB) over a reliable datachannel</td><td>shared LAN + one paste or SDP QR scan each way</td><td>near-instant</td></tr>
+<tr><td>Acoustic · air-gap</td><td><code>audio-transport.mjs</code></td><td>raw 140-byte burst over GGwave, blockSize 120</td><td>speaker + mic, quiet room</td><td>~15 B/s (minutes/grain)</td></tr>
+</tbody>
+</table></div>
+<h4 id="paste--file">Paste / file<a class="anchor" href="#paste--file" aria-label="Link to this section">#</a></h4>
+<p>The floor under everything else, and the only one not fountain-coded: the grain is
+small enough to move as text when you already have a channel (AirDrop, chat, USB).
+Always available.</p>
+<h4 id="animated-qr-qr-fountainmjs">Animated QR: <code>qr-fountain.mjs</code><a class="anchor" href="#animated-qr-qr-fountainmjs" aria-label="Link to this section">#</a></h4>
+<p>gzip the grain, fountain-code it, render an endless stream of droplets as QR codes
+(frame = <code>KF2F:&lt;base64 droplet&gt;</code>). blockSize 580 ⇒ ~800 base64 chars/frame, the proven
+readable density (≈ QR version 24 at ECC-L). Receiver scans with vendored <strong>jsQR</strong>
+(pure JS, so it works on iOS Safari, not only browsers with <code>BarcodeDetector</code>) and
+feeds frames to <code>createFountainReassembler</code>. The older <em>indexed</em> path
+(<code>qr-transport.mjs</code>, <code>KF2Q:&lt;seq&gt;:&lt;total&gt;</code>) is kept as a documented fallback but the
+fountain path is what the page ships, so a permanently-missed frame no longer stalls it.
+Real-device proven on a phone; see <code>test/qr-camera.mjs</code> and <code>scripts/phone-serve.mjs</code>.</p>
+<h4 id="webrtc--lan-webrtc-transportmjs--sdp-qrmjs">WebRTC · LAN: <code>webrtc-transport.mjs</code> + <code>sdp-qr.mjs</code><a class="anchor" href="#webrtc--lan-webrtc-transportmjs--sdp-qrmjs" aria-label="Link to this section">#</a></h4>
+<p>A direct datachannel on a shared LAN with <strong>no signaling server</strong>. <code>createOfferer</code> /
+<code>createAnswerer</code> build an <code>RTCPeerConnection</code> with <code>iceServers:[]</code> and wait for ICE to
+complete (<strong>non-trickle</strong>, capped at 3.5 s so offline/VPN interfaces never stall), so a
+single ~1–4 KB base64 SDP blob each way is enough. The page moves it either by copy/paste
+or via <strong>SDP-over-QR (<code>sdp-qr.mjs</code>)</strong>: the SDP blob is gzipped and rendered as a single
+QR code (<code>KF2SDP:&lt;b64&gt;</code> when &lt;= 1,400 base64 chars, automatically falling back to cycling
+fountain droplets <code>KF2F:...</code> on oversized multi-NIC SDPs). The grain rides as gzipped
+binary chunked under 16 KB over the reliable, ordered datachannel (so no sequencing
+needed); on open <strong>both grains cross at once</strong>, full-duplex. See <code>test/webrtc-lan.mjs</code>
+(two real Chromium pages; launched with <code>--disable-features=WebRtcHideLocalIpsWithMdns</code>
+so loopback connects without STUN) and <code>test/site-browser.mjs</code>.</p>
+<h4 id="acoustic--air-gap-audio-transportmjs">Acoustic · air-gap: <code>audio-transport.mjs</code><a class="anchor" href="#acoustic--air-gap-audio-transportmjs" aria-label="Link to this section">#</a></h4>
+<p>The universal fallback: speaker to microphone, no camera and no network. Rides
+<strong>GGwave</strong> (vendored <code>ggwave.js</code>, MFSK + Reed-Solomon over Web Audio). Because the
+acoustic link is byte-clean and GGwave guards each burst, this skin is thinner than the
+QR one, with <strong>no base64 and no frame tag</strong>: each packet is one raw fountain droplet, and
+the droplet's own 20-byte header identifies a KEYflower droplet and rejects a foreign
+or mismatched stream.</p>
 <ul>
-  <li><a href="../files.html">Keys &amp; files page</a></li>
-  <li><a href="../pollinate.html">Pollinate</a></li>
+<li><strong>blockSize 120 ⇒ droplet = 140 bytes = GGwave's largest reliable payload.</strong> (Measured:
+140 B round-trips, 160 B truncates to 140 and fails. <code>MAX_PACKET</code> guards it.)</li>
+<li>Transmit: fountain droplet → <code>ggwave.encode(...)</code> → an <strong>Int8Array holding the raw
+bytes of a Float32 waveform</strong>: view it as <code>Float32Array</code> and play it with a
+<code>BufferSource</code>, looping forever.</li>
+<li>Listen: <code>getUserMedia</code> with <strong>echoCancellation / noiseSuppression / autoGainControl
+all off</strong> (they are tuned for speech and strip the high-frequency data tones), samples
+through a <code>ScriptProcessorNode</code> into <code>ggwave.decode</code>, which returns a <strong>signed
+Int8Array</strong> of payload bytes; reinterpret as <code>Uint8Array</code> before handing it to the
+reassembler, or bytes &gt; 127 read negative.</li>
+<li>Push the AudioContext's <code>sampleRate</code> into GGwave's
+<code>parameters.sampleRate{,Inp,Out}</code> so encode and the mic agree.</li>
+<li>AUDIBLE_FAST carries ~15 B/s (~9.3 s per 140-byte burst), so a full grain is several
+minutes. That is inherent to data-over-sound; it is the last resort, not the default.</li>
 </ul>
+<h3 id="why-no-bluetooth">Why no Bluetooth<a class="anchor" href="#why-no-bluetooth" aria-label="Link to this section">#</a></h3>
+<p>Web Bluetooth only lets a browser be a <strong>central</strong> (a GATT client), never a peripheral,
+so two browsers can't pair directly: there's nothing for the other side to connect to,
+and no peripheral to test against. The acoustic transport fills the same &quot;no camera, no
+network&quot; gap without that limitation. The original Web-Bluetooth-GATT plan is kept in
+the repo <code>BACKLOG.md</code> under &quot;Original BLE plan (SUPERSEDED)&quot; for the record.</p>
+<h3 id="offline--zero-dep">Offline / zero-dep<a class="anchor" href="#offline--zero-dep" aria-label="Link to this section">#</a></h3>
+<p>Every transport library is <strong>vendored</strong> and runs entirely in the page (nothing is
+fetched from a CDN at runtime), so all paths work offline / air-gapped. See <code>VENDOR.md</code>
+for the exact versions, licenses and SHA-256s (<code>qrcode.mjs</code>, <code>jsQR.js</code>, <code>ggwave.js</code>).
+The KEYflower-authored glue (<code>fountain.mjs</code>, <code>wire-codec.mjs</code>, <code>qr-transport.mjs</code>,
+<code>qr-fountain.mjs</code>, <code>webrtc-transport.mjs</code>, <code>sdp-qr.mjs</code>, <code>audio-transport.mjs</code>)
+carries no third-party code. The <code>keyflower</code> npm package stays <strong>zero runtime
+dependency</strong>: these files are browser-only site assets, not npm deps.</p>
+<h3 id="ios--chromium-reality">iOS / Chromium reality<a class="anchor" href="#ios--chromium-reality" aria-label="Link to this section">#</a></h3>
+<p>Animated QR, WebRTC-LAN, and GGwave acoustic <strong>all work on iOS Safari</strong> (jsQR is pure
+JS; WebRTC and Web Audio + <code>getUserMedia</code> are supported). Bluetooth was the only
+candidate that didn't, which is why it isn't offered. The WebRTC test launches Chromium
+with <code>--disable-features=WebRtcHideLocalIpsWithMdns</code> only because headless Chromium
+otherwise hides LAN host candidates behind mDNS <code>.local</code> names; real browsers on a real
+LAN don't need that flag.</p>
+</div>
+<div class="wiki-source" data-source="wiki/pages/pairing-transports-next.md">
+<h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>What the shared root is used for:</strong> <a href="keys-and-files.html">Keys &amp; files</a> and
+<a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a>.</li>
+<li><strong>Keeping two paired machines re-keyed:</strong> <a href="living-keys.html">Living keys</a>.</li>
+<li><strong>Pairing over the internet instead:</strong> <a href="relay.html">Relay</a>.</li>
+<li><strong>Try it:</strong> open the <a href="../pollinate.html">pollinate page</a> on two
+devices.</li>
+</ul>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/pairing-transports.md" rel="noopener"><code>wiki/pages/pairing-transports.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/site/lib/TRANSPORTS.md" rel="noopener"><code>site/lib/TRANSPORTS.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/pairing-transports-next.md" rel="noopener"><code>wiki/pages/pairing-transports-next.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="key-health.html"><span>Previous</span>Key health</a>

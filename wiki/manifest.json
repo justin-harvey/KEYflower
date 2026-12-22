@@ -82,45 +82,45 @@
           "slug": "keys-and-files",
           "title": "Keys & files",
           "summary": "One passphrase-protected keyfile that encrypts and decrypts files, and how it is stored at rest.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W3",
-          "sources": [],
+          "sources": ["wiki/pages/keys-and-files.md"],
           "from": [{ "label": "Keys & files page", "href": "../files.html" }]
         },
         {
           "slug": "hardware-binding",
           "title": "Hardware binding",
           "summary": "Sealing a flower to the security chip in one computer, so the keyfile is useless anywhere else.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W3",
-          "sources": [],
+          "sources": ["wiki/pages/hardware-binding.md"],
           "from": [{ "label": "Keys & files page", "href": "../files.html" }]
         },
         {
           "slug": "living-keys",
           "title": "Living keys",
           "summary": "Keys that rotate on a timer in memory only, and the stable storage keyring that sits beside them.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W3",
-          "sources": [],
+          "sources": ["wiki/pages/living-keys.md"],
           "from": [{ "label": "Keys & files page", "href": "../files.html" }]
         },
         {
           "slug": "key-health",
           "title": "Key health",
           "summary": "View tags and cryptoperiods: how to tell at a glance whether a key is fresh, due, or overdue.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W3",
-          "sources": [],
+          "sources": ["wiki/pages/key-health.md"],
           "from": [{ "label": "Mechanics page", "href": "../bouquet.html" }]
         },
         {
           "slug": "pairing-transports",
           "title": "Pairing transports",
           "summary": "Pairing two devices without a network: QR fountain, local network, sound and USB, compared.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W3",
-          "sources": ["site/lib/TRANSPORTS.md"],
+          "sources": ["wiki/pages/pairing-transports.md", "site/lib/TRANSPORTS.md", "wiki/pages/pairing-transports-next.md"],
           "from": [
             { "label": "Keys & files page", "href": "../files.html" },
             { "label": "Pollinate", "href": "../pollinate.html" }
@@ -132,34 +132,34 @@
           "summary": "The self-healing post-quantum double ratchet behind encrypted chat, and what it protects after a key leaks.",
           "status": "live",
           "milestone": "W1",
-          "sources": ["RATCHET-DESIGN.md"],
+          "sources": ["wiki/pages/encrypted-chat.md", "RATCHET-DESIGN.md"],
           "from": [{ "label": "Keys & files page", "href": "../files.html" }]
         },
         {
           "slug": "agent-tunnels",
           "title": "Agent tunnels",
           "summary": "Encrypted tunnels between AI agents: sockets, the three-message handshake, reliable framing and checkpoints.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W3",
-          "sources": ["tunnel/README.md"],
+          "sources": ["wiki/pages/agent-tunnels.md", "tunnel/README.md", "wiki/pages/agent-tunnels-next.md"],
           "from": [{ "label": "Agents page", "href": "../agents.html" }]
         },
         {
           "slug": "tool-policy",
           "title": "Tool policy reference",
           "summary": "The deny-by-default policy file that decides which tools a remote agent may call.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W3",
-          "sources": [],
+          "sources": ["wiki/pages/tool-policy.md"],
           "from": [{ "label": "Agents page", "href": "../agents.html" }]
         },
         {
           "slug": "relay",
           "title": "Relay",
           "summary": "The blind rendezvous relay that connects agents behind routers without seeing their traffic.",
-          "status": "stub",
+          "status": "live",
           "milestone": "W3",
-          "sources": ["relay/README.md"],
+          "sources": ["wiki/pages/relay.md", "relay/README.md", "wiki/pages/relay-next.md"],
           "from": [{ "label": "Agents page", "href": "../agents.html" }]
         },
         {
@@ -168,7 +168,7 @@
           "summary": "Identity cards, pins, signatures, proofs, rotation and revocation, without a certificate company.",
           "status": "live",
           "milestone": "W1",
-          "sources": ["ID-DESIGN.md"],
+          "sources": ["wiki/pages/identity.md", "ID-DESIGN.md"],
           "from": [{ "label": "Identity page", "href": "../identity.html" }]
         }
       ]

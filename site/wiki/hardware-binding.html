@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="hardware-binding" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="hardware-binding" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -73,15 +73,15 @@
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
-        <li><a href="keys-and-files.html">Keys &amp; files</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="hardware-binding.html" aria-current="page">Hardware binding</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="keys-and-files.html">Keys &amp; files</a></li>
+        <li><a href="hardware-binding.html" aria-current="page">Hardware binding</a></li>
+        <li><a href="living-keys.html">Living keys</a></li>
+        <li><a href="key-health.html">Key health</a></li>
+        <li><a href="pairing-transports.html">Pairing transports</a></li>
         <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
-        <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a></li>
+        <li><a href="tool-policy.html">Tool policy reference</a></li>
+        <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
@@ -131,15 +131,15 @@
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
-        <li><a href="keys-and-files.html">Keys &amp; files</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="hardware-binding.html" aria-current="page">Hardware binding</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="keys-and-files.html">Keys &amp; files</a></li>
+        <li><a href="hardware-binding.html" aria-current="page">Hardware binding</a></li>
+        <li><a href="living-keys.html">Living keys</a></li>
+        <li><a href="key-health.html">Key health</a></li>
+        <li><a href="pairing-transports.html">Pairing transports</a></li>
         <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
-        <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a></li>
+        <li><a href="tool-policy.html">Tool policy reference</a></li>
+        <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
@@ -175,14 +175,96 @@
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
-</div>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#how-it-works">How it works</a></li>
+  <li><a href="#what-the-tpm-side-does">What the TPM side does</a></li>
+  <li><a href="#recovery-write-the-backup-first">Recovery: write the backup first</a></li>
+  <li><a href="#commands">Commands</a></li>
+  <li><a href="#requirements-and-status">Requirements and status</a></li>
+  <li><a href="#where-next">Where next</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/hardware-binding.md">
+<p>A flower file is protected by your passphrase. That stops someone who copies
+the file but does not know the passphrase. Hardware binding adds a second lock
+that a copied file can never carry with it: a key held by the <strong>TPM 2.0</strong>
+security chip in one computer. A stolen file plus the right passphrase still
+will not open anywhere else.</p>
+<h2 id="how-it-works">How it works<a class="anchor" href="#how-it-works" aria-label="Link to this section">#</a></h2>
+<ol>
+<li>KEYflower makes a random 256-bit <strong>key-encryption key</strong> (KEK) and has the
+TPM seal it, so only this chip can unseal it again.</li>
+<li>The flower's secret parts (the storage keyring, the identity private key
+and the root key) are encrypted under that KEK with AES-256-GCM.</li>
+<li>That inner blob goes inside the usual passphrase-wrapped flower file. The
+outer envelope does not change.</li>
+<li>The inner blob is bound, as authenticated data, to the flower's label,
+seed, generation, public identity key and TPM handle, so it cannot be moved
+onto a different flower.</li>
+</ol>
+<p>To unlock, KEYflower needs both the passphrase (outer layer) and the same TPM
+(inner layer).</p>
+<h2 id="what-the-tpm-side-does">What the TPM side does<a class="anchor" href="#what-the-tpm-side-does" aria-label="Link to this section">#</a></h2>
+<p>KEYflower talks to the chip through the standard <code>tpm2-tools</code> programs
+(<code>tpm2_getcap</code>, <code>tpm2_createprimary</code>, <code>tpm2_create</code>, <code>tpm2_load</code>,
+<code>tpm2_unseal</code>), over <code>/dev/tpmrm0</code> by default (or <code>KEYFLOWER_TPM_TCTI</code>).
+No npm dependency is added.</p>
 <ul>
-  <li><a href="../files.html">Keys &amp; files page</a></li>
+<li><strong>No chip storage used.</strong> The parent key is recreated from the chip's own
+internal seed each time, so no persistent TPM slot is taken. The sealed
+object travels inside the flower file.</li>
+<li><strong>Cannot be copied to another chip.</strong> The sealed object is created
+<code>fixedtpm|fixedparent</code>, so the TPM refuses to export it.</li>
+<li><strong>Not tied to boot measurements.</strong> Binding is to the chip, not to PCR
+values, so BIOS and kernel updates do not lock you out.</li>
+<li><strong>Secrets stay off the command line.</strong> The KEK passes to and from
+<code>tpm2-tools</code> only on stdin and stdout, never as an argument (visible in
+<code>ps</code>) and never in a temporary file.</li>
+<li><strong>CNSA-friendly parent.</strong> The preferred parent key profile is ECC P-384 with
+AES-256 and SHA-384. SHA-256 profiles exist as fallbacks for older chips and
+are refused in CNSA-only mode.</li>
 </ul>
+<h2 id="recovery-write-the-backup-first">Recovery: write the backup first<a class="anchor" href="#recovery-write-the-backup-first" aria-label="Link to this section">#</a></h2>
+<p>A bound flower is useless without its chip. If the machine dies, or the TPM
+is cleared, the flower is gone. So both binding commands take
+<code>--recovery FILE</code>, which writes a <strong>passphrase-only</strong> copy (not device-bound)
+before binding. Store it offline, and protect it like the unbound flower it
+is.</p>
+<p>Without <code>--recovery</code>, KEYflower warns you that losing the device loses the
+flower.</p>
+<h2 id="commands">Commands<a class="anchor" href="#commands" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="code-1"><button class="copy" type="button" data-copy-target="code-1">Copy</button><pre><code class="language-bash"># a new flower sealed to this machine, with an offline recovery file
+kf plant --label marigold --bind --recovery marigold.recovery
+# or bind a flower you already have
+kf bind --provider tpm2 --recovery marigold.recovery
+# remove the binding (needs the bound machine)
+kf unbind</code></pre></div>
+<p><code>kf info</code> shows whether a flower is bound and to which chip profile. Garden
+plots can be bound too: <code>kf garden plant NAME --bind --recovery FILE</code>.
+Binding needs a CNSA 2.0 (suite v2) flower; run <code>kf migrate</code> first on an old
+one.</p>
+<p>There is also a <code>--provider mock</code> for tests. It keeps the KEK in a local file,
+is <strong>not</strong> hardware-bound, and says so in <code>kf info</code>. Do not use it for real
+keys.</p>
+<h2 id="requirements-and-status">Requirements and status<a class="anchor" href="#requirements-and-status" aria-label="Link to this section">#</a></h2>
+<ul>
+<li>Linux with a TPM 2.0 chip, <code>tpm2-tools</code> installed, and read/write access to
+the device (for example, your user in the <code>tss</code> group).</li>
+<li><code>KEYFLOWER_HW=tpm2 npm run test:hw</code> drives the real CLI end to end against
+the chip on your machine. Without that variable it skips, so CI never needs
+hardware.</li>
+<li>Binding protects the keys at rest. Once a flower is unlocked, its keys are
+in memory like any other program's; see <a href="living-keys.html">Living keys</a> and
+<a href="security-model.html">Security model &amp; limits</a>.</li>
+</ul>
+<h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>The file being protected:</strong> <a href="keys-and-files.html">Keys &amp; files</a>.</li>
+<li><strong>Keys that never touch disk at all:</strong> <a href="living-keys.html">Living keys</a>.</li>
+<li><strong>Try it:</strong> the <a href="../bouquet.html">mechanics page</a> shows the four
+key roles the binding wraps.</li>
+</ul>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/hardware-binding.md" rel="noopener"><code>wiki/pages/hardware-binding.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="keys-and-files.html"><span>Previous</span>Keys &amp; files</a>

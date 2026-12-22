@@ -73,15 +73,15 @@
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
-        <li><a href="keys-and-files.html">Keys &amp; files</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="hardware-binding.html">Hardware binding</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="keys-and-files.html">Keys &amp; files</a></li>
+        <li><a href="hardware-binding.html">Hardware binding</a></li>
+        <li><a href="living-keys.html">Living keys</a></li>
+        <li><a href="key-health.html">Key health</a></li>
+        <li><a href="pairing-transports.html">Pairing transports</a></li>
         <li><a href="encrypted-chat.html" aria-current="page">Encrypted chat &amp; the ratchet</a></li>
-        <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a></li>
+        <li><a href="tool-policy.html">Tool policy reference</a></li>
+        <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
@@ -131,15 +131,15 @@
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
-        <li><a href="keys-and-files.html">Keys &amp; files</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="hardware-binding.html">Hardware binding</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="keys-and-files.html">Keys &amp; files</a></li>
+        <li><a href="hardware-binding.html">Hardware binding</a></li>
+        <li><a href="living-keys.html">Living keys</a></li>
+        <li><a href="key-health.html">Key health</a></li>
+        <li><a href="pairing-transports.html">Pairing transports</a></li>
         <li><a href="encrypted-chat.html" aria-current="page">Encrypted chat &amp; the ratchet</a></li>
-        <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a></li>
+        <li><a href="tool-policy.html">Tool policy reference</a></li>
+        <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
@@ -176,16 +176,45 @@
     <main class="wiki-main">
       <article class="wiki-doc">
 <nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
-  <li><a href="#1-what-we-have-and-the-gap">1. What we have, and the gap</a></li>
-  <li><a href="#2-the-hard-constraint-and-why-it-forces-a-kem">2. The hard constraint, and why it forces a KEM</a></li>
-  <li><a href="#3-the-enabling-finding-ml-kem-is-native-in-node-24">3. The enabling finding: ML-KEM is native in Node 24</a></li>
-  <li><a href="#4-the-protocol-kem-double-ratchet">4. The protocol (KEM double ratchet)</a></li>
-  <li><a href="#5-honest-caveats--threat-boundaries">5. Honest Caveats &amp; Threat Boundaries</a></li>
-  <li><a href="#6-scope-and-what-has-shipped-since">6. Scope, and what has shipped since</a></li>
+  <li><a href="#from-the-command-line">From the command line</a></li>
+  <li><a href="#-keyflower-self-healing-ratchet-design-memo">🌼 KEYflower: self-healing ratchet design memo</a></li>
+  <li class="sub"><a href="#1-what-we-have-and-the-gap">1. What we have, and the gap</a></li>
+  <li class="sub"><a href="#2-the-hard-constraint-and-why-it-forces-a-kem">2. The hard constraint, and why it forces a KEM</a></li>
+  <li class="sub"><a href="#3-the-enabling-finding-ml-kem-is-native-in-node-24">3. The enabling finding: ML-KEM is native in Node 24</a></li>
+  <li class="sub"><a href="#4-the-protocol-kem-double-ratchet">4. The protocol (KEM double ratchet)</a></li>
+  <li class="sub"><a href="#5-honest-caveats--threat-boundaries">5. Honest Caveats &amp; Threat Boundaries</a></li>
+  <li class="sub"><a href="#6-scope-and-what-has-shipped-since">6. Scope, and what has shipped since</a></li>
 </ul></nav>
+<div class="wiki-source" data-source="wiki/pages/encrypted-chat.md">
+<p>Encrypted chat is a two-party conversation between two flowers that have
+already pollinated (<a href="pairing-transports.html">Pairing transports</a>). It runs on a
+Signal-style <strong>double ratchet</strong> built from ML-KEM-1024 and AES-256-GCM: every
+message gets a one-time key, and every reply folds in a fresh post-quantum key
+exchange, so a leaked session heals itself after one clean round trip.</p>
+<h2 id="from-the-command-line">From the command line<a class="anchor" href="#from-the-command-line" aria-label="Link to this section">#</a></h2>
+<p>Each side keeps a session file (passphrase-protected, <code>-s SESSION</code>). The
+messages themselves are single lines of text, so you can carry them over
+anything that moves a line: <code>ssh</code>, <code>nc</code>, a shared folder, a chat window.</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Step</th><th>Command</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>Responder starts</td><td><code>kf chat start --role responder --invite bob.invite.json</code></td><td>Writes an invite: a fresh ML-KEM-1024 prekey signed by the responder's ML-DSA-87 identity (<code>--hybrid</code> adds an X25519 leg)</td></tr>
+<tr><td>Initiator joins</td><td><code>kf chat start --role initiator --invite bob.invite.json --expect @bob</code></td><td>Checks the invite's signature against the pinned identity, refuses revoked keys, opens the session</td></tr>
+<tr><td>Send</td><td><code>kf chat send &quot;hello&quot;</code> (or <code>-</code> for stdin)</td><td>Encrypts one message, advances the ratchet, prints one wire line (<code>-o FILE</code> to save it)</td></tr>
+<tr><td>Receive</td><td><code>kf chat recv msg.kfmsg</code> (or <code>-</code>)</td><td>Decrypts one wire line and advances the ratchet</td></tr>
+<tr><td>Live</td><td><code>kf chat live</code></td><td>One long-lived session in memory: type to send, paste a wire line to receive, <code>:q</code> to quit</td></tr>
+</tbody>
+</table></div>
+<p>The responder must receive the initiator's first message before it can send.
+<code>kf tunnel</code> and <code>kf mcp</code> use the same ratchet for agent traffic
+(<a href="agent-tunnels.html">Agent tunnels</a>).</p>
+<p>The design memo below explains why the ratchet is built this way, what it
+protects after a key leaks, and what it does not.</p>
+</div>
 <div class="wiki-source" data-source="RATCHET-DESIGN.md">
+<h2 id="-keyflower-self-healing-ratchet-design-memo">🌼 KEYflower: self-healing ratchet design memo<a class="anchor" href="#-keyflower-self-healing-ratchet-design-memo" aria-label="Link to this section">#</a></h2>
 <p><em>2026-12-02. Design-first, per the backlog. Implementation lands in <code>ratchet.mjs</code>.</em></p>
-<h2 id="1-what-we-have-and-the-gap">1. What we have, and the gap<a class="anchor" href="#1-what-we-have-and-the-gap" aria-label="Link to this section">#</a></h2>
+<h3 id="1-what-we-have-and-the-gap">1. What we have, and the gap<a class="anchor" href="#1-what-we-have-and-the-gap" aria-label="Link to this section">#</a></h3>
 <p>KEYflower's <code>grow</code> is a <strong>single symmetric KDF ratchet</strong>: the root key advances
 one-way via HKDF, so a snapshot of the flower can't derive any <em>past</em> key. That
 is <strong>forward secrecy (FS)</strong>, and it is all we have today.</p>
@@ -199,7 +228,7 @@ exactly the gap a <strong>double ratchet</strong> closes.</p>
 <p>The goal of this milestone: after a full state compromise, once both parties
 exchange one more round of fresh key material, the attacker is <strong>locked back
 out</strong>: security heals.</p>
-<h2 id="2-the-hard-constraint-and-why-it-forces-a-kem">2. The hard constraint, and why it forces a KEM<a class="anchor" href="#2-the-hard-constraint-and-why-it-forces-a-kem" aria-label="Link to this section">#</a></h2>
+<h3 id="2-the-hard-constraint-and-why-it-forces-a-kem">2. The hard constraint, and why it forces a KEM<a class="anchor" href="#2-the-hard-constraint-and-why-it-forces-a-kem" aria-label="Link to this section">#</a></h3>
 <p>A classic Signal double ratchet gets its self-healing from a <strong>Diffie–Hellman
 ratchet</strong>: each side periodically ships a new DH public key, both recompute a
 shared secret, and that fresh secret re-seeds the root chain. DH is the natural
@@ -222,7 +251,7 @@ computer could break every ratchet step retroactively.</p>
 attacker who holds your state sees everything you send, so recovery has to come
 from key material they can't derive, which is what public-key (here, a KEM)
 buys. Hence a KEM is not a nicety, it is the minimum.</p>
-<h3 id="hybrid-x25519--ml-kem-available-opt-in-not-the-default">Hybrid (X25519 + ML-KEM): available, opt-in, not the default<a class="anchor" href="#hybrid-x25519--ml-kem-available-opt-in-not-the-default" aria-label="Link to this section">#</a></h3>
+<h4 id="hybrid-x25519--ml-kem-available-opt-in-not-the-default">Hybrid (X25519 + ML-KEM): available, opt-in, not the default<a class="anchor" href="#hybrid-x25519--ml-kem-available-opt-in-not-the-default" aria-label="Link to this section">#</a></h4>
 <p>Apple PQ3 and Signal's PQXDH use a <strong>hybrid</strong> so a future break of the ML-KEM
 <em>implementation</em> still leaves classical security standing. Hybrid does <strong>not</strong>
 void our PQ claim (security is the max of the two legs). The <strong>default stays pure
@@ -238,7 +267,7 @@ caught. A hybrid receiver refuses a step with no X25519 key, so there is no sile
 fall-back to KEM-only. When hybrid is off the wire is byte-for-byte unchanged.
 X25519 is not a CNSA 2.0 algorithm, so it is the one classical primitive in the
 codebase and lives, like every algorithm name, only in <code>src/suite.mjs</code>.</p>
-<h2 id="3-the-enabling-finding-ml-kem-is-native-in-node-24">3. The enabling finding: ML-KEM is native in Node 24<a class="anchor" href="#3-the-enabling-finding-ml-kem-is-native-in-node-24" aria-label="Link to this section">#</a></h2>
+<h3 id="3-the-enabling-finding-ml-kem-is-native-in-node-24">3. The enabling finding: ML-KEM is native in Node 24<a class="anchor" href="#3-the-enabling-finding-ml-kem-is-native-in-node-24" aria-label="Link to this section">#</a></h3>
 <p>No &quot;roll your own,&quot; no third-party PQ library. Verified on this machine:</p>
 <div class="wiki-code" id="code-1"><button class="copy" type="button" data-copy-target="code-1">Copy</button><pre><code>node v24.22.3  ·  openssl 3.5.9
 crypto.generateKeyPairSync(&quot;ml-kem-768&quot;)  → OK   (also 512 / 1024)
@@ -256,7 +285,7 @@ interoperate (a v2 session refuses a v1 message and refuses to encapsulate to a
 1088 → 1568 bytes. The primitive stays vetted and
 standardized, same discipline as the rest of the scheme (HKDF-SHA384 in v2 +
 AES-256-GCM underneath, novel key <em>management</em> only).</p>
-<h2 id="4-the-protocol-kem-double-ratchet">4. The protocol (KEM double ratchet)<a class="anchor" href="#4-the-protocol-kem-double-ratchet" aria-label="Link to this section">#</a></h2>
+<h3 id="4-the-protocol-kem-double-ratchet">4. The protocol (KEM double ratchet)<a class="anchor" href="#4-the-protocol-kem-double-ratchet" aria-label="Link to this section">#</a></h3>
 <p>Two intertwined ratchets, exactly as in Signal, with the DH step KEM-ified:</p>
 <p><strong>Symmetric chain ratchet (per message → forward secrecy).</strong> Each direction has a
 chain key <code>CK</code>. Every message advances it: <code>mk = HKDF(CK, &quot;msg&quot;)</code>,
@@ -299,7 +328,7 @@ derived from the unique <code>mk</code> (<code>HKDF(mk, &quot;aead&quot;, 44)</c
 nonce), so the (key, nonce) pair is unique by construction: no nonce-reuse risk.</p>
 <p><strong>Out of order.</strong> A bounded skipped-message-key cache lets normal reordering and
 small gaps within a chain decrypt. Documented limits below.</p>
-<h2 id="5-honest-caveats--threat-boundaries">5. Honest Caveats &amp; Threat Boundaries<a class="anchor" href="#5-honest-caveats--threat-boundaries" aria-label="Link to this section">#</a></h2>
+<h3 id="5-honest-caveats--threat-boundaries">5. Honest Caveats &amp; Threat Boundaries<a class="anchor" href="#5-honest-caveats--threat-boundaries" aria-label="Link to this section">#</a></h3>
 <p><code>ratchet.mjs</code> implements a well-known cryptographic pattern (a symmetric
 per-message hash ratchet combined with an asymmetric KEM root ratchet), using
 standard primitives from Node 24 / OpenSSL 3.5 (<code>ML-KEM-1024</code>, <code>ML-DSA-87</code>,
@@ -307,7 +336,7 @@ standard primitives from Node 24 / OpenSSL 3.5 (<code>ML-KEM-1024</code>, <code>
 independent cryptographic audit or formal verification. This section is the
 source of truth; the matching boundaries in CRYPTO.md §3/§4 and the README are
 derived from it.</p>
-<h3 id="what-this-ratchet-guarantees-assuming-sound-endpoints--verified-keys">What this ratchet guarantees (assuming sound endpoints &amp; verified keys)<a class="anchor" href="#what-this-ratchet-guarantees-assuming-sound-endpoints--verified-keys" aria-label="Link to this section">#</a></h3>
+<h4 id="what-this-ratchet-guarantees-assuming-sound-endpoints--verified-keys">What this ratchet guarantees (assuming sound endpoints &amp; verified keys)<a class="anchor" href="#what-this-ratchet-guarantees-assuming-sound-endpoints--verified-keys" aria-label="Link to this section">#</a></h4>
 <ul>
 <li><strong>Forward secrecy per message.</strong> Each message key is derived via one-way
 <code>HKDF</code> and immediately replaced by the next chain key (<code>chainKDF</code>). Once a
@@ -329,7 +358,7 @@ dependency. Opt-in <code>--hybrid</code> mode concatenates an <code>X25519</code
 alongside the <code>ML-KEM-1024</code> secret (<code>ikm = kem_ss || dh_ss</code>), preserving the
 post-quantum guarantee while adding classical defense-in-depth.</li>
 </ul>
-<h3 id="what-it-does-not-protect-against-explicit-boundaries">What it does NOT protect against (explicit boundaries)<a class="anchor" href="#what-it-does-not-protect-against-explicit-boundaries" aria-label="Link to this section">#</a></h3>
+<h4 id="what-it-does-not-protect-against-explicit-boundaries">What it does NOT protect against (explicit boundaries)<a class="anchor" href="#what-it-does-not-protect-against-explicit-boundaries" aria-label="Link to this section">#</a></h4>
 <ul>
 <li><strong>Continuous or active-MITM state compromise.</strong> Post-compromise security is not
 instantaneous. Healing requires a full direction change using fresh KEM
@@ -380,13 +409,13 @@ of scope.</li>
 choices (<code>ML-KEM-1024</code>, <code>ML-DSA-87</code>, <code>SHA-384</code>, <code>AES-256</code>), but running on
 stock Node 24 does not provide a FIPS 140-3 validated cryptographic module.</li>
 </ul>
-<h3 id="the-pq-claim-stated-precisely">The PQ claim, stated precisely<a class="anchor" href="#the-pq-claim-stated-precisely" aria-label="Link to this section">#</a></h3>
+<h4 id="the-pq-claim-stated-precisely">The PQ claim, stated precisely<a class="anchor" href="#the-pq-claim-stated-precisely" aria-label="Link to this section">#</a></h4>
 <p>By default ML-KEM and ML-DSA are the only public-key primitives, and both are
 post-quantum; <code>HKDF</code>/<code>AES-GCM</code> are symmetric, so there is no Shor target anywhere.
 With <code>--hybrid</code> on, <code>X25519</code> is added as a <em>strictly additive</em> classical leg
 (concatenated, never XORed): it can only strengthen the root, because the ML-KEM
 leg still carries the post-quantum claim on its own.</p>
-<h2 id="6-scope-and-what-has-shipped-since">6. Scope, and what has shipped since<a class="anchor" href="#6-scope-and-what-has-shipped-since" aria-label="Link to this section">#</a></h2>
+<h3 id="6-scope-and-what-has-shipped-since">6. Scope, and what has shipped since<a class="anchor" href="#6-scope-and-what-has-shipped-since" aria-label="Link to this section">#</a></h3>
 <p>The first cut was <code>ratchet.mjs</code> standalone, importing only the suite layer
 (keeping <code>keyflower.mjs</code> and its pinned KAT vectors untouched):
 <code>init{Initiator,Responder}</code>, <code>ratchetEncrypt</code>, <code>ratchetDecrypt</code>, a bounded
@@ -415,7 +444,7 @@ third-party cryptographic audit (Gate 1), real FIPS 140-3 OpenSSL host
 validation (Gate 2), and operational key-hygiene sign-off (Gate 3). Multi-device
 session fan-out/sync remains an explicit non-goal.</p>
 </div>
-<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/RATCHET-DESIGN.md" rel="noopener"><code>RATCHET-DESIGN.md</code></a> on GitHub.</p>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/encrypted-chat.md" rel="noopener"><code>wiki/pages/encrypted-chat.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/RATCHET-DESIGN.md" rel="noopener"><code>RATCHET-DESIGN.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="pairing-transports.html"><span>Previous</span>Pairing transports</a>

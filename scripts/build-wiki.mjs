@@ -177,6 +177,12 @@ function stubBody(page, manifest) {
   return parts.join("\n");
 }
 
+// True when a markdown source has an H1 outside fenced code (a `# comment`
+// line inside a bash block is not a heading).
+export function hasH1(md) {
+  return /^#\s/m.test(md.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, ""));
+}
+
 function liveBody(page, manifest, linkMap, root, problems) {
   const ids = new Map();
   const headings = [];
@@ -189,7 +195,7 @@ function liveBody(page, manifest, linkMap, root, problems) {
     const { resolve, broken } = makeResolver(file, manifest, linkMap, root);
     const out = renderMarkdown(md, {
       resolveHref: resolve,
-      headingOffset: multi && /^#\s/m.test(md) ? 1 : 0,
+      headingOffset: multi && hasH1(md) ? 1 : 0,
       ids,
       onHeading: (h) => headings.push(h),
     });

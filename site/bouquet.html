@@ -549,7 +549,7 @@
             are structured and leak statistical patterns across slices. Every usable
             key comes from an <code>HKDF-SHA384</code> expansion with a distinct
             domain-separated <code>info</code> label:
-            <code>key&#8345; = HKDF(root&#8345;, salt, "keyflower/v2/msg/&#8230;")</code>.</li>
+            <code>key&#8345; = HKDF(root&#8345;, salt, "keyflower/v2/msgkey")</code>.</li>
           <li><b>Separate stored files from the ratcheting root.</b> If a root
             keeps advancing on <code>kf grow</code> or living ticks, sealing
             long-lived files directly under that root would lock you out of your

@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="tool-policy" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="tool-policy" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -73,15 +73,15 @@
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
-        <li><a href="keys-and-files.html">Keys &amp; files</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="hardware-binding.html">Hardware binding</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="keys-and-files.html">Keys &amp; files</a></li>
+        <li><a href="hardware-binding.html">Hardware binding</a></li>
+        <li><a href="living-keys.html">Living keys</a></li>
+        <li><a href="key-health.html">Key health</a></li>
+        <li><a href="pairing-transports.html">Pairing transports</a></li>
         <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
-        <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="tool-policy.html" aria-current="page">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a></li>
+        <li><a href="tool-policy.html" aria-current="page">Tool policy reference</a></li>
+        <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
@@ -131,15 +131,15 @@
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
-        <li><a href="keys-and-files.html">Keys &amp; files</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="hardware-binding.html">Hardware binding</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="keys-and-files.html">Keys &amp; files</a></li>
+        <li><a href="hardware-binding.html">Hardware binding</a></li>
+        <li><a href="living-keys.html">Living keys</a></li>
+        <li><a href="key-health.html">Key health</a></li>
+        <li><a href="pairing-transports.html">Pairing transports</a></li>
         <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
-        <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="tool-policy.html" aria-current="page">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a></li>
+        <li><a href="tool-policy.html" aria-current="page">Tool policy reference</a></li>
+        <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
@@ -175,14 +175,112 @@
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
-</div>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#where-the-policy-sits">Where the policy sits</a></li>
+  <li><a href="#the-file">The file</a></li>
+  <li><a href="#rule-fields">Rule fields</a></li>
+  <li><a href="#changing-a-policy-while-tunnels-are-open">Changing a policy while tunnels are open</a></li>
+  <li><a href="#gardens-kf-garden-policy">Gardens: kf garden policy</a></li>
+  <li><a href="#limits">Limits</a></li>
+  <li><a href="#where-next">Where next</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/tool-policy.md">
+<p>Encryption and identity pinning answer <strong>who</strong> is on the other end of a
+tunnel. They do not answer <strong>what</strong> that peer may do. A tool policy does: it
+is a small JSON file that lists, per verified peer, which MCP methods, tools,
+resources and prompts it may use. Everything not listed is refused.</p>
+<h2 id="where-the-policy-sits">Where the policy sits<a class="anchor" href="#where-the-policy-sits" aria-label="Link to this section">#</a></h2>
+<p><code>kf mcp serve --policy policy.json</code> (and <code>kf mcp connect --policy</code>) checks
+every incoming message <strong>after</strong> it has been decrypted and its sender's
+identity verified, and <strong>before</strong> it reaches the MCP server. A refused call
+never touches your server: KEYflower answers it itself with an encrypted
+JSON-RPC error, code <code>-32003</code>, <code>data.code</code> <code>KF_POLICY_DENIED</code>, and a reason.</p>
+<p>Policies are keyed to the peer's verified <strong>identity fingerprint</strong> (the first
+16 bytes of the SHA-384 of its ML-DSA-87 public key, 32 hex characters), never
+to a name the peer claims. That is why <code>--policy</code> requires <code>--expect</code>: the
+tunnel must be pinned to one identity before a rule can apply to it.</p>
+<h2 id="the-file">The file<a class="anchor" href="#the-file" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="code-1"><button class="copy" type="button" data-copy-target="code-1">Copy</button><pre><code class="language-json">{
+  &quot;v&quot;: 1,
+  &quot;default&quot;: &quot;deny&quot;,
+  &quot;peers&quot;: {
+    &quot;&lt;alice fingerprint&gt;&quot;: {
+      &quot;label&quot;: &quot;alice&quot;,
+      &quot;methods&quot;: [&quot;initialize&quot;, &quot;notifications/initialized&quot;, &quot;ping&quot;,
+                  &quot;tools/list&quot;, &quot;tools/call&quot;],
+      &quot;tools&quot;: [&quot;search_*&quot;],
+      &quot;denyTools&quot;: [&quot;search_admin&quot;]
+    }
+  }
+}</code></pre></div>
 <ul>
-  <li><a href="../agents.html">Agents page</a></li>
+<li><code>v</code> is <code>1</code>. <code>default</code> must be <code>&quot;deny&quot;</code>: a policy with any other default is
+rejected when loaded, so the file can never fail open.</li>
+<li><code>peers</code> maps fingerprints (spaces and case are ignored) to rules. A peer
+that is not listed can do nothing at all, not even <code>initialize</code>.</li>
 </ul>
+<h2 id="rule-fields">Rule fields<a class="anchor" href="#rule-fields" aria-label="Link to this section">#</a></h2>
+<div class="wiki-table"><table>
+<thead><tr><th>Field</th><th>Checked against</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>methods</code> / <code>denyMethods</code></td><td>Every JSON-RPC <code>method</code></td><td>Required for anything to work; include the MCP handshake methods</td></tr>
+<tr><td><code>tools</code> / <code>denyTools</code></td><td><code>params.name</code> of <code>tools/call</code></td><td></td></tr>
+<tr><td><code>resources</code> / <code>denyResources</code></td><td><code>params.uri</code> of <code>resources/read</code>, <code>subscribe</code>, <code>unsubscribe</code></td><td>URIs with <code>..</code> or <code>.</code> path segments, backslashes or null bytes (raw or percent-encoded, up to twice) are refused before matching</td></tr>
+<tr><td><code>prompts</code> / <code>denyPrompts</code></td><td><code>params.name</code> of <code>prompts/get</code></td><td></td></tr>
+<tr><td><code>allowBatch</code></td><td>JSON-RPC batch arrays</td><td>Off by default; when on, every item in a batch must pass, or the whole batch is refused</td></tr>
+<tr><td><code>allowResponses</code></td><td>Messages with <code>result</code> or <code>error</code> and no <code>method</code></td><td>On by default, so replies to your own requests get through</td></tr>
+<tr><td><code>label</code></td><td></td><td>A note for people; not used for matching</td></tr>
+</tbody>
+</table></div>
+<p>Patterns are exact strings, with <code>*</code> as a wildcard for any run of characters
+(<code>search_*</code>, <code>file:///workspace/public/*</code>). A <code>deny</code> match always wins over an
+allow match. A method in <code>methods</code> with no extra field (for example
+<code>tools/list</code>) is allowed outright; <code>tools/call</code>, the resource methods and
+<code>prompts/get</code> also need their target to match.</p>
+<p><strong>Do not forget the handshake.</strong> An MCP client starts with <code>initialize</code>,
+<code>notifications/initialized</code> and often <code>ping</code>. If <code>methods</code> leaves them out,
+the session is refused before any tool is listed.</p>
+<h2 id="changing-a-policy-while-tunnels-are-open">Changing a policy while tunnels are open<a class="anchor" href="#changing-a-policy-while-tunnels-are-open" aria-label="Link to this section">#</a></h2>
+<p>The CLI reloads the policy file whenever it changes on disk (checked on every
+message), so a revoke takes effect on the very next call, without restarting
+the tunnel. If the file becomes unreadable or invalid, every call is refused
+until it is fixed.</p>
+<h2 id="gardens-kf-garden-policy">Gardens: <code>kf garden policy</code><a class="anchor" href="#gardens-kf-garden-policy" aria-label="Link to this section">#</a></h2>
+<p>In a <a href="gardens.html">garden</a> you rarely write the file by hand:</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Command</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>kf garden policy grant PEER --tools a,b</code></td><td>Adds or replaces a rule for a plot, an external peer or a raw fingerprint. Without <code>--methods</code>, it adds the handshake methods plus <code>tools/list</code> and <code>tools/call</code> (or the matching list/read and list/get methods for <code>--resources</code> and <code>--prompts</code>)</td></tr>
+<tr><td><code>kf garden policy revoke PEER</code></td><td>Removes that peer's rule</td></tr>
+<tr><td><code>kf garden policy sync</code></td><td>Drops rules for fingerprints that no longer belong to an active plot or link</td></tr>
+<tr><td><code>kf garden policy show</code></td><td>Lists the rules next to each plot's status</td></tr>
+</tbody>
+</table></div>
+<p><code>grant</code> also takes <code>--deny-tools</code>, <code>--resources</code>, <code>--deny-resources</code>,
+<code>--prompts</code>, <code>--deny-prompts</code>, <code>--deny-methods</code>, <code>--allow-batch</code> and
+<code>--label</code>. The garden's policy file is written <code>0600</code>, atomically, and
+<code>kf mcp serve --garden</code> picks it up automatically. <code>kf garden retire</code> removes
+the retired plot's rules, which cuts its access on tunnels that are already
+open.</p>
+<h2 id="limits">Limits<a class="anchor" href="#limits" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Authorization, not a sandbox.</strong> The policy gates JSON-RPC calls. A tool
+that is allowed can still do anything its process can do, so run untrusted
+tool servers inside OS or container isolation too.</li>
+<li><strong>It trusts the identity check under it.</strong> A policy is only as good as the
+fingerprint pin; see <a href="identity.html">Identity</a> and
+<a href="security-model.html">Security model &amp; limits</a>.</li>
+</ul>
+<h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>The tunnel the policy guards:</strong> <a href="agent-tunnels.html">Agent tunnels</a>.</li>
+<li><strong>Per-tenant policies:</strong> <a href="gardens.html">Gardens &amp; topologies</a>.</li>
+<li><strong>Try it:</strong> the Garden tab of the <a href="../agents.html">agents quick start</a>
+grants tools and retires a plot live; the <a href="../garden.html">garden view</a>
+shows the links those policies sit on.</li>
+</ul>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/tool-policy.md" rel="noopener"><code>wiki/pages/tool-policy.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="agent-tunnels.html"><span>Previous</span>Agent tunnels</a>

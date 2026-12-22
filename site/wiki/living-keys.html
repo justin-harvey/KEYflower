@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="living-keys" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="living-keys" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -73,15 +73,15 @@
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
-        <li><a href="keys-and-files.html">Keys &amp; files</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="hardware-binding.html">Hardware binding</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="living-keys.html" aria-current="page">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="keys-and-files.html">Keys &amp; files</a></li>
+        <li><a href="hardware-binding.html">Hardware binding</a></li>
+        <li><a href="living-keys.html" aria-current="page">Living keys</a></li>
+        <li><a href="key-health.html">Key health</a></li>
+        <li><a href="pairing-transports.html">Pairing transports</a></li>
         <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
-        <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a></li>
+        <li><a href="tool-policy.html">Tool policy reference</a></li>
+        <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
@@ -131,15 +131,15 @@
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
-        <li><a href="keys-and-files.html">Keys &amp; files</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="hardware-binding.html">Hardware binding</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="living-keys.html" aria-current="page">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="keys-and-files.html">Keys &amp; files</a></li>
+        <li><a href="hardware-binding.html">Hardware binding</a></li>
+        <li><a href="living-keys.html" aria-current="page">Living keys</a></li>
+        <li><a href="key-health.html">Key health</a></li>
+        <li><a href="pairing-transports.html">Pairing transports</a></li>
         <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
-        <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a></li>
+        <li><a href="tool-policy.html">Tool policy reference</a></li>
+        <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
@@ -175,14 +175,111 @@
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
-</div>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#what-a-tick-does">What a tick does</a></li>
+  <li><a href="#ram-only">RAM only</a></li>
+  <li><a href="#handing-keys-to-local-programs">Handing keys to local programs</a></li>
+  <li><a href="#timed-migration-between-two-machines">Timed migration between two machines</a></li>
+  <li><a href="#where-next">Where next</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/living-keys.md">
+<p>Most keys sit still until someone rotates them. A <strong>living flower</strong> rotates
+itself. <code>kf live</code> loads your flower into memory and lets it grow on a timer:
+every tick folds fresh randomness from the operating system into the root
+key, so every tick is a new <strong>epoch</strong> with new keys. The living root is never
+written to disk.</p>
+<h2 id="what-a-tick-does">What a tick does<a class="anchor" href="#what-a-tick-does" aria-label="Link to this section">#</a></h2>
+<p>On each tick (every 10 seconds by default, <code>--interval MS</code>, minimum 10 ms):</p>
+<ol>
+<li>the genome mutates one generation (this changes how the flower looks; it
+is not a secret);</li>
+<li>32 fresh random bytes (an <strong>entropy tap</strong>) are folded into the root key with
+HKDF-SHA384, a one-way step.</li>
+</ol>
+<p>That buys two things:</p>
 <ul>
-  <li><a href="../files.html">Keys &amp; files page</a></li>
+<li><strong>A stolen copy goes stale.</strong> Someone who copies the flower's memory at
+epoch E holds epoch E's keys. From the next tick on they cannot follow,
+because the new root depends on a tap they never saw.</li>
+<li><strong>Earlier epochs stay sealed.</strong> HKDF cannot be run backwards, so today's
+root reveals nothing about yesterday's keys (forward secrecy).</li>
 </ul>
+<p>It does <strong>not</strong> stop the copy itself. Constant change only shortens how long a
+stolen copy is useful; <a href="hardware-binding.html">Hardware binding</a> is what makes a
+flower hard to copy at all.</p>
+<h2 id="ram-only">RAM only<a class="anchor" href="#ram-only" aria-label="Link to this section">#</a></h2>
+<p>A living flower has no save method, and trying to serialize one throws an
+error. <code>kf live</code> never writes the living root to disk: your flower file is
+left exactly as it was, and the next <code>kf live</code> starts again from it.</p>
+<p>When it stops (<code>:q</code>, Ctrl-C, <code>SIGTERM</code>, or after <code>--ticks N</code>), it zeroes the
+root key and drops the identity private key and the storage keyring from
+memory. JavaScript cannot promise that no other copy remains somewhere in the
+runtime, so this is best effort.</p>
+<p>Files are not the living flower's job. They stay sealed under the stable
+storage keyring (<a href="keys-and-files.html">Keys &amp; files</a>), because a ticking root
+would lock out every file sealed before it.</p>
+<h2 id="handing-keys-to-local-programs">Handing keys to local programs<a class="anchor" href="#handing-keys-to-local-programs" aria-label="Link to this section">#</a></h2>
+<p>With <code>--repl</code>, <code>kf live</code> reads commands from stdin, and with <code>--json</code> every
+answer and event is one line of JSON (NDJSON), so another program can drive
+it through a pipe.</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Command</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>:key [purpose] [bytes]</code></td><td>A key for this epoch and purpose (default <code>session</code>, 32 bytes, up to 256)</td></tr>
+<tr><td><code>:tick</code></td><td>Tick now instead of waiting for the timer</td></tr>
+<tr><td><code>:view</code></td><td>The public 16-byte view tag and flower species for this epoch</td></tr>
+<tr><td><code>:step</code></td><td>Take a migration step now (when migration is on, below)</td></tr>
+<tr><td><code>:status</code></td><td>Label, identity, epoch, ticks, storage key health, migration counters</td></tr>
+<tr><td><code>:help</code>, <code>:q</code></td><td>List the commands; stop and wipe</td></tr>
+</tbody>
+</table></div>
+<p>Each <code>:key</code> is HKDF-SHA384 of the root with the epoch number as salt and
+<code>living/epoch/&lt;purpose&gt;</code> as the label. Different purposes and different epochs
+give independent keys, and none of them reveals the root. Ticks are announced
+as events, so a consumer knows when to ask for a fresh key.</p>
+<div class="wiki-code" id="code-1"><button class="copy" type="button" data-copy-target="code-1">Copy</button><pre><code class="language-bash">kf live --repl --json          # :key :view :status as NDJSON</code></pre></div>
+<h2 id="timed-migration-between-two-machines">Timed migration between two machines<a class="anchor" href="#timed-migration-between-two-machines" aria-label="Link to this section">#</a></h2>
+<p>Two paired living flowers can keep re-keying each other, even when nobody is
+sending anything. Each <strong>migrant</strong> is one step of the post-quantum double
+ratchet: a fresh ML-KEM-1024 exchange, signed with the sender's ML-DSA-87
+identity and checked against the identity pinned from the peer's verified
+pollen. Every migration also folds a secret both sides now share into each
+living root.</p>
+<ul>
+<li>Migrants go out on a timer (every 60 seconds by default, <code>--migrate-ms</code>).</li>
+<li>The two sides take turns: the side with the lower identity key starts, and
+a side only steps after hearing from the peer. If a migrant seems lost
+(3 missed intervals by default, <code>--resend-after</code>), it is re-sent without a
+new step, which is always safe.</li>
+<li>A thief holding a full snapshot can follow for at most one round, about two
+migration intervals.</li>
+<li>Migrants travel through two <strong>file-drop folders</strong>, an inbox and an outbox
+(folders <code>0700</code>, files <code>0600</code>, written atomically, polled every second by
+default, <code>--poll-ms</code>). Any way of moving files between the machines works,
+including fully air-gapped ones.</li>
+</ul>
+<p>Setting it up, on each machine:</p>
+<div class="wiki-code" id="code-2"><button class="copy" type="button" data-copy-target="code-2">Copy</button><pre><code class="language-bash"># 1. a passphrase-sealed ML-KEM-1024 prekey, plus pollen with it embedded
+kf live prekey -o alice.prekey --pollen alice.pollen.json
+# 2. swap pollen privately, then pollinate (confirm the fingerprint out of band)
+kf pollinate --own alice.pollen.json --peer bob.pollen.json --expect &quot;&lt;bob fingerprint&gt;&quot;
+# 3. live, migrating through the drop folders
+kf live --peer bob.pollen.json --prekey alice.prekey --expect &quot;&lt;bob fingerprint&gt;&quot; \
+  --inbox ./from-bob --outbox ./to-bob</code></pre></div>
+<p>The side that turns out to be the responder must pass <code>--prekey</code>. Without
+<code>--expect</code>, KEYflower warns that the peer is not pinned. Revoked peers are
+refused (see <a href="identity.html">Identity</a>).</p>
+<h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>How the ratchet step works:</strong> <a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a>.</li>
+<li><strong>The public view tag and key age:</strong> <a href="key-health.html">Key health</a>.</li>
+<li><strong>Many living flowers at once:</strong> <a href="gardens.html">Gardens &amp; topologies</a>
+(<code>kf garden live</code>).</li>
+<li><strong>Try it:</strong> press <strong>Live ticks</strong> on the <a href="../bouquet.html">mechanics page</a>
+to watch epochs advance.</li>
+</ul>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/living-keys.md" rel="noopener"><code>wiki/pages/living-keys.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="hardware-binding.html"><span>Previous</span>Hardware binding</a>

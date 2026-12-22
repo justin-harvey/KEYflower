@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../wiki.css" />
 <script src="../kf-page.js" defer></script>
 </head>
-<body class="wiki" data-wiki-page="keys-and-files" data-wiki-status="stub">
+<body class="wiki" data-wiki-page="keys-and-files" data-wiki-status="live">
 
   <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
 
@@ -73,15 +73,15 @@
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
-        <li><a href="keys-and-files.html" aria-current="page">Keys &amp; files</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="hardware-binding.html">Hardware binding</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="keys-and-files.html" aria-current="page">Keys &amp; files</a></li>
+        <li><a href="hardware-binding.html">Hardware binding</a></li>
+        <li><a href="living-keys.html">Living keys</a></li>
+        <li><a href="key-health.html">Key health</a></li>
+        <li><a href="pairing-transports.html">Pairing transports</a></li>
         <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
-        <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a></li>
+        <li><a href="tool-policy.html">Tool policy reference</a></li>
+        <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
@@ -131,15 +131,15 @@
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
-        <li><a href="keys-and-files.html" aria-current="page">Keys &amp; files</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="hardware-binding.html">Hardware binding</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="keys-and-files.html" aria-current="page">Keys &amp; files</a></li>
+        <li><a href="hardware-binding.html">Hardware binding</a></li>
+        <li><a href="living-keys.html">Living keys</a></li>
+        <li><a href="key-health.html">Key health</a></li>
+        <li><a href="pairing-transports.html">Pairing transports</a></li>
         <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
-        <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a></li>
+        <li><a href="tool-policy.html">Tool policy reference</a></li>
+        <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
@@ -175,14 +175,124 @@
     </aside>
     <main class="wiki-main">
       <article class="wiki-doc">
-<div class="wiki-callout">
-  <p class="wiki-tag">Coming soon</p>
-  <p>This page is being written. Until it lands, the material it will be built from is linked below, so nothing here is a dead end.</p>
-</div>
-<h2 id="on-the-site-today">On the site today<a class="anchor" href="#on-the-site-today" aria-label="Link to this section">#</a></h2>
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#the-flower-file-at-rest">The flower file at rest</a></li>
+  <li><a href="#why-files-get-their-own-keyring">Why files get their own keyring</a></li>
+  <li><a href="#how-a-file-is-sealed">How a file is sealed</a></li>
+  <li><a href="#files-that-should-not-outlive-the-key---epoch">Files that should not outlive the key: --epoch</a></li>
+  <li><a href="#rotating-resealing-and-pruning">Rotating, resealing and pruning</a></li>
+  <li><a href="#sharing-files-between-two-flowers">Sharing files between two flowers</a></li>
+  <li><a href="#quick-start">Quick start</a></li>
+  <li><a href="#limits">Limits</a></li>
+  <li><a href="#where-next">Where next</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/keys-and-files.md">
+<p>A <strong>flower</strong> is one passphrase-protected file. It holds every key KEYflower
+needs, and its most everyday job is encrypting files. This page covers how the
+flower file is stored, how files are sealed, and how to rotate the keys that
+seal them without ever locking yourself out.</p>
+<h2 id="the-flower-file-at-rest">The flower file at rest<a class="anchor" href="#the-flower-file-at-rest" aria-label="Link to this section">#</a></h2>
+<p>The flower lives at <code>~/.keyflower/default.flower</code> unless you pass <code>-f FILE</code> (or
+set <code>KEYFLOWER_HOME</code>). On disk it is a single sealed blob:</p>
 <ul>
-  <li><a href="../files.html">Keys &amp; files page</a></li>
+<li>Your passphrase is stretched with <strong>PBKDF2-HMAC-SHA384</strong> (600,000 iterations
+for new flowers) into a 256-bit key, which encrypts the whole flower with
+<strong>AES-256-GCM</strong>.</li>
+<li>The work factor is stored in a small header that is authenticated along with
+the ciphertext, so nobody can quietly lower it by editing the file.</li>
+<li>The file is written mode <code>0600</code> (owner only) and <strong>atomically</strong>: KEYflower
+writes a temporary file and renames it over the old one, so a crash never
+leaves half a flower behind.</li>
 </ul>
+<p>Inside are the flower's label, generation, genome, ratcheting root key,
+ML-DSA-87 identity key pair and its <strong>storage keyring</strong> (below). No key is ever
+written to disk in plain text.</p>
+<p>You unlock it by typing the passphrase (no echo), or by setting
+<code>KEYFLOWER_PASSPHRASE</code> for scripts and pipes. <code>kf passwd</code> re-wraps the flower
+under a new passphrase (read from <code>KEYFLOWER_NEW_PASSPHRASE</code> when set).
+<code>kf migrate</code> upgrades an old suite v1 flower to the CNSA 2.0 suite.</p>
+<h2 id="why-files-get-their-own-keyring">Why files get their own keyring<a class="anchor" href="#why-files-get-their-own-keyring" aria-label="Link to this section">#</a></h2>
+<p>The flower's root key moves forward every time the flower grows. That is what
+gives sessions forward secrecy, but it would be a disaster for files: anything
+sealed under an old root could never be opened again. So files are sealed
+under a separate, <strong>stable</strong> set of keys, the storage keyring. See
+<a href="key-roles.html">Key roles</a> for why the two are kept apart.</p>
+<p>The keyring holds one or more 256-bit AES storage keys, each with a random id
+and a creation time. Exactly one is <strong>current</strong>; older ones are kept as
+<strong>retired</strong>, so files sealed under them still open.</p>
+<h2 id="how-a-file-is-sealed">How a file is sealed<a class="anchor" href="#how-a-file-is-sealed" aria-label="Link to this section">#</a></h2>
+<p><code>kf encrypt secret.pdf</code> writes <code>secret.pdf.kf</code>:</p>
+<ol>
+<li>KEYflower takes the current storage key and 32 fresh random bytes (the
+file salt).</li>
+<li>It derives a key just for this file with HKDF-SHA384 (salt = the file
+salt, label = <code>storage/file/&lt;key id&gt;</code>). Every file gets its own key, so no
+AES-GCM key is ever used for more than one message.</li>
+<li>It encrypts the file with AES-256-GCM under a fresh 12-byte nonce.</li>
+</ol>
+<p>The sealed file starts with <code>KFLW</code>, a version byte and a small JSON header
+naming the suite, the storage key id, the flower's label and its generation.
+That whole header is authenticated with the ciphertext, so the key id or suite
+cannot be swapped. The exact layout is on <a href="wire-format.html">Wire format</a>.</p>
+<p><code>kf decrypt secret.pdf.kf -o secret.pdf</code> opens it with whichever key on the
+ring sealed it, current or retired. Both commands accept <code>-</code> for stdin or
+stdout, so you can pipe through them (piping needs <code>KEYFLOWER_PASSPHRASE</code>).
+Encryption is binary-safe.</p>
+<h2 id="files-that-should-not-outlive-the-key---epoch">Files that should not outlive the key: <code>--epoch</code><a class="anchor" href="#files-that-should-not-outlive-the-key---epoch" aria-label="Link to this section">#</a></h2>
+<p><code>kf encrypt --epoch</code> seals a file under a key from the flower's <strong>ratcheting
+root</strong> instead of the storage keyring. The next <code>kf grow</code> moves the root
+forward one way, and from then on that file can no longer be opened by
+anyone, you included. Rotating storage keys does not affect epoch files; only
+growing the flower does.</p>
+<p>Use it for throwaway task or tenant artifacts. <code>kf grow --task NAME
+--tenant NAME</code> does the same lock-out with fresh randomness, and
+<code>--retire-session FILE</code> also scrubs and removes a retired tunnel session file.</p>
+<h2 id="rotating-resealing-and-pruning">Rotating, resealing and pruning<a class="anchor" href="#rotating-resealing-and-pruning" aria-label="Link to this section">#</a></h2>
+<p>Storage keys have a planned lifetime (a <strong>cryptoperiod</strong>) of 365 days.
+KEYflower does not rotate them on its own: it tells you how old the current
+key is (see <a href="key-health.html">Key health</a>), and you rotate when it is due.</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Step</th><th>Command</th><th>What happens</th></tr></thead>
+<tbody>
+<tr><td>See the keyring</td><td><code>kf storage list</code></td><td>Every key with its id, creation date and age; <code>*</code> marks the current one</td></tr>
+<tr><td>Rotate</td><td><code>kf storage rotate</code></td><td>A new current key; the old one is retired but kept, so its files still open</td></tr>
+<tr><td>Reseal</td><td><code>kf reseal file.kf ...</code></td><td>Re-encrypts files under the current key, in place, crash-safe, keeping each file's mode</td></tr>
+<tr><td>Prune</td><td><code>kf storage prune --force</code></td><td>Deletes retired keys. Files still sealed under them become unreadable, so reseal first</td></tr>
+</tbody>
+</table></div>
+<p><code>kf reseal</code> also moves old epoch-sealed or suite v1 files onto the current
+storage key, as long as the flower can still open them.</p>
+<h2 id="sharing-files-between-two-flowers">Sharing files between two flowers<a class="anchor" href="#sharing-files-between-two-flowers" aria-label="Link to this section">#</a></h2>
+<p>When two flowers pollinate, both derive the <strong>same</strong> storage key from their
+shared root, and it becomes current on both. A file either one seals after
+that opens on the other, and keeps opening after either flower grows. The
+previous storage key is retired, so older files still open too. See
+<a href="pairing-transports.html">Pairing transports</a> for how the pollen gets across.</p>
+<h2 id="quick-start">Quick start<a class="anchor" href="#quick-start" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="code-1"><button class="copy" type="button" data-copy-target="code-1">Copy</button><pre><code class="language-bash">kf plant --label marigold          # passphrase-protected 0600 flower
+kf encrypt secret.pdf              # -&gt; secret.pdf.kf
+kf decrypt secret.pdf.kf -o secret.pdf
+kf storage list                    # storage keys and their age</code></pre></div>
+<h2 id="limits">Limits<a class="anchor" href="#limits" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>A flower is a file.</strong> Anyone with the file and the passphrase has the
+keys, unless it is bound to a TPM (<a href="hardware-binding.html">Hardware binding</a>).</li>
+<li><strong>Recovery over forward secrecy.</strong> The storage keyring and any backup keep
+files readable after rotation, by design. Use <code>--epoch</code> for files that
+should not survive.</li>
+<li><strong>Not FIPS-certified.</strong> Stock Node 24 has no validated FIPS 140-3 module.
+See <a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a>.</li>
+</ul>
+<h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Lock the file to one machine:</strong> <a href="hardware-binding.html">Hardware binding</a>.</li>
+<li><strong>Keys that rotate in memory:</strong> <a href="living-keys.html">Living keys</a>.</li>
+<li><strong>When to rotate:</strong> <a href="key-health.html">Key health</a>.</li>
+<li><strong>Try it:</strong> drag the storage-key age slider on the
+<a href="../bouquet.html">mechanics page</a> to watch a key age and rotate.</li>
+</ul>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/keys-and-files.md" rel="noopener"><code>wiki/pages/keys-and-files.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="gardens.html"><span>Previous</span>Gardens &amp; topologies</a>

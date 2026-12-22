@@ -73,15 +73,15 @@
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
-        <li><a href="keys-and-files.html">Keys &amp; files</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="hardware-binding.html">Hardware binding</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="keys-and-files.html">Keys &amp; files</a></li>
+        <li><a href="hardware-binding.html">Hardware binding</a></li>
+        <li><a href="living-keys.html">Living keys</a></li>
+        <li><a href="key-health.html">Key health</a></li>
+        <li><a href="pairing-transports.html">Pairing transports</a></li>
         <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
-        <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a></li>
+        <li><a href="tool-policy.html">Tool policy reference</a></li>
+        <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html" aria-current="page">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
@@ -131,15 +131,15 @@
       </ul>
       <p class="wiki-side-title">Features</p>
       <ul>
-        <li><a href="keys-and-files.html">Keys &amp; files</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="hardware-binding.html">Hardware binding</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="living-keys.html">Living keys</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="key-health.html">Key health</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="pairing-transports.html">Pairing transports</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="keys-and-files.html">Keys &amp; files</a></li>
+        <li><a href="hardware-binding.html">Hardware binding</a></li>
+        <li><a href="living-keys.html">Living keys</a></li>
+        <li><a href="key-health.html">Key health</a></li>
+        <li><a href="pairing-transports.html">Pairing transports</a></li>
         <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
-        <li><a href="agent-tunnels.html">Agent tunnels</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="tool-policy.html">Tool policy reference</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
-        <li><a href="relay.html">Relay</a> <span class="wiki-soon" title="Coming soon">soon</span></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a></li>
+        <li><a href="tool-policy.html">Tool policy reference</a></li>
+        <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html" aria-current="page">Identity</a></li>
       </ul>
       <p class="wiki-side-title">Modules (preview)</p>
@@ -176,16 +176,42 @@
     <main class="wiki-main">
       <article class="wiki-doc">
 <nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
-  <li><a href="#1-purpose--honest-scope">1. Purpose &amp; Honest Scope</a></li>
-  <li><a href="#2-crypto-agility--suite-invariants">2. Crypto-Agility &amp; Suite Invariants</a></li>
-  <li><a href="#3-complete-repository-signature-domain-separation-registry">3. Complete Repository Signature Domain-Separation Registry</a></li>
-  <li><a href="#4-artifact-schemas-size-bounds--file-permissions">4. Artifact Schemas, Size Bounds &amp; File Permissions</a></li>
-  <li><a href="#5-milestone-exit-gates-id1id5">5. Milestone Exit Gates (ID1–ID5)</a></li>
+  <li><a href="#the-five-pieces-from-the-command-line">The five pieces from the command line</a></li>
+  <li><a href="#-keyflower-quantum-resistant-peer-identity--pinning-design-spec-id0id5">🌼 KEYflower: Quantum-Resistant Peer Identity &amp; Pinning Design Spec (ID0–ID5)</a></li>
+  <li class="sub"><a href="#1-purpose--honest-scope">1. Purpose &amp; Honest Scope</a></li>
+  <li class="sub"><a href="#2-crypto-agility--suite-invariants">2. Crypto-Agility &amp; Suite Invariants</a></li>
+  <li class="sub"><a href="#3-complete-repository-signature-domain-separation-registry">3. Complete Repository Signature Domain-Separation Registry</a></li>
+  <li class="sub"><a href="#4-artifact-schemas-size-bounds--file-permissions">4. Artifact Schemas, Size Bounds &amp; File Permissions</a></li>
+  <li class="sub"><a href="#5-milestone-exit-gates-id1id5">5. Milestone Exit Gates (ID1–ID5)</a></li>
 </ul></nav>
+<div class="wiki-source" data-source="wiki/pages/identity.md">
+<p>Every CNSA 2.0 flower has an <strong>ML-DSA-87</strong> identity key. Its fingerprint (the
+first 16 bytes of the SHA-384 of the public key) is how two people or two
+agents recognise each other. The identity layer lets you publish that key,
+pin other people's, sign files, prove you hold a key, and rotate or revoke
+it, with no certificate company involved.</p>
+<h2 id="the-five-pieces-from-the-command-line">The five pieces from the command line<a class="anchor" href="#the-five-pieces-from-the-command-line" aria-label="Link to this section">#</a></h2>
+<div class="wiki-table"><table>
+<thead><tr><th>Piece</th><th>Commands</th><th>What it gives you</th></tr></thead>
+<tbody>
+<tr><td>ID1 Public identity cards</td><td><code>kf id export</code>, <code>kf id inspect</code></td><td>A self-signed <code>*.id.json</code> card (mode <code>0644</code>) with your public key, label, optional claims and expiry. It carries zero secrets, and export refuses if any would leak</td></tr>
+<tr><td>ID2 Scoped <code>@alias</code> pins</td><td><code>kf id trust</code>, <code>kf id list</code>, <code>kf id untrust</code></td><td>Pins a card's fingerprint under an <code>@alias</code> in a <code>0600</code> <code>trusted.json</code>, scoped to <code>pollen</code>, <code>tunnel</code>, <code>sign</code> or <code>auth</code>. You confirm the fingerprint out of band with <code>--expect</code>; silent trust on first use is refused</td></tr>
+<tr><td>ID3 Detached <code>*.kfsig</code> signatures</td><td><code>kf id sign</code>, <code>kf id verify</code></td><td>Signs a streamed SHA-384 digest with a mandatory context, so a release signature can't be replayed as anything else. <code>kf id verify --expect @alias</code> checks signer, digest, context and the <code>sign</code> scope</td></tr>
+<tr><td>ID4 Proof of possession</td><td><code>kf id challenge</code>, <code>kf id prove</code>, <code>kf id verify-proof</code></td><td>A single-use nonce bound to an audience (and an optional channel binding) with a short lifetime; the key holder answers with <code>kf id prove</code>. Services using the library's <code>createChallengeVerifier</code> accept each nonce exactly once. Works with TPM-bound keys</td></tr>
+<tr><td>ID5 Rotation &amp; revocation</td><td><code>kf id rotate</code>, <code>kf id revoke</code>, <code>kf id crl import</code></td><td>A rotation certificate signed by both the old and the new key moves pins forward safely. A signed revocation, imported into a local <code>revoked.json</code>, overrides every pin, garden entry and <code>--expect</code> on every <code>kf</code> command, and fails closed</td></tr>
+</tbody>
+</table></div>
+<p>Every kind of signature signs under its own domain-separated context, so a
+signature made for one purpose never verifies as another
+(<a href="architecture.html">Architecture</a> lists the domains).</p>
+<p>The design spec below is the full contract: formats, scopes, the domain
+registry and the threat model.</p>
+</div>
 <div class="wiki-source" data-source="ID-DESIGN.md">
+<h2 id="-keyflower-quantum-resistant-peer-identity--pinning-design-spec-id0id5">🌼 KEYflower: Quantum-Resistant Peer Identity &amp; Pinning Design Spec (ID0–ID5)<a class="anchor" href="#-keyflower-quantum-resistant-peer-identity--pinning-design-spec-id0id5" aria-label="Link to this section">#</a></h2>
 <p><em>Status: <strong>ID0–ID5 Complete on <code>main</code> (2026-12-06)</strong>: design and domain-separation contract locked by ID0 and implemented across <code>identity.mjs</code>, <code>cli.mjs</code>, <code>garden.mjs</code>, and <code>test/id-pinning.mjs</code> (<code>ID1</code> <code>66838a7</code>, <code>ID2</code> <code>b69d6df</code>, <code>ID3</code> <code>9aaa8ff</code>, <code>ID4</code> <code>ad54f4e</code>, <code>ID5</code> <code>a91ca8a</code>).</em></p>
 <hr />
-<h2 id="1-purpose--honest-scope">1. Purpose &amp; Honest Scope<a class="anchor" href="#1-purpose--honest-scope" aria-label="Link to this section">#</a></h2>
+<h3 id="1-purpose--honest-scope">1. Purpose &amp; Honest Scope<a class="anchor" href="#1-purpose--honest-scope" aria-label="Link to this section">#</a></h3>
 <p>Suite v2 KEYflower keyfiles carry an <strong>ML-DSA-87</strong> (FIPS 204) identity
 keypair and a 16-byte SHA-384 fingerprint (<code>kf info</code>, <code>kf pollen</code>, <code>--expect</code>).
 Prior to ID1–ID5, that identity was coupled tightly to secret exchange:</p>
@@ -207,7 +233,7 @@ workflows, scripts, agents, and local services, while preserving KEYflower's
 single-file crypto-agility (<code>src/suite.mjs</code>), CNSA-only mode
 (<code>KEYFLOWER_REQUIRE_CNSA2=1</code>), and optional L4 TPM 2.0 device binding
 (<code>kf bind</code>).</p>
-<h3 id="explicit-non-goals-honest-boundaries">Explicit Non-Goals (Honest Boundaries)<a class="anchor" href="#explicit-non-goals-honest-boundaries" aria-label="Link to this section">#</a></h3>
+<h4 id="explicit-non-goals-honest-boundaries">Explicit Non-Goals (Honest Boundaries)<a class="anchor" href="#explicit-non-goals-honest-boundaries" aria-label="Link to this section">#</a></h4>
 <ul>
 <li><strong>Not a web login or SSO system:</strong> no OIDC, SAML, OAuth2, session cookies, or
 centralized token issuer.</li>
@@ -222,7 +248,7 @@ but active malware on a running host with access to process RAM remains out of
 scope (<code>CRYPTO.md</code> §3.4, §11).</li>
 </ul>
 <hr />
-<h2 id="2-crypto-agility--suite-invariants">2. Crypto-Agility &amp; Suite Invariants<a class="anchor" href="#2-crypto-agility--suite-invariants" aria-label="Link to this section">#</a></h2>
+<h3 id="2-crypto-agility--suite-invariants">2. Crypto-Agility &amp; Suite Invariants<a class="anchor" href="#2-crypto-agility--suite-invariants" aria-label="Link to this section">#</a></h3>
 <ol>
 <li><strong>Algorithm isolation (<code>test/run.mjs</code> §0):</strong> All new identity code lives in a
 pure module <code>identity.mjs</code> (plus CLI wiring in <code>cli.mjs</code>). <code>identity.mjs</code>
@@ -249,13 +275,13 @@ signed bytes and displayed fingerprints can never diverge.</li>
 (<code>__proto__</code>, <code>constructor</code>, <code>prototype</code>).</li>
 </ol>
 <hr />
-<h2 id="3-complete-repository-signature-domain-separation-registry">3. Complete Repository Signature Domain-Separation Registry<a class="anchor" href="#3-complete-repository-signature-domain-separation-registry" aria-label="Link to this section">#</a></h2>
+<h3 id="3-complete-repository-signature-domain-separation-registry">3. Complete Repository Signature Domain-Separation Registry<a class="anchor" href="#3-complete-repository-signature-domain-separation-registry" aria-label="Link to this section">#</a></h3>
 <p>Every ML-DSA-87 signature in KEYflower signs:</p>
 <div class="wiki-code" id="code-1"><button class="copy" type="button" data-copy-target="code-1">Copy</button><pre><code>UTF-8( &quot;&lt;domain-prefix&gt;\n&quot; + &lt;payload&gt; )</code></pre></div>
 <p>Because every prefix ends in <code>\n</code> and starts with a unique path segment, no
 valid signature from one protocol flow can ever verify under another, even if
 the canonical JSON bodies happen to contain overlapping fields.</p>
-<h3 id="existing-shipped-domains-frozen-do-not-alter">Existing Shipped Domains (Frozen, Do Not Alter)<a class="anchor" href="#existing-shipped-domains-frozen-do-not-alter" aria-label="Link to this section">#</a></h3>
+<h4 id="existing-shipped-domains-frozen-do-not-alter">Existing Shipped Domains (Frozen, Do Not Alter)<a class="anchor" href="#existing-shipped-domains-frozen-do-not-alter" aria-label="Link to this section">#</a></h4>
 <div class="wiki-table"><table>
 <thead><tr><th>Prefix</th><th>Payload</th><th>Module</th></tr></thead>
 <tbody>
@@ -268,7 +294,7 @@ the canonical JSON bodies happen to contain overlapping fields.</p>
 </table></div>
 <p><em>(For reference, <code>keyflower/v2/hw\n</code> is used as AES-256-GCM AAD in
 <code>keyflower.mjs</code>, not an ML-DSA signature.)</em></p>
-<h3 id="shipped-id1id5-domains-identitymjs">Shipped ID1–ID5 Domains (<code>identity.mjs</code>)<a class="anchor" href="#shipped-id1id5-domains-identitymjs" aria-label="Link to this section">#</a></h3>
+<h4 id="shipped-id1id5-domains-identitymjs">Shipped ID1–ID5 Domains (<code>identity.mjs</code>)<a class="anchor" href="#shipped-id1id5-domains-identitymjs" aria-label="Link to this section">#</a></h4>
 <div class="wiki-table"><table>
 <thead><tr><th>Milestone</th><th>Prefix (<code>s.domain</code> = <code>keyflower/v2</code>)</th><th>Signed Payload</th><th>Signer</th></tr></thead>
 <tbody>
@@ -280,7 +306,7 @@ the canonical JSON bodies happen to contain overlapping fields.</p>
 <tr><td><strong>ID5</strong></td><td><code>${s.domain}/id-rotate-new\n</code></td><td><code>canonical(body)</code></td><td>Incoming identity (<code>new.priv</code>)</td></tr>
 </tbody>
 </table></div>
-<h3 id="shipped-online-handshake-domains-v030-handshakemjs">Shipped Online Handshake Domains (<code>v0.3.0</code>, <code>handshake.mjs</code>)<a class="anchor" href="#shipped-online-handshake-domains-v030-handshakemjs" aria-label="Link to this section">#</a></h3>
+<h4 id="shipped-online-handshake-domains-v030-handshakemjs">Shipped Online Handshake Domains (<code>v0.3.0</code>, <code>handshake.mjs</code>)<a class="anchor" href="#shipped-online-handshake-domains-v030-handshakemjs" aria-label="Link to this section">#</a></h4>
 <div class="wiki-table"><table>
 <thead><tr><th>Milestone</th><th>Prefix (<code>s.domain</code> = <code>keyflower/v2</code>)</th><th>Signed Payload</th><th>Signer</th></tr></thead>
 <tbody>
@@ -289,7 +315,7 @@ the canonical JSON bodies happen to contain overlapping fields.</p>
 <tr><td><strong><code>v0.3.0</code></strong></td><td><code>${s.domain}/online-confirm\n</code></td><td><code>canonical(body)</code></td><td>Online initiator (<code>identity.priv</code>)</td></tr>
 </tbody>
 </table></div>
-<h3 id="erc-3643-agent-gateway--agent-wallet-domains-unreleased-agenterc3643mjs-agentwalletmjs">ERC-3643 Agent Gateway &amp; Agent Wallet Domains (unreleased, <code>agent/erc3643.mjs</code>, <code>agent/wallet.mjs</code>)<a class="anchor" href="#erc-3643-agent-gateway--agent-wallet-domains-unreleased-agenterc3643mjs-agentwalletmjs" aria-label="Link to this section">#</a></h3>
+<h4 id="erc-3643-agent-gateway--agent-wallet-domains-unreleased-agenterc3643mjs-agentwalletmjs">ERC-3643 Agent Gateway &amp; Agent Wallet Domains (unreleased, <code>agent/erc3643.mjs</code>, <code>agent/wallet.mjs</code>)<a class="anchor" href="#erc-3643-agent-gateway--agent-wallet-domains-unreleased-agenterc3643mjs-agentwalletmjs" aria-label="Link to this section">#</a></h4>
 <div class="wiki-table"><table>
 <thead><tr><th>Milestone</th><th>Prefix (<code>s.domain</code> = <code>keyflower/v2</code>)</th><th>Signed Payload</th><th>Signer</th></tr></thead>
 <tbody>
@@ -306,13 +332,13 @@ distinct prefixes over the same canonical body so <code>oldSig</code> and <code>
 never be swapped or replayed across roles, and verifiers must reject
 <code>oldIdentity === newIdentity</code>.</p>
 <hr />
-<h2 id="4-artifact-schemas-size-bounds--file-permissions">4. Artifact Schemas, Size Bounds &amp; File Permissions<a class="anchor" href="#4-artifact-schemas-size-bounds--file-permissions" aria-label="Link to this section">#</a></h2>
+<h3 id="4-artifact-schemas-size-bounds--file-permissions">4. Artifact Schemas, Size Bounds &amp; File Permissions<a class="anchor" href="#4-artifact-schemas-size-bounds--file-permissions" aria-label="Link to this section">#</a></h3>
 <p>All timestamps are strict ISO-8601 UTC strings (<code>YYYY-MM-DDTHH:MM:SS.sssZ</code> or
 <code>Z</code>-suffixed parseable UTC). All verifiers strip <strong>only</strong> the designated
 signature field(s) (<code>sig</code>, or <code>oldSig</code>/<code>newSig</code>) before passing the remaining
 object to <code>canonical(body)</code> so no unauthenticated field can ride inside a
 signed JSON document.</p>
-<h3 id="size-ceilings-enforced-before-jsonparse">Size Ceilings (Enforced Before <code>JSON.parse</code>)<a class="anchor" href="#size-ceilings-enforced-before-jsonparse" aria-label="Link to this section">#</a></h3>
+<h4 id="size-ceilings-enforced-before-jsonparse">Size Ceilings (Enforced Before <code>JSON.parse</code>)<a class="anchor" href="#size-ceilings-enforced-before-jsonparse" aria-label="Link to this section">#</a></h4>
 <div class="wiki-table"><table>
 <thead><tr><th>Artifact</th><th>Max Bytes</th><th>On-Disk Mode</th></tr></thead>
 <tbody>
@@ -326,7 +352,7 @@ signed JSON document.</p>
 <tr><td>Local CRL (<code>revoked.json</code>)</td><td><code>2 MiB</code></td><td><code>0600</code> (atomic)</td></tr>
 </tbody>
 </table></div>
-<h3 id="41-id1-public-identity-card-idjson">4.1 ID1: Public Identity Card (<code>*.id.json</code>)<a class="anchor" href="#41-id1-public-identity-card-idjson" aria-label="Link to this section">#</a></h3>
+<h4 id="41-id1-public-identity-card-idjson">4.1 ID1: Public Identity Card (<code>*.id.json</code>)<a class="anchor" href="#41-id1-public-identity-card-idjson" aria-label="Link to this section">#</a></h4>
 <p>Strictly <strong>public, zero-secret</strong>. Safe to share over public channels, commit to
 git, or distribute to verifiers.</p>
 <div class="wiki-code" id="code-2"><button class="copy" type="button" data-copy-target="code-2">Copy</button><pre><code class="language-json">{
@@ -351,7 +377,7 @@ forbidden secret keys (<code>priv</code>, <code>rootKey</code>, <code>genome</co
 <li><strong>Expiration check:</strong> Verifiers reject <code>now &gt; Date.parse(expiresAt)</code> (unless
 an explicit diagnostic flag like <code>allowExpired</code> is requested in <code>inspect</code>).</li>
 </ul>
-<h3 id="42-id2-local-trust-store-trustedjson--alias-pinning">4.2 ID2: Local Trust Store (<code>trusted.json</code>) &amp; <code>@alias</code> Pinning<a class="anchor" href="#42-id2-local-trust-store-trustedjson--alias-pinning" aria-label="Link to this section">#</a></h3>
+<h4 id="42-id2-local-trust-store-trustedjson--alias-pinning">4.2 ID2: Local Trust Store (<code>trusted.json</code>) &amp; <code>@alias</code> Pinning<a class="anchor" href="#42-id2-local-trust-store-trustedjson--alias-pinning" aria-label="Link to this section">#</a></h4>
 <p>Stored at <code>&lt;KEYFLOWER_HOME&gt;/trusted.json</code> (mode <code>0600</code>, atomic writes via
 <code>src/fs.mjs</code> <code>writeAtomic</code>), overridable via <code>--trust-store &lt;path&gt;</code>.</p>
 <div class="wiki-code" id="code-3"><button class="copy" type="button" data-copy-target="code-3">Copy</button><pre><code class="language-json">{
@@ -382,7 +408,7 @@ revoked fingerprint.</li>
 a different fingerprint unless <code>--force</code> or a valid <strong>ID5</strong> rotation
 certificate chaining from the currently pinned key is provided.</li>
 </ul>
-<h3 id="43-id3-detached-artifact-signature-kfsig">4.3 ID3: Detached Artifact Signature (<code>*.kfsig</code>)<a class="anchor" href="#43-id3-detached-artifact-signature-kfsig" aria-label="Link to this section">#</a></h3>
+<h4 id="43-id3-detached-artifact-signature-kfsig">4.3 ID3: Detached Artifact Signature (<code>*.kfsig</code>)<a class="anchor" href="#43-id3-detached-artifact-signature-kfsig" aria-label="Link to this section">#</a></h4>
 <div class="wiki-code" id="code-4"><button class="copy" type="button" data-copy-target="code-4">Copy</button><pre><code class="language-json">{
   &quot;v&quot;: 2,
   &quot;kind&quot;: &quot;keyflower/sig/v1&quot;,
@@ -404,7 +430,7 @@ against <code>sig.digest</code>, verifies the ML-DSA-87 signature, checks CRL st
 backward-compatible for <code>v0.1.0</code>, <code>v0.2.0</code>, <code>v0.3.1</code>, and future release
 tarballs.</li>
 </ul>
-<h3 id="44-id4-challenge-response-proof-of-possession">4.4 ID4: Challenge-Response Proof of Possession<a class="anchor" href="#44-id4-challenge-response-proof-of-possession" aria-label="Link to this section">#</a></h3>
+<h4 id="44-id4-challenge-response-proof-of-possession">4.4 ID4: Challenge-Response Proof of Possession<a class="anchor" href="#44-id4-challenge-response-proof-of-possession" aria-label="Link to this section">#</a></h4>
 <p><strong>Step 1: Verifier issues challenge:</strong></p>
 <div class="wiki-code" id="code-5"><button class="copy" type="button" data-copy-target="code-5">Copy</button><pre><code class="language-json">{
   &quot;v&quot;: 2,
@@ -440,7 +466,7 @@ defaults to <code>30s</code>.</li>
 may be included in both challenge and proof when binding to a transport.</li>
 </ul></li>
 </ul>
-<h3 id="45-id5-revocation-certificates-key-rotation--local-crl">4.5 ID5: Revocation Certificates, Key Rotation &amp; Local CRL<a class="anchor" href="#45-id5-revocation-certificates-key-rotation--local-crl" aria-label="Link to this section">#</a></h3>
+<h4 id="45-id5-revocation-certificates-key-rotation--local-crl">4.5 ID5: Revocation Certificates, Key Rotation &amp; Local CRL<a class="anchor" href="#45-id5-revocation-certificates-key-rotation--local-crl" aria-label="Link to this section">#</a></h4>
 <p><strong>Revocation certificate (<code>*.revoke.json</code>):</strong></p>
 <div class="wiki-code" id="code-7"><button class="copy" type="button" data-copy-target="code-7">Copy</button><pre><code class="language-json">{
   &quot;v&quot;: 2,
@@ -488,7 +514,7 @@ writes a signed revocation tombstone before scrubbing <code>plots/&lt;plot&gt;.f
 so offline peers outside the garden can import it into their CRL.</li>
 </ul>
 <hr />
-<h2 id="5-milestone-exit-gates-id1id5">5. Milestone Exit Gates (ID1–ID5)<a class="anchor" href="#5-milestone-exit-gates-id1id5" aria-label="Link to this section">#</a></h2>
+<h3 id="5-milestone-exit-gates-id1id5">5. Milestone Exit Gates (ID1–ID5)<a class="anchor" href="#5-milestone-exit-gates-id1id5" aria-label="Link to this section">#</a></h3>
 <div class="wiki-table"><table>
 <thead><tr><th>Milestone</th><th>Deliverables</th><th>Automated Gate</th></tr></thead>
 <tbody>
@@ -501,7 +527,7 @@ so offline peers outside the garden can import it into their CRL.</li>
 </tbody>
 </table></div>
 </div>
-<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/ID-DESIGN.md" rel="noopener"><code>ID-DESIGN.md</code></a> on GitHub.</p>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/identity.md" rel="noopener"><code>wiki/pages/identity.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/ID-DESIGN.md" rel="noopener"><code>ID-DESIGN.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
     <a class="prev" href="relay.html"><span>Previous</span>Relay</a>

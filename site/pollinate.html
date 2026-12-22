@@ -577,10 +577,12 @@
   <!-- ---------- transport reference ---------- -->
   <h2>Which transport?</h2>
   <p class="muted" style="font-size:13.5px;margin-top:0">
-    All four move the <b>same</b> grain and change nothing about security: the grain's
-    ML-DSA-87 signature and the out-of-band fingerprint you confirm above are what make the
-    exchange safe. The transport only decides <b>how the bytes get across</b>, so pick by what
-    the two devices can do. Every air-gap path runs over one shared <span class="term" tabindex="0" data-tip="Luby Transform fountain coding: streams endless XOR-mixed droplets so the receiver rebuilds the grain from any ~K received droplets, even with heavy loss.">rateless code</span>
+    All four move the <b>same</b> grain. The grain's ML-DSA-87 signature and the
+    out-of-band fingerprint you confirm above stop a swapped grain, whichever transport you
+    use. They do not hide it: anyone who records <b>both</b> grains can derive the shared
+    root, so keep the transport private (a camera can film QR codes, a microphone in earshot
+    can record sound). Beyond that, the transport only decides <b>how the bytes get
+    across</b>, so pick by what the two devices can do. Every air-gap path runs over one shared <span class="term" tabindex="0" data-tip="Luby Transform fountain coding: streams endless XOR-mixed droplets so the receiver rebuilds the grain from any ~K received droplets, even with heavy loss.">rateless code</span>
     (<a href="lib/fountain.mjs">fountain.mjs</a>): the sender streams endless droplets and the
     receiver rebuilds the grain from any ~K it gets, so a dropped frame, lost burst, or flaky
     link never stalls it.
