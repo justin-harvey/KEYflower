@@ -16,3 +16,4 @@ contracts/desk-state.json
 contracts/outbox/
 # Agent Wallet health harness outputs (history, dashboards, live event cursors) and mutant builds
 contracts/health/out/
+.session-tokens.env
