@@ -186,8 +186,8 @@
 <div class="wiki-source" data-source="wiki/pages/hidden-bouquets.md">
 <blockquote>
 <p><strong>Planned, not built.</strong> This page is the plan for a future module, now being
-built (milestone S1). No command on this page works yet, and nothing here is
-audited.</p>
+built (the rule engine is done; the encryption layer is next). No command on
+this page works yet, and nothing here is audited.</p>
 </blockquote>
 <h2 id="the-idea">The idea<a class="anchor" href="#the-idea" aria-label="Link to this section">#</a></h2>
 <p>Hidden bouquets put a short secret into <strong>what a bouquet picture shows and how
@@ -205,7 +205,7 @@ like any other.</p>
 <div class="wiki-table"><table>
 <thead><tr><th>Question</th><th>Short answer</th></tr></thead>
 <tbody>
-<tr><td>How much fits?</td><td>About 17 to 44 bits per bouquet, about 120 to 280 bits in one flower-stall picture of 4 to 9 bouquets. Short secrets only: a key, a check value, a meeting code.</td></tr>
+<tr><td>How much fits?</td><td>Measured: about 28 to 54 bits per bouquet for pictures that may be compressed, 37 to 75 for untouched files. A 128-bit key fits in one flower-stall picture of 3 to 5 bouquets. Short secrets only: a key, a check value, a meeting code.</td></tr>
 <tr><td>What key reads it?</td><td>The shared key from pairing, optionally tied to a living-key epoch.</td></tr>
 <tr><td>What does it hide?</td><td>The message, and whether a given bouquet carries one. Not the fact that you use KEYflower.</td></tr>
 <tr><td>What breaks it?</td><td>Cropping off whole bouquets, mirroring, heavy filters, redrawing. A swapped flower makes the check fail.</td></tr>
@@ -219,7 +219,7 @@ follows below.</p>
 </div>
 <div class="wiki-source" data-source="STEGO-PLAN.md">
 <h2 id="keyflower-hidden-bouquets-semantic-steganography-milestone-plan">KEYflower Hidden Bouquets: semantic steganography (milestone plan)<a class="anchor" href="#keyflower-hidden-bouquets-semantic-steganography-milestone-plan" aria-label="Link to this section">#</a></h2>
-<p><em>Status (2026-12-23): S0 (this plan) done; all twelve decisions locked as recommended; S1 in progress (feature inventory and roulette core built, <code>npm run test:stego</code>; slot grammar next). Nothing is usable yet.</em></p>
+<p><em>Status (2026-12-23): S0 and S1 done (rule pack, slot grammar, roulette core, stall encoder and decoder, <code>npm run test:stego</code>); S2 (envelope) next. Switching the live bouquets onto the grammar (D1) moved to S3. Nothing is usable yet.</em></p>
 <h3 id="the-idea-in-one-line">The idea in one line<a class="anchor" href="#the-idea-in-one-line" aria-label="Link to this section">#</a></h3>
 <p>Hide a short secret in <strong>what a bouquet picture shows and how it is arranged</strong>
 (which flowers, in which order, in which colors, at which heights), never in
@@ -252,7 +252,8 @@ lily, calla lily, gerbera), two at most;</li>
 ranunculus, scabiosa, lisianthus, periwinkle) between the edges and the focal;</li>
 <li>fillers (mimosa, baby's breath, lily of the valley) only in edge or gap slots;</li>
 <li>one color scheme per bouquet (single hue, two neighboring hues, or two
-opposite hues), with white and green always allowed;</li>
+opposite hues), with white and green always allowed (deferred, see finding
+F4: v1 relies on each species' own hand-picked palette);</li>
 <li>relative heights from a short list of shapes (fan, dome, crescent), never a
 random skyline.</li>
 </ul>
@@ -492,7 +493,7 @@ the first estimate of 10 to 15.</p>
 <thead><tr><th>Milestone</th><th>Deliverable</th><th>Effort</th><th>Status</th></tr></thead>
 <tbody>
 <tr><td>S0</td><td>This plan: grammar draft, capacity estimate, envelope, roulette, threat model, decisions</td><td>1 session</td><td>Done</td></tr>
-<tr><td>S1</td><td>Generic core (<code>site/lib/stego/core.mjs</code>) and the bouquet rule pack (<code>site/flowers/lib/bouquet-pack.mjs</code>): feature inventory, rules, ranking and unranking, roulette selection, capacity; ordinary bouquets moved onto it</td><td>2 to 3 sessions</td><td>In progress: feature inventory and roulette core done; grammar next</td></tr>
+<tr><td>S1</td><td>Generic core (<code>site/lib/stego/core.mjs</code>) and the bouquet rule pack (<code>site/flowers/lib/bouquet-pack.mjs</code>): feature inventory, rules, ranking and unranking, roulette selection, capacity; ordinary bouquets moved onto it</td><td>2 to 3 sessions</td><td>Done (the D1 switch of live bouquets moved to S3)</td></tr>
 <tr><td>S2</td><td>Envelope: keys, SIV framing, roulette seeding, sets with a parity bouquet, Node and browser implementations with shared test vectors, <code>CRYPTO-INVENTORY.md</code> labels</td><td>1 to 2 sessions</td><td>Planned</td></tr>
 <tr><td>S3</td><td>Renderer: engine composition mode for every inventory feature, still frames, flower-stall layout, PNG export</td><td>2 to 3 sessions</td><td>Planned</td></tr>
 <tr><td>S4</td><td>Exact reader for untouched PNGs, end to end hide then reveal, both sharing modes</td><td>1 to 2 sessions</td><td>Planned</td></tr>
@@ -543,6 +544,12 @@ vector; 10^5 ordinary bouquets give zero false reveals; CNSA-only gate green.</l
 </ul>
 <h4 id="s3-renderer">S3: Renderer<a class="anchor" href="#s3-renderer" aria-label="Link to this section">#</a></h4>
 <ul>
+<li><strong>D1 switch (moved here from S1):</strong> <code>phenotypeFromTag</code> and every page that
+draws ordinary bouquets (<code>kf view</code>, the bouquet page, the garden view, the
+portal garden, the bundle page) move onto <code>sampleStall</code>, so ordinary and
+hidden bouquets share one distribution; <code>test:l5</code> pins update and gain a
+7-stem frame check. Done here, not in S1, so the visible change ships once,
+together with the renderer that draws every feature.</li>
 <li><code>engine.mjs</code> composition mode: every inventory feature can be set from the
 decoded values (leaf count, leaf side, head tilt, head size, stem width,
 blossom counts on the spray species, plus species, order, colorway and height
@@ -634,6 +641,50 @@ bouquet can then carry only a short check, for the one-bit canary case.</li>
 features hold about 3 to 5 times the robust bits, so if the medium tier
 survives S5, a 4-bouquet stall in <code>social</code> mode holds a 128-bit key with
 room to spare.</li>
+<li><strong>Step 2 built:</strong> slot grammar in <code>bouquet-pack.mjs</code> (13 power-of-two
+species pools, 4 templates each for 3, 5 and 7 stems following the floristry
+rules, composition string <code>kfb1;...</code> with strict parsing) and levelled stalls
+in <code>core.mjs</code> (<code>encodeStall</code>, <code>decodeStall</code>, <code>sampleStall</code>,
+<code>stallCapacity</code>): the walk goes template, then species, then per-stem
+features, shuffles only within a level, puts the check value on robust
+features across the whole stall (F1), and fills every unused feature with
+fresh randomness. Periwinkle moved from mass to filler, which makes both
+roles powers of two (10 and 4) after pooling.</li>
+<li><strong>Gate:</strong> <code>npm run test:stego</code> 49 checks, about one second: all 768
+three-stem structures round-trip exactly; 2,000 random stalls round-trip;
+386 encode and decode round trips in both modes; changing every medium and
+fragile feature leaves the check value intact (D12); <code>social</code> mode decodes
+with every fragile feature missing; a missing robust feature reads as
+damaged; a different key never recovers the check value; and a two-sample
+chi-square over template, height shape, species by slot, leaf side and stem
+width finds no difference between 6,000 hidden and 6,000 ordinary stalls.</li>
+<li><strong>Measured capacity with species choice</strong> (mean over ordinary single
+bouquets):</li>
+</ul>
+<div class="wiki-table"><table>
+<thead><tr><th>Bouquet</th><th>Robust</th><th><code>social</code> mode</th><th><code>file</code> mode</th></tr></thead>
+<tbody>
+<tr><td>3 stems</td><td>14.9 bits</td><td>28.5 bits</td><td>37.3 bits</td></tr>
+<tr><td>5 stems</td><td>19.7 bits</td><td>41.1 bits</td><td>56.0 bits</td></tr>
+<tr><td>7 stems</td><td>25.1 bits</td><td>54.3 bits</td><td>75.1 bits</td></tr>
+</tbody>
+</table></div>
+<p>A 128-bit key plus its 32-bit check value fits in three 7-stem bouquets in
+<code>social</code> mode, four or five with the parity bouquet.</p>
+<ul>
+<li><strong>F1 confirmed by test:</strong> a lone 3-stem bouquet never fits a 32-bit check
+value on robust features; two 5-stem bouquets always do.</li>
+<li><strong>Finding F4: a bouquet-wide color scheme breaks the power-of-two pools.</strong>
+Some species only come in one hue family (the delphinium's five colorways are
+all blue), so a &quot;warm&quot; scheme would have to drop them from the pool and the
+pool sizes would stop being powers of two. v1 relies on each species' own
+hand-picked palette instead; S7's distinguisher suite revisits whether a
+scheme rule is needed for plausibility.</li>
+<li><strong>Finding F5: the number of bouquets in a picture is a choice the encoder
+makes.</strong> Stem counts are drawn at random like an ordinary bouquet, but a long
+message needs more bouquets. Ordinary pictures should therefore also come as
+stalls of varying size (a &quot;flower market&quot; view), or the size of a stall
+gives a hint. S2 and S3 decide how.</li>
 <li><strong>Finding F3: not every feature applies to every species.</strong> The gerbera has
 no leaves (no leaf features), the sunflower's one fixed look carries no
 colorway bits, and the seven upright species (<code>nod: false</code>) carry no head

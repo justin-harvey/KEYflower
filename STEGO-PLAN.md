@@ -1,6 +1,6 @@
 # KEYflower Hidden Bouquets: semantic steganography (milestone plan)
 
-_Status (2026-12-23): S0 (this plan) done; all twelve decisions locked as recommended; S1 in progress (feature inventory and roulette core built, `npm run test:stego`; slot grammar next). Nothing is usable yet._
+_Status (2026-12-23): S0 and S1 done (rule pack, slot grammar, roulette core, stall encoder and decoder, `npm run test:stego`); S2 (envelope) next. Switching the live bouquets onto the grammar (D1) moved to S3. Nothing is usable yet._
 
 ## The idea in one line
 
@@ -38,7 +38,8 @@ follows the same small grammar taken from floristry:
   ranunculus, scabiosa, lisianthus, periwinkle) between the edges and the focal;
 - fillers (mimosa, baby's breath, lily of the valley) only in edge or gap slots;
 - one color scheme per bouquet (single hue, two neighboring hues, or two
-  opposite hues), with white and green always allowed;
+  opposite hues), with white and green always allowed (deferred, see finding
+  F4: v1 relies on each species' own hand-picked palette);
 - relative heights from a short list of shapes (fan, dome, crescent), never a
   random skyline.
 
@@ -292,7 +293,7 @@ the first estimate of 10 to 15.
 | Milestone | Deliverable | Effort | Status |
 |---|---|---|---|
 | S0 | This plan: grammar draft, capacity estimate, envelope, roulette, threat model, decisions | 1 session | Done |
-| S1 | Generic core (`site/lib/stego/core.mjs`) and the bouquet rule pack (`site/flowers/lib/bouquet-pack.mjs`): feature inventory, rules, ranking and unranking, roulette selection, capacity; ordinary bouquets moved onto it | 2 to 3 sessions | In progress: feature inventory and roulette core done; grammar next |
+| S1 | Generic core (`site/lib/stego/core.mjs`) and the bouquet rule pack (`site/flowers/lib/bouquet-pack.mjs`): feature inventory, rules, ranking and unranking, roulette selection, capacity; ordinary bouquets moved onto it | 2 to 3 sessions | Done (the D1 switch of live bouquets moved to S3) |
 | S2 | Envelope: keys, SIV framing, roulette seeding, sets with a parity bouquet, Node and browser implementations with shared test vectors, `CRYPTO-INVENTORY.md` labels | 1 to 2 sessions | Planned |
 | S3 | Renderer: engine composition mode for every inventory feature, still frames, flower-stall layout, PNG export | 2 to 3 sessions | Planned |
 | S4 | Exact reader for untouched PNGs, end to end hide then reveal, both sharing modes | 1 to 2 sessions | Planned |
@@ -343,6 +344,12 @@ social media case.
 
 ### S3: Renderer
 
+- **D1 switch (moved here from S1):** `phenotypeFromTag` and every page that
+  draws ordinary bouquets (`kf view`, the bouquet page, the garden view, the
+  portal garden, the bundle page) move onto `sampleStall`, so ordinary and
+  hidden bouquets share one distribution; `test:l5` pins update and gain a
+  7-stem frame check. Done here, not in S1, so the visible change ships once,
+  together with the renderer that draws every feature.
 - `engine.mjs` composition mode: every inventory feature can be set from the
   decoded values (leaf count, leaf side, head tilt, head size, stem width,
   blossom counts on the spray species, plus species, order, colorway and height
@@ -431,6 +438,47 @@ social media case.
   features hold about 3 to 5 times the robust bits, so if the medium tier
   survives S5, a 4-bouquet stall in `social` mode holds a 128-bit key with
   room to spare.
+- **Step 2 built:** slot grammar in `bouquet-pack.mjs` (13 power-of-two
+  species pools, 4 templates each for 3, 5 and 7 stems following the floristry
+  rules, composition string `kfb1;...` with strict parsing) and levelled stalls
+  in `core.mjs` (`encodeStall`, `decodeStall`, `sampleStall`,
+  `stallCapacity`): the walk goes template, then species, then per-stem
+  features, shuffles only within a level, puts the check value on robust
+  features across the whole stall (F1), and fills every unused feature with
+  fresh randomness. Periwinkle moved from mass to filler, which makes both
+  roles powers of two (10 and 4) after pooling.
+- **Gate:** `npm run test:stego` 49 checks, about one second: all 768
+  three-stem structures round-trip exactly; 2,000 random stalls round-trip;
+  386 encode and decode round trips in both modes; changing every medium and
+  fragile feature leaves the check value intact (D12); `social` mode decodes
+  with every fragile feature missing; a missing robust feature reads as
+  damaged; a different key never recovers the check value; and a two-sample
+  chi-square over template, height shape, species by slot, leaf side and stem
+  width finds no difference between 6,000 hidden and 6,000 ordinary stalls.
+- **Measured capacity with species choice** (mean over ordinary single
+  bouquets):
+
+| Bouquet | Robust | `social` mode | `file` mode |
+|---|---|---|---|
+| 3 stems | 14.9 bits | 28.5 bits | 37.3 bits |
+| 5 stems | 19.7 bits | 41.1 bits | 56.0 bits |
+| 7 stems | 25.1 bits | 54.3 bits | 75.1 bits |
+
+  A 128-bit key plus its 32-bit check value fits in three 7-stem bouquets in
+  `social` mode, four or five with the parity bouquet.
+- **F1 confirmed by test:** a lone 3-stem bouquet never fits a 32-bit check
+  value on robust features; two 5-stem bouquets always do.
+- **Finding F4: a bouquet-wide color scheme breaks the power-of-two pools.**
+  Some species only come in one hue family (the delphinium's five colorways are
+  all blue), so a "warm" scheme would have to drop them from the pool and the
+  pool sizes would stop being powers of two. v1 relies on each species' own
+  hand-picked palette instead; S7's distinguisher suite revisits whether a
+  scheme rule is needed for plausibility.
+- **Finding F5: the number of bouquets in a picture is a choice the encoder
+  makes.** Stem counts are drawn at random like an ordinary bouquet, but a long
+  message needs more bouquets. Ordinary pictures should therefore also come as
+  stalls of varying size (a "flower market" view), or the size of a stall
+  gives a hint. S2 and S3 decide how.
 - **Finding F3: not every feature applies to every species.** The gerbera has
   no leaves (no leaf features), the sunflower's one fixed look carries no
   colorway bits, and the seven upright species (`nod: false`) carry no head

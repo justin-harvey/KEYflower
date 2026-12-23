@@ -1,6 +1,6 @@
 > **Planned, not built.** This page is the plan for a future module, now being
-> built (milestone S1). No command on this page works yet, and nothing here is
-> audited.
+> built (the rule engine is done; the encryption layer is next). No command on
+> this page works yet, and nothing here is audited.
 
 ## The idea
 
@@ -21,7 +21,7 @@ like any other.
 
 | Question | Short answer |
 |---|---|
-| How much fits? | About 17 to 44 bits per bouquet, about 120 to 280 bits in one flower-stall picture of 4 to 9 bouquets. Short secrets only: a key, a check value, a meeting code. |
+| How much fits? | Measured: about 28 to 54 bits per bouquet for pictures that may be compressed, 37 to 75 for untouched files. A 128-bit key fits in one flower-stall picture of 3 to 5 bouquets. Short secrets only: a key, a check value, a meeting code. |
 | What key reads it? | The shared key from pairing, optionally tied to a living-key epoch. |
 | What does it hide? | The message, and whether a given bouquet carries one. Not the fact that you use KEYflower. |
 | What breaks it? | Cropping off whole bouquets, mirroring, heavy filters, redrawing. A swapped flower makes the check fail. |
