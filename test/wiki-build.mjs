@@ -173,7 +173,7 @@ console.log("\n4. Manifest");
   ];
   const missing = tree.filter((t) => !titles.includes(t));
   check(`every page in the planned wiki tree is in the nav (${tree.length})`, missing.length === 0, missing.join(", "));
-  check("module pages are noindex", pagesOf(manifest).filter((p) => p.section === "Modules (preview)").every((p) => p.noindex) && pagesOf(manifest).filter((p) => p.noindex).length === 5);
+  check("module pages are noindex", pagesOf(manifest).filter((p) => p.section === "Modules (preview)").every((p) => p.noindex) && pagesOf(manifest).filter((p) => p.noindex).length === 6);
   const amb = { ...manifest, homes: {}, sections: [{ title: "x", pages: [
     { slug: "a", title: "A", summary: "a", status: "stub", sources: ["CRYPTO.md"] },
     { slug: "b", title: "B", summary: "b", status: "stub", sources: ["CRYPTO.md"] },
@@ -788,6 +788,44 @@ console.log("\n10. W5: module pages (preview)");
     check(`${slug} ends with "Where next" (${wiki.size} wiki pages, ${tool.length} hands-on)`,
       h2s.at(-1) === "where-next" && wiki.size >= 2 && tool.length >= 1, `last h2: ${h2s.at(-1)}`);
   }
+}
+
+console.log("\n11. Hidden bouquets: plan page (S0, planned module)");
+{
+  const pages = pagesOf(loadManifest());
+  const { files } = buildWiki();
+  const src = (f) => readFileSync(join(ROOT, f), "utf8");
+  const entry = pages.find((p) => p.slug === "hidden-bouquets");
+  const html = files.get("hidden-bouquets.html") || "";
+  const plan = src("STEGO-PLAN.md");
+  check("hidden-bouquets is a noindex page in Modules (preview)",
+    entry?.section === "Modules (preview)" && entry.noindex && html.includes('<meta name="robots" content="noindex" />'));
+  check("the page says up front that it is planned, not built",
+    /Planned, not built/.test(src("wiki/pages/hidden-bouquets.md").split("\n").slice(0, 3).join(" ")));
+  const rows = [...plan.matchAll(/^\| (S\d) \| [^|]+\| ([^|]+)\| ([^|]+)\|$/gm)];
+  check(`STEGO-PLAN milestone table lists S0 to S7 with an effort each (${rows.length})`,
+    rows.map((r) => r[1]).join(",") === "S0,S1,S2,S3,S4,S5,S6,S7" && rows.every((r) => /session/.test(r[2])));
+  check("only S0 is marked done while nothing is built",
+    rows.every((r) => (r[1] === "S0") === /Done/.test(r[3])));
+  check("every planned milestone has a done-when", ["S1", "S2", "S3", "S4", "S5", "S6", "S7"].every((s) => {
+    const body = plan.split(`### ${s}:`)[1]?.split("\n### ")[0] || "";
+    return /\*\*(Done|Go) when/.test(body);
+  }));
+  check("decisions D1 to D6 are listed", [1, 2, 3, 4, 5, 6].every((n) => plan.includes(`| D${n} |`)));
+  check("honest limit: hides the message, not the use of KEYflower",
+    /hide the message, not the fact that you use KEYflower/i.test(plan) && /Not the fact that you use KEYflower/.test(src("wiki/pages/hidden-bouquets.md")));
+  // The plan builds on real code: every repo path it names in backticks exists.
+  const paths = [...new Set([...plan.matchAll(/`((?:site|src|test)\/[\w./-]+\.mjs|[A-Z-]+\.md)`/g)].map((m) => m[1]))];
+  const missing = paths.filter((f) => { try { src(f); return false; } catch { return true; } });
+  const planned = ["site/flowers/lib/bouquet-grammar.mjs"];
+  check(`repo paths named in the plan exist, apart from the planned grammar module (${paths.length})`,
+    missing.filter((f) => !planned.includes(f)).length === 0, missing.join(", "));
+  check("the plan's species count matches the bouquet engine (24)", /24 species/.test(plan)
+    && readFileSync(join(ROOT, "site/flowers/lib/phenotype.mjs"), "utf8").match(/^\s+\["[a-z-]+", "/gm).length === 24);
+  check("no planned CLI verb is claimed by kf --help yet", (() => {
+    const help = spawnSync(process.execPath, [join(ROOT, "cli.mjs"), "--help"], { encoding: "utf8", env: { PATH: process.env.PATH, KEYFLOWER_HOME: "/nonexistent" } }).stdout;
+    return help.length > 0 && !/kf bouquet (hide|reveal|capacity)/.test(help);
+  })());
 }
 
 console.log(`\nwiki-build: ${pass} passed, ${fail} failed`);

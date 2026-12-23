@@ -225,6 +225,16 @@
           "noindex": true,
           "sources": ["wiki/pages/agent-gateway-limits.md", "contracts/AVALANCHE-L1-MLDSA87.md", "wiki/pages/agent-gateway-limits-next.md"],
           "from": [{ "label": "Agent Gateway page", "href": "../agent-gateway.html" }]
+        },
+        {
+          "slug": "hidden-bouquets",
+          "title": "Hidden bouquets: plan",
+          "summary": "The plan for hiding a short secret in the composition of a bouquet picture (semantic steganography): design, limits and milestones. Planned, not built.",
+          "status": "live",
+          "milestone": "S0",
+          "noindex": true,
+          "sources": ["wiki/pages/hidden-bouquets.md", "STEGO-PLAN.md", "wiki/pages/hidden-bouquets-next.md"],
+          "from": [{ "label": "Mechanics page", "href": "../bouquet.html" }]
         }
       ]
     },

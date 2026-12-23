@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hidden bouquets: plan · KEYflower wiki</title>
+<meta name="description" content="The plan for hiding a short secret in the composition of a bouquet picture (semantic steganography): design, limits and milestones. Planned, not built." />
+<meta name="robots" content="noindex" />
+<meta name="generator" content="scripts/build-wiki.mjs (do not edit by hand, run npm run wiki:build)" />
+<link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+<link rel="stylesheet" href="../brand.css" />
+<link rel="stylesheet" href="../kf-page.css" />
+<link rel="stylesheet" href="../wiki.css" />
+<script src="../kf-page.js" defer></script>
+</head>
+<body class="wiki" data-wiki-page="hidden-bouquets" data-wiki-status="live">
+
+  <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
+
+  <nav class="kf-nav" aria-label="Primary navigation">
+    <div class="kf-nav-inner">
+      <a class="kf-brand" href="../index.html">
+        <svg class="kf-crest" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <polygon points="32,5 55.4,18.5 55.4,45.5 32,59 8.6,45.5 8.6,18.5" stroke="#e7be4d" stroke-opacity="0.7" stroke-width="2"/>
+          <path d="M32 13 C36.5 19.5 36.5 26 32 32 C27.5 26 27.5 19.5 32 13 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+          <path d="M32 51 C36.5 44.5 36.5 38 32 32 C27.5 38 27.5 44.5 32 51 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+          <path d="M48.5 22.5 C43.5 29.2 38 31.8 32 32 C35.2 26.2 40.8 22.8 48.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M15.5 41.5 C20.5 34.8 26 32.2 32 32 C28.8 37.8 23.2 41.2 15.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M15.5 22.5 C23.2 22.8 28.8 26.2 32 32 C26 31.8 20.5 29.2 15.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M48.5 41.5 C40.8 41.2 35.2 37.8 32 32 C38 32.2 43.5 34.8 48.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <circle cx="32" cy="32" r="5" fill="#070a08" stroke="#e7be4d" stroke-width="2"/>
+        </svg>
+        <span class="kf-wordmark">KEY<span class="bud">flower</span></span>
+      </a>
+      <div class="kf-links">
+        <a href="../index.html">Overview</a>
+        <a href="../agents.html">Agents</a>
+        <a href="../identity.html">Identity</a>
+        <a href="../files.html">Files</a>
+        <a href="../bouquet.html">Mechanics</a>
+        <a href="../setup/index.html">Set up</a>
+        <a href="index.html" aria-current="page">Docs</a>
+        <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+        <a href="https://www.npmjs.com/package/keyflower">npm</a>
+      </div>
+      <span class="kf-stamp">v0.3.1 · <b>Open source</b></span>
+    </div>
+  </nav>
+
+  <header class="page-hero wiki-hero">
+    <div class="page-hero-inner">
+      <p class="crumb"><a href="../index.html">KEYflower</a> / <a href="index.html">Wiki</a> / Modules (preview)</p>
+      <h1>Hidden bouquets: plan</h1>
+      <p class="lede">The plan for hiding a short secret in the composition of a bouquet picture (semantic steganography): design, limits and milestones. Planned, not built.</p>
+    </div>
+  </header>
+
+  <div class="wiki-shell">
+    <details class="wiki-menu">
+      <summary>Wiki menu</summary>
+      <nav class="wiki-nav" aria-label="Wiki pages (compact)">
+      <p class="wiki-side-title">Start here</p>
+      <ul>
+        <li><a href="index.html">Start here</a></li>
+      </ul>
+      <p class="wiki-side-title">Concepts</p>
+      <ul>
+        <li><a href="why-post-quantum.html">Why post-quantum</a></li>
+        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a></li>
+        <li><a href="key-roles.html">Key roles</a></li>
+        <li><a href="architecture.html">Architecture</a></li>
+        <li><a href="gardens.html">Gardens &amp; topologies</a></li>
+      </ul>
+      <p class="wiki-side-title">Features</p>
+      <ul>
+        <li><a href="keys-and-files.html">Keys &amp; files</a></li>
+        <li><a href="hardware-binding.html">Hardware binding</a></li>
+        <li><a href="living-keys.html">Living keys</a></li>
+        <li><a href="key-health.html">Key health</a></li>
+        <li><a href="pairing-transports.html">Pairing transports</a></li>
+        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a></li>
+        <li><a href="tool-policy.html">Tool policy reference</a></li>
+        <li><a href="relay.html">Relay</a></li>
+        <li><a href="identity.html">Identity</a></li>
+      </ul>
+      <p class="wiki-side-title">Modules (preview)</p>
+      <ul>
+        <li><a href="agent-wallet.html">Agent Wallet: how it works</a></li>
+        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a></li>
+        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a></li>
+        <li><a href="agent-gateway.html">Agent Gateway: how it works</a></li>
+        <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a></li>
+        <li><a href="hidden-bouquets.html" aria-current="page">Hidden bouquets: plan</a></li>
+      </ul>
+      <p class="wiki-side-title">Security</p>
+      <ul>
+        <li><a href="security-model.html">Security model &amp; limits</a></li>
+        <li><a href="cryptography.html">Cryptography at a glance</a></li>
+        <li><a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a></li>
+        <li><a href="wire-format.html">Wire format</a></li>
+        <li><a href="audit-pack.html">Audit pack</a></li>
+      </ul>
+      <p class="wiki-side-title">Reference</p>
+      <ul>
+        <li><a href="cli.html">CLI reference</a></li>
+        <li><a href="library-api.html">Library API</a></li>
+        <li><a href="glossary.html">Glossary</a></li>
+        <li><a href="benchmarks.html">Benchmarks</a></li>
+        <li><a href="comparisons.html">Comparisons</a></li>
+      </ul>
+      <p class="wiki-side-title">Project</p>
+      <ul>
+        <li><a href="for-ai-agents.html">For AI agents</a></li>
+        <li><a href="releases.html">Releases &amp; changelog</a></li>
+      </ul>
+      </nav>
+    </details>
+    <aside class="wiki-side">
+      <nav class="wiki-nav" aria-label="Wiki pages">
+      <p class="wiki-side-title">Start here</p>
+      <ul>
+        <li><a href="index.html">Start here</a></li>
+      </ul>
+      <p class="wiki-side-title">Concepts</p>
+      <ul>
+        <li><a href="why-post-quantum.html">Why post-quantum</a></li>
+        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a></li>
+        <li><a href="key-roles.html">Key roles</a></li>
+        <li><a href="architecture.html">Architecture</a></li>
+        <li><a href="gardens.html">Gardens &amp; topologies</a></li>
+      </ul>
+      <p class="wiki-side-title">Features</p>
+      <ul>
+        <li><a href="keys-and-files.html">Keys &amp; files</a></li>
+        <li><a href="hardware-binding.html">Hardware binding</a></li>
+        <li><a href="living-keys.html">Living keys</a></li>
+        <li><a href="key-health.html">Key health</a></li>
+        <li><a href="pairing-transports.html">Pairing transports</a></li>
+        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a></li>
+        <li><a href="tool-policy.html">Tool policy reference</a></li>
+        <li><a href="relay.html">Relay</a></li>
+        <li><a href="identity.html">Identity</a></li>
+      </ul>
+      <p class="wiki-side-title">Modules (preview)</p>
+      <ul>
+        <li><a href="agent-wallet.html">Agent Wallet: how it works</a></li>
+        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a></li>
+        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a></li>
+        <li><a href="agent-gateway.html">Agent Gateway: how it works</a></li>
+        <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a></li>
+        <li><a href="hidden-bouquets.html" aria-current="page">Hidden bouquets: plan</a></li>
+      </ul>
+      <p class="wiki-side-title">Security</p>
+      <ul>
+        <li><a href="security-model.html">Security model &amp; limits</a></li>
+        <li><a href="cryptography.html">Cryptography at a glance</a></li>
+        <li><a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a></li>
+        <li><a href="wire-format.html">Wire format</a></li>
+        <li><a href="audit-pack.html">Audit pack</a></li>
+      </ul>
+      <p class="wiki-side-title">Reference</p>
+      <ul>
+        <li><a href="cli.html">CLI reference</a></li>
+        <li><a href="library-api.html">Library API</a></li>
+        <li><a href="glossary.html">Glossary</a></li>
+        <li><a href="benchmarks.html">Benchmarks</a></li>
+        <li><a href="comparisons.html">Comparisons</a></li>
+      </ul>
+      <p class="wiki-side-title">Project</p>
+      <ul>
+        <li><a href="for-ai-agents.html">For AI agents</a></li>
+        <li><a href="releases.html">Releases &amp; changelog</a></li>
+      </ul>
+      </nav>
+    </aside>
+    <main class="wiki-main">
+      <article class="wiki-doc">
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#the-idea">The idea</a></li>
+  <li><a href="#at-a-glance">At a glance</a></li>
+  <li><a href="#keyflower-hidden-bouquets-semantic-steganography-milestone-plan">KEYflower Hidden Bouquets: semantic steganography (milestone plan)</a></li>
+  <li><a href="#where-next">Where next</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/hidden-bouquets.md">
+<blockquote>
+<p><strong>Planned, not built.</strong> This page is the plan for a future module. No command
+on this page works yet, and nothing here is audited.</p>
+</blockquote>
+<h2 id="the-idea">The idea<a class="anchor" href="#the-idea" aria-label="Link to this section">#</a></h2>
+<p>Hidden bouquets put a short secret into <strong>what a bouquet picture shows and how
+it is arranged</strong>: which flowers, in which order, in which colors, at which
+heights. The pixels carry nothing. Anyone can look at the picture; only the
+person you paired with can read it; to everyone else it is one more KEYflower
+bouquet.</p>
+<p>Because the message lives in the composition, it is meant to survive the things
+that wipe ordinary pixel-level hiding: screenshots, resizing and JPEG
+recompression. Because every bouquet, with or without a message, follows the
+same floristry rules (odd stem counts, one focal flower in the middle, line
+flowers at the edges, one color scheme), a bouquet that carries a message looks
+like any other.</p>
+<h2 id="at-a-glance">At a glance<a class="anchor" href="#at-a-glance" aria-label="Link to this section">#</a></h2>
+<div class="wiki-table"><table>
+<thead><tr><th>Question</th><th>Short answer</th></tr></thead>
+<tbody>
+<tr><td>How much fits?</td><td>About 17 to 44 bits per bouquet, about 120 to 280 bits in one flower-stall picture of 4 to 9 bouquets. Short secrets only: a key, a check value, a meeting code.</td></tr>
+<tr><td>What key reads it?</td><td>The shared key from pairing, optionally tied to a living-key epoch.</td></tr>
+<tr><td>What does it hide?</td><td>The message, and whether a given bouquet carries one. Not the fact that you use KEYflower.</td></tr>
+<tr><td>What breaks it?</td><td>Cropping off whole bouquets, mirroring, heavy filters, redrawing. A swapped flower makes the check fail.</td></tr>
+<tr><td>Effort</td><td>10 to 15 build sessions; 7 to 9 for a lossless-only first version.</td></tr>
+</tbody>
+</table></div>
+<p>The full plan, with the design, the decisions still open and every milestone,
+follows below.</p>
+</div>
+<div class="wiki-source" data-source="STEGO-PLAN.md">
+<h2 id="keyflower-hidden-bouquets-semantic-steganography-milestone-plan">KEYflower Hidden Bouquets: semantic steganography (milestone plan)<a class="anchor" href="#keyflower-hidden-bouquets-semantic-steganography-milestone-plan" aria-label="Link to this section">#</a></h2>
+<p><em>Status (2026-12-23): planned, nothing built. S0 (this plan) is written; the open decisions lock at the start of S1.</em></p>
+<h3 id="the-idea-in-one-line">The idea in one line<a class="anchor" href="#the-idea-in-one-line" aria-label="Link to this section">#</a></h3>
+<p>Hide a short secret in <strong>what a bouquet picture shows and how it is arranged</strong>
+(which flowers, in which order, in which colors, at which heights), never in
+the pixels. Anyone can look at the picture. Only the person you paired with can
+read it, and to everyone else it is just another KEYflower bouquet.</p>
+<h3 id="why-semantic--compositional-rules-not-pixels">Why semantic / compositional rules, not pixels<a class="anchor" href="#why-semantic--compositional-rules-not-pixels" aria-label="Link to this section">#</a></h3>
+<p>Classic image steganography hides bits in pixel noise (least significant bits,
+JPEG coefficients). That has two well-known problems:</p>
+<ol>
+<li><strong>It does not survive the trip.</strong> Messaging apps and social networks resize
+and recompress images, which wipes pixel-level bits.</li>
+<li><strong>It is detectable.</strong> Statistical steganalysis is very good at spotting
+tampered pixel noise.</li>
+</ol>
+<p>Semantic steganography moves the message up a level, into the <em>content</em> of the
+picture. A rose on the left and a delphinium on the right is still a rose on
+the left and a delphinium on the right after a screenshot, a resize, or a pass
+through JPEG at quality 60. The message lives in choices a viewer would read
+as composition, not in noise.</p>
+<p><strong>Compositional rules</strong> are what keep this from being detectable. A bouquet
+picked by raw random bits would look odd: three line flowers in a row, clashing
+colors, a filler as the centerpiece. So every bouquet, hidden message or not,
+follows the same small grammar taken from floristry:</p>
+<ul>
+<li>an odd number of stems (3, 5 or 7);</li>
+<li>one focal flower at the center (rose, peony, sunflower, hydrangea, orchid,
+lily, calla lily, gerbera), two at most;</li>
+<li>line flowers (delphinium, snapdragon) at the outer edges and tallest;</li>
+<li>mass flowers (tulip, daisy, carnation, cosmos, zinnia, chrysanthemum, aster,
+ranunculus, scabiosa, lisianthus, periwinkle) between the edges and the focal;</li>
+<li>fillers (mimosa, baby's breath, lily of the valley) only in edge or gap slots;</li>
+<li>one color scheme per bouquet (single hue, two neighboring hues, or two
+opposite hues), with white and green always allowed;</li>
+<li>relative heights from a short list of shapes (fan, dome, crescent), never a
+random skyline.</li>
+</ul>
+<p>The message picks <em>which</em> rule-following bouquet gets drawn. Because ordinary
+bouquets are drawn from the same grammar with fresh random bits, and a hidden
+message is encrypted first (so its bits look random too), a bouquet that
+carries a message and one that does not come from the same distribution.</p>
+<h3 id="what-already-exists-to-build-on">What already exists to build on<a class="anchor" href="#what-already-exists-to-build-on" aria-label="Link to this section">#</a></h3>
+<p>KEYflower already has most of the cover generator:</p>
+<ul>
+<li><code>site/flowers/lib/</code> holds 24 species, each with its own color palettes
+(3 to 9 colorways, the sunflower has one fixed look), and one shared engine
+(<code>engine.mjs</code>) that draws any mix of stems into one scene and renders it as
+a colored character grid (130 x 130 cells).</li>
+<li><code>site/flowers/lib/phenotype.mjs</code> already turns a 16-byte public view tag
+into a bouquet (<code>phenotypeFromTag</code>: 3 to 5 distinct species from a seeded
+shuffle). Today that is a picture of a key, not a hiding place: no rules,
+no colors, no heights.</li>
+<li><code>site/lib/fountain.mjs</code> (QR pairing) is a working erasure code, and
+<code>src/suite.mjs</code> has HKDF-SHA384 and HMAC-SHA384.</li>
+<li>The setup portal and <code>setup/pair.html</code> show the pattern for a local-only
+browser tool that reads camera or file input, and <code>kf garden view</code> shows the
+pattern for a CLI command that prints a viewer link with the data in the
+<code>#fragment</code> (never sent to a server).</li>
+</ul>
+<h3 id="how-it-works-design">How it works (design)<a class="anchor" href="#how-it-works-design" aria-label="Link to this section">#</a></h3>
+<h4 id="1-the-grammar-is-the-codebook">1. The grammar is the codebook<a class="anchor" href="#1-the-grammar-is-the-codebook" aria-label="Link to this section">#</a></h4>
+<p>A bouquet is a short list of <strong>slots</strong>, left to right. Each slot has a role
+(focal, mass, line, filler), a species, a colorway and a height rank. The
+grammar says which combinations are allowed. Every allowed bouquet gets a
+number (ranking), and every number in range maps back to exactly one bouquet
+(unranking). Encoding a message = encrypt it, read the ciphertext as a number,
+draw the bouquet with that number.</p>
+<p><strong>Power-of-two grammar (recommended, D2).</strong> If every choice the grammar offers
+is a power of two in size (8 focal flowers, 4 mass flowers per mass slot from
+disjoint pools, 2 or 4 colorways per stem under the scheme, 4 height shapes),
+then each slot carries a whole number of bits, uniform random bits give exactly
+the grammar's distribution, and decoding is a plain mixed-radix read. Disjoint
+pools per slot also make &quot;no species twice&quot; automatic. The cost is a few bits
+of capacity compared with counting every allowed bouquet, and in return the
+encoding is exact (no statistical leak to tune) and a misread slot damages only
+that slot's bits.</p>
+<h4 id="2-capacity">2. Capacity<a class="anchor" href="#2-capacity" aria-label="Link to this section">#</a></h4>
+<p>Rough numbers from a draft grammar over the real palettes (S1 computes the
+exact figure from the final grammar and pins it in a test):</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Bouquet</th><th>Hidden bits (species + colors)</th><th>Plus height shape</th></tr></thead>
+<tbody>
+<tr><td>3 stems</td><td>about 17</td><td>about 19</td></tr>
+<tr><td>5 stems</td><td>about 26</td><td>about 30</td></tr>
+<tr><td>7 stems</td><td>about 31</td><td>about 44</td></tr>
+</tbody>
+</table></div>
+<p>For comparison, today's <code>phenotypeFromTag</code> bouquets span about 22 bits of
+species choice with no rules at all.</p>
+<p>That is small on purpose. A single bouquet holds a 32-bit check value and very
+little else, so real payloads use a <strong>flower stall</strong>: one picture holding a grid
+of 4 to 9 bouquets, about 120 to 280 bits per image. That is enough for a
+128-bit key plus its check value plus one parity bouquet. It is <strong>not</strong> a way
+to move files.</p>
+<h4 id="3-the-envelope-crypto">3. The envelope (crypto)<a class="anchor" href="#3-the-envelope-crypto" aria-label="Link to this section">#</a></h4>
+<ul>
+<li><strong>Key:</strong> derived from the pair's shared storage key with HKDF-SHA384 under new
+labels <code>&lt;domain&gt;/stego/v1/enc</code> and <code>&lt;domain&gt;/stego/v1/mac</code> (added to
+<code>CRYPTO-INVENTORY.md</code> in S2). Optional <code>--epoch</code> binding derives from the
+living-key epoch instead, so once both sides <code>kf grow</code>, old hidden bouquets
+become unreadable even to them.</li>
+<li><strong>Framing (SIV style):</strong> <code>tag = HMAC-SHA384(macKey, version || epoch || index || payload)</code>
+truncated to 32 bits; <code>ciphertext = payload XOR HKDF-Expand(encKey, tag)</code>;
+the bouquet carries <code>tag || ciphertext</code>. The tag doubles as the nonce, so no
+extra nonce bits are spent. Identical messages under the same key and epoch
+give the identical bouquet, which is why the epoch is in the MAC input.</li>
+<li><strong>Nothing here:</strong> a random bouquet passes the 32-bit check with odds of about
+1 in 4 billion, so <code>reveal</code> on an ordinary bouquet says &quot;nothing hidden here&quot;
+and that answer is the normal case.</li>
+<li><strong>Sets:</strong> a stall carries a set index in the MAC input so bouquets cannot be
+reordered or mixed between messages. One XOR parity bouquet per set recovers
+any single unreadable bouquet; <code>fountain.mjs</code> is the fallback only if
+payloads ever grow past a stall.</li>
+<li><strong>Post-quantum:</strong> symmetric only (256-bit keys, SHA-384), so a quantum
+computer gains nothing useful beyond Grover's square root. No new signature
+domain: a signature (ML-DSA-87 is 4,627 bytes) does not fit in a picture.</li>
+</ul>
+<h4 id="4-drawing-the-picture">4. Drawing the picture<a class="anchor" href="#4-drawing-the-picture" aria-label="Link to this section">#</a></h4>
+<ul>
+<li>The engine gets a <strong>composition mode</strong>: species, order, colorway and height
+shape come from the decoded slots instead of the scene PRNG. Everything that
+carries no bits (leaf placement, small lean jitter, star field) stays random,
+drawn the same way for ordinary and hidden bouquets.</li>
+<li><strong>Stills only.</strong> Live bouquets cycle their colors after they open, which would
+scramble the colorway bits, so both ordinary and hidden exports are full-bloom
+frozen frames with color cycling off.</li>
+<li>Output is a PNG from the browser (canvas), either one bouquet or a stall grid.</li>
+</ul>
+<h4 id="5-reading-the-picture">5. Reading the picture<a class="anchor" href="#5-reading-the-picture" aria-label="Link to this section">#</a></h4>
+<p>Two readers, built in order:</p>
+<ol>
+<li><strong>Exact reader (lossless).</strong> For a PNG that went through untouched (file
+attachments in Signal, email, AirDrop): find the character grid, then for
+each slot compare against the 24 species rendered by the same engine
+(analysis by synthesis, no trained model), then classify the colorway.</li>
+<li><strong>Robust reader.</strong> For screenshots, resizes and JPEG: register the grid from
+the glyph lattice, classify per slot with a confidence score, and treat a
+low-confidence bouquet as an erasure for the parity bouquet to repair. This
+is the riskiest part of the plan and has a go/no-go gate (S5).</li>
+</ol>
+<p>Image decoding happens in the browser tool (the browser decodes PNG and JPEG
+for free). The CLI hides and reveals from a <strong>composition string</strong> (the slots
+as text), prints a viewer link with the composition in the <code>#fragment</code>, and in
+S6 may read lossless PNG through <code>node:zlib</code> if that stays small. No JPEG
+decoder in Node and no new runtime dependency.</p>
+<h3 id="what-it-is-for">What it is for<a class="anchor" href="#what-it-is-for" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>Prove it is you, in public.</strong> Post a bouquet that carries a fresh check
+value; your paired contact confirms it came from the holder of your shared
+key, while everyone else sees a flower picture.</li>
+<li><strong>A meeting point.</strong> Hide a relay room code and an expiry in a profile picture
+or a post, so two agents or people can find each other without a visible
+message.</li>
+<li><strong>Hand over a short secret.</strong> A 128-bit key or a passphrase seed inside one
+flower-stall picture.</li>
+<li><strong>A canary.</strong> One bit, renewed each epoch: &quot;all is well&quot;.</li>
+</ul>
+<h3 id="threat-model-and-honest-limits">Threat model and honest limits<a class="anchor" href="#threat-model-and-honest-limits" aria-label="Link to this section">#</a></h3>
+<div class="wiki-table"><table>
+<thead><tr><th>Who or what</th><th>What they get</th></tr></thead>
+<tbody>
+<tr><td>Someone without the key</td><td>Cannot read the message. Cannot tell a bouquet with a message from one without, because both come from the same grammar (exact under the power-of-two grammar, assuming HMAC and HKDF behave as random functions).</td></tr>
+<tr><td>Someone who knows KEYflower</td><td>Sees that you post KEYflower bouquets. <strong>Hidden bouquets hide the message, not the fact that you use KEYflower.</strong></td></tr>
+<tr><td>A platform that edits images</td><td>Recompression and resizing are what the robust reader is for. Cropping off whole bouquets, mirroring, heavy filters or redrawing breaks it.</td></tr>
+<tr><td>An active warden who swaps a flower</td><td>The check value fails and reveal says &quot;nothing hidden here&quot;. Integrity, not availability.</td></tr>
+<tr><td>Someone who watches when you post</td><td>Timing and frequency are visible. Out of scope.</td></tr>
+<tr><td>Someone who later gets the pair key</td><td>Can read every old hidden bouquet under that key, unless you used <code>--epoch</code> and have grown past it.</td></tr>
+<tr><td>Someone who forces you to hand over the key</td><td>No deniable second message in v1.</td></tr>
+<tr><td>Malformed images sent to the reader</td><td>The reader runs locally in the browser on untrusted input; S7 fuzzes it.</td></tr>
+</tbody>
+</table></div>
+<p>Non-goals: pixel (LSB / DCT) steganography; hiding files; hiding that you use
+KEYflower; deniable encryption; photo-realistic flowers from an image model (it
+would need a model dependency and lose the exact-distribution property).</p>
+<h3 id="open-decisions">Open decisions<a class="anchor" href="#open-decisions" aria-label="Link to this section">#</a></h3>
+<div class="wiki-table"><table>
+<thead><tr><th>#</th><th>Decision</th><th>Recommendation</th></tr></thead>
+<tbody>
+<tr><td>D1</td><td>Move ordinary bouquets (<code>kf view</code>, the bouquet page, the garden view) onto the grammar, which changes how every existing view tag looks</td><td><strong>Yes.</strong> Without it hidden bouquets are the only rule-following ones and stand out. View tags are public pictures, not keys, so nothing breaks except the look; call it out in the release notes.</td></tr>
+<tr><td>D2</td><td>Power-of-two grammar (exact, simple) or maximum-capacity grammar (a few more bits, needs a statistical bound)</td><td><strong>Power-of-two.</strong></td></tr>
+<tr><td>D3</td><td>Key source: pair storage key only, or also a passphrase mode</td><td><strong>Pair key, with optional <code>--epoch</code>.</strong> Passphrase mode later if asked for.</td></tr>
+<tr><td>D4</td><td>Where images are decoded</td><td><strong>Browser tool for images; CLI for composition strings</strong> (plus lossless PNG via <code>node:zlib</code> if cheap).</td></tr>
+<tr><td>D5</td><td>Names</td><td>Plain name <strong>Hidden bouquets</strong>; CLI <code>kf bouquet hide</code>, <code>kf bouquet reveal</code>, <code>kf bouquet capacity</code>; portal tool <code>setup/hidden-bouquet.html</code>.</td></tr>
+<tr><td>D6</td><td>Status while building</td><td>Preview module: wiki page <code>noindex</code>, &quot;Preview, not audited&quot; stamp, no marketing page until S7 passes.</td></tr>
+</tbody>
+</table></div>
+<h3 id="milestones">Milestones<a class="anchor" href="#milestones" aria-label="Link to this section">#</a></h3>
+<p>Level of effort is in focused build sessions (one session is roughly half a day
+of agent work plus a maintainer review). Total: <strong>10 to 15 sessions</strong>, about 3 to 5
+weeks at the current pace. Critical path: S1, S3, S5.</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Milestone</th><th>Deliverable</th><th>Effort</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td>S0</td><td>This plan: grammar draft, capacity estimate, envelope, threat model, decisions</td><td>1 session</td><td>Done</td></tr>
+<tr><td>S1</td><td>Grammar engine: pure zero-dependency <code>bouquet-grammar.mjs</code> (rules, ranking and unranking, capacity), ordinary bouquets moved onto it</td><td>1 to 2 sessions</td><td>Planned</td></tr>
+<tr><td>S2</td><td>Envelope: keys, SIV framing, sets with a parity bouquet, <code>CRYPTO-INVENTORY.md</code> labels, test vectors</td><td>1 session</td><td>Planned</td></tr>
+<tr><td>S3</td><td>Composition renderer: engine composition mode, still frames, flower-stall layout, PNG export in the browser</td><td>2 sessions</td><td>Planned</td></tr>
+<tr><td>S4</td><td>Exact reader for untouched PNGs, end to end hide then reveal</td><td>1 session</td><td>Planned</td></tr>
+<tr><td>S5</td><td>Robust reader for screenshots, resizes and JPEG, with a go/no-go gate</td><td>2 to 4 sessions</td><td>Planned</td></tr>
+<tr><td>S6</td><td>CLI, portal guide and tool, MCP tools</td><td>1 to 2 sessions</td><td>Planned</td></tr>
+<tr><td>S7</td><td>Steganalysis and hardening, fuzzing, threat model review, wiki page goes live</td><td>1 to 2 sessions</td><td>Planned</td></tr>
+</tbody>
+</table></div>
+<p>A <strong>minimum useful slice</strong> is S0 to S4 plus the S6 CLI and portal tool, about
+7 to 9 sessions: it works whenever the picture travels as a file (most chat
+attachments and email), and simply skips the screenshot and social media case.</p>
+<h4 id="s1-grammar-engine">S1: Grammar engine<a class="anchor" href="#s1-grammar-engine" aria-label="Link to this section">#</a></h4>
+<ul>
+<li><code>site/flowers/lib/bouquet-grammar.mjs</code> (zero DOM, zero <code>node:crypto</code>, like
+<code>phenotype.mjs</code>): role table for all 24 species, slot templates for 3, 5 and
+7 stems, color schemes from palette hues, height shapes, power-of-two pools.</li>
+<li><code>rank(composition)</code> / <code>unrank(n)</code> / <code>capacityBits(format)</code> /
+<code>sampleOrdinary(randomBytes)</code> / <code>toCompositionString</code> / <code>parseCompositionString</code>.</li>
+<li><code>phenotypeFromTag</code> becomes <code>sampleOrdinary</code> fed by the view tag (D1).</li>
+<li><strong>Done when:</strong> every number in range unranks to a rule-valid bouquet and ranks
+back to itself (exhaustive for 3 stems, sampled for 5 and 7); ordinary
+bouquets and bouquets from random numbers match per slot (chi-square, 10^5
+draws); exact capacity pinned in the test; existing <code>test:l5</code> updated for the
+new look; no em dashes; root gate green.</li>
+</ul>
+<h4 id="s2-envelope">S2: Envelope<a class="anchor" href="#s2-envelope" aria-label="Link to this section">#</a></h4>
+<ul>
+<li><code>stego.mjs</code>: <code>deriveStegoKeys</code>, <code>seal(payload, {epoch, set})</code>,
+<code>open(slots)</code> returning the payload or &quot;nothing hidden here&quot;, set split and
+join with one XOR parity bouquet.</li>
+<li>HKDF labels in <code>CRYPTO-INVENTORY.md</code>; known-answer vectors in <code>test/kat.mjs</code>.</li>
+<li><strong>Done when:</strong> round trip for 1 to 9 bouquet sets; any single missing bouquet
+in a set is recovered; wrong key, wrong epoch, reordered or mixed sets all
+return &quot;nothing hidden here&quot;; 10^5 ordinary bouquets produce zero false
+reveals; CNSA-only gate green.</li>
+</ul>
+<h4 id="s3-composition-renderer">S3: Composition renderer<a class="anchor" href="#s3-composition-renderer" aria-label="Link to this section">#</a></h4>
+<ul>
+<li><code>engine.mjs</code> composition mode (slots in, PRNG only for non-carrying detail);
+still-frame export (full bloom, color cycling off); flower-stall grid layout;
+<code>canvas.toBlob</code> PNG export.</li>
+<li><strong>Done when:</strong> in a real browser (Playwright, like <code>test:site</code>), a composition
+renders to a PNG with zero console errors, the same composition renders the
+same slots every time, and ordinary stills and hidden stills use the same
+code path.</li>
+</ul>
+<h4 id="s4-exact-reader">S4: Exact reader<a class="anchor" href="#s4-exact-reader" aria-label="Link to this section">#</a></h4>
+<ul>
+<li>Grid finder plus per-slot species and colorway classifier by analysis by
+synthesis against the engine's own renders.</li>
+<li><strong>Done when:</strong> 10^3 random compositions (all three sizes and stalls) read back
+exactly from untouched PNGs; hide then reveal works end to end in the browser.</li>
+</ul>
+<h4 id="s5-robust-reader-gono-go">S5: Robust reader (go/no-go)<a class="anchor" href="#s5-robust-reader-gono-go" aria-label="Link to this section">#</a></h4>
+<ul>
+<li>Glyph-lattice grid registration, confidence scores, erasures handed to the
+parity bouquet.</li>
+<li>Test matrix in the headless browser: JPEG quality 90, 75, 60; downscale to
+75% and 50%; screenshot with margins and a status bar; PNG to JPEG to PNG.</li>
+<li><strong>Go when:</strong> at least 99% of bouquets read exactly across the matrix and at
+least 99.9% of stalls decode with the parity bouquet, with zero false
+reveals. <strong>No-go:</strong> ship lossless only (S4), say so plainly in the limits, and
+park the robust reader.</li>
+</ul>
+<h4 id="s6-cli-portal-mcp">S6: CLI, portal, MCP<a class="anchor" href="#s6-cli-portal-mcp" aria-label="Link to this section">#</a></h4>
+<ul>
+<li><code>kf bouquet hide --text|--in FILE [--epoch] [--stall N] [-f FILE]</code> prints a
+composition string and a viewer link (<code>#fragment</code> only);
+<code>kf bouquet reveal &lt;composition|PNG&gt;</code>; <code>kf bouquet capacity</code>.</li>
+<li>Portal guide &quot;Hide a message in a bouquet&quot; and the local-only tool
+<code>setup/hidden-bouquet.html</code> (hide, download PNG, reveal by file drop or
+camera; nothing leaves the page).</li>
+<li>MCP tools <code>bouquet_hide</code> / <code>bouquet_reveal</code> on composition strings, behind the
+existing tool policy.</li>
+<li><strong>Done when:</strong> <code>test:setup</code> parses the new commands against <code>kf --help</code>;
+the portal tool passes the <code>test:site</code> browser checks; CLI and browser agree
+on the same composition strings.</li>
+</ul>
+<h4 id="s7-steganalysis-and-hardening">S7: Steganalysis and hardening<a class="anchor" href="#s7-steganalysis-and-hardening" aria-label="Link to this section">#</a></h4>
+<ul>
+<li>Distinguisher suite: species, pair-adjacency, colorway and height statistics,
+plus a simple trained classifier, all at chance (within confidence bounds)
+between ordinary and hidden bouquets.</li>
+<li>Fuzz the reader with malformed and adversarial images; review the threat
+model; flip the wiki page from plan to live; decide on a marketing mention.</li>
+<li><strong>Done when:</strong> distinguishers at chance, fuzz clean, honest limits reviewed by the
+maintainer.</li>
+</ul>
+<h3 id="risks">Risks<a class="anchor" href="#risks" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>Robust reading may be harder than planned</strong> (S5). The character-grid look
+helps (strong edges, few colors) and the parity bouquet absorbs single
+failures, but if it misses the gate the feature ships lossless only.</li>
+<li><strong>Color under JPEG.</strong> Neighboring colorways (two pinks) may blur together;
+the grammar may need to keep only colorways that stay apart under
+compression, which lowers capacity a little.</li>
+<li><strong>The look changes (D1).</strong> Every existing view-tag bouquet will look different
+after S1. Harmless for security, visible to users.</li>
+<li><strong>Small capacity is the point, and also the limit.</strong> Anyone expecting to hide
+a document will be disappointed; the wiki and portal must say &quot;short secrets
+only&quot; up front.</li>
+</ul>
+</div>
+<div class="wiki-source" data-source="wiki/pages/hidden-bouquets-next.md">
+<h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>How bouquets are drawn today:</strong> <a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a> and <a href="living-keys.html">Living keys</a>.</li>
+<li><strong>The key a hidden bouquet uses:</strong> <a href="keys-and-files.html">Keys &amp; files</a> and <a href="pairing-transports.html">Pairing transports</a>.</li>
+<li><strong>What KEYflower does and does not promise:</strong> <a href="security-model.html">Security model &amp; limits</a>.</li>
+<li><strong>The code it builds on:</strong> <a href="../flowers/lib/phenotype.mjs"><code>site/flowers/lib/phenotype.mjs</code></a> and <a href="../flowers/lib/engine.mjs"><code>site/flowers/lib/engine.mjs</code></a>.</li>
+</ul>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/hidden-bouquets.md" rel="noopener"><code>wiki/pages/hidden-bouquets.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/STEGO-PLAN.md" rel="noopener"><code>STEGO-PLAN.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/hidden-bouquets-next.md" rel="noopener"><code>wiki/pages/hidden-bouquets-next.md</code></a> on GitHub.</p>
+      </article>
+      <nav class="wiki-pager" aria-label="Previous and next page">
+    <a class="prev" href="agent-gateway-limits.html"><span>Previous</span>Agent Gateway: status &amp; limits</a>
+    <a class="next" href="security-model.html"><span>Next</span>Security model &amp; limits</a>
+      </nav>
+    </main>
+  </div>
+
+  <footer class="kf-foot">
+    <div class="foot-inner">
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · Open source (MIT) · private files, identity and AI agents</span>
+      <span>·</span>
+      <a href="../agents.html">Agents</a>
+      <a href="../identity.html">Identity</a>
+      <a href="../files.html">Files</a>
+      <a href="../bouquet.html">Mechanics</a>
+      <a href="../setup/index.html">Set up</a>
+      <a href="../setup/garden.html">Garden view</a>
+      <a href="../setup/pair.html">Pair devices</a>
+      <a href="index.html">Docs</a>
+      <a href="../llms.txt">For AI agents</a>
+      <a href="../BRAND-GUIDE.md">Brand Guide</a>
+      <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+      <a href="https://www.npmjs.com/package/keyflower">npm</a>
+    </div>
+  </footer>
+</body>
+</html>
