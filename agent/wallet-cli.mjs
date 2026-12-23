@@ -4,6 +4,7 @@
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve, basename } from "node:path";
+import { createInterface } from "node:readline";
 import { identityFingerprint } from "../keyflower.mjs";
 import { fingerprintToBytes16, normalizeHexBytes } from "./intent-core.mjs";
 import {
@@ -59,6 +60,9 @@ Owner approvals (over-limit spends wait for you; you sign with YOUR flower, on y
                                                             -- kf mcp connect --connect … --session owner.kf2sess
   kf wallet review -f OWNER --expect AGENT_FPR (--approve ID | --deny ID) [--reason TEXT] [--ttl SEC]
                    [--owner-signature 0x..] -- <mcp cmd…>   sign APPROVE / DENY and submit it (wallet_decide)
+  kf wallet review -f OWNER --expect AGENT_FPR --interactive [--ttl SEC] -- <mcp cmd…>
+                                                            step through every pending request: approve, deny,
+                                                            skip or quit at each prompt (asks the passphrase once)
   kf wallet review --submit DECISION.json [--owner-signature 0x..] -- <mcp cmd…>
                                                             submit a decision signed earlier with approve|deny
   kf wallet approve|deny <request.json> -f OWNER --expect AGENT_FPR [--reason TEXT] [--ttl SEC] [-o FILE]
@@ -69,6 +73,72 @@ Owner approvals (over-limit spends wait for you; you sign with YOUR flower, on y
                   --expect FPR --outbox DIR [--mode relayer|userop --entry-point 0x..] [--watch]
                   [--owner OWNER_FPR]  (+ OWNER_KEY=0x.. for a PQ-gated owner co-signer) relays owner decisions
 `;
+
+// One line reader for the whole interactive session (a fresh readline per
+// question would drop lines a script piped in ahead of the prompt).
+function lineReader() {
+  const rl = createInterface({ input: process.stdin, terminal: false });
+  const it = rl[Symbol.asyncIterator]();
+  return {
+    async ask(q) { process.stdout.write(q); const r = await it.next(); return r.done ? null : r.value.trim(); },
+    close() { rl.close(); },
+  };
+}
+
+// kf wallet review --interactive: one prompt per verified, undecided request.
+// Unverified requests are shown and never offered; a request that already has an
+// owner decision is skipped (decisions are write-once). EOF or "q" stops.
+async function reviewInteractively({ rows, list, agentFp, isRevoked, client, file, loadFlower, promptHidden, decisionTtl, ok, die }) {
+  const open = rows.filter((r) => !r.error && !r.ownerDecision);
+  ok(`${rows.length} pending request${rows.length === 1 ? "" : "s"} on account ${list.account} (agent desk pinned to ${agentFp}), ${open.length} to decide`);
+  for (const r of rows) {
+    if (r.error) console.log(`  ✗ ${r.intentId}  UNVERIFIED, not offered: ${r.error}`);
+    else if (r.ownerDecision) console.log(`  · ${r.intentId}  ${r.verified.what}  already decided (${r.ownerDecision})`);
+  }
+  if (open.length === 0) return;
+  const ttlSec = decisionTtl();
+  // Ask for the passphrase before the line reader takes stdin.
+  const flower = loadFlower(file, await promptHidden("Owner passphrase: "));
+  const tally = { APPROVE: 0, DENY: 0, skipped: 0 };
+  const lines = lineReader();
+  try {
+    for (let i = 0; i < open.length; i++) {
+      const r = open[i];
+      console.log(`\n[${i + 1}/${open.length}] ${r.intentId}`);
+      console.log(`  ${r.verified.what}  [${(r.violations ?? []).join(", ")}]`);
+      console.log(`  reason:   ${r.verified.reason}`);
+      console.log(`  deadline: ${new Date(Number(r.deadline) * 1000).toISOString()}${r.onChainStatus ? `   on-chain ${r.onChainStatus}` : ""}`);
+      let choice = null;
+      while (choice === null) {
+        const a = await lines.ask("  approve, deny, skip or quit? [a/d/s/q] ");
+        if (a === null) { choice = "q"; break; }
+        const c = a.toLowerCase();
+        if (["a", "approve"].includes(c)) choice = "a";
+        else if (["d", "deny"].includes(c)) choice = "d";
+        else if (["s", "skip", ""].includes(c)) choice = "s";
+        else if (["q", "quit"].includes(c)) choice = "q";
+        else console.log("  answer a, d, s or q");
+      }
+      if (choice === "q") { tally.skipped += open.length - i; break; }
+      if (choice === "s") { tally.skipped++; continue; }
+      const reason = (await lines.ask("  your reason (optional): ")) || undefined;
+      const decision = choice === "a" ? "APPROVE" : "DENY";
+      let signed;
+      try {
+        signed = signOwnerDecision({ flower, request: r.request, decision, expectAgentFingerprint: agentFp, reason, ttlSec, isRevoked });
+      } catch (e) { console.log(`  ✗ not signed: ${e.message}`); tally.skipped++; continue; }
+      try {
+        const res = await client.callTool("wallet_decide", { approval: signed.approval });
+        tally[decision]++;
+        ok(`${res.decision} ${signed.request.what} (${res.intentId})`);
+        console.log(`  next: ${res.next}`);
+      } catch (e) { console.log(`  ✗ the desk refused it: ${e.message}`); tally.skipped++; }
+    }
+  } finally {
+    lines.close();
+  }
+  console.log(`\n${tally.APPROVE} approved, ${tally.DENY} denied, ${tally.skipped} left for later`);
+}
 
 function readJson(path, what, die) {
   try { return JSON.parse(readFileSync(resolve(path), "utf8")); } catch (e) { return die(`cannot read ${what} ${path}: ${e.message}`); }
@@ -232,8 +302,10 @@ export async function runWallet(sub, { opts, pos, extra = [], file, home, loadFl
     case "review": {
       if (extra.length === 0) die("wallet review needs the command that reaches the desk after -- (e.g. -- kf mcp connect --connect … --session …)");
       const { isRevoked } = cliRevocationChecker(opts);
-      const nActions = ["approve", "deny", "submit"].filter((k) => opts[k] !== undefined).length;
-      if (nActions > 1) die("give at most one of --approve, --deny, --submit");
+      const nActions = ["approve", "deny", "submit", "interactive"].filter((k) => opts[k] !== undefined).length;
+      if (nActions > 1) die("give at most one of --approve, --deny, --submit, --interactive");
+      if (opts.interactive && opts.json) die("--interactive prompts on the terminal, so it takes no --json");
+      if (opts.interactive && (opts.reason !== undefined || opts["owner-signature"] !== undefined)) die("--interactive asks for a reason per request and takes no --reason / --owner-signature");
       let submit = null;
       if (opts.submit) {
         const raw = readJson(opts.submit, "--submit", die);
@@ -252,10 +324,22 @@ export async function runWallet(sub, { opts, pos, extra = [], file, home, loadFl
           else ok(`${r.decision} for ${r.intentId} queued at the desk: ${r.next}`);
           return;
         }
+        // wallet_approvals is paged: follow nextCursor until the last page.
         const list = await client.callTool("wallet_approvals");
+        const seen = new Set();
+        for (let page = list; page.nextCursor;) {
+          if (seen.has(page.nextCursor)) die("the desk repeated a wallet_approvals cursor; refusing to loop");
+          seen.add(page.nextCursor);
+          page = await client.callTool("wallet_approvals", { cursor: page.nextCursor });
+          list.requests.push(...page.requests);
+        }
         const rows = list.requests.map((q) => {
           try { return { ...q, verified: describeRequest(verifyApprovalRequest(q, { expectAgentFingerprint: agentFp, isRevoked })), error: null }; } catch (e) { return { ...q, verified: null, error: e.message }; }
         });
+        if (opts.interactive) {
+          await reviewInteractively({ rows, list, agentFp, isRevoked, client, file, loadFlower, promptHidden, decisionTtl, ok, die });
+          return;
+        }
         const target = opts.approve ?? opts.deny;
         if (!target) {
           if (opts.json) { console.log(JSON.stringify(rows.map(({ request, ...r }) => r), null, 2)); return; }

@@ -66,6 +66,10 @@ export const DECISION_DIRS = Object.freeze({ queue: "decisions", done: "decision
 export const DEFAULT_TTL_SEC = 300;
 export const MIN_TTL_SEC = 30;
 const MAX_STATE_BUNDLES = 512;
+// wallet_approvals pages its answer: every request carries the agent's full
+// signed spend document (an ML-DSA-87 signature plus up to 64 KiB of evidence).
+export const APPROVALS_PAGE_DEFAULT = 50;
+export const APPROVALS_PAGE_MAX = 100;
 const MAX_EVIDENCE_CONTENT = 64 * 1024;
 const MCP_PROTOCOL_VERSION = "2025-06-18";
 // Placeholder attestation for the pre-signing on-chain preview: the module only
@@ -146,8 +150,15 @@ export function walletTools() {
 const OWNER_TOOLS = [
   {
     name: "wallet_approvals",
-    description: "List the agent's over-limit spends waiting for the owner's decision. Each request carries the agent's ML-DSA-87-signed spend document: verify it against the agent's pinned identity before deciding (kf wallet review does).",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    description: "List the agent's over-limit spends waiting for the owner's decision, oldest first, a page at a time (pass the answer's nextCursor back as cursor for the next page; no nextCursor means this was the last page). Each request carries the agent's ML-DSA-87-signed spend document: verify it against the agent's pinned identity before deciding (kf wallet review does).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        limit: { type: "integer", minimum: 1, maximum: APPROVALS_PAGE_MAX, description: `Requests per page (default ${APPROVALS_PAGE_DEFAULT})` },
+        cursor: { type: "string", description: "The nextCursor from the previous page" },
+      },
+      additionalProperties: false,
+    },
   },
   {
     name: "wallet_decide",
@@ -230,7 +241,17 @@ export function createWalletDesk({
     if (!Array.isArray(st.bundles)) st.bundles = [];
     return st;
   }
-  const saveState = (st) => writeAtomic(statePath, `${JSON.stringify({ ...st, bundles: st.bundles.slice(-MAX_STATE_BUNDLES) }, null, 2)}\n`, 0o600);
+  // Keep the newest MAX_STATE_BUNDLES bundles, plus any older spend still
+  // waiting for the owner (needs-approval, deadline not passed): trimming one
+  // of those would hide it from wallet_approvals and make wallet_decide refuse
+  // it while it can still land. The extra set is bounded by the policy's
+  // maxIntentTtlSeconds, since a deadline can be at most that far ahead.
+  const retainBundles = (bundles, tSec = nowSec()) => {
+    if (bundles.length <= MAX_STATE_BUNDLES) return bundles;
+    const cut = bundles.length - MAX_STATE_BUNDLES;
+    return bundles.filter((b, i) => i >= cut || (b.decision === "needs-approval" && BigInt(b.deadline) >= BigInt(tSec)));
+  };
+  const saveState = (st) => writeAtomic(statePath, `${JSON.stringify({ ...st, bundles: retainBundles(st.bundles) }, null, 2)}\n`, 0o600);
 
   // Where the relayer left a bundle: queued (outbox root), sent / proposed
   // (nonce consumed on-chain) or rejected (never reached the chain).
@@ -506,12 +527,28 @@ export function createWalletDesk({
     if (!ownerFp) throw new Error("this desk has no pinned owner (start it with --owner <fingerprint>), so it takes no approvals");
   };
 
-  async function approvals() {
+  // Paged: requests in (nonce, intentId) order; `cursor` is the previous page's
+  // nextCursor (an opaque "nonce:intentId" position, stable while bundles are added).
+  async function approvals({ limit = APPROVALS_PAGE_DEFAULT, cursor = null } = {}) {
     requireOwner();
+    if (!Number.isInteger(limit) || limit < 1 || limit > APPROVALS_PAGE_MAX) throw new Error(`limit must be an integer from 1 to ${APPROVALS_PAGE_MAX}`);
+    let after = null;
+    if (cursor !== null) {
+      const m = typeof cursor === "string" && /^([0-9]{1,78}):(0x[0-9a-f]{2,128})$/.exec(cursor);
+      if (!m) throw new Error("cursor must be the nextCursor of an earlier wallet_approvals page");
+      after = { nonce: BigInt(m[1]), intentId: m[2] };
+    }
+    const key = (b) => ({ nonce: BigInt(b.nonce), intentId: b.intentId });
+    const cmp = (x, y) => (x.nonce < y.nonce ? -1 : x.nonce > y.nonce ? 1 : x.intentId < y.intentId ? -1 : x.intentId > y.intentId ? 1 : 0);
     const tSec = nowSec();
     const st = loadState();
+    const candidates = st.bundles
+      .filter((b) => b.decision === "needs-approval" && (!after || cmp(key(b), after) > 0))
+      .sort((x, y) => cmp(key(x), key(y)));
     const requests = [];
-    for (const b of st.bundles) {
+    let more = false;
+    for (const b of candidates) {
+      if (requests.length === limit) { more = true; break; }
       if (b.decision !== "needs-approval") continue;
       const fate = fateOf(b, tSec);
       if (dead(fate) || BigInt(b.deadline) < BigInt(tSec)) continue;
@@ -528,7 +565,11 @@ export function createWalletDesk({
         request,
       });
     }
-    return { owner: ownerFp, agentDesk: fp, account: pol.account, chainId: pol.chainId, module: pol.module, requests };
+    const last = requests[requests.length - 1];
+    return {
+      owner: ownerFp, agentDesk: fp, account: pol.account, chainId: pol.chainId, module: pol.module, requests,
+      ...(more ? { nextCursor: `${last.nonce}:${last.intentId}` } : {}),
+    };
   }
 
   async function decide(args = {}) {
@@ -595,8 +636,9 @@ export function createWalletDesk({
       return status();
     }
     if (name === "wallet_approvals") {
-      if (args && Object.keys(args).length) throw new Error("wallet_approvals takes no arguments");
-      return approvals();
+      if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("wallet_approvals arguments must be an object");
+      for (const k of Object.keys(args)) if (k !== "limit" && k !== "cursor") throw new Error(`wallet_approvals does not take "${k}"`);
+      return approvals({ ...(args.limit !== undefined ? { limit: args.limit } : {}), ...(args.cursor !== undefined ? { cursor: args.cursor } : {}) });
     }
     if (name === "wallet_decide") return decide(args);
     const def = TOOL_DEFS[name];
