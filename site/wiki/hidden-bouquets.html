@@ -185,8 +185,9 @@
 </ul></nav>
 <div class="wiki-source" data-source="wiki/pages/hidden-bouquets.md">
 <blockquote>
-<p><strong>Planned, not built.</strong> This page is the plan for a future module. No command
-on this page works yet, and nothing here is audited.</p>
+<p><strong>Planned, not built.</strong> This page is the plan for a future module, now being
+built (milestone S1). No command on this page works yet, and nothing here is
+audited.</p>
 </blockquote>
 <h2 id="the-idea">The idea<a class="anchor" href="#the-idea" aria-label="Link to this section">#</a></h2>
 <p>Hidden bouquets put a short secret into <strong>what a bouquet picture shows and how
@@ -208,7 +209,9 @@ like any other.</p>
 <tr><td>What key reads it?</td><td>The shared key from pairing, optionally tied to a living-key epoch.</td></tr>
 <tr><td>What does it hide?</td><td>The message, and whether a given bouquet carries one. Not the fact that you use KEYflower.</td></tr>
 <tr><td>What breaks it?</td><td>Cropping off whole bouquets, mirroring, heavy filters, redrawing. A swapped flower makes the check fail.</td></tr>
-<tr><td>Effort</td><td>10 to 15 build sessions; 7 to 9 for a lossless-only first version.</td></tr>
+<tr><td>Which features carry the bits?</td><td>It changes with every message. The key spins a &quot;rule roulette&quot; over species, order, colors, leaf count, head tilt, blossom counts and more; only the paired key can tell which ones were used.</td></tr>
+<tr><td>Can other agents use it?</td><td>Yes. The hiding is done by code (library, CLI, browser tool, MCP tools), with a short skill file to teach any agent when to use it. Every call is logged where the agent's owner can see it.</td></tr>
+<tr><td>Effort</td><td>13 to 21 build sessions; 9 to 12 for a first version that works on pictures sent as untouched files.</td></tr>
 </tbody>
 </table></div>
 <p>The full plan, with the design, the decisions still open and every milestone,
@@ -216,7 +219,7 @@ follows below.</p>
 </div>
 <div class="wiki-source" data-source="STEGO-PLAN.md">
 <h2 id="keyflower-hidden-bouquets-semantic-steganography-milestone-plan">KEYflower Hidden Bouquets: semantic steganography (milestone plan)<a class="anchor" href="#keyflower-hidden-bouquets-semantic-steganography-milestone-plan" aria-label="Link to this section">#</a></h2>
-<p><em>Status (2026-12-23): planned, nothing built. S0 (this plan) is written; the open decisions lock at the start of S1.</em></p>
+<p><em>Status (2026-12-23): S0 (this plan) done; all twelve decisions locked as recommended; S1 in progress (feature inventory and roulette core built, <code>npm run test:stego</code>; slot grammar next). Nothing is usable yet.</em></p>
 <h3 id="the-idea-in-one-line">The idea in one line<a class="anchor" href="#the-idea-in-one-line" aria-label="Link to this section">#</a></h3>
 <p>Hide a short secret in <strong>what a bouquet picture shows and how it is arranged</strong>
 (which flowers, in which order, in which colors, at which heights), never in
@@ -292,7 +295,47 @@ pools per slot also make &quot;no species twice&quot; automatic. The cost is a f
 of capacity compared with counting every allowed bouquet, and in return the
 encoding is exact (no statistical leak to tune) and a misread slot damages only
 that slot's bits.</p>
-<h4 id="2-capacity">2. Capacity<a class="anchor" href="#2-capacity" aria-label="Link to this section">#</a></h4>
+<h4 id="2-the-rule-roulette-which-features-carry-bits">2. The rule roulette (which features carry bits)<a class="anchor" href="#2-the-rule-roulette-which-features-carry-bits" aria-label="Link to this section">#</a></h4>
+<p>Species, order and colorway are not the only things a bouquet can vary. The
+bouquet pack lists every feature the engine can draw in more than one way, each
+with an expected <strong>tier</strong> (how well it survives being shared):</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Tier</th><th>Features</th><th>Survives</th></tr></thead>
+<tbody>
+<tr><td>Robust</td><td>species per slot, left-to-right order, colorway</td><td>screenshots, resizing, JPEG</td></tr>
+<tr><td>Medium</td><td>leaf count, which side the first leaf grows on, head tilt, head size, height shape, blossom count on the spray species (delphinium florets, snapdragon florets, lily-of-the-valley bells, orchid blooms, mimosa twigs)</td><td>resizing and mild JPEG; S5 measures each one</td></tr>
+<tr><td>Fragile</td><td>stem width, leaf length, stem curve</td><td>an untouched PNG only</td></tr>
+</tbody>
+</table></div>
+<p>Petal counts on ring flowers (24 on a daisy, 26 on a chrysanthemum ring) are
+left out: they are finer than one character cell and cannot be read back.</p>
+<p>For each message, the key <strong>spins a wheel</strong> that decides which features carry
+bits, in which order, and how each feature's options map to bit values:</p>
+<ol>
+<li>A small <strong>header</strong> (the check value) always sits on robust features (D12).
+The wheel for the header comes from the key and epoch, so both sides know it
+in advance.</li>
+<li>The check value read from the header spins the wheel for the <strong>body</strong>: which
+further features carry the message this time. Different messages use
+different mixes, at no cost in bits.</li>
+<li>The <strong>sharing mode</strong> limits the wheel: <code>social</code> (default) uses robust and
+medium features only; <code>file</code> may also land on fragile ones, for pictures
+sent as untouched files.</li>
+</ol>
+<p>Two rules keep the roulette safe:</p>
+<ul>
+<li><strong>Every feature varies in every bouquet.</strong> Features the wheel did not pick
+are filled from the same rules with fresh randomness, and ordinary bouquets
+vary all of them too. Otherwise the variety itself would give hidden
+bouquets away.</li>
+<li><strong>The key protects the message, not secret rules.</strong> The roulette code is open
+source. What it adds: no fixed place to look, and a message that is hard to
+wipe on purpose, because someone who does not know the spin has to disturb
+every feature, which visibly ruins the picture.</li>
+</ul>
+<p>Capacity now varies with the spin and the mode, so the number of bouquets in a
+stall varies too; the envelope works that out.</p>
+<h4 id="3-capacity">3. Capacity<a class="anchor" href="#3-capacity" aria-label="Link to this section">#</a></h4>
 <p>Rough numbers from a draft grammar over the real palettes (S1 computes the
 exact figure from the final grammar and pins it in a test):</p>
 <div class="wiki-table"><table>
@@ -310,7 +353,7 @@ little else, so real payloads use a <strong>flower stall</strong>: one picture h
 of 4 to 9 bouquets, about 120 to 280 bits per image. That is enough for a
 128-bit key plus its check value plus one parity bouquet. It is <strong>not</strong> a way
 to move files.</p>
-<h4 id="3-the-envelope-crypto">3. The envelope (crypto)<a class="anchor" href="#3-the-envelope-crypto" aria-label="Link to this section">#</a></h4>
+<h4 id="4-the-envelope-crypto">4. The envelope (crypto)<a class="anchor" href="#4-the-envelope-crypto" aria-label="Link to this section">#</a></h4>
 <ul>
 <li><strong>Key:</strong> derived from the pair's shared storage key with HKDF-SHA384 under new
 labels <code>&lt;domain&gt;/stego/v1/enc</code> and <code>&lt;domain&gt;/stego/v1/mac</code> (added to
@@ -329,22 +372,28 @@ and that answer is the normal case.</li>
 reordered or mixed between messages. One XOR parity bouquet per set recovers
 any single unreadable bouquet; <code>fountain.mjs</code> is the fallback only if
 payloads ever grow past a stall.</li>
+<li><strong>Roulette seeding:</strong> the header wheel is HKDF output from the key and epoch
+(label <code>&lt;domain&gt;/stego/v1/wheel</code>); the body wheel is HKDF output keyed by the
+check value, so it differs per message and both sides rebuild it.</li>
 <li><strong>Post-quantum:</strong> symmetric only (256-bit keys, SHA-384), so a quantum
-computer gains nothing useful beyond Grover's square root. No new signature
-domain: a signature (ML-DSA-87 is 4,627 bytes) does not fit in a picture.</li>
+computer gains nothing useful beyond Grover's square root. No signature goes
+inside a picture (an ML-DSA-87 signature is 4,627 bytes). The one new
+signature domain, <code>keyflower/v2/stego-pack</code>, signs rule packs (D8).</li>
 </ul>
-<h4 id="4-drawing-the-picture">4. Drawing the picture<a class="anchor" href="#4-drawing-the-picture" aria-label="Link to this section">#</a></h4>
+<h4 id="5-drawing-the-picture">5. Drawing the picture<a class="anchor" href="#5-drawing-the-picture" aria-label="Link to this section">#</a></h4>
 <ul>
-<li>The engine gets a <strong>composition mode</strong>: species, order, colorway and height
-shape come from the decoded slots instead of the scene PRNG. Everything that
-carries no bits (leaf placement, small lean jitter, star field) stays random,
-drawn the same way for ordinary and hidden bouquets.</li>
+<li>The engine gets a <strong>composition mode</strong>: every inventory feature (species,
+order, colorway, height shape, leaf count, head tilt, blossom counts and the
+rest) can be set from decoded values instead of the scene PRNG. Features the
+roulette did not pick, and detail that never carries bits (exact leaf angles,
+sway, star field), stay random, drawn the same way for ordinary and hidden
+bouquets.</li>
 <li><strong>Stills only.</strong> Live bouquets cycle their colors after they open, which would
 scramble the colorway bits, so both ordinary and hidden exports are full-bloom
 frozen frames with color cycling off.</li>
 <li>Output is a PNG from the browser (canvas), either one bouquet or a stall grid.</li>
 </ul>
-<h4 id="5-reading-the-picture">5. Reading the picture<a class="anchor" href="#5-reading-the-picture" aria-label="Link to this section">#</a></h4>
+<h4 id="6-reading-the-picture">6. Reading the picture<a class="anchor" href="#6-reading-the-picture" aria-label="Link to this section">#</a></h4>
 <p>Two readers, built in order:</p>
 <ol>
 <li><strong>Exact reader (lossless).</strong> For a PNG that went through untouched (file
@@ -373,6 +422,27 @@ message.</li>
 flower-stall picture.</li>
 <li><strong>A canary.</strong> One bit, renewed each epoch: &quot;all is well&quot;.</li>
 </ul>
+<h3 id="reusable-across-agents-engine-rule-packs-skill">Reusable across agents: engine, rule packs, skill<a class="anchor" href="#reusable-across-agents-engine-rule-packs-skill" aria-label="Link to this section">#</a></h3>
+<p>The hiding is done by code, never by a model reasoning about pictures, so it
+can be taught to many different agents:</p>
+<ul>
+<li><strong>Generic engine</strong> (<code>site/lib/stego/core.mjs</code>): turns any rule pack into a
+codebook, runs the roulette and packs bits. It knows nothing about flowers.</li>
+<li><strong>Rule packs</strong>: the bouquet pack is the first. A later pack (a bookshelf, a
+skyline, a game board) needs no engine change. Packs are signed (D8) so an
+agent cannot be handed a tampered one that makes hidden pictures easy to spot.</li>
+<li><strong>Four ways in</strong>: the library (<code>keyflower/stego</code>), the CLI (<code>kf bouquet</code>),
+the browser tool, and MCP tools (<code>bouquet_hide</code>, <code>bouquet_reveal</code>) that any
+agent speaking MCP can call. Keys stay inside the tool; the agent passes a
+short message in and gets a bouquet back, or the other way round.</li>
+<li><strong>A skill file</strong> shipped with the MCP tools teaches an agent when to use it,
+that only short secrets fit, that &quot;nothing hidden here&quot; is the normal answer,
+and what it never does.</li>
+<li><strong>Owner oversight</strong> (D9): two agents with a shared key can pass hidden
+messages, which is the feature and also exactly what an owner may want to
+watch. Every call goes through the tool policy and into a log the owner can
+read, and the owner can switch the tools off per agent.</li>
+</ul>
 <h3 id="threat-model-and-honest-limits">Threat model and honest limits<a class="anchor" href="#threat-model-and-honest-limits" aria-label="Link to this section">#</a></h3>
 <div class="wiki-table"><table>
 <thead><tr><th>Who or what</th><th>What they get</th></tr></thead>
@@ -385,133 +455,211 @@ flower-stall picture.</li>
 <tr><td>Someone who later gets the pair key</td><td>Can read every old hidden bouquet under that key, unless you used <code>--epoch</code> and have grown past it.</td></tr>
 <tr><td>Someone who forces you to hand over the key</td><td>No deniable second message in v1.</td></tr>
 <tr><td>Malformed images sent to the reader</td><td>The reader runs locally in the browser on untrusted input; S7 fuzzes it.</td></tr>
+<tr><td>Someone who studies the open-source roulette</td><td>Learns the menu of features, not which ones a given message used. Without the key the spin is unpredictable.</td></tr>
+<tr><td>A tampered rule pack</td><td>Refused: packs must carry a valid signature (D8).</td></tr>
+<tr><td>An agent hiding messages from its owner</td><td>Not possible through these tools: every call is logged where the owner can read it (D9).</td></tr>
 </tbody>
 </table></div>
 <p>Non-goals: pixel (LSB / DCT) steganography; hiding files; hiding that you use
 KEYflower; deniable encryption; photo-realistic flowers from an image model (it
 would need a model dependency and lose the exact-distribution property).</p>
-<h3 id="open-decisions">Open decisions<a class="anchor" href="#open-decisions" aria-label="Link to this section">#</a></h3>
+<h3 id="decisions-locked-2026-12-23">Decisions (locked 2026-12-23)<a class="anchor" href="#decisions-locked-2026-12-23" aria-label="Link to this section">#</a></h3>
+<p>All twelve were accepted as recommended.</p>
 <div class="wiki-table"><table>
-<thead><tr><th>#</th><th>Decision</th><th>Recommendation</th></tr></thead>
+<thead><tr><th>#</th><th>Decision</th><th>Locked choice</th></tr></thead>
 <tbody>
-<tr><td>D1</td><td>Move ordinary bouquets (<code>kf view</code>, the bouquet page, the garden view) onto the grammar, which changes how every existing view tag looks</td><td><strong>Yes.</strong> Without it hidden bouquets are the only rule-following ones and stand out. View tags are public pictures, not keys, so nothing breaks except the look; call it out in the release notes.</td></tr>
-<tr><td>D2</td><td>Power-of-two grammar (exact, simple) or maximum-capacity grammar (a few more bits, needs a statistical bound)</td><td><strong>Power-of-two.</strong></td></tr>
-<tr><td>D3</td><td>Key source: pair storage key only, or also a passphrase mode</td><td><strong>Pair key, with optional <code>--epoch</code>.</strong> Passphrase mode later if asked for.</td></tr>
-<tr><td>D4</td><td>Where images are decoded</td><td><strong>Browser tool for images; CLI for composition strings</strong> (plus lossless PNG via <code>node:zlib</code> if cheap).</td></tr>
-<tr><td>D5</td><td>Names</td><td>Plain name <strong>Hidden bouquets</strong>; CLI <code>kf bouquet hide</code>, <code>kf bouquet reveal</code>, <code>kf bouquet capacity</code>; portal tool <code>setup/hidden-bouquet.html</code>.</td></tr>
-<tr><td>D6</td><td>Status while building</td><td>Preview module: wiki page <code>noindex</code>, &quot;Preview, not audited&quot; stamp, no marketing page until S7 passes.</td></tr>
+<tr><td>D1</td><td>Ordinary bouquets (<code>kf view</code>, the bouquet page, the garden view) follow the grammar too</td><td><strong>Yes.</strong> Every existing view tag will look different after S1; view tags are public pictures, not keys. Call it out in the release notes.</td></tr>
+<tr><td>D2</td><td>How exact the encoding is</td><td><strong>Power-of-two choices everywhere</strong>, so uniform bits give exactly the grammar's distribution.</td></tr>
+<tr><td>D3</td><td>Which key reads a hidden bouquet</td><td><strong>The pair's shared storage key</strong>, with optional <code>--epoch</code> binding. Passphrase mode later if asked for.</td></tr>
+<tr><td>D4</td><td>Where images are decoded</td><td><strong>Browser tool for images; CLI for composition strings</strong> (plus lossless PNG via <code>node:zlib</code> if cheap). No JPEG decoder in Node, no new dependency.</td></tr>
+<tr><td>D5</td><td>Names</td><td><strong>Hidden bouquets</strong>; CLI <code>kf bouquet hide</code>, <code>kf bouquet reveal</code>, <code>kf bouquet capacity</code>; portal tool <code>setup/hidden-bouquet.html</code>.</td></tr>
+<tr><td>D6</td><td>Status while building</td><td><strong>Preview module</strong>: wiki page <code>noindex</code>, &quot;Preview, not audited&quot; stamp, no marketing page until S7 passes.</td></tr>
+<tr><td>D7</td><td>Generic engine or flowers only</td><td><strong>Generic engine plus rule packs.</strong> The engine knows nothing about flowers; the bouquet pack is the first pack.</td></tr>
+<tr><td>D8</td><td>Rule packs signed</td><td><strong>Signed</strong> with ML-DSA-87 under a new signing domain <code>keyflower/v2/stego-pack</code>, so an agent cannot be handed a tampered pack.</td></tr>
+<tr><td>D9</td><td>Owner visibility</td><td><strong>Every hide and reveal call goes through the existing tool policy and lands in a log the owner can read.</strong> The channel is hidden from outsiders, not from the people running the agents.</td></tr>
+<tr><td>D10</td><td>Rule roulette</td><td><strong>On</strong>: the key spins which features carry bits, per message.</td></tr>
+<tr><td>D11</td><td>Sharing modes</td><td><strong><code>social</code> (default)</strong> uses robust and medium features only; <strong><code>file</code></strong> may also use fragile ones.</td></tr>
+<tr><td>D12</td><td>Robust floor</td><td><strong>Required</strong>: the check value always sits on robust features, so a damaged picture reads as &quot;nothing hidden here&quot; or &quot;damaged&quot;, never as a wrong message.</td></tr>
 </tbody>
 </table></div>
 <h3 id="milestones">Milestones<a class="anchor" href="#milestones" aria-label="Link to this section">#</a></h3>
 <p>Level of effort is in focused build sessions (one session is roughly half a day
-of agent work plus a maintainer review). Total: <strong>10 to 15 sessions</strong>, about 3 to 5
-weeks at the current pace. Critical path: S1, S3, S5.</p>
+of agent work plus a maintainer review). Total: <strong>13 to 21 sessions</strong>, about 4
+to 6 weeks at the current pace. Critical path: S1, S3, S5. The roulette (D10,
+D11) and the generic engine with packs (D7, D8) added about 3 to 6 sessions to
+the first estimate of 10 to 15.</p>
 <div class="wiki-table"><table>
 <thead><tr><th>Milestone</th><th>Deliverable</th><th>Effort</th><th>Status</th></tr></thead>
 <tbody>
-<tr><td>S0</td><td>This plan: grammar draft, capacity estimate, envelope, threat model, decisions</td><td>1 session</td><td>Done</td></tr>
-<tr><td>S1</td><td>Grammar engine: pure zero-dependency <code>bouquet-grammar.mjs</code> (rules, ranking and unranking, capacity), ordinary bouquets moved onto it</td><td>1 to 2 sessions</td><td>Planned</td></tr>
-<tr><td>S2</td><td>Envelope: keys, SIV framing, sets with a parity bouquet, <code>CRYPTO-INVENTORY.md</code> labels, test vectors</td><td>1 session</td><td>Planned</td></tr>
-<tr><td>S3</td><td>Composition renderer: engine composition mode, still frames, flower-stall layout, PNG export in the browser</td><td>2 sessions</td><td>Planned</td></tr>
-<tr><td>S4</td><td>Exact reader for untouched PNGs, end to end hide then reveal</td><td>1 session</td><td>Planned</td></tr>
-<tr><td>S5</td><td>Robust reader for screenshots, resizes and JPEG, with a go/no-go gate</td><td>2 to 4 sessions</td><td>Planned</td></tr>
-<tr><td>S6</td><td>CLI, portal guide and tool, MCP tools</td><td>1 to 2 sessions</td><td>Planned</td></tr>
+<tr><td>S0</td><td>This plan: grammar draft, capacity estimate, envelope, roulette, threat model, decisions</td><td>1 session</td><td>Done</td></tr>
+<tr><td>S1</td><td>Generic core (<code>site/lib/stego/core.mjs</code>) and the bouquet rule pack (<code>site/flowers/lib/bouquet-pack.mjs</code>): feature inventory, rules, ranking and unranking, roulette selection, capacity; ordinary bouquets moved onto it</td><td>2 to 3 sessions</td><td>In progress: feature inventory and roulette core done; grammar next</td></tr>
+<tr><td>S2</td><td>Envelope: keys, SIV framing, roulette seeding, sets with a parity bouquet, Node and browser implementations with shared test vectors, <code>CRYPTO-INVENTORY.md</code> labels</td><td>1 to 2 sessions</td><td>Planned</td></tr>
+<tr><td>S3</td><td>Renderer: engine composition mode for every inventory feature, still frames, flower-stall layout, PNG export</td><td>2 to 3 sessions</td><td>Planned</td></tr>
+<tr><td>S4</td><td>Exact reader for untouched PNGs, end to end hide then reveal, both sharing modes</td><td>1 to 2 sessions</td><td>Planned</td></tr>
+<tr><td>S5</td><td>Robust reader for screenshots, resizes and JPEG, measured per feature tier, with a go/no-go gate</td><td>3 to 5 sessions</td><td>Planned</td></tr>
+<tr><td>S6</td><td>CLI, portal guide and tool, MCP tools with owner-visible logging, signed pack format, agent skill bundle</td><td>2 to 3 sessions</td><td>Planned</td></tr>
 <tr><td>S7</td><td>Steganalysis and hardening, fuzzing, threat model review, wiki page goes live</td><td>1 to 2 sessions</td><td>Planned</td></tr>
 </tbody>
 </table></div>
-<p>A <strong>minimum useful slice</strong> is S0 to S4 plus the S6 CLI and portal tool, about
-7 to 9 sessions: it works whenever the picture travels as a file (most chat
-attachments and email), and simply skips the screenshot and social media case.</p>
-<h4 id="s1-grammar-engine">S1: Grammar engine<a class="anchor" href="#s1-grammar-engine" aria-label="Link to this section">#</a></h4>
+<p>A <strong>minimum useful slice</strong> is S0 to S4 plus the S6 CLI and portal tool in
+<code>file</code> mode only, about 9 to 12 sessions: it works whenever the picture travels
+as a file (most chat attachments and email), and skips the screenshot and
+social media case.</p>
+<h4 id="s1-generic-core-and-bouquet-pack">S1: Generic core and bouquet pack<a class="anchor" href="#s1-generic-core-and-bouquet-pack" aria-label="Link to this section">#</a></h4>
 <ul>
-<li><code>site/flowers/lib/bouquet-grammar.mjs</code> (zero DOM, zero <code>node:crypto</code>, like
-<code>phenotype.mjs</code>): role table for all 24 species, slot templates for 3, 5 and
-7 stems, color schemes from palette hues, height shapes, power-of-two pools.</li>
-<li><code>rank(composition)</code> / <code>unrank(n)</code> / <code>capacityBits(format)</code> /
-<code>sampleOrdinary(randomBytes)</code> / <code>toCompositionString</code> / <code>parseCompositionString</code>.</li>
-<li><code>phenotypeFromTag</code> becomes <code>sampleOrdinary</code> fed by the view tag (D1).</li>
-<li><strong>Done when:</strong> every number in range unranks to a rule-valid bouquet and ranks
-back to itself (exhaustive for 3 stems, sampled for 5 and 7); ordinary
-bouquets and bouquets from random numbers match per slot (chi-square, 10^5
-draws); exact capacity pinned in the test; existing <code>test:l5</code> updated for the
-new look; no em dashes; root gate green.</li>
+<li><strong>Feature inventory first</strong> (data plus a test that cross-checks it against
+the 24 species files, so a species change cannot silently break the pack):
+every feature, its scope (bouquet, slot or stem), its expected tier, its
+power-of-two option count, and whether the engine can vary it today.</li>
+<li><code>site/lib/stego/core.mjs</code> (zero DOM, zero <code>node:crypto</code>): a pack is a list of
+features with power-of-two option counts and rules; the core does
+mixed-radix packing and unpacking, roulette selection from caller-supplied
+wheel bytes (S2 supplies them from the key), and capacity per sharing mode.</li>
+<li><code>site/flowers/lib/bouquet-pack.mjs</code>: role table, slot templates, color
+schemes, height shapes, disjoint pools, and the feature inventory.</li>
+<li><code>phenotypeFromTag</code> becomes &quot;sample an ordinary bouquet from the pack&quot; fed by
+the view tag (D1).</li>
+<li><strong>Done when:</strong> the inventory test passes against every species file; every
+option count is a power of two; pack then unpack is the identity (exhaustive
+for 3 stems, sampled for 5 and 7); the roulette picks only features allowed
+by the sharing mode and always keeps the check value on robust features
+(D12); ordinary bouquets and bouquets from random bits match per feature
+(chi-square, 10^5 draws); exact capacity per mode pinned in the test;
+<code>test:l5</code> updated for the new look; root gate green.</li>
 </ul>
 <h4 id="s2-envelope">S2: Envelope<a class="anchor" href="#s2-envelope" aria-label="Link to this section">#</a></h4>
 <ul>
-<li><code>stego.mjs</code>: <code>deriveStegoKeys</code>, <code>seal(payload, {epoch, set})</code>,
-<code>open(slots)</code> returning the payload or &quot;nothing hidden here&quot;, set split and
-join with one XOR parity bouquet.</li>
-<li>HKDF labels in <code>CRYPTO-INVENTORY.md</code>; known-answer vectors in <code>test/kat.mjs</code>.</li>
-<li><strong>Done when:</strong> round trip for 1 to 9 bouquet sets; any single missing bouquet
-in a set is recovered; wrong key, wrong epoch, reordered or mixed sets all
-return &quot;nothing hidden here&quot;; 10^5 ordinary bouquets produce zero false
-reveals; CNSA-only gate green.</li>
+<li><code>stego.mjs</code> (Node, through <code>src/suite.mjs</code>) and a WebCrypto twin for the
+browser tool, pinned to the same known-answer vectors:
+<code>deriveStegoKeys</code>, <code>seal(payload, {epoch, set, mode})</code>, <code>open(features)</code>
+returning the payload, &quot;nothing hidden here&quot; or &quot;damaged&quot;.</li>
+<li>Roulette seeding: the header wheel comes from the key and epoch; the check
+value read from the header spins the body wheel.</li>
+<li>HKDF labels in <code>CRYPTO-INVENTORY.md</code>; vectors in <code>test/kat.mjs</code>.</li>
+<li><strong>Done when:</strong> round trip for 1 to 9 bouquet sets in both modes; any single
+missing bouquet in a set is recovered; wrong key, wrong epoch, reordered or
+mixed sets return &quot;nothing hidden here&quot;; Node and browser agree on every
+vector; 10^5 ordinary bouquets give zero false reveals; CNSA-only gate green.</li>
 </ul>
-<h4 id="s3-composition-renderer">S3: Composition renderer<a class="anchor" href="#s3-composition-renderer" aria-label="Link to this section">#</a></h4>
+<h4 id="s3-renderer">S3: Renderer<a class="anchor" href="#s3-renderer" aria-label="Link to this section">#</a></h4>
 <ul>
-<li><code>engine.mjs</code> composition mode (slots in, PRNG only for non-carrying detail);
-still-frame export (full bloom, color cycling off); flower-stall grid layout;
-<code>canvas.toBlob</code> PNG export.</li>
-<li><strong>Done when:</strong> in a real browser (Playwright, like <code>test:site</code>), a composition
-renders to a PNG with zero console errors, the same composition renders the
-same slots every time, and ordinary stills and hidden stills use the same
-code path.</li>
+<li><code>engine.mjs</code> composition mode: every inventory feature can be set from the
+decoded values (leaf count, leaf side, head tilt, head size, stem width,
+blossom counts on the spray species, plus species, order, colorway and height
+shape); features that carry nothing are drawn from the same rules with fresh
+randomness. Still-frame export (full bloom, color cycling off), flower-stall
+grid, <code>canvas.toBlob</code> PNG.</li>
+<li><strong>Done when:</strong> in a real browser (Playwright, like <code>test:site</code>) a composition
+renders to a PNG with zero console errors, the same composition gives the same
+features every time, and ordinary and hidden stills share one code path.</li>
 </ul>
 <h4 id="s4-exact-reader">S4: Exact reader<a class="anchor" href="#s4-exact-reader" aria-label="Link to this section">#</a></h4>
 <ul>
-<li>Grid finder plus per-slot species and colorway classifier by analysis by
-synthesis against the engine's own renders.</li>
-<li><strong>Done when:</strong> 10^3 random compositions (all three sizes and stalls) read back
-exactly from untouched PNGs; hide then reveal works end to end in the browser.</li>
+<li>Grid finder plus per-feature classifiers by analysis by synthesis against the
+engine's own renders.</li>
+<li><strong>Done when:</strong> 10^3 random compositions (all sizes, stalls and both modes)
+read back exactly from untouched PNGs; hide then reveal works end to end in
+the browser.</li>
 </ul>
 <h4 id="s5-robust-reader-gono-go">S5: Robust reader (go/no-go)<a class="anchor" href="#s5-robust-reader-gono-go" aria-label="Link to this section">#</a></h4>
 <ul>
-<li>Glyph-lattice grid registration, confidence scores, erasures handed to the
-parity bouquet.</li>
+<li>Glyph-lattice grid registration, confidence scores per feature, erasures
+handed to the parity bouquet.</li>
 <li>Test matrix in the headless browser: JPEG quality 90, 75, 60; downscale to
-75% and 50%; screenshot with margins and a status bar; PNG to JPEG to PNG.</li>
-<li><strong>Go when:</strong> at least 99% of bouquets read exactly across the matrix and at
-least 99.9% of stalls decode with the parity bouquet, with zero false
-reveals. <strong>No-go:</strong> ship lossless only (S4), say so plainly in the limits, and
-park the robust reader.</li>
+75% and 50%; screenshot with margins and a status bar; PNG to JPEG to PNG.
+Every medium-tier feature is measured on its own: one that fails moves to the
+fragile tier and leaves <code>social</code> mode.</li>
+<li><strong>Go when:</strong> in <code>social</code> mode at least 99% of bouquets read exactly across the
+matrix and at least 99.9% of stalls decode with the parity bouquet, with zero
+false reveals. <strong>No-go:</strong> ship <code>file</code> mode only (S4), say so plainly in the
+limits, and park the robust reader.</li>
 </ul>
-<h4 id="s6-cli-portal-mcp">S6: CLI, portal, MCP<a class="anchor" href="#s6-cli-portal-mcp" aria-label="Link to this section">#</a></h4>
+<h4 id="s6-cli-portal-mcp-skill">S6: CLI, portal, MCP, skill<a class="anchor" href="#s6-cli-portal-mcp-skill" aria-label="Link to this section">#</a></h4>
 <ul>
-<li><code>kf bouquet hide --text|--in FILE [--epoch] [--stall N] [-f FILE]</code> prints a
-composition string and a viewer link (<code>#fragment</code> only);
-<code>kf bouquet reveal &lt;composition|PNG&gt;</code>; <code>kf bouquet capacity</code>.</li>
+<li><code>kf bouquet hide --text|--in FILE [--epoch] [--stall N] [--mode social|file] [-f FILE]</code>
+prints a composition string and a viewer link (<code>#fragment</code> only);
+<code>kf bouquet reveal &lt;composition|PNG&gt;</code>; <code>kf bouquet capacity [--mode]</code>.</li>
 <li>Portal guide &quot;Hide a message in a bouquet&quot; and the local-only tool
 <code>setup/hidden-bouquet.html</code> (hide, download PNG, reveal by file drop or
 camera; nothing leaves the page).</li>
 <li>MCP tools <code>bouquet_hide</code> / <code>bouquet_reveal</code> on composition strings, behind the
-existing tool policy.</li>
+existing tool policy, every call written to the owner-visible log (D9).</li>
+<li>Signed pack format (D8): <code>kf bouquet pack verify</code>, the bouquet pack shipped
+signed, unsigned or wrongly signed packs refused.</li>
+<li>Agent skill bundle: a short skill file (when to use it, the short-secrets
+limit, &quot;nothing hidden here&quot; is normal, what it never does) shipped with the
+MCP tools, so any agent that speaks MCP can be taught it.</li>
 <li><strong>Done when:</strong> <code>test:setup</code> parses the new commands against <code>kf --help</code>;
 the portal tool passes the <code>test:site</code> browser checks; CLI and browser agree
-on the same composition strings.</li>
+on the same composition strings; a tampered pack is refused; every MCP call
+shows up in the log.</li>
 </ul>
 <h4 id="s7-steganalysis-and-hardening">S7: Steganalysis and hardening<a class="anchor" href="#s7-steganalysis-and-hardening" aria-label="Link to this section">#</a></h4>
 <ul>
-<li>Distinguisher suite: species, pair-adjacency, colorway and height statistics,
-plus a simple trained classifier, all at chance (within confidence bounds)
-between ordinary and hidden bouquets.</li>
+<li>Distinguisher suite: per-feature statistics, pair adjacency, colorway and
+height statistics, plus a simple trained classifier, all at chance (within
+confidence bounds) between ordinary and hidden bouquets in both modes.</li>
 <li>Fuzz the reader with malformed and adversarial images; review the threat
 model; flip the wiki page from plan to live; decide on a marketing mention.</li>
-<li><strong>Done when:</strong> distinguishers at chance, fuzz clean, honest limits reviewed by the
-maintainer.</li>
+<li><strong>Done when:</strong> distinguishers at chance, fuzz clean, honest limits reviewed by
+the maintainer.</li>
+</ul>
+<h4 id="s1-progress-and-findings-2026-12-23">S1 progress and findings (2026-12-23)<a class="anchor" href="#s1-progress-and-findings-2026-12-23" aria-label="Link to this section">#</a></h4>
+<ul>
+<li><strong>Built:</strong> <code>site/flowers/lib/bouquet-pack.mjs</code> (roles, per-species facts,
+10-feature menu with tiers and power-of-two option counts, excluded features)
+and <code>site/lib/stego/core.mjs</code> (validation, unbiased wheel draws, header and
+body roulette, sharing-mode limits, keyed XOR masks, pack and unpack).
+<code>npm run test:stego</code> (31 checks, in CI) cross-checks every per-species fact
+against the 24 species files.</li>
+<li><strong>Measured capacity, per-stem features only</strong> (species choice adds more once
+the grammar lands):</li>
+</ul>
+<div class="wiki-table"><table>
+<thead><tr><th>Bouquet</th><th>Robust only</th><th><code>social</code> mode</th><th><code>file</code> mode</th></tr></thead>
+<tbody>
+<tr><td>3 stems</td><td>6 bits</td><td>19 bits</td><td>28 bits</td></tr>
+<tr><td>5 stems</td><td>10 bits</td><td>31 bits</td><td>46 bits</td></tr>
+<tr><td>7 stems</td><td>12 bits</td><td>42 bits</td><td>63 bits</td></tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Finding F1: a 32-bit check value does not fit on one bouquet's robust
+features.</strong> Colorways give 6 to 12 robust bits per bouquet, and species choice
+will add roughly 8 to 12 more, so D12 (check value on robust features only)
+means the header has to span the stall. Recommendation: the header spans
+every bouquet in the stall, and the smallest stall is 2 bouquets. A single
+bouquet can then carry only a short check, for the one-bit canary case.</li>
+<li><strong>Finding F2: the roulette roughly triples capacity.</strong> Medium and fragile
+features hold about 3 to 5 times the robust bits, so if the medium tier
+survives S5, a 4-bouquet stall in <code>social</code> mode holds a 128-bit key with
+room to spare.</li>
+<li><strong>Finding F3: not every feature applies to every species.</strong> The gerbera has
+no leaves (no leaf features), the sunflower's one fixed look carries no
+colorway bits, and the seven upright species (<code>nod: false</code>) carry no head
+tilt, so capacity depends on which species the grammar picks.</li>
 </ul>
 <h3 id="risks">Risks<a class="anchor" href="#risks" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>Robust reading may be harder than planned</strong> (S5). The character-grid look
 helps (strong edges, few colors) and the parity bouquet absorbs single
-failures, but if it misses the gate the feature ships lossless only.</li>
+failures, but if it misses the gate the feature ships <code>file</code> mode only.</li>
+<li><strong>Medium-tier features are a guess until S5 measures them.</strong> Leaf count, head
+tilt and blossom counts look readable at 130 columns, but each one has to earn
+its place in <code>social</code> mode.</li>
+<li><strong>&quot;Pixel width&quot; is really character width here.</strong> The engine draws a vector
+scene, then turns it into a 130 x 130 grid of colored characters, so a stem
+that is a few pixels wider shows up only as different characters along the
+stem. That is why stem width and similar features are fragile and <code>file</code>
+mode only.</li>
 <li><strong>Color under JPEG.</strong> Neighboring colorways (two pinks) may blur together;
-the grammar may need to keep only colorways that stay apart under
-compression, which lowers capacity a little.</li>
+the pack may keep only colorways that stay apart under compression, which
+lowers capacity a little.</li>
 <li><strong>The look changes (D1).</strong> Every existing view-tag bouquet will look different
 after S1. Harmless for security, visible to users.</li>
 <li><strong>Small capacity is the point, and also the limit.</strong> Anyone expecting to hide
-a document will be disappointed; the wiki and portal must say &quot;short secrets
-only&quot; up front.</li>
+a document will be disappointed; the wiki, the portal and the skill must say
+&quot;short secrets only&quot; up front.</li>
 </ul>
 </div>
 <div class="wiki-source" data-source="wiki/pages/hidden-bouquets-next.md">

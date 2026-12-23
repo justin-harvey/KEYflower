@@ -1,5 +1,6 @@
-> **Planned, not built.** This page is the plan for a future module. No command
-> on this page works yet, and nothing here is audited.
+> **Planned, not built.** This page is the plan for a future module, now being
+> built (milestone S1). No command on this page works yet, and nothing here is
+> audited.
 
 ## The idea
 
@@ -24,7 +25,9 @@ like any other.
 | What key reads it? | The shared key from pairing, optionally tied to a living-key epoch. |
 | What does it hide? | The message, and whether a given bouquet carries one. Not the fact that you use KEYflower. |
 | What breaks it? | Cropping off whole bouquets, mirroring, heavy filters, redrawing. A swapped flower makes the check fail. |
-| Effort | 10 to 15 build sessions; 7 to 9 for a lossless-only first version. |
+| Which features carry the bits? | It changes with every message. The key spins a "rule roulette" over species, order, colors, leaf count, head tilt, blossom counts and more; only the paired key can tell which ones were used. |
+| Can other agents use it? | Yes. The hiding is done by code (library, CLI, browser tool, MCP tools), with a short skill file to teach any agent when to use it. Every call is logged where the agent's owner can see it. |
+| Effort | 13 to 21 build sessions; 9 to 12 for a first version that works on pictures sent as untouched files. |
 
 The full plan, with the design, the decisions still open and every milestone,
 follows below.
