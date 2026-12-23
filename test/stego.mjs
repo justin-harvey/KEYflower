@@ -12,8 +12,15 @@
 //   6. Stalls: encode then decode, header on robust only, F1 (two bouquets).
 //   7. Hidden stalls match ordinary stalls (two-sample chi-square, D1).
 //   8. Capacity with species choice, averaged over ordinary stalls.
+//   9. S2 envelope: layout, round trips for 2 to 9 bouquet stalls in both
+//      modes, any single lost bouquet rebuilt, wrong key / epoch / set,
+//      reordered and mixed stalls read as nothing hidden, no fixed parity
+//      relation between pictures, hidden stalls match ordinary ones.
+//  10. Node and WebCrypto agree on every stego vector (test/kat.mjs).
+//  11. Ordinary stalls (10^5 bouquets) never reveal anything.
 
 import { readFileSync } from "node:fs";
+import { webcrypto } from "node:crypto";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
@@ -27,6 +34,11 @@ import {
   MODES, isPow2, validateInstances, wheel, capacity, spinHeader, spinBody, packBits, unpackBits,
   encodeStall, decodeStall, sampleStall, stallCapacity,
 } from "../site/lib/stego/core.mjs";
+import { suite as getSuite, hkdf } from "../src/suite.mjs";
+import { createEnvelope, layout, budgets, bitsToBytes, randomBelowFrom, TAG_BITS } from "../site/lib/stego/envelope.mjs";
+import { webCryptoStegoProvider } from "../site/lib/stego/webcrypto.mjs";
+import { envelope, deriveStegoKeys, seal, open } from "../stego.mjs";
+import { STEGO_VECTORS, computeStego } from "./kat.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 let pass = 0, fail = 0;
@@ -273,15 +285,10 @@ console.log("\n5. Slot grammar");
 
 console.log("\n6. Stalls: encode then decode");
 {
-  const opts = (hw, mode) => ({ headerWheel: hw, bodyWheelFor: (h) => new Uint8Array(randomBytesFrom(h)), mode });
-  // body wheel bytes derived deterministically from the header bits (S2 will use HKDF)
-  function randomBytesFrom(h) {
-    let s = 0x9e3779b9;
-    for (const b of h) s = Math.imul(s ^ b, 0x85ebca6b) >>> 0;
-    const out = new Uint8Array(4096);
-    for (let i = 0; i < out.length; i++) { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; out[i] = s & 255; }
-    return out;
-  }
+  const opts = (hw, mode) => ({ headerWheel: hw, bodyWheelFor: (h) => bodyWheelFrom(hw, h), mode });
+  // body wheel bytes keyed by the header bits through HKDF-SHA384 (src/suite.mjs),
+  // the way the S2 envelope derives them from the check value
+  const bodyWheelFrom = (hw, h) => new Uint8Array(hkdf(getSuite(2), hw.subarray(0, 32), bitsToBytes(h), "stego/test/body", 4096));
   let ok = 0, trials = 0, robustOnly = true;
   for (let t = 0; t < 400; t++) {
     const mode = t % 2 ? "file" : "social";
@@ -409,6 +416,216 @@ console.log("\n8. Capacity with species choice (mean over 3000 ordinary single b
     console.log(`       ${n} stems: robust ${(sum.robust / 3000).toFixed(1)} bits, social ${(sum.social / 3000).toFixed(1)} bits, file ${(sum.file / 3000).toFixed(1)} bits`);
   }
   check("capacity table printed", true);
+}
+
+console.log("\n9. S2 envelope");
+const randShape = (lo, hi) => Array.from({ length: lo + rb(hi - lo + 1) }, () => STEM_COUNTS[rb(3)]);
+const sameBytes = (a, b) => a && b && a.length === b.length && a.every((x, i) => x === b[i]);
+const newKeys = (epoch = 0) => deriveStegoKeys(new Uint8Array(randomBytes(32)), { epoch });
+const viaString = (v, shape) => PACK_FULL.parseCompositionString(PACK_FULL.toCompositionString(v, shape));
+const without = (v, i) => new Map([...v].filter(([k]) => !k.startsWith(`b${i}.`)));
+const PACK_FULL = envelope.pack;
+{
+  // Layout facts, pinned.
+  const b7 = budgets(PACK_FULL, [7], "social")[0], b7f = budgets(PACK_FULL, [7], "file")[0];
+  const b5 = budgets(PACK_FULL, [5], "social")[0], b3 = budgets(PACK_FULL, [3], "social")[0];
+  check(`per-bouquet budgets (header + body): 3 stems ${b3.header}+${b3.body}, 5 stems ${b5.header}+${b5.body}, 7 stems ${b7.header}+${b7.body} social, ${b7f.header}+${b7f.body} file`,
+    b3.header === 12 && b3.body === 11 && b5.header === 16 && b5.body === 19 && b7.header === 22 && b7.body === 25 && b7f.body === 45);
+  let tooSmall = 0;
+  for (const sh of [[3], [7], [3, 3], [5, 3]]) { try { layout(PACK_FULL, sh, "social"); } catch (e) { if (/stall too small/.test(e.message)) tooSmall++; } }
+  check("stalls with under 32 robust bits are refused (F1: [3], [7], [3,3], [5,3])", tooSmall === 4);
+  const L2 = layout(PACK_FULL, [5, 5], "social"), L4 = layout(PACK_FULL, [7, 7, 7, 7], "social"), L6 = layout(PACK_FULL, [7, 7, 7, 7, 7, 7], "social");
+  check(`capacity pinned: [5,5] ${L2.capacityBytes} B unprotected, [7x4] ${L4.capacityBytes} B, [7x6] ${L6.capacityBytes} B protected (social)`,
+    !L2.isProtected && L2.capacityBytes === 3 && L4.isProtected && L4.capacityBytes === 9 && L6.capacityBytes === 20);
+  let disjoint = true, onRobust = true;
+  for (let t = 0; t < 300; t++) {
+    const sh = randShape(2, 9);
+    let L; try { L = layout(PACK_FULL, sh, t % 2 ? "file" : "social"); } catch { continue; }
+    if (L.B && L.A.some((i) => L.B.includes(i))) disjoint = false;
+    if (L.tagBits.some((tb, i) => tb > L.budgets[i].header)) onRobust = false;
+    const per = (g) => g.reduce((s2, i) => s2 + L.tagBits[i], 0);
+    if (per(L.A) !== TAG_BITS || (L.B && per(L.B) !== TAG_BITS)) onRobust = false;
+  }
+  check("the two check-value copies sit on disjoint bouquets, inside the robust header slices (D12)", disjoint && onRobust);
+  console.log("       capacity in bytes (social / file):", ["5,5", "7,7,7", "7,7,7,7", "5,5,5,5,5", "7,7,7,7,7", "7,7,7,7,7,7", "7,7,7,7,7,7,7,7,7"]
+    .map((k) => { const sh = k.split(",").map(Number); return `[${k}] ${envelope.capacityBytes(sh, "social")} / ${envelope.capacityBytes(sh, "file")}`; }).join(", "));
+}
+{
+  // Round trips through the composition string, 2 to 9 bouquets, both modes.
+  const keys = await newKeys(5);
+  let ok = 0, trials = 0, sizes = new Set(), erased = 0, erasedOk = 0, misread = 0, misreadOk = 0, canary = 0;
+  for (let t = 0; t < 240; t++) {
+    const mode = t % 2 ? "file" : "social";
+    const shape = randShape(2, 9);
+    const cap = envelope.capacityBytes(shape, mode);
+    if (!cap && layoutFails(shape, mode)) continue;
+    const len = t % 7 === 0 ? 0 : rb(cap + 1);
+    const payload = new Uint8Array(randomBytes(len));
+    const v = await seal(keys, payload, { shape, mode });
+    const seen = viaString(v, shape);
+    const r = await open(keys, seen.shape, seen.values);
+    trials++;
+    if (r.status === "ok" && r.mode === mode && r.repaired === null && sameBytes(r.payload, payload)) { ok++; sizes.add(shape.length); if (!len) canary++; }
+    const L = layout(PACK_FULL, shape, mode);
+    if (L.isProtected) {
+      const e = rb(shape.length);
+      erased++;
+      const r2 = await open(keys, shape, without(v, e));
+      if (r2.status === "ok" && r2.repaired === e && sameBytes(r2.payload, payload)) erasedOk++;
+      // a misread bouquet (an ordinary bouquet in its place, nothing flagged)
+      const swap = new Map(v);
+      for (const k of [...swap.keys()]) if (k.startsWith(`b${e}.`)) swap.delete(k);
+      PACK_FULL.fromUnit(sampleStall(PACK_FULL, [shape[e]], rb), e, swap);
+      misread++;
+      const r3 = await open(keys, shape, swap);
+      if (r3.status === "ok" && r3.repaired === e && sameBytes(r3.payload, payload)) misreadOk++;
+    }
+  }
+  function layoutFails(shape, mode) { try { layout(PACK_FULL, shape, mode); return false; } catch { return true; } }
+  check(`seal, composition string, open round-trips (${ok}/${trials} stalls, sizes ${[...sizes].sort((a, b) => a - b).join(",")}, both modes, ${canary} empty canaries)`,
+    ok === trials && trials >= 200 && [2, 3, 4, 5, 6, 7, 8, 9].every((n) => sizes.has(n)));
+  check(`any single missing bouquet is rebuilt from the parity (${erasedOk}/${erased})`, erasedOk === erased && erased >= 100);
+  check(`a single misread bouquet, not flagged, is found and rebuilt (${misreadOk}/${misread})`, misreadOk === misread);
+}
+{
+  const ikm = new Uint8Array(randomBytes(32));
+  const keys = await deriveStegoKeys(ikm, { epoch: 9 });
+  const shape = [7, 5, 7, 7, 5, 7], payload = new Uint8Array(randomBytes(10));
+  const v = await seal(keys, payload, { shape, set: 2 });
+  const okNow = (await open(keys, shape, v, { set: 2 })).status === "ok";
+  const res = {
+    "wrong key": await open(await newKeys(9), shape, v, { set: 2 }),
+    "wrong epoch": await open(await deriveStegoKeys(ikm, { epoch: 10 }), shape, v, { set: 2 }),
+    "wrong set": await open(keys, shape, v, { set: 1 }),
+  };
+  // reorder: swap two whole 7-stem bouquets
+  const swapped = new Map();
+  for (const [k, x] of v) {
+    const m = k.match(/^b(\d+)\.(.*)$/);
+    const i = +m[1], j = i === 0 ? 2 : i === 2 ? 0 : i;
+    swapped.set(`b${j}.${m[2]}`, x);
+  }
+  res.reordered = await open(keys, shape, swapped, { set: 2 });
+  // mixed: two bouquets from another message under the same key, set and shape
+  const v2 = await seal(keys, new Uint8Array(randomBytes(10)), { shape, set: 2 });
+  const mixed = new Map(v);
+  for (const i of [1, 4]) { for (const k of [...mixed.keys()]) if (k.startsWith(`b${i}.`)) mixed.delete(k); PACK_FULL.fromUnit(PACK_FULL.toUnit(v2, i), i, mixed); }
+  res.mixed = await open(keys, shape, mixed, { set: 2 });
+  const bad = Object.entries(res).filter(([, r]) => r.status !== "nothing").map(([k, r]) => `${k}: ${r.status}`);
+  check("wrong key, wrong epoch, wrong set, reordered and mixed stalls read as nothing hidden", okNow && bad.length === 0, bad.join("; "));
+  // one bouquet from another message: either nothing, or the original message rebuilt, never a mix
+  const one = new Map(v);
+  for (const k of [...one.keys()]) if (k.startsWith("b3.")) one.delete(k);
+  PACK_FULL.fromUnit(PACK_FULL.toUnit(v2, 3), 3, one);
+  const r1 = await open(keys, shape, one, { set: 2 });
+  check("one bouquet from another message: the original comes back, repaired, never a mixed message", r1.status === "ok" && r1.repaired === 3 && sameBytes(r1.payload, payload));
+  const two = without(without(v, 0), 5);
+  const r2 = await open(keys, shape, two, { set: 2 });
+  check("two missing bouquets read as damaged, never as a message", r2.status === "damaged" && r2.unreadable.join(",") === "0,5");
+  let refused = 0;
+  try { await seal(keys, new Uint8Array(envelope.capacityBytes(shape, "social") + 1), { shape }); } catch (e) { if (/too long/.test(e.message)) refused++; }
+  try { await seal(keys, new Uint8Array(1), { shape: [3, 3] }); } catch (e) { if (/stall too small/.test(e.message)) refused++; }
+  try { await deriveStegoKeys(new Uint8Array(16)); } catch (e) { if (/32 bytes/.test(e.message)) refused++; }
+  check("too-long messages, too-small stalls and short keys are refused", refused === 3);
+  const v3 = await seal(keys, payload, { shape, set: 2 });
+  const sameAll = [...v].filter(([k]) => /template|species/.test(k)).every(([k, x]) => v3.get(k) === x);
+  check("the same short message sealed twice gives unrelated stalls (random pad under the check value)", !sameAll);
+}
+{
+  // The parity must not show as a fixed relation between pictures made with
+  // the same key and shape (the XOR of the bouquets' template values was
+  // constant before every cell got a keystream keyed by the check value).
+  const keys = await newKeys();
+  const shape = [7, 7, 7, 7, 7], N = 600;
+  const xorCount = [0, 0, 0, 0], t2Count = new Map();
+  for (let t = 0; t < N; t++) {
+    const v = await seal(keys, new Uint8Array(randomBytes(rb(envelope.capacityBytes(shape, "social") + 1))), { shape });
+    let x = 0;
+    for (let i = 0; i < shape.length; i++) x ^= v.get(`b${i}.template`);
+    xorCount[x]++;
+    const pair = `${v.get("b0.template")}:${v.get("b2.template")}`; // b0 holds copy 1, b2 copy 2
+    t2Count.set(pair, (t2Count.get(pair) || 0) + 1);
+  }
+  const chi = (counts, cats) => { const e = N / cats; return counts.reduce((s2, c) => s2 + (c - e) ** 2 / e, 0); };
+  const pairCounts = [...Array(16).keys()].map((k) => t2Count.get(`${k >> 2}:${k & 3}`) || 0);
+  const c1 = chi(xorCount, 4), c2 = chi(pairCounts, 16);
+  console.log(`       XOR of templates: chi-square ${c1.toFixed(1)} on 3 dof; copy-1 vs copy-2 templates: ${c2.toFixed(1)} on 15 dof`);
+  check("no fixed relation between bouquets across pictures with one key (template XOR and the two check-value copies look independent)", c1 < 3 + 3.72 * Math.sqrt(6) + 6 && c2 < 15 + 3.72 * Math.sqrt(30) + 6);
+}
+{
+  // Hidden stalls through the full envelope vs ordinary stalls.
+  const keys = await newKeys(), shape = [7, 5, 7, 7], N = 3000;
+  const obs = (v) => {
+    const sp = shape.map((_, b) => bouquetSpecies(v, shape, b));
+    return { t0: v.get("b0.template"), t3: v.get("b3.template"), h1: v.get("b1.height-shape"), c2: sp[2][3], e1: sp[1][0], s3: sp[3][1], ls2: v.get("b2.leaf-side@0") ?? "x" };
+  };
+  const ord = {}, hid = {};
+  const add = (acc, o) => { for (const [k, x] of Object.entries(o)) { acc[k] ??= {}; acc[k][x] = (acc[k][x] || 0) + 1; } };
+  for (let i = 0; i < N; i++) add(ord, obs(sampleStall(PACK_FULL, shape, rb)));
+  for (let i = 0; i < N; i++) {
+    const mode = i % 2 ? "file" : "social";
+    add(hid, obs(await seal(keys, new Uint8Array(randomBytes(rb(envelope.capacityBytes(shape, mode) + 1))), { shape, mode })));
+  }
+  const crit = (df) => df + 3.72 * Math.sqrt(2 * df) + 6;
+  const fails = [];
+  for (const k of Object.keys(ord)) {
+    const cats = [...new Set([...Object.keys(ord[k]), ...Object.keys(hid[k])])];
+    let c = 0;
+    for (const cat of cats) { const a = ord[k][cat] || 0, b = hid[k][cat] || 0, e = (a + b) / 2; if (e > 0) c += ((a - e) ** 2 + (b - e) ** 2) / e; }
+    if (c > crit(cats.length - 1)) fails.push(`${k} ${c.toFixed(1)}`);
+  }
+  check("sealed stalls match ordinary stalls per observable (templates, height, species by slot, leaf side; both modes)", fails.length === 0, fails.join(", "));
+}
+{
+  // PRP sanity: a bijection, and its inverse undoes it.
+  const keys = await newKeys();
+  const seen = new Set();
+  let inv = true;
+  for (let t = 0; t < 2000; t++) {
+    const x = new Uint8Array(randomBytes(4));
+    const y = await envelope.prp(keys, x);
+    if (!sameBytes(await envelope.prpInverse(keys, y), x)) inv = false;
+    seen.add(`${x.join(",")}>${y.join(",")}`);
+  }
+  check("the check-value permutation inverts exactly (2000 values)", inv);
+}
+
+console.log("\n10. Node and WebCrypto agree");
+{
+  const browser = createEnvelope({ pack: PACK_FULL, crypto: webCryptoStegoProvider({ cryptoImpl: webcrypto }) });
+  const got = await computeStego(browser);
+  const diff = Object.keys(STEGO_VECTORS).filter((k) => got[k] !== STEGO_VECTORS[k]);
+  check(`the WebCrypto twin reproduces every stego vector in test/kat.mjs (${Object.keys(STEGO_VECTORS).length})`, diff.length === 0, diff.join(", "));
+  let cross = 0;
+  const ikm = new Uint8Array(randomBytes(32));
+  for (let t = 0; t < 20; t++) {
+    const shape = randShape(4, 8), mode = t % 2 ? "file" : "social";
+    const payload = new Uint8Array(randomBytes(rb(envelope.capacityBytes(shape, mode) + 1)));
+    const [kn, kb] = [await deriveStegoKeys(ikm, { epoch: t }), await browser.deriveKeys(ikm, { epoch: t })];
+    const fromNode = await seal(kn, payload, { shape, mode });
+    const fromBrowser = await browser.seal(kb, payload, { shape, mode });
+    const a = await browser.open(kb, shape, fromNode), b = await open(kn, shape, fromBrowser);
+    if (a.status === "ok" && b.status === "ok" && sameBytes(a.payload, payload) && sameBytes(b.payload, payload)) cross++;
+  }
+  check(`stalls sealed in Node open in the browser twin and back (${cross}/20)`, cross === 20);
+}
+
+console.log("\n11. Ordinary stalls never reveal anything");
+{
+  const keys = await newKeys();
+  const t0 = performance.now();
+  let bouquets = 0, stalls = 0, revealed = 0;
+  const statuses = {};
+  while (bouquets < 100000) {
+    const shape = randShape(2, 9);
+    const v = sampleStall(PACK_FULL, shape, rb);
+    const r = await open(keys, shape, v);
+    statuses[r.status] = (statuses[r.status] || 0) + 1;
+    if (r.status === "ok") revealed++;
+    bouquets += shape.length; stalls++;
+  }
+  console.log(`       ${bouquets} bouquets in ${stalls} stalls: ${JSON.stringify(statuses)} in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+  check(`${bouquets} ordinary bouquets give zero false reveals`, revealed === 0);
 }
 
 console.log(`\nstego: ${pass} passed, ${fail} failed`);

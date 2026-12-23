@@ -240,7 +240,10 @@ export function encodeStall(pack, shape, { header, body, headerWheel, bodyWheelF
 // Decode observed values. Returns { header, body } where body is every body
 // carrier's bits in wheel order; the caller (S2 envelope) knows the message
 // length and truncates. Missing or out-of-range values throw ("damaged").
-export function decodeStall(pack, shape, observed, { headerBits, headerWheel, bodyWheelFor, mode = "social" }) {
+// headerOnly: read the header and skip every body carrier, so a picture whose
+// robust features survived but whose medium ones did not still gives up its
+// check value (the header never depends on the body wheel).
+export function decodeStall(pack, shape, observed, { headerBits, headerWheel, bodyWheelFor, mode = "social", headerOnly = false }) {
   const header = [], body = [];
   const read = (it, v) => {
     const x = observed.get(it.id);
@@ -255,6 +258,7 @@ export function decodeStall(pack, shape, observed, { headerBits, headerWheel, bo
       for (let k = b - 1; k >= b - real; k--) header.push((x >> k) & 1);
     },
     onBody(it, b, mask, v) {
+      if (headerOnly) return;
       const x = read(it, v) ^ mask;
       for (let k = b - 1; k >= 0; k--) body.push((x >> k) & 1);
     },

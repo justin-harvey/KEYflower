@@ -806,7 +806,11 @@ console.log("\n11. Hidden bouquets: plan page (S0, planned module)");
   check(`STEGO-PLAN milestone table lists S0 to S7 with an effort each (${rows.length})`,
     rows.map((r) => r[1]).join(",") === "S0,S1,S2,S3,S4,S5,S6,S7" && rows.every((r) => /session/.test(r[2])));
   // Milestones marked Done must have their code in the repo.
-  const doneCode = { S0: [], S1: ["site/flowers/lib/bouquet-pack.mjs", "site/lib/stego/core.mjs", "test/stego.mjs"] };
+  const doneCode = {
+    S0: [],
+    S1: ["site/flowers/lib/bouquet-pack.mjs", "site/lib/stego/core.mjs", "test/stego.mjs"],
+    S2: ["site/lib/stego/envelope.mjs", "site/lib/stego/webcrypto.mjs", "stego.mjs", "test/kat.mjs"],
+  };
   const done = rows.filter((r) => /Done/.test(r[3])).map((r) => r[1]);
   check(`only milestones whose code exists are marked done (${done.join(", ")})`,
     done.every((m) => doneCode[m] && doneCode[m].every((f) => { try { src(f); return true; } catch { return false; } }))

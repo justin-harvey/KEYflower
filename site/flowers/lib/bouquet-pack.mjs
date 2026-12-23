@@ -339,6 +339,69 @@ export function parseCompositionString(str) {
   return { shape, values };
 }
 
+/* ---------------- per-bouquet units (S2) ----------------
+ *
+ * The envelope codes every bouquet of a stall on its own, so one unreadable
+ * bouquet costs only its own bits and the parity can rebuild them. A unit is
+ * one bouquet seen as a stall of one (ids b0.*).
+ */
+export function unitShape(shape, i) {
+  checkShape(shape);
+  if (!Number.isInteger(i) || i < 0 || i >= shape.length) throw new RangeError(`no bouquet ${i}`);
+  return [shape[i]];
+}
+export function toUnit(values, i) {
+  const p = `b${i}.`, out = new Map();
+  for (const [k, v] of values) if (k.startsWith(p)) out.set(`b0.${k.slice(p.length)}`, v);
+  return out;
+}
+export function fromUnit(unitValues, i, into = new Map()) {
+  for (const [k, v] of unitValues) {
+    if (!k.startsWith("b0.")) throw new Error(`not a unit id: ${k}`);
+    into.set(`b${i}.${k.slice(3)}`, v);
+  }
+  return into;
+}
+
+// The smallest robust / social / file capacity any one bouquet of n stems can
+// have, over every template and species choice (capacity is additive over
+// slots once the template is fixed, so the minimum is a sum of per-slot
+// minimums). The envelope sizes its fixed per-bouquet budgets from these, so
+// the layout never depends on what the encrypted bits happen to pick.
+const MIN_CAP = new Map();
+export function minCapacity(unit) {
+  checkShape(unit);
+  if (unit.length !== 1) throw new RangeError("minCapacity takes one bouquet");
+  const n = unit[0];
+  if (MIN_CAP.has(n)) return MIN_CAP.get(n);
+  const lg = Math.log2;
+  const best = { robust: Infinity, social: Infinity, file: Infinity };
+  for (const tp of TEMPLATES[n]) {
+    const c = { robust: lg(TEMPLATES[n].length), social: lg(TEMPLATES[n].length) + lg(HEIGHT_SHAPES.length), file: lg(TEMPLATES[n].length) + lg(HEIGHT_SHAPES.length) };
+    for (const pool of tp) {
+      const P = POOLS[pool], sb = P.length > 1 ? lg(P.length) : 0;
+      const per = P.map((sp) => {
+        const t = { robust: sb, medium: 0, fragile: 0 };
+        for (const f of STEM_FEATURES) { const k = f.options(sp); if (k > 1) t[f.tier] += lg(k); }
+        return { robust: t.robust, social: t.robust + t.medium, file: t.robust + t.medium + t.fragile };
+      });
+      for (const k of Object.keys(c)) c[k] += Math.min(...per.map((x) => x[k]));
+    }
+    for (const k of Object.keys(best)) best[k] = Math.min(best[k], c[k]);
+  }
+  const out = Object.freeze(best);
+  MIN_CAP.set(n, out);
+  return out;
+}
+
+// The widest robust carrier (bits), which bounds the spare bits the header
+// can leave unused in its last carrier.
+export const MAX_ROBUST_CARRIER_BITS = Math.max(
+  Math.log2(4),
+  ...Object.values(POOLS).filter((p) => p.length > 1).map((p) => Math.log2(p.length)),
+  ...FEATURES.filter((f) => f.tier === "robust" && f.scope === "stem").flatMap((f) => ALL_SPECIES.map(([sp]) => Math.log2(f.options(sp)))),
+);
+
 export const PACK = Object.freeze({
   id: PACK_ID,
   speciesCount: ALL_SPECIES.length,
@@ -348,4 +411,11 @@ export const PACK = Object.freeze({
   instances: featureInstances,
   levels: LEVELS,
   instancesAt,
+  unitShape,
+  toUnit,
+  fromUnit,
+  minCapacity,
+  maxRobustCarrierBits: MAX_ROBUST_CARRIER_BITS,
+  toCompositionString,
+  parseCompositionString,
 });

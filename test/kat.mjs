@@ -63,6 +63,68 @@ export function compute(suiteId) {
   return out;
 }
 
+// Hidden bouquets (STEGO-PLAN.md S2) vectors, suite v2 only. The browser
+// twin (site/lib/stego/webcrypto.mjs) must reproduce every one of them:
+// test/stego.mjs runs computeStego() with both providers.
+// enc, mac, wheel, tag and prp cross-checked against an independent
+// HKDF-SHA384 / HMAC-SHA384 / Feistel in Python (hmac, hashlib), 2026-12-23.
+export const STEGO_VECTORS = {
+  enc: "09db302372e89d0292c775c7d5b499d43113943a2a011810c5534c9c3bdf2bb0",
+  mac: "b127c2cf80f5d627418042d0305086acadca8cf3e09fcfe44303ff427ade9f4e",
+  wheel: "0a51ba2b674de300a1bbaa655aafd55be32d69fede0bc464cbd40b85f54e7add",
+  tag: "12fa6676",
+  prp: "c08ec9c9",
+  // first 128 bits of SHA-384 over the kfb1 composition string
+  composition: "38e9ccaf2fdfb735f03c3bd4107e9b69",
+  opened: "social:dawn",
+};
+
+// A fixed byte stream (xorshift32) standing in for fresh randomness, so the
+// sealed stall is a fixed vector. Never used outside tests.
+export function fixedBytes(seed = 0x2468ace1) {
+  let x = seed >>> 0;
+  return (n) => {
+    const out = new Uint8Array(n);
+    for (let i = 0; i < n; i++) { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; out[i] = x & 255; }
+    return out;
+  };
+}
+
+export async function computeStego(envelope) {
+  const { createHash } = await import("node:crypto");
+  const { randomBelowFrom } = await import("../site/lib/stego/envelope.mjs");
+  const keys = await envelope.deriveKeys(new Uint8Array(32).fill(0x5e), { epoch: 7 });
+  const shape = [7, 7, 5, 7], mode = "social", set = 3;
+  const payload = new TextEncoder().encode("dawn");
+  // the check value over len || "dawn" || zero pad (seal pads with fresh randomness)
+  const { bytesToBits } = await import("../site/lib/stego/envelope.mjs");
+  const plain = [...bytesToBits(new Uint8Array([payload.length])), ...bytesToBits(payload)];
+  while (plain.length < envelope.layout(shape, mode).dataBits) plain.push(0);
+  const tag = await envelope.tagOf(keys, { set, mode, shape }, plain);
+  const values = await envelope.seal(keys, payload, { shape, mode, set, randomBelow: randomBelowFrom(fixedBytes()) });
+  const composition = envelope.pack.toCompositionString(values, shape);
+  const back = envelope.pack.parseCompositionString(composition);
+  const r = await envelope.open(keys, back.shape, back.values, { set });
+  return {
+    enc: hex(keys.enc), mac: hex(keys.mac), wheel: hex(keys.wheel),
+    tag: hex(tag), prp: hex(await envelope.prp(keys, tag)),
+    composition: createHash("sha384").update(composition).digest("hex").slice(0, 32),
+    opened: r.status === "ok" ? `${r.mode}:${Buffer.from(r.payload).toString()}` : r.status,
+  };
+}
+
+export async function checkStego(log = console.log) {
+  const { envelope } = await import("../stego.mjs");
+  const got = await computeStego(envelope);
+  let failed = 0;
+  for (const [k, v] of Object.entries(STEGO_VECTORS)) {
+    const ok = got[k] === v;
+    if (!ok) failed++;
+    log(`  ${ok ? "✓" : "✗"} stego ${k}${ok ? "" : ` — got ${got[k]}`}`);
+  }
+  return failed;
+}
+
 export function check(log = console.log) {
   let failed = 0;
   for (const [id, want] of Object.entries(VECTORS)) {
@@ -82,7 +144,10 @@ export function check(log = console.log) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   if (process.argv[2] === "--print") {
     for (const id of cnsaOnly() ? [2] : [1, 2]) console.log(`v${id}`, JSON.stringify(compute(id), null, 2));
+    const { envelope } = await import("../stego.mjs");
+    console.log("stego", JSON.stringify(await computeStego(envelope), null, 2));
   } else {
-    process.exitCode = check() ? 1 : 0;
+    const failed = check() + (await checkStego());
+    process.exitCode = failed ? 1 : 0;
   }
 }

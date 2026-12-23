@@ -102,6 +102,13 @@ export function hkdf(s, ikm, salt, info, len = 32, domain = s.domain) {
   return Buffer.from(nc.hkdfSync(s.hash, ikm, salt, Buffer.from(`${domain}/${info}`), len));
 }
 
+// HMAC over the suite hash (HMAC-SHA384 in v2). Used by Hidden bouquets
+// (stego.mjs) for its SIV-style 32-bit check value; every other MAC in
+// KEYflower comes from the AEAD tag.
+export function hmac(s, key, data) {
+  return nc.createHmac(s.hash, key).update(data).digest();
+}
+
 // Passphrase → 32-byte wrapping key. `params` lets a stored blob carry its own
 // work factor (v2) instead of trusting today's default.
 export function stretch(s, passphrase, salt, params = s.stretch) {
