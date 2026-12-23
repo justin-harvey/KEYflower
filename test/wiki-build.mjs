@@ -583,6 +583,28 @@ console.log("\n9. W4: reference pages");
     check("every kf command in SKILL.md and llms.txt is in the CLI reference", bad.length === 0, [...new Set(bad)].join(", "));
   }
 
+  // llms.txt points machines at pages: each site link must exist, and every
+  // `code` term an entry promises must be on the page it links to (W7 made the
+  // marketing pages plain, so their entries once promised commands they no
+  // longer carry).
+  {
+    const site = join(ROOT, "site");
+    const entries = [...src("site/llms.txt").matchAll(/^- \[([^\]]+)\]\(https:\/\/keyf1ower\.netlify\.app\/([^)]*)\): (.*)$/gm)];
+    const dead = [], unkept = [];
+    for (const [, title, path, desc] of entries) {
+      const file = join(site, path === "" || path.endsWith("/") ? `${path}index.html` : path);
+      if (!existsSync(file)) { dead.push(path || "/"); continue; }
+      if (!file.endsWith(".html")) continue;
+      const text = plainText(readFileSync(file, "utf8"));
+      for (const [, term] of desc.matchAll(/`([^`]+)`/g)) if (!text.includes(term)) unkept.push(`${title}: ${term}`);
+    }
+    check(`every site page llms.txt links exists (${entries.length} links)`, entries.length >= 15 && dead.length === 0, dead.join(", "));
+    check("every command or file an llms.txt entry promises is on the page it links", unkept.length === 0, unkept.join("; "));
+    const plainPages = ["agents.html", "identity.html", "files.html"];
+    check("llms.txt sends machines to the wiki and portal, not the plain marketing pages, for commands",
+      entries.every(([, , path, desc]) => !plainPages.includes(path) || !/`/.test(desc)) && entries.some(([, , p]) => p === "wiki/") && entries.some(([, , p]) => p === "setup/"));
+  }
+
   // Numbers and facts on the hand-written pages match their sources.
   {
     const [agents, landing, filesPage] = ["agents.html", "index.html", "files.html"].map((f) => preRewritePage(ROOT, f));
