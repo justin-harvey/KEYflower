@@ -148,3 +148,143 @@ export function unpackBits(carriers, values, count) {
   if (bits.length < count) throw new RangeError(`carriers hold ${bits.length} bits, need ${count}`);
   return bits.slice(0, count);
 }
+
+/* ---------------- levelled stalls (S1 step 2) ----------------
+ *
+ * A pack exposes `levels` and `instancesAt(level, values, shape)`. Instances
+ * at a level may depend on the values chosen at earlier levels (a bouquet's
+ * species depend on its template), so the core walks levels in order and only
+ * ever shuffles WITHIN a level. Per level:
+ *   1. while the header (check value) is incomplete, robust instances of this
+ *      level, in header-wheel order, take header bits (D12);
+ *   2. instances the mode does not allow are filled with fresh randomness;
+ *   3. the rest wait until the header is complete. Then the body wheel
+ *      (derived by the caller from the header bits) orders everything waiting,
+ *      and those carriers take body bits; once the body is placed, carriers are
+ *      filled with fresh randomness (masks are still drawn, so encoder and
+ *      decoder stay in step).
+ * Structural instances are robust, so they are always decided at their own
+ * level, before the next level needs them.
+ * The decoder repeats the same walk over observed values.
+ */
+
+function walk(pack, shape, { headerBits, headerWheel, bodyWheelFor, mode, onHeader, onBody, onFree }) {
+  const tiers = MODES[mode];
+  if (!tiers) throw new RangeError(`unknown mode ${mode}`);
+  const values = new Map();
+  const hw = wheel(headerWheel);
+  let bw = null;
+  let headerLeft = headerBits;
+  let waiting = [];
+  const startBody = () => {
+    if (!bw) bw = wheel(bodyWheelFor()); // one body stream for the whole stall
+    const queue = shuffle(waiting, bw);
+    waiting = [];
+    for (const it of queue) onBody(it, bitsOf(it.options), bw.below(it.options), values);
+  };
+  for (let level = 0; level < pack.levels; level++) {
+    const inst = pack.instancesAt(level, values, shape);
+    const errs = validateInstances(inst);
+    if (errs.length) throw new Error(errs.join("; "));
+    const allowed = inst.filter((it) => tiers.includes(it.tier));
+    for (const it of inst) if (!tiers.includes(it.tier)) onFree(it, values);
+    let rest = allowed;
+    if (headerLeft > 0) {
+      const robust = shuffle(allowed.filter((it) => it.tier === "robust"), hw);
+      const used = new Set();
+      for (const it of robust) {
+        if (headerLeft <= 0) break;
+        const b = bitsOf(it.options);
+        onHeader(it, b, Math.min(b, headerLeft), hw.below(it.options), values);
+        headerLeft -= b;
+        used.add(it.id);
+      }
+      rest = allowed.filter((it) => !used.has(it.id));
+      waiting.push(...rest);
+      if (headerLeft <= 0) startBody();
+      continue;
+    }
+    waiting.push(...rest);
+    startBody();
+  }
+  if (headerLeft > 0) throw new RangeError(`stall too small: the header needs ${headerBits} robust bits, ${headerBits - headerLeft} available; add a bouquet`);
+  return values;
+}
+
+// Encode header + body bits into a stall. randomBelow(n) must be a fresh,
+// unpredictable source (crypto.getRandomValues); it fills everything that
+// carries no bits. Returns the values Map (instance id -> option index).
+export function encodeStall(pack, shape, { header, body, headerWheel, bodyWheelFor, mode = "social", randomBelow }) {
+  if (typeof randomBelow !== "function") throw new TypeError("randomBelow is required");
+  let hi = 0, bi = 0;
+  const take = (arr, i) => (arr[i] !== 0 && arr[i] !== 1 ? (() => { throw new TypeError("bits must be 0 or 1"); })() : arr[i]);
+  const values = walk(pack, shape, {
+    headerBits: header.length, headerWheel, bodyWheelFor: () => bodyWheelFor(header), mode,
+    onHeader(it, b, real, mask, v) {
+      let x = 0;
+      for (let k = 0; k < b; k++) x = (x << 1) | (k < real ? take(header, hi++) : randomBelow(2));
+      v.set(it.id, x ^ mask);
+    },
+    onBody(it, b, mask, v) {
+      if (bi >= body.length) { v.set(it.id, randomBelow(it.options)); return; }
+      let x = 0;
+      for (let k = 0; k < b; k++) x = (x << 1) | (bi < body.length ? take(body, bi++) : randomBelow(2));
+      v.set(it.id, x ^ mask);
+    },
+    onFree(it, v) { v.set(it.id, randomBelow(it.options)); },
+  });
+  if (bi < body.length) throw new RangeError(`stall too small: the message needs ${body.length} bits, ${bi} placed; add a bouquet`);
+  return values;
+}
+
+// Decode observed values. Returns { header, body } where body is every body
+// carrier's bits in wheel order; the caller (S2 envelope) knows the message
+// length and truncates. Missing or out-of-range values throw ("damaged").
+export function decodeStall(pack, shape, observed, { headerBits, headerWheel, bodyWheelFor, mode = "social" }) {
+  const header = [], body = [];
+  const read = (it, v) => {
+    const x = observed.get(it.id);
+    if (!Number.isInteger(x) || x < 0 || x >= it.options) throw new RangeError(`damaged: ${it.id}`);
+    v.set(it.id, x);
+    return x;
+  };
+  walk(pack, shape, {
+    headerBits, headerWheel, bodyWheelFor: () => bodyWheelFor(header), mode,
+    onHeader(it, b, real, mask, v) {
+      const x = read(it, v) ^ mask;
+      for (let k = b - 1; k >= b - real; k--) header.push((x >> k) & 1);
+    },
+    onBody(it, b, mask, v) {
+      const x = read(it, v) ^ mask;
+      for (let k = b - 1; k >= 0; k--) body.push((x >> k) & 1);
+    },
+    // Features the mode does not use may be unreadable (a fragile feature
+    // after JPEG): never required, never trusted.
+    onFree() {},
+  });
+  return { header, body };
+}
+
+// An ordinary stall: every instance from fresh randomness, no message. This is
+// the distribution hidden stalls must match (D1).
+export function sampleStall(pack, shape, randomBelow) {
+  const values = new Map();
+  for (let level = 0; level < pack.levels; level++) {
+    for (const it of pack.instancesAt(level, values, shape)) values.set(it.id, randomBelow(it.options));
+  }
+  return values;
+}
+
+// Robust / social / file capacity of one concrete stall.
+export function stallCapacity(pack, shape, values) {
+  const out = { robust: 0, social: 0, file: 0 };
+  for (let level = 0; level < pack.levels; level++) {
+    for (const it of pack.instancesAt(level, values, shape)) {
+      const b = bitsOf(it.options);
+      if (it.tier === "robust") out.robust += b;
+      if (MODES.social.includes(it.tier)) out.social += b;
+      out.file += b;
+    }
+  }
+  return out;
+}

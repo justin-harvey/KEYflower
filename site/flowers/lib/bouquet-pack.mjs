@@ -12,6 +12,10 @@
 // the pack. The slot grammar (templates, disjoint species pools, color
 // schemes) lands in the next S1 step.
 //
+// Step 2 adds the slot grammar: species pools, templates per stem count, and
+// the levelled instance list the core walks (instancesAt), plus a composition
+// string (the CLI's text form of a bouquet, D4).
+//
 // Zero DOM, zero PIXI, zero node:crypto, like phenotype.mjs. Nothing here is
 // secret: the menu is public by design; the key decides which features a given
 // message uses (the rule roulette, decision D10).
@@ -23,9 +27,11 @@ export const PACK_ID = "keyflower/bouquet-pack/v1-draft";
 // Floristry roles (STEGO-PLAN "Why semantic / compositional rules").
 export const ROLES = Object.freeze({
   focal: Object.freeze(["rose", "peony", "sunflower", "hydrangea", "orchid", "lilies", "calla-lily", "gerbera"]),
-  mass: Object.freeze(["tulips", "daisy", "carnation", "cosmos", "zinnia", "chrysanthemum", "aster", "ranunculus", "scabiosa", "lisianthus", "periwinkle"]),
+  mass: Object.freeze(["tulips", "daisy", "carnation", "cosmos", "zinnia", "chrysanthemum", "aster", "ranunculus", "scabiosa", "lisianthus"]),
   line: Object.freeze(["delphinium", "snapdragon"]),
-  filler: Object.freeze(["mimosa", "babys-breath", "lily-of-the-valley"]),
+  // Periwinkle is a small five-petal accent, used like a filler; it also makes
+  // the filler role a power of two (4).
+  filler: Object.freeze(["mimosa", "babys-breath", "lily-of-the-valley", "periwinkle"]),
 });
 
 // Per-species facts, as the species files define them today.
@@ -158,6 +164,181 @@ export function featureInstances(species) {
   return out;
 }
 
+/* ---------------- slot grammar (S1 step 2) ---------------- */
+
+// Species pools. Every pool is a power of two in size (D2). A template never
+// uses two pools that share a species, so a bouquet never repeats a species.
+export const POOLS = Object.freeze({
+  F8: ROLES.focal,
+  F4a: Object.freeze(["rose", "peony", "sunflower", "hydrangea"]),
+  F4b: Object.freeze(["orchid", "lilies", "calla-lily", "gerbera"]),
+  M8: Object.freeze(["tulips", "daisy", "carnation", "cosmos", "zinnia", "chrysanthemum", "aster", "ranunculus"]),
+  M4a: Object.freeze(["tulips", "daisy", "carnation", "cosmos"]),
+  M4b: Object.freeze(["zinnia", "chrysanthemum", "aster", "ranunculus"]),
+  M2: Object.freeze(["scabiosa", "lisianthus"]),
+  L2: ROLES.line,
+  L1a: Object.freeze(["delphinium"]),
+  L1b: Object.freeze(["snapdragon"]),
+  Fi4: ROLES.filler,
+  Fi2a: Object.freeze(["mimosa", "babys-breath"]),
+  Fi2b: Object.freeze(["lily-of-the-valley", "periwinkle"]),
+});
+
+// Templates per stem count, left to right. Floristry rules: odd stem counts,
+// a focal flower in the middle (two at most, side by side), line flowers only
+// at the outer edges, fillers at edges or between mass flowers. Four templates
+// per stem count, so the template carries 2 bits. Each template's role
+// pattern is unique within its stem count, so a reader can tell them apart
+// from the species alone.
+export const TEMPLATES = Object.freeze({
+  3: Object.freeze([
+    Object.freeze(["M8", "F8", "Fi4"]),
+    Object.freeze(["Fi4", "F8", "M8"]),
+    Object.freeze(["L2", "F8", "M8"]),
+    Object.freeze(["M8", "F8", "L2"]),
+  ]),
+  5: Object.freeze([
+    Object.freeze(["L1a", "M4a", "F8", "M4b", "L1b"]),
+    Object.freeze(["Fi2a", "M4a", "F8", "M4b", "Fi2b"]),
+    Object.freeze(["L2", "M4a", "F8", "M4b", "Fi4"]),
+    Object.freeze(["Fi4", "M4a", "F8", "M2", "L2"]),
+  ]),
+  7: Object.freeze([
+    Object.freeze(["L1a", "M4a", "M2", "F8", "M4b", "Fi4", "L1b"]),
+    Object.freeze(["Fi2a", "M4a", "F4b", "F4a", "M4b", "M2", "Fi2b"]),
+    Object.freeze(["L2", "Fi2a", "M4a", "F8", "M4b", "Fi2b", "M2"]),
+    Object.freeze(["L1a", "M4a", "Fi4", "F8", "M2", "M4b", "L1b"]),
+  ]),
+});
+export const STEM_COUNTS = Object.freeze([3, 5, 7]);
+export const HEIGHT_SHAPES = Object.freeze(["fan", "dome", "crescent", "step"]);
+
+// Short codes for the composition string.
+const CODES = Object.freeze({
+  colorway: "c", "leaf-count": "lc", "leaf-side": "ls", "head-tilt": "ht", "head-size": "hs",
+  "blossom-count": "bc", "stem-width": "sw", "leaf-length": "ll", "stem-curve": "sc",
+});
+const BY_CODE = Object.freeze(Object.fromEntries(Object.entries(CODES).map(([k, v]) => [v, k])));
+const STEM_FEATURES = FEATURES.filter((f) => f.scope === "stem");
+const HEIGHT = FEATURES.find((f) => f.id === "height-shape");
+
+function checkShape(shape) {
+  if (!Array.isArray(shape) || shape.length < 1 || shape.length > 16) throw new RangeError("a stall holds 1 to 16 bouquets");
+  for (const n of shape) if (!STEM_COUNTS.includes(n)) throw new RangeError(`stem count ${n} is not 3, 5 or 7`);
+}
+
+// The species in one bouquet, left to right, once its template and species
+// values are known (null for a slot not decided yet).
+export function bouquetSpecies(values, shape, b) {
+  const t = values.get(`b${b}.template`);
+  if (t === undefined) return null;
+  return TEMPLATES[shape[b]][t].map((pool, s) => {
+    const p = POOLS[pool];
+    if (p.length === 1) return p[0];
+    const v = values.get(`b${b}.species@${s}`);
+    return v === undefined ? null : p[v];
+  });
+}
+
+// Levelled instance list, the interface the core walks:
+//   level 0: per bouquet, the template (robust) and the height shape (medium)
+//   level 1: species per slot (robust; depends on the template)
+//   level 2: per-stem features (depend on the species)
+// Structural instances (template, species) are always robust, so the core
+// decides them before it needs the next level.
+export const LEVELS = 3;
+export function instancesAt(level, values, shape) {
+  checkShape(shape);
+  const out = [];
+  shape.forEach((n, b) => {
+    if (level === 0) {
+      out.push({ id: `b${b}.template`, tier: "robust", options: TEMPLATES[n].length });
+      out.push({ id: `b${b}.height-shape`, tier: HEIGHT.tier, options: HEIGHT_SHAPES.length });
+    } else if (level === 1) {
+      const t = values.get(`b${b}.template`);
+      if (t === undefined) throw new Error(`b${b}: template not decided before level 1`);
+      TEMPLATES[n][t].forEach((pool, s) => {
+        if (POOLS[pool].length > 1) out.push({ id: `b${b}.species@${s}`, tier: "robust", options: POOLS[pool].length });
+      });
+    } else if (level === 2) {
+      const species = bouquetSpecies(values, shape, b);
+      if (!species || species.includes(null)) throw new Error(`b${b}: species not decided before level 2`);
+      for (const f of STEM_FEATURES) {
+        species.forEach((sp, s) => {
+          const k = f.options(sp);
+          if (k > 1) out.push({ id: `b${b}.${f.id}@${s}`, tier: f.tier, options: k });
+        });
+      }
+    } else throw new RangeError(`no level ${level}`);
+  });
+  return out;
+}
+
+// Composition string: the text form of a stall (D4).
+//   kfb1;<bouquet>;<bouquet>...
+//   bouquet = n<stems>.t<template>.h<height>|<stem>,<stem>,...
+//   stem    = <species>[.<code><value>...]   e.g. rose.c1.ls0.ht1.hs0.sw1.ll0.sc1
+export function toCompositionString(values, shape) {
+  checkShape(shape);
+  const parts = shape.map((n, b) => {
+    const species = bouquetSpecies(values, shape, b);
+    if (!species || species.includes(null)) throw new Error(`b${b}: incomplete`);
+    const head = `n${n}.t${values.get(`b${b}.template`)}.h${values.get(`b${b}.height-shape`) ?? "?"}`;
+    const stems = species.map((sp, s) => {
+      const codes = [];
+      for (const f of STEM_FEATURES) {
+        const v = values.get(`b${b}.${f.id}@${s}`);
+        if (v !== undefined) codes.push(`${CODES[f.id]}${v}`);
+      }
+      return [sp, ...codes].join(".");
+    });
+    return `${head}|${stems.join(",")}`;
+  });
+  return `kfb1;${parts.join(";")}`;
+}
+
+// Parse and validate. Throws on anything that is not a rule-following stall,
+// so a reader never acts on a malformed string.
+export function parseCompositionString(str) {
+  if (typeof str !== "string" || str.length > 8192) throw new TypeError("composition string must be a string up to 8 KiB");
+  const [magic, ...bouquets] = str.trim().split(";");
+  if (magic !== "kfb1") throw new Error("not a kfb1 composition string");
+  const shape = [];
+  const values = new Map();
+  bouquets.forEach((bq, b) => {
+    const m = bq.match(/^n(\d)\.t(\d)\.h(\d)\|(.+)$/);
+    if (!m) throw new Error(`bouquet ${b}: malformed`);
+    const n = +m[1], t = +m[2], h = +m[3];
+    if (!STEM_COUNTS.includes(n)) throw new Error(`bouquet ${b}: bad stem count`);
+    if (t >= TEMPLATES[n].length) throw new Error(`bouquet ${b}: bad template`);
+    if (h >= HEIGHT_SHAPES.length) throw new Error(`bouquet ${b}: bad height shape`);
+    shape.push(n);
+    values.set(`b${b}.template`, t);
+    values.set(`b${b}.height-shape`, h);
+    const stems = m[4].split(",");
+    if (stems.length !== n) throw new Error(`bouquet ${b}: ${stems.length} stems, expected ${n}`);
+    stems.forEach((stem, s) => {
+      const [sp, ...codes] = stem.split(".");
+      const pool = POOLS[TEMPLATES[n][t][s]];
+      const idx = pool.indexOf(sp);
+      if (idx < 0) throw new Error(`bouquet ${b} slot ${s}: ${sp} is not allowed here`);
+      if (pool.length > 1) values.set(`b${b}.species@${s}`, idx);
+      const seen = new Set();
+      for (const c of codes) {
+        const cm = c.match(/^([a-z]+)(\d+)$/);
+        const id = cm && BY_CODE[cm[1]];
+        if (!id || seen.has(id)) throw new Error(`bouquet ${b} slot ${s}: bad feature ${c}`);
+        seen.add(id);
+        const k = FEATURES.find((f) => f.id === id).options(sp);
+        if (k < 2 || +cm[2] >= k) throw new Error(`bouquet ${b} slot ${s}: ${c} out of range for ${sp}`);
+        values.set(`b${b}.${id}@${s}`, +cm[2]);
+      }
+    });
+  });
+  checkShape(shape);
+  return { shape, values };
+}
+
 export const PACK = Object.freeze({
   id: PACK_ID,
   speciesCount: ALL_SPECIES.length,
@@ -165,4 +346,6 @@ export const PACK = Object.freeze({
   features: FEATURES,
   excluded: EXCLUDED,
   instances: featureInstances,
+  levels: LEVELS,
+  instancesAt,
 });
