@@ -91,7 +91,9 @@ An over-limit spend lands on-chain as a proposal. The desk, started with
 `wallet_decide`. In the tunnel policy you grant those to your own peer only,
 and deny them to the agent's. On your own
 machine, `kf wallet review` lists each request verified against the pinned
-desk. You sign APPROVE or DENY with your own flower
+desk, and `kf wallet review --interactive` walks you through them one at a
+time (approve, deny, skip or quit). The desk answers a page at a time and never
+drops a request that is still waiting for you. You sign APPROVE or DENY with your own flower
 (`kf wallet approve` / `kf wallet deny`, kind
 `keyflower/agent-spend-approval/v1`). The desk and relayer verify it against
 your pinned fingerprint, and the chain records which signed decision settled

@@ -580,8 +580,71 @@ section("12. CLI: kf wallet approve | deny (offline), review (over an MCP comman
   writeFileSync(join(dir, "lying-decision.json"), JSON.stringify({ ...qb, decision: "APPROVE" }));
   const lv = kf("wallet", "verify", join(dir, "lying-decision.json"), "--expect", OFP);
   check(lv.status === 1 && /header does not match/.test(lv.stderr), "a decision bundle whose header says APPROVE over a DENY doc: rejected");
+
+  // Interactive review: one prompt per undecided request, scripted over stdin.
+  const sv2 = spawnSync(desk[0], desk.slice(1), { env, encoding: "utf8", input: `${[ask(3, { to: STRANGER, amount: "8", reason: "cli: third" }), ask(4, { to: STRANGER, amount: "9", reason: "cli: fourth" })].map((m) => JSON.stringify(m)).join("\n")}\n` });
+  const [r3, r4] = sv2.stdout.trim().split("\n").map((l) => JSON.parse(l).result.structuredContent);
+  check(sv2.status === 0 && r3.decision === "needs-approval" && r4.decision === "needs-approval", "two more needs-approval requests for the interactive review");
+  const kfIn = (input, ...args) => spawnSync(process.execPath, [CLI, ...args], { env, encoding: "utf8", input });
+  const iv = ["wallet", "review", "-f", of, "--expect", AFP, "--interactive", "--", ...desk];
+  const i1 = kfIn("maybe\na\nlooks fine\ns\n", ...iv);
+  check(i1.status === 0 && /4 pending requests/.test(i1.stdout) && /2 to decide/.test(i1.stdout) && (i1.stdout.match(/already decided \(queued\)/g) ?? []).length === 2,
+    "kf wallet review --interactive: lists all four, offers only the two without a decision");
+  check(/answer a, d, s or q/.test(i1.stdout) && /APPROVE PAY 8 native/.test(i1.stdout) && /1 approved, 0 denied, 1 left for later/.test(i1.stdout),
+    "an unknown answer re-prompts; approve the first with a reason, skip the second");
+  const q3 = readdirSync(qd).map((f) => readBundle(join(qd, f))).find((b) => b.intentId === r3.intentId);
+  check(q3?.decision === "APPROVE" && q3.doc.reason === "looks fine", "the interactive approval is queued with the typed reason");
+  const i2 = kfIn("q\n", ...iv);
+  check(i2.status === 0 && /\[1\/1\]/.test(i2.stdout) && /0 approved, 0 denied, 1 left for later/.test(i2.stdout), "q stops: nothing signed");
+  const i3 = kfIn("", ...iv);
+  check(i3.status === 0 && /0 approved, 0 denied, 1 left for later/.test(i3.stdout), "end of input stops cleanly");
+  const i4 = kfIn("deny\n\n", ...iv);
+  check(i4.status === 0 && /DENY PAY 9 native/.test(i4.stdout) && /0 approved, 1 denied, 0 left for later/.test(i4.stdout), "deny with no reason");
+  const i5 = kfIn("", ...iv);
+  check(i5.status === 0 && /0 to decide/.test(i5.stdout) && !/approve, deny, skip/.test(i5.stdout), "nothing left to decide: no prompt, no passphrase");
+  const ij = kfIn("", "wallet", "review", "-f", of, "--expect", AFP, "--interactive", "--json", "--", ...desk);
+  check(ij.status === 1 && /takes no --json/.test(ij.stderr), "--interactive with --json: refused");
+  const ia = kfIn("", "wallet", "review", "-f", of, "--expect", AFP, "--interactive", "--approve", r3.intentId, "--", ...desk);
+  check(ia.status === 1 && /at most one of/.test(ia.stderr), "--interactive with --approve: refused");
+
   const help = kf("help");
-  check(/kf wallet review -f OWNER --expect AGENT_FPR/.test(help.stdout + help.stderr), "kf help documents the owner approval commands");
+  check(/kf wallet review -f OWNER --expect AGENT_FPR/.test(help.stdout + help.stderr) && /--interactive/.test(help.stdout + help.stderr), "kf help documents the owner approval commands, incl. --interactive");
+}
+
+section("13. wallet_approvals paging + the desk never trims a spend still waiting for the owner");
+{
+  clockMs = T0 * 1000;
+  const desk = newDesk("d13", { ownerFingerprint: OWNER_FP });
+  const ids = [];
+  for (let i = 0; i < 5; i++) ids.push((await desk.callTool("wallet_pay", { to: STRANGER, amount: String(11 + i), reason: `page ${i}` })).intentId);
+  const p1 = await desk.callTool("wallet_approvals", { limit: 2 });
+  check(p1.requests.length === 2 && typeof p1.nextCursor === "string", "limit 2: two requests and a nextCursor");
+  const all = [...p1.requests];
+  let cur = p1.nextCursor, pages = 1;
+  while (cur) { const p = await desk.callTool("wallet_approvals", { limit: 2, cursor: cur }); all.push(...p.requests); cur = p.nextCursor; pages++; }
+  check(pages === 3 && all.map((r) => r.intentId).join() === ids.join(), "following nextCursor returns all five once, oldest first, in three pages");
+  const full = await desk.callTool("wallet_approvals");
+  check(full.requests.length === 5 && full.nextCursor === undefined, "the default page holds them all; no nextCursor on the last page");
+  const exact = await desk.callTool("wallet_approvals", { limit: 5 });
+  check(exact.requests.length === 5 && exact.nextCursor === undefined, "a page that ends exactly at the last request has no nextCursor");
+  await rejects(() => desk.callTool("wallet_approvals", { limit: 0 }), /limit must be/, "limit 0: refused");
+  await rejects(() => desk.callTool("wallet_approvals", { limit: 101 }), /limit must be/, "limit over the max: refused");
+  await rejects(() => desk.callTool("wallet_approvals", { cursor: "nope" }), /cursor must be/, "a malformed cursor: refused");
+  await rejects(() => desk.callTool("wallet_approvals", { page: 2 }), /does not take "page"/, "an unknown argument: refused");
+  const schema = desk.tools().find((t) => t.name === "wallet_approvals").inputSchema;
+  check(schema.properties.limit.maximum === 100 && schema.properties.cursor && schema.additionalProperties === false, "the tool schema advertises limit + cursor");
+
+  // Retention: pad the state past 512 with old, finished entries, then sign once more.
+  const sp = join(dir, "d13", "state.json");
+  const raw = JSON.parse(readFileSync(sp, "utf8"));
+  const pad = Array.from({ length: 600 }, (_, i) => ({ file: `pad-${i}.spend.json`, intentId: `0x${i.toString(16).padStart(64, "0")}`, nonce: String(100000 + i), action: "PAY", asset: NATIVE_ASSET, to: PAYEE1, amount: "1", decision: i % 2 ? "allow" : "needs-approval", deadline: String(T0 - 10), issuedAt: T0 - 400 }));
+  writeFileSync(sp, JSON.stringify({ ...raw, bundles: [...raw.bundles, ...pad] }));
+  await desk.callTool("wallet_pay", { to: STRANGER, amount: "99", reason: "after the pad" });
+  const after = state("d13").bundles;
+  check(ids.every((id) => after.some((b) => b.intentId === id)), "the five live requests survive the trim although they are older than the newest 512");
+  check(after.length === 512 + 5 && !after.some((b) => b.file === "pad-0.spend.json"), "everything else beyond the newest 512 is trimmed, incl. old expired needs-approval entries");
+  const live = await desk.callTool("wallet_approvals");
+  check(ids.every((id) => live.requests.some((r) => r.intentId === id)), "and wallet_approvals still offers them");
 }
 
 rmSync(dir, { recursive: true, force: true });

@@ -273,7 +273,9 @@ matching document (the sign of a leaked session key).</p>
 <code>wallet_decide</code>. In the tunnel policy you grant those to your own peer only,
 and deny them to the agent's. On your own
 machine, <code>kf wallet review</code> lists each request verified against the pinned
-desk. You sign APPROVE or DENY with your own flower
+desk, and <code>kf wallet review --interactive</code> walks you through them one at a
+time (approve, deny, skip or quit). The desk answers a page at a time and never
+drops a request that is still waiting for you. You sign APPROVE or DENY with your own flower
 (<code>kf wallet approve</code> / <code>kf wallet deny</code>, kind
 <code>keyflower/agent-spend-approval/v1</code>). The desk and relayer verify it against
 your pinned fingerprint, and the chain records which signed decision settled
