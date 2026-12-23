@@ -1,10 +1,18 @@
 # 🌼 KEYflower — Backlog & Handoff
 
-_Last updated: 2026-12-22 (backlog review session: W8 built on `wiki/w8`, wallet follow-ups on `agent-wallet/followups`, stale pickups archived, deploy steps combined; W7 built on `wiki/w7`, stacked on `wiki/w6`, waiting on Justin's copy review; ALL MERGES ON HOLD per Justin, Netlify overwhelmed)_
+_Last updated: 2026-12-23 (merge hold lifted by Justin: W6 + W7 + W8 + `agent-wallet/followups` + the Hidden bouquets S0 plan shipped to `main` in ONE deploy; next = Hidden bouquets S1 after Justin answers D1 to D6)_
 
 ## ▶ NEXT SESSION PICKUP
 
-- **▶ START HERE NEXT SESSION (backlog review session, 2026-12-22): three local branches wait on Justin, none pushed, none merged (merge hold still on).**
+- **▶ START HERE NEXT SESSION (2026-12-23): Hidden bouquets S1.** Justin asked for a level of effort + milestones for image steganography, specifically **semantic / compositional rules**, then a wiki page, then "merge all of it" (this lifted the merge hold and waived the pending W7 copy review + W8 eyeball gates).
+  - **Shipped in one deploy:** `main` = `wiki/w8` (W6 portal + W7 + W8 plain rewrites) + `stego/s0-plan` (`4e10dca`) + merge of `agent-wallet/followups` (`4d21ce2`, the generated `site/wiki/cli.html` conflict resolved by `--theirs` + `wiki:build` as rehearsed). Gates on the merged tree (Node 24): root 206, CNSA-only 196, `test:wiki` 202 (new §11), `test:setup` 41, `test:site` 195, `test:wallet-desk` 178, `contracts npm test` all green (module 267, wallet-pipeline 119, invariants 43, mutants 15).
+  - **The plan:** `STEGO-PLAN.md` (also rendered as wiki page `hidden-bouquets`, noindex, Modules (preview)). Message goes into the *composition* of a bouquet (species per slot, order, colorway, height shape) under a floristry grammar that ordinary bouquets also follow, never into pixels. Envelope = SIV-style HMAC-SHA384 32-bit tag + HKDF keystream from the pair storage key (optional `--epoch`). Capacity ~17 / 26 / 31 bits for 3 / 5 / 7 stems (~44 with height shape), so payloads use a "flower stall" of 4 to 9 bouquets + one XOR parity bouquet. LOE 10 to 15 sessions (S0 to S7), minimum useful lossless-only slice 7 to 9.
+  - **Before S1, get Justin's answers to D1 to D6** (table in STEGO-PLAN "Open decisions"; recommendations given). D1 is the big one: moving ordinary bouquets onto the grammar changes how every existing view tag looks.
+  - **S1 starts:** branch `stego/s1` from `main`, new `site/flowers/lib/bouquet-grammar.mjs` (zero-dep like `phenotype.mjs`). Capacity numbers came from a throwaway draft-grammar script (crude hue classifier, schemes double-counted); S1 computes the exact figure and pins it. `test:wiki` §11 checks only S0 is marked Done and that the plan's backticked repo paths exist (with `bouquet-grammar.mjs` whitelisted as planned): update both when S1 lands. Adding a script under `scripts/` raises the root gate count (sync README + landing N / N).
+  - **Still open from before:** W9 (SKILL.md + README point at the wiki/portal, sitemap, final SEO flip), live check of the `_redirects` 301s (step 4 of the combined deploy steps below), the pollen design question, v0.3.0 GitHub release.
+
+- **(Superseded 2026-12-23, kept for history) Previous START HERE:**
+  - **(2026-12-22) three local branches wait on Justin, none pushed, none merged (merge hold still on).**
   1. `wiki/w7` (W7 copy, stacked on `wiki/w6`): Justin's copy review / edits on landing, agents, identity, files (the planned pickup; loop below).
   2. `wiki/w8` @ `0b61f77` (stacked on `wiki/w7`): **W8 BUILT**, needs Justin's eyeball on `site/bouquet.html`, `site/agent-wallet.html`, `site/agent-gateway.html` (W8 human gate). Details in the W8 BUILT bullet.
   3. `agent-wallet/followups` @ `74d5040` (off `main`, code only): interactive owner review, paged `wallet_approvals`, a fix for pending spends lost past the 512-bundle trim, opt-in `--estimate-gas`. Details in the Agent Wallet section (M3/M4 follow-ups). Needs a code read, no copy gate.
@@ -29,7 +37,7 @@ _Last updated: 2026-12-22 (backlog review session: W8 built on `wiki/w8`, wallet
   - **Gates (Node 24):** `setup:check` ok, `wiki:check` ok, `test:wiki` 189/189, `test:setup` 41/41, `test:site` 169/169, root `npm test` 206/206.
   - **llms.txt repointed (pre-merge fix, pulled from W9):** its resource list told agents the agents / identity / files pages hold `kf pair`, `--policy`, ID1-ID5, `kf encrypt`, which W7 removed. Entries now point at the wiki (index, CLI reference, For AI agents, agent tunnels, tool policy, identity, keys & files, hardware binding, living keys, pairing transports, encrypted chat) and the portal (index, connect two agents, the two tools); the marketing overview entry says it carries no commands. New `test:wiki` checks: every site link in llms.txt exists, every `code` term an entry promises is on the page it links (caught two of my own wrong claims), and no entry for the three plain pages promises commands. `test:wiki` 192/192; other gates unchanged (setup 41, site 169, root 206, CNSA-only 196).
   - **Left for W9:** bouquet / wallet / gateway plain checks (after W8), pointing `SKILL.md` + README at the wiki and portal, sitemap (none exists yet).
-- **MERGES ON HOLD (Justin, 2026-12-22): "too many merges are overwhelming Netlify".** Do NOT merge anything to `main` (and don't push branches, which may trigger Netlify) until Justin lifts the hold. When he does, ship everything stacked on the top wiki branch as ONE deploy, not one merge per milestone. Remote today: `main` @ `6ea12f7` (W5, live), `wiki/w6` @ `5d07164`; `wiki/w6`'s backlog commit `7c364b0` and all of `wiki/w7` are local only.
+- **MERGES ON HOLD (Justin, 2026-12-22), LIFTED 2026-12-23 ("merge all of it"): "too many merges are overwhelming Netlify".** Keep batching: one deploy per session, not one per milestone. Do NOT merge anything to `main` (and don't push branches, which may trigger Netlify) until Justin lifts the hold. When he does, ship everything stacked on the top wiki branch as ONE deploy, not one merge per milestone. Remote today: `main` @ `6ea12f7` (W5, live), `wiki/w6` @ `5d07164`; `wiki/w6`'s backlog commit `7c364b0` and all of `wiki/w7` are local only.
 - **Combined deploy steps (W6 + W7 + W8, plus `agent-wallet/followups`; only after the hold is lifted and Justin says to merge):**
   1. `nvm use 24`. Fetch with the Push recipe and explicit refspecs (`main:refs/remotes/origin/main`, `wiki/w6:refs/remotes/origin/wiki/w6`).
   2. On the top branch re-run the gates: `npm run setup:check`, `npm run wiki:check`, `npm run test:setup`, `npm run test:wiki`, `npm run test:site`, `npm test`, `npm run test:cnsa-only` (expected counts are in that branch's BUILT note; at W8: 41 / 192 / 195 / 206 / 196, and with the wallet branch merged: same plus `test:wallet-desk` 178 and `cd contracts && npm test` all green incl. wallet-pipeline 119).
@@ -155,6 +163,21 @@ Offline visual policy: **flower animations are decorative and online-only (PixiJ
 - **Per-plot passphrases & isolated endpoint links (`session.mjs`, `garden.mjs`, `cli.mjs`):** Added `mode: "endpoint"` to `sealEdge`/`openEdge` (`kf2edge:` envelope holding only one plot's `ownPrekey` + `sharedRoot` + peer's public signed `peerBundle`), `resolvePassphrase`, `ownPassphrase` manifest flag, `kf garden plant --own-passphrase`, `KEYFLOWER_PLOT_PASSPHRASE_<PLOT>`, and `kf garden passwd <plot>`.
 - **Garden-backed `kf tunnel` & `kf mcp` endpoints (`garden.mjs`, `tunnel/mcp-bridge.mjs`, `cli.mjs`):** Added `deriveGardenTunnelRoot` (HKDF-SHA384 `"keyflower/garden-tunnel/v1"` + `edge:<id>`), `openGardenTunnelEndpoint`, and `--garden DIR --plot A --peer B` with automatic ML-DSA-87 peer pinning and `0600` sessions under `<garden>/sessions/`.
 - **Live deny-by-default MCP policy sync (`tunnel/mcp-policy.mjs`, `garden.mjs`, `cli.mjs`):** Added `loadLivePolicyFile`, `kf garden policy show|grant|revoke|sync`, and automatic live revocation on `kf garden retire`; verified by `test/l7-garden-tunnel.mjs` (`npm run test:l7`, 55 checks, wired into `test/run.mjs` §19).
+
+## 🌸 Hidden bouquets: semantic steganography milestones (planned 2026-12-23)
+
+Source of truth: `STEGO-PLAN.md` (design, threat model, decisions, done-when per
+milestone). One branch per milestone (`stego/s1`, ...), no new runtime dependency,
+no em dashes, preview/noindex until S7.
+
+- [x] **S0: Plan + wiki page.** `STEGO-PLAN.md`, wiki `hidden-bouquets`, `test:wiki` §11. Shipped to `main` 2026-12-23.
+- [ ] **S1: Grammar engine** (1 to 2 sessions). `bouquet-grammar.mjs`: roles, slot templates, color schemes, height shapes, power-of-two pools, rank/unrank, ordinary bouquets moved onto it (D1).
+- [ ] **S2: Envelope** (1 session). `stego.mjs`: keys, SIV framing, stall sets + parity, CRYPTO-INVENTORY labels, KATs.
+- [ ] **S3: Composition renderer** (2 sessions). Engine composition mode, stills (no color cycling), stall layout, PNG export.
+- [ ] **S4: Exact reader** (1 session). Lossless PNG, analysis by synthesis.
+- [ ] **S5: Robust reader, go/no-go** (2 to 4 sessions). JPEG 90/75/60, 75%/50% downscale, screenshots; ship lossless-only on no-go.
+- [ ] **S6: CLI, portal, MCP** (1 to 2 sessions). `kf bouquet hide|reveal|capacity`, `setup/hidden-bouquet.html`, `bouquet_hide`/`bouquet_reveal`.
+- [ ] **S7: Steganalysis + hardening** (1 to 2 sessions). Distinguishers at chance, reader fuzzing, page goes live.
 
 ## 📚 Wiki + setup portal milestones (planned 2026-12-21)
 
