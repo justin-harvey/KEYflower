@@ -41,11 +41,13 @@ Agent Wallet (an AI agent spends from your ERC-4337 / ERC-7579 smart account, wi
                                                             with no PQ document = leaked session key)
   kf wallet relay --rpc URL --policy FILE --expect FPR|@alias [--outbox DIR] [--owner FPR|@alias]
                   [--mode relayer|userop --entry-point 0x.. [--paymaster 0x.. [--paymaster-data 0x..]
-                  [--paymaster-gas V,P]]] [--crl FILE] [--watch [--interval SEC]] [--json]
+                  [--paymaster-gas V,P]] [--estimate-gas]] [--crl FILE] [--watch [--interval SEC]] [--json]
                                                             the PQ-gated relayer: verify each queued ML-DSA-87
                                                             bundle against the pinned desk + the on-chain session,
                                                             then submit it (and, with --owner, the owner's
                                                             decisions). Same outbox as kf wallet serve by default.
+                                                            --estimate-gas sizes each UserOp's gas limits from a
+                                                            measurement (+25% +15k) instead of fixed defaults.
                                                             Keys from the environment only: SESSION_KEY (agent
                                                             session key), RELAYER_KEY (pays gas), CO_SIGNER_KEY (F4).
                                                             Needs the contracts/ EVM deps (cd contracts && npm i).
@@ -383,6 +385,7 @@ export async function runWallet(sub, { opts, pos, extra = [], file, home, loadFl
       const mode = opts.mode ?? "relayer";
       if (mode !== "relayer" && mode !== "userop") die('--mode must be "relayer" or "userop"');
       if (mode === "userop" && !opts["entry-point"]) die("--mode userop needs --entry-point 0x.. (the ERC-4337 EntryPoint v0.7)");
+      if (opts["estimate-gas"] && mode !== "userop") die("--estimate-gas only applies to --mode userop");
       const env = process.env;
       if (!env.SESSION_KEY) die("wallet relay needs SESSION_KEY=0x… in the environment (the agent's EVM session key; keys are never taken as flags)");
       if (env.OWNER_KEY && !env.CO_SIGNER_KEY) console.error("warning: OWNER_KEY puts an owner key on this host; prefer a scoped decision co-signer (CO_SIGNER_KEY, threat model F4)");
@@ -392,7 +395,7 @@ export async function runWallet(sub, { opts, pos, extra = [], file, home, loadFl
       const quiet = Boolean(opts.json);
       const r = await relay.runRelayer({
         rpc: opts.rpc, module, expectFingerprint, outbox, mode, entryPoint: opts["entry-point"] ?? null,
-        paymaster: guard(() => relay.paymasterFromFlags((k) => opts[k])), policy, ownerFingerprint,
+        paymaster: guard(() => relay.paymasterFromFlags((k) => opts[k])), estimateGas: Boolean(opts["estimate-gas"]), policy, ownerFingerprint,
         // re-read the CRL on every check, so a long --watch run sees new revocations
         isRevoked: (fp) => cliRevocationChecker(opts).isRevoked(fp),
         keys: { session: env.SESSION_KEY, relayer: env.RELAYER_KEY, coSigner: env.CO_SIGNER_KEY, owner: env.OWNER_KEY },

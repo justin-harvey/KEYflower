@@ -46,7 +46,7 @@
 // CLI:      SESSION_KEY=0x… [RELAYER_KEY=0x…] node scripts/wallet-relay.mjs \
 //             --rpc https://api.avax-test.network/ext/bc/C/rpc --module 0x… \
 //             --expect "<kf fingerprint>" --outbox ~/.keyflower/wallet-outbox \
-//             [--mode relayer|userop --entry-point 0x… [--paymaster 0x… [--paymaster-data 0x…] [--paymaster-gas V,P]]] [--policy FILE] [--crl FILE] [--watch]
+//             [--mode relayer|userop --entry-point 0x… [--paymaster 0x… [--paymaster-data 0x…] [--paymaster-gas V,P]] [--estimate-gas]] [--policy FILE] [--crl FILE] [--watch]
 
 import { readFileSync, readdirSync, renameSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -113,6 +113,14 @@ export const DEFAULT_USEROP_GAS = Object.freeze({
   callGasLimit: 1_500_000n,
   preVerificationGas: 60_000n,
 });
+// Opt-in per-bundle estimate (estimateGas / --estimate-gas): measured gas plus
+// this margin, instead of the fixed defaults above. The M7 gas allowance debits
+// the worst-case prefund, so tight limits let a small allowance cover more ops.
+export const USEROP_GAS_MARGIN = Object.freeze({ percent: 25n, extra: 15_000n });
+export const padGasEstimate = (g) => g + (g * USEROP_GAS_MARGIN.percent) / 100n + USEROP_GAS_MARGIN.extra;
+const ACCOUNT_VALIDATE_IFACE = new ethers.Interface([
+  "function validateUserOp((address sender, uint256 nonce, bytes initCode, bytes callData, bytes32 accountGasLimits, uint256 preVerificationGas, bytes32 gasFees, bytes paymasterAndData, bytes signature) userOp, bytes32 userOpHash, uint256 missingAccountFunds) returns (uint256)",
+]);
 // F3: default paymaster gas limits for a sponsored agent UserOp (a verifying sponsor).
 export const DEFAULT_PAYMASTER_GAS = Object.freeze({ verificationGasLimit: 150_000n, postOpGasLimit: 50_000n });
 
@@ -192,6 +200,7 @@ export async function relaySpendBundle(
     isRevoked = null,
     crlPath = null,
     gas = {},
+    estimateGas = false, // userop mode: measure verification + call gas for this bundle
     paymaster = null, // F3: { address, verificationGasLimit?, postOpGasLimit?, data? } (userop mode)
     now = null,
   },
@@ -255,7 +264,8 @@ export async function relaySpendBundle(
   if (decision === "refuse") throw new Error(`module would refuse: ${violationsFromMask(mask).join(", ")}`);
 
   // 4. Rebuild, sign, submit.
-  let tx, sig, userOpHash = null;
+  let tx, sig, userOpHash = null, gasEstimate = null, userOpGas = null;
+  if (estimateGas && mode !== "userop") throw new Error('estimateGas applies to mode "userop" (the relayer path is an ordinary transaction)');
   if (mode === "relayer") {
     const td = spendTypedData(it, v.pqAttestation); // rebuilt, never taken from the bundle
     sig = await sessionSigner.signTypedData(td.domain, td.types, td.message);
@@ -288,6 +298,38 @@ export async function relaySpendBundle(
       opGas.paymasterPostOpGasLimit = paymaster.postOpGasLimit ?? DEFAULT_PAYMASTER_GAS.postOpGasLimit;
       paymasterAndData = encodePaymasterAndData({ paymaster: pm, verificationGasLimit: opGas.paymasterVerificationGasLimit, postOpGasLimit: opGas.paymasterPostOpGasLimit, data: paymaster.data ?? "0x" });
     }
+    const opNonce = await ep.getNonce(it.account, nonceKey);
+    const callData = encodeSpendUserOpCallData(it, v.pqAttestation);
+    const signOp = async (op) => {
+      const hash = await ep.getUserOpHash(op);
+      const otd = spendUserOpTypedData({ chainId: it.chainId, module: mod }, v.digest, hash);
+      return { hash, signature: await sessionSigner.signTypedData(otd.domain, otd.types, otd.message) };
+    };
+    if (estimateGas && (gas.verificationGasLimit === undefined || gas.callGasLimit === undefined)) {
+      // Measure both halves as the EntryPoint would call them. The probe op
+      // carries zero gas fees, so the module's allowance debit is 0 and a small
+      // allowance cannot make the probe itself revert; it is signed for real,
+      // so validation takes the full path (signature + allowance write).
+      const probe = {
+        sender: it.account, nonce: opNonce, initCode: "0x", callData,
+        accountGasLimits: u128pair(opGas.verificationGasLimit, opGas.callGasLimit),
+        preVerificationGas: opGas.preVerificationGas, gasFees: u128pair(0n, 0n), paymasterAndData, signature: "0x",
+      };
+      const ps = await signOp(probe);
+      probe.signature = ps.signature;
+      const measure = async (what, data) => {
+        try { return await provider.estimateGas({ from: entryPoint, to: it.account, data }); } catch (e) {
+          throw new Error(`gas estimate (${what}) failed: ${explainRevert(e?.data ?? e?.info?.error?.data) ?? e.shortMessage ?? e.message}`);
+        }
+      };
+      const est = {
+        verificationGasLimit: await measure("validateUserOp", ACCOUNT_VALIDATE_IFACE.encodeFunctionData("validateUserOp", [probe, ps.hash, 0n])),
+        callGasLimit: await measure("execute", callData),
+      };
+      if (gas.verificationGasLimit === undefined) opGas.verificationGasLimit = padGasEstimate(est.verificationGasLimit);
+      if (gas.callGasLimit === undefined) opGas.callGasLimit = padGasEstimate(est.callGasLimit);
+      gasEstimate = est;
+    }
     const maxCost = userOpMaxGasCost(opGas);
     const allowance = await sessionGasAllowance(provider, mod, it.account, it.agent);
     if (allowance !== null && maxCost > allowance) {
@@ -295,9 +337,9 @@ export async function relaySpendBundle(
     }
     const op = {
       sender: it.account,
-      nonce: await ep.getNonce(it.account, nonceKey),
+      nonce: opNonce,
       initCode: "0x",
-      callData: encodeSpendUserOpCallData(it, v.pqAttestation),
+      callData,
       accountGasLimits: u128pair(opGas.verificationGasLimit, opGas.callGasLimit),
       preVerificationGas: opGas.preVerificationGas,
       gasFees: u128pair(maxPriority, maxFee),
@@ -310,11 +352,12 @@ export async function relaySpendBundle(
     const want = spendUserOpDigest({ chainId: it.chainId, module: mod }, v.digest, userOpHash);
     if (ethers.recoverAddress(want, sig).toLowerCase() !== agent) throw new Error("session signer produced a UserOp signature for a different digest");
     op.signature = sig;
+    userOpGas = { verificationGasLimit: opGas.verificationGasLimit, callGasLimit: opGas.callGasLimit, preVerificationGas: opGas.preVerificationGas, maxCost };
     tx = await ep.handleOps([op], beneficiary ?? (await sender.getAddress()));
   }
   const receipt = await tx.wait();
   const out = outcomeOf(receipt, { module: mod, account: it.account, intentId: v.digest });
-  return { verified: v, mode, decision, sig, userOpHash, txHash: tx.hash, receipt, ...out };
+  return { verified: v, mode, decision, sig, userOpHash, ...(userOpGas ? { userOpGas, gasEstimate } : {}), txHash: tx.hash, receipt, ...out };
 }
 
 // Process every *.spend.json in the outbox, in nonce order:
@@ -333,7 +376,8 @@ export async function processWalletOutbox({ outbox, log = console.log, error = c
       renameSync(p, join(dir, to, f));
       writeFileSync(join(dir, to, `${f}.tx`), `${r.txHash}\n`);
       log(`${r.status} ${f} → ${r.txHash}`);
-      results.push({ file: f, status: r.status, txHash: r.txHash, intentId: r.verified.digest });
+      const g = r.userOpGas ? { userOpGas: Object.fromEntries(Object.entries(r.userOpGas).map(([k, x]) => [k, x.toString()])), gasSource: r.gasEstimate ? "estimate" : "default" } : {};
+      results.push({ file: f, status: r.status, txHash: r.txHash, intentId: r.verified.digest, ...g });
     } catch (e) {
       const reason = explainRevert(e?.data ?? e?.info?.error?.data) ?? e.shortMessage ?? e.message;
       renameSync(p, join(dir, OUTBOX_DIRS.rejected, f));
@@ -529,7 +573,7 @@ export function walletArtifact(name) {
 // session (required), relayer (pays gas; default the session key), coSigner
 // (F4) or owner (legacy, discouraged). Returns { passes, stop }.
 export async function runRelayer({
-  rpc, module, expectFingerprint, outbox, mode = "relayer", entryPoint = null, paymaster = null,
+  rpc, module, expectFingerprint, outbox, mode = "relayer", entryPoint = null, paymaster = null, estimateGas = false,
   policy = null, ownerFingerprint = null, isRevoked = null, keys = {}, watch = false, intervalMs = 3000,
   log = console.log, error = console.error,
 }) {
@@ -537,6 +581,7 @@ export async function runRelayer({
   if (!keys.session) throw new Error("runRelayer needs the agent's EVM session key (SESSION_KEY)");
   if (mode === "userop" && !entryPoint) throw new Error('mode "userop" needs --entry-point (the ERC-4337 EntryPoint v0.7 address)');
   if (paymaster && mode !== "userop") throw new Error('--paymaster only applies to --mode userop (the relayer path pays its own gas)');
+  if (estimateGas && mode !== "userop") throw new Error("--estimate-gas only applies to --mode userop");
   // One request per HTTP call: some public RPCs (and simple proxies) refuse JSON-RPC batches.
   const provider = new ethers.JsonRpcProvider(rpc, undefined, { batchMaxCount: 1 });
   const { chainId } = await provider.getNetwork();
@@ -554,7 +599,7 @@ export async function runRelayer({
     if (running) return null;
     running = true;
     try {
-      const spends = await processWalletOutbox({ outbox, sessionSigner, sender, chainId: chainId.toString(), module, expectFingerprint, mode, entryPoint, paymaster, policy, isRevoked, log, error });
+      const spends = await processWalletOutbox({ outbox, sessionSigner, sender, chainId: chainId.toString(), module, expectFingerprint, mode, entryPoint, paymaster, estimateGas, policy, isRevoked, log, error });
       // M4: owner decisions, only with a pinned owner identity.
       const decisions = ownerFingerprint
         ? await processDecisionOutbox({ outbox, sender, ownerSigner, coSigner, chainId: chainId.toString(), module, expectOwnerFingerprint: ownerFingerprint, expectAgentFingerprint: expectFingerprint, isRevoked, log, error })
@@ -588,7 +633,7 @@ async function cli() {
   const mode = opt("mode") ?? "relayer", entryPoint = opt("entry-point");
   const crlPath = resolve(opt("crl") ?? defaultCrlPath());
   if (!rpc || !module || !expect || !process.env.SESSION_KEY || (mode === "userop" && !entryPoint)) {
-    console.error("usage: SESSION_KEY=0x… [RELAYER_KEY=0x…] [CO_SIGNER_KEY=0x… | OWNER_KEY=0x…] node scripts/wallet-relay.mjs --rpc URL --module 0x… --expect FPR --outbox DIR [--mode relayer|userop --entry-point 0x… [--paymaster 0x… [--paymaster-data 0x…] [--paymaster-gas V,P]]] [--policy FILE] [--owner FPR] [--crl FILE] [--watch]");
+    console.error("usage: SESSION_KEY=0x… [RELAYER_KEY=0x…] [CO_SIGNER_KEY=0x… | OWNER_KEY=0x…] node scripts/wallet-relay.mjs --rpc URL --module 0x… --expect FPR --outbox DIR [--mode relayer|userop --entry-point 0x… [--paymaster 0x… [--paymaster-data 0x…] [--paymaster-gas V,P]] [--estimate-gas]] [--policy FILE] [--owner FPR] [--crl FILE] [--watch]");
     process.exit(2);
   }
   let isRevoked;
@@ -599,7 +644,7 @@ async function cli() {
   const policyFile = opt("policy");
   try {
     await runRelayer({
-      rpc, module, expectFingerprint: expect, outbox, mode, entryPoint, paymaster: paymasterFromFlags(opt),
+      rpc, module, expectFingerprint: expect, outbox, mode, entryPoint, paymaster: paymasterFromFlags(opt), estimateGas: args.includes("--estimate-gas"),
       policy: policyFile ? JSON.parse(readFileSync(resolve(policyFile), "utf8")) : null,
       ownerFingerprint: opt("owner") ?? null, isRevoked, watch: args.includes("--watch"),
       keys: { session: process.env.SESSION_KEY, relayer: process.env.RELAYER_KEY, coSigner: process.env.CO_SIGNER_KEY, owner: process.env.OWNER_KEY },

@@ -37,7 +37,7 @@ import { createMcpPolicy, POLICY_DENIED_CODE } from "../../tunnel/mcp-policy.mjs
 import {
   createResponderBridgeSession, createInitiatorBridgeSession, startHostBridge, startResponderBridge,
 } from "../../tunnel/mcp-bridge.mjs";
-import { relaySpendBundle, processWalletOutbox, relayDecisionBundle, processDecisionOutbox } from "../scripts/wallet-relay.mjs";
+import { relaySpendBundle, processWalletOutbox, relayDecisionBundle, processDecisionOutbox, sessionGasAllowance, DEFAULT_USEROP_GAS, padGasEstimate } from "../scripts/wallet-relay.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const CLI = join(dirname(ROOT), "cli.mjs");
@@ -382,6 +382,35 @@ section("6. CALL from a local stdio session of the same desk, relayed as a UserO
   const bought = rr.receipt.logs.map((l) => { try { return merchant.interface.parseLog(l); } catch { return null; } }).find((p) => p?.name === "Bought");
   check(rr.status === "executed" && bought && bought.args.buyer.toLowerCase() === A && bought.args.value === E(0.2) && bought.args.memo === memo,
     "UserOp CALL merchant.buy(77, memo) with 0.2 AVAX: the smart account is the buyer");
+}
+
+// ===========================================================================
+section("6x. Per-bundle UserOp gas estimate (estimateGas / --estimate-gas)");
+{
+  const b = await tool("wallet_pay", { to: P[0], amount: E(0.01).toString(), reason: "estimated-gas micro-payment" });
+  const raw = JSON.parse(readFileSync(b.bundlePath, "utf8"));
+  const opts = { sessionSigner: sessionKey, sender: bundler, chainId: CHAIN_ID.toString(), module: M, expectFingerprint: DESK_FP, mode: "userop", entryPoint: EP };
+  const fee = await provider.getFeeData();
+  const maxFee = fee.maxFeePerGas ?? fee.gasPrice;
+  const defaultCost = (DEFAULT_USEROP_GAS.verificationGasLimit + DEFAULT_USEROP_GAS.callGasLimit + DEFAULT_USEROP_GAS.preVerificationGas) * maxFee;
+  const agentAddr = (await sessionKey.getAddress()).toLowerCase();
+  const allowanceBefore = await sessionGasAllowance(provider, M, A, agentAddr);
+  // An allowance a third of the default worst case: the fixed limits cannot fit, a measured op can.
+  await ownerModule("setGasAllowance", [agentAddr, defaultCost / 3n]);
+  await rejects(() => relaySpendBundle(raw, opts), /gas allowance: this UserOp may cost up to/, "fixed default gas limits: refused before signing (allowance too small for the worst case)");
+  await rejects(() => relaySpendBundle(raw, { ...opts, mode: "relayer", estimateGas: true }), /applies to mode "userop"/, "estimateGas on the relayer path: refused");
+  const before = await bal(P[0]);
+  const r = await relaySpendBundle(raw, { ...opts, estimateGas: true });
+  const got = (await bal(P[0])) - before;
+  check(r.status === "executed" && got === E(0.01), "estimateGas: the same bundle executes within the small allowance");
+  check(r.gasEstimate && r.userOpGas.verificationGasLimit === padGasEstimate(r.gasEstimate.verificationGasLimit) && r.userOpGas.callGasLimit === padGasEstimate(r.gasEstimate.callGasLimit),
+    "limits = measurement + margin (25% + 15k) for both halves");
+  check(r.userOpGas.verificationGasLimit < DEFAULT_USEROP_GAS.verificationGasLimit && r.userOpGas.callGasLimit < DEFAULT_USEROP_GAS.callGasLimit && r.userOpGas.maxCost < defaultCost / 3n,
+    "both limits well under the fixed defaults; the worst-case prefund fits the allowance");
+  const ev = r.receipt.logs.map((l) => { try { return ep.interface.parseLog(l); } catch { return null; } }).find((x) => x?.name === "UserOperationEvent");
+  check(ev?.args.success === true && ev.args.actualGasUsed <= r.userOpGas.verificationGasLimit + r.userOpGas.callGasLimit + r.userOpGas.preVerificationGas,
+    "UserOperationEvent: success, actual gas within the estimated limits");
+  await ownerModule("setGasAllowance", [agentAddr, allowanceBefore]);
 }
 
 // ===========================================================================
