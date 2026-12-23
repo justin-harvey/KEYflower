@@ -27,6 +27,8 @@ jobs:
         run: npm run fips:check && npm run test:fips
       - name: Wiki engine checks and site/wiki/ freshness
         run: npm run test:wiki && npm run wiki:check
+      - name: Hidden bouquets (feature inventory, roulette core)
+        run: npm run test:stego
       - name: Setup portal checks and site/setup/ freshness
         run: npm run test:setup && npm run setup:check
 
