@@ -1,6 +1,7 @@
 > **Planned, not built.** This page is the plan for a future module, now being
-> built (the rule engine is done; the encryption layer is next). No command on
-> this page works yet, and nothing here is audited.
+> built (the rule engine and the encryption layer are done; drawing the
+> pictures is next). No command on this page works yet, and nothing here is
+> audited.
 
 ## The idea
 
@@ -14,17 +15,16 @@ Because the message lives in the composition, it is meant to survive the things
 that wipe ordinary pixel-level hiding: screenshots, resizing and JPEG
 recompression. Because every bouquet, with or without a message, follows the
 same floristry rules (odd stem counts, one focal flower in the middle, line
-flowers at the edges, one color scheme), a bouquet that carries a message looks
-like any other.
+flowers at the edges), a bouquet that carries a message looks like any other.
 
 ## At a glance
 
 | Question | Short answer |
 |---|---|
-| How much fits? | Measured: about 28 to 54 bits per bouquet for pictures that may be compressed, 37 to 75 for untouched files. A 128-bit key fits in one flower-stall picture of 3 to 5 bouquets. Short secrets only: a key, a check value, a meeting code. |
+| How much fits? | Measured: about 28 to 54 bits per bouquet for pictures that may be compressed, 37 to 75 for untouched files. A 128-bit key fits in one flower-stall picture of six 7-stem bouquets (four for untouched files), with room to rebuild one lost bouquet. Short secrets only: a key, a check value, a meeting code. |
 | What key reads it? | The shared key from pairing, optionally tied to a living-key epoch. |
 | What does it hide? | The message, and whether a given bouquet carries one. Not the fact that you use KEYflower. |
-| What breaks it? | Cropping off whole bouquets, mirroring, heavy filters, redrawing. A swapped flower makes the check fail. |
+| What breaks it? | Losing two or more bouquets (one lost or misread bouquet is rebuilt), mirroring, heavy filters, redrawing. Changes the key cannot account for make the check fail, so you get "nothing hidden here", never a wrong message. |
 | Which features carry the bits? | It changes with every message. The key spins a "rule roulette" over species, order, colors, leaf count, head tilt, blossom counts and more; only the paired key can tell which ones were used. |
 | Can other agents use it? | Yes. The hiding is done by code (library, CLI, browser tool, MCP tools), with a short skill file to teach any agent when to use it. Every call is logged where the agent's owner can see it. |
 | Effort | 13 to 21 build sessions; 9 to 12 for a first version that works on pictures sent as untouched files. |

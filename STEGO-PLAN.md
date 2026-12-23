@@ -148,7 +148,9 @@ That is small on purpose. A single bouquet holds a 32-bit check value and very
 little else, so real payloads use a **flower stall**: one picture holding a grid
 of 4 to 9 bouquets, about 120 to 280 bits per image. That is enough for a
 128-bit key plus its check value plus one parity bouquet. It is **not** a way
-to move files.
+to move files. (As built: S1 measured the exact grammar, and S2's protection
+against a lost bouquet costs room, so a 128-bit key takes six 7-stem bouquets
+in `social` mode and four in `file` mode; see "S2 progress and findings".)
 
 ### 4. The envelope (crypto)
 
@@ -157,18 +159,22 @@ to move files.
   `CRYPTO-INVENTORY.md` in S2). Optional `--epoch` binding derives from the
   living-key epoch instead, so once both sides `kf grow`, old hidden bouquets
   become unreadable even to them.
-- **Framing (SIV style):** `tag = HMAC-SHA384(macKey, version || epoch || index || payload)`
-  truncated to 32 bits; `ciphertext = payload XOR HKDF-Expand(encKey, tag)`;
-  the bouquet carries `tag || ciphertext`. The tag doubles as the nonce, so no
-  extra nonce bits are spent. Identical messages under the same key and epoch
-  give the identical bouquet, which is why the epoch is in the MAC input.
+- **Framing (SIV style), as built in S2:** `T = HMAC-SHA384(macKey, 0x01 || version || epoch || set || mode || pack id || shape || data bits)`
+  truncated to 32 bits, where the data bits are `len || payload || pad` and the
+  pad is fresh randomness. Every data and parity cell is masked with an HKDF
+  keystream keyed by `T`, and the stall carries `T` on robust features. The tag
+  doubles as the nonce, so no extra nonce bits are spent; the random pad under
+  the tag means the same short message sealed twice gives unrelated stalls
+  (finding F7). The layout and the parity are in "S2 progress and findings".
 - **Nothing here:** a random bouquet passes the 32-bit check with odds of about
   1 in 4 billion, so `reveal` on an ordinary bouquet says "nothing hidden here"
   and that answer is the normal case.
-- **Sets:** a stall carries a set index in the MAC input so bouquets cannot be
-  reordered or mixed between messages. One XOR parity bouquet per set recovers
-  any single unreadable bouquet; `fountain.mjs` is the fallback only if
-  payloads ever grow past a stall.
+- **Sets:** a stall carries a set index (0 to 255) in the MAC input and in
+  every wheel and keystream label, and every bouquet's wheels are keyed by its
+  position, so bouquets cannot be reordered or mixed between messages. A
+  stall of three or more bouquets with room for two copies of the check value
+  rebuilds any single unreadable bouquet (S2, finding F6); `fountain.mjs` is
+  the fallback only if payloads ever grow past a stall.
 - **Roulette seeding:** the header wheel is HKDF output from the key and epoch
   (label `<domain>/stego/v1/wheel`); the body wheel is HKDF output keyed by the
   check value, so it differs per message and both sides rebuild it.
@@ -294,7 +300,7 @@ the first estimate of 10 to 15.
 |---|---|---|---|
 | S0 | This plan: grammar draft, capacity estimate, envelope, roulette, threat model, decisions | 1 session | Done |
 | S1 | Generic core (`site/lib/stego/core.mjs`) and the bouquet rule pack (`site/flowers/lib/bouquet-pack.mjs`): feature inventory, rules, ranking and unranking, roulette selection, capacity; ordinary bouquets moved onto it | 2 to 3 sessions | Done (the D1 switch of live bouquets moved to S3) |
-| S2 | Envelope: keys, SIV framing, roulette seeding, sets with a parity bouquet, Node and browser implementations with shared test vectors, `CRYPTO-INVENTORY.md` labels | 1 to 2 sessions | Planned |
+| S2 | Envelope: keys, SIV framing, roulette seeding, sets with a parity bouquet, Node and browser implementations with shared test vectors, `CRYPTO-INVENTORY.md` labels | 1 to 2 sessions | Done (parity as column parity with two check-value copies, F6) |
 | S3 | Renderer: engine composition mode for every inventory feature, still frames, flower-stall layout, PNG export | 2 to 3 sessions | Planned |
 | S4 | Exact reader for untouched PNGs, end to end hide then reveal, both sharing modes | 1 to 2 sessions | Planned |
 | S5 | Robust reader for screenshots, resizes and JPEG, measured per feature tier, with a go/no-go gate | 3 to 5 sessions | Planned |
@@ -483,6 +489,76 @@ social media case.
   no leaves (no leaf features), the sunflower's one fixed look carries no
   colorway bits, and the seven upright species (`nod: false`) carry no head
   tilt, so capacity depends on which species the grammar picks.
+
+### S2 progress and findings (2026-12-23)
+
+- **Built:** `site/lib/stego/envelope.mjs` (the envelope, generic over the
+  rule pack and the crypto provider), `stego.mjs` (Node provider through
+  `src/suite.mjs`, which gains `hmac`), `site/lib/stego/webcrypto.mjs` (the
+  browser twin), per-bouquet unit helpers and `minCapacity` in
+  `site/flowers/lib/bouquet-pack.mjs`, a header-only read in
+  `site/lib/stego/core.mjs`. Seven stego vectors in `test/kat.mjs` (keys, check
+  value, permutation, a sealed stall, its reading), the key, check value and
+  permutation cross-checked against an independent Python implementation.
+  `stego.mjs` joins the root agility check (root gate 207). Labels in
+  `CRYPTO-INVENTORY.md`.
+- **How a stall is laid out.** Every bouquet is its own coding unit with a
+  fixed bit budget (its header on robust features, then a body), sized from
+  the smallest capacity any bouquet of that stem count can have, so the
+  layout never depends on what the encrypted bits pick. Per bouquet, header +
+  body bits: 3 stems 12 + 11 (social) or 12 + 19 (file), 5 stems 16 + 19 or
+  16 + 33, 7 stems 22 + 25 or 22 + 45. The fixed budget gives up about a fifth
+  of the mean capacity measured in S1, in exchange for a layout that one lost
+  bouquet cannot scramble.
+- **Finding F6: a plain XOR parity bouquet leaks.** Every bouquet's template
+  is its first robust carrier, so with a parity bouquet the XOR of the
+  bouquets' template values would be the same in every picture made with one
+  key and shape: a handful of pictures would give the channel away. Built
+  instead:
+  - every data and parity cell is masked with a keystream keyed by the check
+    value, so the parity relation differs per message;
+  - the check value itself cannot be masked (it is the key to the masks), so
+    a protected stall carries it twice on disjoint bouquets, the second copy
+    passed through a keyed 32-bit permutation (8-round Feistel over HMAC) so
+    the copies show no relation either;
+  - parity is per column of the data regions (one parity cell per bit
+    position, spread over the bouquets), so any single lost or misread
+    bouquet is rebuilt, whichever it is.
+  The second copy and the parity cost capacity: a 128-bit key needs six
+  7-stem bouquets in `social` mode (20 bytes) or four in `file` mode (17 bytes).
+  Capacity in bytes, social / file: [5,5] 3 / 7 (no protection), [7,7,7]
+  12 / 20 (no protection), [7,7,7,7] 9 / 17, [7 x 5] 14 / 24, [7 x 6] 20 / 32,
+  [7 x 9] 38 / 58. Stalls of two bouquets, or too few robust bits for a second
+  copy, are unprotected: one lost bouquet reads as damaged.
+- **Finding F7: SIV is deterministic.** With the plan's framing the same
+  message under one key gives the same check value and so the same robust
+  structure; a canary sent twice would be two identical-looking pictures.
+  Fixed at no cost: the unused data bits carry fresh randomness and the check
+  value covers them, so only a message that fills every data bit is
+  deterministic.
+- **Reading.** `open` returns ok (with the payload, the mode and any rebuilt
+  bouquet), "nothing hidden here", or "damaged" (more bouquets unreadable than
+  the stall can rebuild). It tries no loss first, then each bouquet as lost,
+  in both modes when the mode is not given: at most about 2 x (bouquets + 1)
+  checks of a 32-bit value, plus the second copy and the column parity where
+  present. One bouquet swapped in from another message under the same key
+  rebuilds the original message (it is handled like a damaged bouquet); two
+  or more read as nothing hidden.
+- **Gate:** `npm run test:stego` 67 checks, about 35 seconds: 230-odd round
+  trips through the composition string for stalls of 2 to 9 bouquets in both
+  modes (including empty canaries); every single lost bouquet and every
+  single unflagged misread bouquet rebuilt; wrong key, epoch, set, reordered
+  and mixed stalls read as nothing; two lost bouquets read as damaged; no fixed
+  relation across 600 pictures under one key; sealed and ordinary stalls match
+  per observable; the WebCrypto twin reproduces every vector and opens stalls
+  sealed in Node and back; 100,000 ordinary bouquets (about 18,000 stalls) give
+  zero false reveals.
+- **Still open (F5):** the number of bouquets in a picture is the encoder's
+  choice. S2 takes the shape as an input; the policy that draws it (one fixed
+  distribution for ordinary and hidden stalls, short messages padded) waits on
+  Justin's call and lands with the renderer in S3.
+- **Single bouquets:** a lone bouquet cannot hold a 32-bit check value on
+  robust features (F1), so the one-bouquet canary is not offered.
 
 ## Risks
 
