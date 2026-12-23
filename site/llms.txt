@@ -81,7 +81,7 @@ The npm release `keyflower@0.3.1` ships 19 of the subpaths below. `keyflower/hwk
 - [Encrypted Chat](https://keyf1ower.netlify.app/wiki/encrypted-chat.html): the self-healing double ratchet behind `kf chat`
 - [Browser Air-Gapped Pollination Tool (setup)](https://keyf1ower.netlify.app/setup/pair.html): 100% offline animated QR, WebRTC LAN (SDP-over-QR), and acoustic GGwave pollination
 - [Multi-Flower Garden Viewer (setup)](https://keyf1ower.netlify.app/setup/garden.html): topology SVG and cryptoperiod health inspector
-- [Cryptographic Mechanics Explainer](https://keyf1ower.netlify.app/bouquet.html): interactive walkthrough of the four key roles and cryptoperiod meters
+- [Mechanics overview](https://keyf1ower.netlify.app/bouquet.html): plain six-step overview with the interactive bouquet and key-age (wilting) picture; no commands. The technical deep dive is the wiki's [Flower mechanics](https://keyf1ower.netlify.app/wiki/flower-mechanics.html) and [Key roles](https://keyf1ower.netlify.app/wiki/key-roles.html) pages
 - [npm Package (keyflower)](https://www.npmjs.com/package/keyflower): MIT-licensed zero-dependency package with `kf` and `keyflower` binaries
 - [Source Repository & Specifications](https://github.com/justin-harvey/KEYflower): `CRYPTO.md`, `CRYPTO-INVENTORY.md`, `WIRE-FORMAT.md`, `ID-DESIGN.md`, `RATCHET-DESIGN.md`, `tunnel/PRODUCTION-GATES.md`, `relay/README.md` (Docker/Fly.io self-hosting), and `bench/README.md` (4-pillar benchmark harness)
 

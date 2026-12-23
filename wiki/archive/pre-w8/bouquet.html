@@ -1,0 +1,1012 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KEYflower: How the Mechanics Work</title>
+<meta name="description" content="A step-by-step explanation of KEYflower's post-quantum mechanics: deterministic genome vs. secret entropy taps, forward-only growth, stable storage keys, off-wire pollination, and self-healing ML-KEM-1024 ratchets." />
+<link rel="icon" type="image/svg+xml" href="favicon.svg" />
+<link rel="stylesheet" href="brand.css" />
+<script src="tooltips.js" defer></script>
+<style>
+  em { color: var(--leaf); font-style: normal; }
+
+  .mech-toolbar {
+    border-bottom: 1px solid var(--hairline);
+    background: var(--bg-elev);
+  }
+  .mech-toolbar-inner {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 10px 22px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    align-items: center;
+  }
+  .seedbox { display: flex; align-items: center; gap: 8px; flex: 1 1 300px; min-width: 220px; }
+  .seedbox label {
+    font-family: var(--font-mono);
+    color: var(--ink-muted);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .seedbox input {
+    flex: 1;
+    min-width: 0;
+    background: #060907;
+    color: var(--ink);
+    border: 1px solid var(--hairline-strong);
+    border-radius: var(--r-sm);
+    padding: 7px 10px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+  }
+  .seedbox input:focus { outline: none; border-color: var(--gold); }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+  button {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.03em;
+    cursor: pointer;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--hairline-strong);
+    background: var(--surface);
+    color: var(--ink);
+    padding: 6px 12px;
+    transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+    white-space: nowrap;
+  }
+  button:hover { border-color: var(--gold); color: var(--gold); background: var(--surface-2); }
+  button.primary { border-color: var(--hairline-gold); color: var(--gold); background: var(--gold-soft); }
+  button.primary:hover { border-color: var(--gold); background: rgba(231, 190, 77, 0.2); }
+  button.grow { border-color: var(--hairline-leaf); color: var(--leaf); background: var(--leaf-soft); }
+  button.grow:hover { border-color: var(--leaf); background: rgba(126, 214, 132, 0.18); }
+  button.live-on { border-color: var(--leaf); color: var(--leaf); background: rgba(126, 214, 132, 0.2); }
+
+  /* ---- L5 cryptoperiod health / wilting controls ---- */
+  .health-bar {
+    margin: 12px 0 0;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    padding: 14px 16px;
+    display: grid;
+    gap: 10px;
+  }
+  .health-top {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+  .health-top .title {
+    color: var(--ink-muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+  }
+  .health-badge {
+    display: inline-block;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-xs);
+    padding: 2px 9px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+  .health-badge.fresh { color: var(--leaf); border-color: var(--hairline-leaf); background: var(--leaf-soft); }
+  .health-badge.aging { color: var(--gold); border-color: var(--hairline-gold); background: var(--gold-soft); }
+  .health-badge.wilting { color: var(--warn); border-color: rgba(224, 147, 70, 0.45); background: var(--warn-soft); }
+  .health-badge.expired { color: var(--bad); border-color: rgba(217, 99, 82, 0.45); background: var(--bad-soft); }
+  .health-slider-row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+  .health-slider-row input[type="range"] { flex: 1 1 220px; accent-color: var(--leaf); cursor: pointer; }
+  .health-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+  .health-presets button { font-size: 11.5px; padding: 4px 10px; }
+  .health-note { color: var(--ink-muted); font-size: 13px; margin: 0; }
+
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 24px 22px 0; }
+
+  /* ---- bottom line up front ---- */
+  .bluf {
+    margin: 0 0 16px;
+    border: 1px solid var(--hairline);
+    border-left: 2px solid var(--gold);
+    border-radius: var(--r-md);
+    background: linear-gradient(135deg, rgba(20, 18, 10, 0.92), rgba(11, 16, 13, 0.96));
+    padding: 22px 24px;
+  }
+  .bluf h1 { font-size: clamp(24px, 3.2vw, 34px); line-height: 1.22; margin: 0 0 12px; }
+  .bluf h1 .lead { color: var(--leaf); font-style: italic; }
+  .bluf p { margin: 0 0 14px; font-size: 15px; }
+  .bluf .steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+  .bluf .steps li {
+    display: grid;
+    grid-template-columns: 156px 1fr;
+    gap: 14px;
+    font-size: 14px;
+    color: var(--ink-body);
+    padding-top: 8px;
+    border-top: 1px solid rgba(216, 226, 214, 0.07);
+  }
+  .bluf .steps .verb { font-family: var(--font-mono); font-size: 12.5px; color: var(--leaf); font-weight: 600; }
+  @media (max-width: 560px) { .bluf .steps li { grid-template-columns: 1fr; gap: 2px; } }
+
+  /* ---- demo pointer banner ---- */
+  .demo-banner {
+    margin: 0 0 20px;
+    border: 1px solid var(--hairline);
+    border-left: 2px solid var(--leaf);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    padding: 13px 18px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 14px;
+    color: var(--ink-body);
+  }
+  .demo-banner .cta-link {
+    display: inline-block;
+    border: 1px solid var(--hairline-gold);
+    border-radius: var(--r-sm);
+    padding: 6px 14px;
+    font-family: var(--font-mono);
+    color: var(--gold);
+    background: var(--gold-soft);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .demo-banner .cta-link:hover { border-color: var(--gold); background: rgba(231, 190, 77, 0.2); text-decoration: none; }
+
+  /* ---- key architecture map ---- */
+  .arch-grid {
+    display: grid;
+    gap: 14px;
+    margin: 14px 0 28px;
+    grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+  }
+  .arch-card {
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    padding: 16px 18px;
+  }
+  .arch-card .tag {
+    font-family: var(--font-mono);
+    color: var(--gold);
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    margin: 0 0 6px;
+  }
+  .arch-card h3 { margin: 0 0 8px; font-family: var(--font-sans); font-size: 15.5px; font-weight: 600; color: var(--ink); }
+  .arch-card h3 .role { font-family: var(--font-mono); font-size: 12px; color: var(--leaf); font-weight: 500; }
+  .arch-card p { margin: 0; font-size: 13.5px; color: var(--ink-body); }
+
+  .intro { padding: 12px 0 6px; }
+  .intro h2 { font-size: clamp(22px, 3vw, 28px); margin: 0 0 8px; }
+  .intro h2 .lead { color: var(--leaf); font-style: italic; }
+  .intro p { margin: 0 0 8px; }
+  .intro .lead-note { color: var(--ink-muted); font-size: 13px; }
+
+  /* ---- the live genome panel ---- */
+  .genome {
+    margin: 14px 0 8px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .genome .row {
+    display: grid;
+    grid-template-columns: 134px 1fr;
+    gap: 12px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--hairline);
+    align-items: baseline;
+  }
+  .genome .row:last-child { border-bottom: 0; }
+  .genome .k {
+    font-family: var(--font-mono);
+    color: var(--ink-muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+  }
+  .genome .v { word-break: break-all; font-family: var(--font-mono); font-size: 13px; }
+  .genome .v.hex { color: var(--leaf); }
+  .genome .v.key { color: var(--gold); }
+  .genome .gen-badge {
+    display: inline-block;
+    border: 1px solid var(--hairline-leaf);
+    background: var(--leaf-soft);
+    border-radius: var(--r-xs);
+    padding: 1px 9px;
+    color: var(--leaf);
+  }
+  .genome .note { color: var(--ink-body); font-size: 13.5px; }
+
+  .lineage {
+    margin: 12px 0 0;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-md);
+    background: var(--bg-elev);
+    padding: 12px 16px;
+  }
+  .lineage h4 {
+    margin: 0 0 8px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+  }
+  .lineage ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; }
+  .lineage li {
+    display: grid;
+    grid-template-columns: 62px 1fr 1fr;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-faint);
+  }
+  .lineage li .g { color: var(--ink-muted); }
+  .lineage li .fp { color: var(--leaf); word-break: break-all; }
+  .lineage li .ky { color: var(--gold); word-break: break-all; }
+  .lineage li.now .g, .lineage li.now .fp, .lineage li.now .ky { color: var(--ink); font-weight: 600; }
+
+  /* the bunch: the genome made visible */
+  .bouquet {
+    display: grid;
+    gap: 14px;
+    padding: 18px 0 6px;
+    margin: 0 auto;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    align-items: stretch;
+  }
+  .bouquet.bundle { grid-template-columns: 1fr; max-width: 540px; }
+  .bouquet.bundle .stem { aspect-ratio: 3 / 4; }
+  .stem {
+    position: relative;
+    border: 1px solid var(--hairline-strong);
+    border-radius: var(--r-md);
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 60%, #0f1811, #050806 80%);
+    aspect-ratio: 3 / 4;
+  }
+  .stem iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+  .stem .label {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
+    padding: 10px 14px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    pointer-events: none;
+    background: linear-gradient(to top, rgba(7, 10, 8, 0.92), transparent);
+  }
+  .stem .label b { color: var(--leaf); font-weight: 600; }
+  @media (min-width: 900px) {
+    .bouquet.feature .stem:first-child { grid-column: span 2; grid-row: span 2; aspect-ratio: auto; }
+  }
+
+  /* explanatory prose */
+  .learn { padding: 30px 0 40px; max-width: 820px; }
+  .learn section { margin: 0 0 44px; padding-top: 24px; border-top: 1px solid var(--hairline); }
+  .learn section:first-child { border-top: 0; padding-top: 0; }
+  .learn h2 { font-size: clamp(22px, 3.2vw, 28px); margin: 0 0 10px; }
+  .learn h2 .lead { color: var(--leaf); font-style: italic; }
+  .learn p { margin: 0 0 12px; }
+  .learn .muted { color: var(--ink-muted); }
+  .learn ul { color: var(--ink-body); margin: 10px 0; padding-left: 20px; }
+  .learn li { margin: 7px 0; }
+
+  @media (pointer: coarse) { .stem iframe { pointer-events: none; } }
+</style>
+</head>
+<body>
+
+  <!-- thumb-friendly scroll rail (touch devices) -->
+  <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
+
+  <nav class="kf-nav" aria-label="Primary navigation">
+    <div class="kf-nav-inner">
+      <a class="kf-brand" href="index.html">
+        <svg class="kf-crest" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <polygon points="32,5 55.4,18.5 55.4,45.5 32,59 8.6,45.5 8.6,18.5" stroke="#e7be4d" stroke-opacity="0.7" stroke-width="2"/>
+          <path d="M32 13 C36.5 19.5 36.5 26 32 32 C27.5 26 27.5 19.5 32 13 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+          <path d="M32 51 C36.5 44.5 36.5 38 32 32 C27.5 38 27.5 44.5 32 51 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+          <path d="M48.5 22.5 C43.5 29.2 38 31.8 32 32 C35.2 26.2 40.8 22.8 48.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M15.5 41.5 C20.5 34.8 26 32.2 32 32 C28.8 37.8 23.2 41.2 15.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M15.5 22.5 C23.2 22.8 28.8 26.2 32 32 C26 31.8 20.5 29.2 15.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M48.5 41.5 C40.8 41.2 35.2 37.8 32 32 C38 32.2 43.5 34.8 48.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <circle cx="32" cy="32" r="5" fill="#070a08" stroke="#e7be4d" stroke-width="2"/>
+        </svg>
+        <span class="kf-wordmark">KEY<span class="bud">flower</span></span>
+        <span class="kf-brand-sep">/</span>
+        <span class="kf-brand-sub">Mechanics</span>
+      </a>
+      <div class="kf-links">
+        <a href="index.html">Overview</a>
+        <a href="agents.html">Agents</a>
+        <a href="identity.html">Identity</a>
+        <a href="files.html">Files</a>
+        <a href="bouquet.html" aria-current="page">Mechanics</a>
+        <a href="setup/index.html">Set up</a>
+        <a href="wiki/index.html">Docs</a>
+        <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+        <a href="https://www.npmjs.com/package/keyflower">npm</a>
+      </div>
+      <span class="kf-stamp">v0.3.1 · <b>Open source</b></span>
+    </div>
+  </nav>
+
+  <div class="mech-toolbar" role="region" aria-label="Visual model controls">
+    <div class="mech-toolbar-inner">
+      <div class="seedbox">
+        <label for="seed">Seed / View Tag</label>
+        <input id="seed" type="text" spellcheck="false" autocomplete="off"
+               placeholder="type a visual seed or paste a 32-hex kf view tag" />
+      </div>
+      <div class="controls">
+        <button id="plant" class="primary" title="Step 1: plant a seed or load a public view tag">Plant</button>
+        <button id="grow" class="grow" title="Step 2: advance one generation forward (one-way)">Grow &rarr;</button>
+        <button id="pollinate" title="Step 3: cross two lineages in a fixed order, no Diffie-Hellman">Cross-pollinate</button>
+        <button id="liveTick" title="Toggle a visual living-flower tick timer (every 3.5 s)">Live ticks: off</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <section class="bluf">
+      <p class="kicker">How KEYflower works</p>
+      <h1>The hard part of encryption was never the lock. <span class="lead">It was
+        agreeing on the key</span>, and keeping it moving after you do.</h1>
+      <p>Most encryption agrees on a key with a classical handshake
+        (<span class="term" tabindex="0" data-tip="A widely used public-key system. A quantum computer running Shor's algorithm breaks it.">RSA</span>,
+        <span class="term" tabindex="0" data-tip="Elliptic-curve cryptography: the public-key crypto used almost everywhere today. Quantum computers break it too.">ECC</span>,
+        <span class="term" tabindex="0" data-tip="The classic way two parties agree on a shared key over an open line. A quantum computer can break it.">Diffie-Hellman</span>).
+        KEYflower skips that handshake. Under the botanical metaphor, every flower
+        is a local-first keyfile built strictly on vetted
+        <span class="term" tabindex="0" data-tip="Commercial National Security Algorithm Suite 2.0: the NSA's required set of post-quantum algorithms. KEYflower's default suite uses only these.">CNSA 2.0</span>
+        primitives (<code>AES-256-GCM</code>, <code>HKDF-SHA384</code>,
+        <code>ML-KEM-1024</code>, <code>ML-DSA-87</code>, <code>PBKDF2-HMAC-SHA384</code>).
+        The six mechanics below are the whole system:</p>
+      <ul class="steps">
+        <li><span class="verb">1. Plant</span><span>Separate the public <b>seed</b>
+          (how the genome grows, worth 0 bits of secrecy) from secret
+          <b><span class="term" tabindex="0" data-tip="True randomness an attacker can't guess or reproduce. This is the real secret.">entropy</span></b>
+          taps mixed with <code><span class="term" tabindex="0" data-tip="A standard key-derivation function, here on SHA-384. It turns raw secret bytes into clean, full-strength keys.">HKDF-SHA384</span></code>.</span></li>
+        <li><span class="verb">2. Grow &amp; tick</span><span>Push the root one way
+          with fresh randomness on <code>kf grow</code> or on a live memory timer
+          with <code>kf live</code> (<code>living.mjs</code>). Old roots can never
+          be recovered (<b><span class="term" tabindex="0" data-tip="Stealing today's key still can't unlock yesterday's messages.">forward secrecy</span></b>),
+          and a stolen live snapshot goes stale at the next tick.</span></li>
+        <li><span class="verb">3. Separate keys</span><span>Stored files live under
+          a dedicated <b>storage keyring</b> (<code>storage.mjs</code>) with a fresh
+          per-file <code>HKDF-SHA384</code> key, so growing never locks out your own
+          files. Use <code>--epoch</code> when you want disposable files bound to the
+          ratcheting root instead.</span></li>
+        <li><span class="verb">4. Pollinate</span><span>Trade
+          <b><span class="term" tabindex="0" data-tip="Signed with ML-DSA-87, a post-quantum signature standard from NIST (FIPS 204), so you can tell it was not altered and pin who it came from.">ML-DSA-87 signed</span></b>
+          pollen off the wire so two peers derive the same shared root and shared
+          storage key with <b>no Diffie-Hellman</b> transcript to harvest.</span></li>
+        <li><span class="verb">5. Heal &amp; migrate</span><span>In two-way chat,
+          air-gapped agent/MCP tunnels, or timed <code>kf live</code> file-drop
+          migration (<code>migration.mjs</code>), each turn runs an
+          <code><span class="term" tabindex="0" data-tip="A post-quantum key-exchange standard from NIST (FIPS 203, also called Kyber), Category 5, used to re-key the chat.">ML-KEM-1024</span></code>
+          step so a full session theft heals after one round (unaudited implementation).</span></li>
+        <li><span class="verb">6. Seal &amp; bind</span><span>Press the flower to disk
+          mode <code>0600</code> under <code><span class="term" tabindex="0" data-tip="A password-based key function (NIST SP 800-132) built to be slow, so guessing your passphrase is expensive.">PBKDF2-HMAC-SHA384</span></code>
+          + <code><span class="term" tabindex="0" data-tip="The standard symmetric cipher that actually scrambles your data, with built-in tamper detection.">AES-256-GCM</span></code>,
+          and optionally bind it to local Linux <span class="term" tabindex="0" data-tip="Trusted Platform Module 2.0: a security chip on modern motherboards that seals your keyfile to one physical machine.">TPM 2.0</span> hardware with
+          <code>kf bind</code>. A living flower's ticking root stays in RAM and is
+          never serialized.</span></li>
+      </ul>
+    </section>
+
+    <div class="demo-banner">
+      <span><b>Looking for the live interactive demo?</b> This page explains the
+        mechanics step by step. Inspect a full multi-flower topology in the
+        <a href="setup/garden.html">multi-flower garden view</a>, or exchange real
+        signed pollen grains between devices over Animated QR, serverless
+        WebRTC, or acoustic sound in the pollination demo.</span>
+      <a class="cta-link" href="setup/pair.html">Open pollination demo &rarr;</a>
+    </div>
+
+    <div class="arch-grid" aria-label="Four key roles inside a KEYflower">
+      <div class="arch-card">
+        <p class="tag">Role 01 · Who you are (ID1-ID5)</p>
+        <h3>Identity <span class="role">(ML-DSA-87)</span></h3>
+        <p>Exports zero-secret public <code>*.id.json</code> cards, pins scoped
+          <code>@alias</code> peers in <code>trusted.json</code>, signs detached
+          <code>*.kfsig</code> artifacts, proves liveness, rotates keys, and
+          enforces fail-closed local <span class="term" tabindex="0" data-tip="Certificate Revocation Lists: local signed lists of cancelled or compromised identities checked automatically before trusting a peer.">CRLs</span> (<code>revoked.json</code>) across 14
+          disjoint signing domains.</p>
+      </div>
+      <div class="arch-card">
+        <p class="tag">Role 02 · Forward-only epoch</p>
+        <h3>Ratcheting root <span class="role">(HKDF-SHA384)</span></h3>
+        <p>Advances on <code>kf grow</code> and every tick of a
+          <code>LivingFlower</code>. Drives epoch keys, initial pollination
+          agreement, and optional <code>--epoch</code> files.</p>
+      </div>
+      <div class="arch-card">
+        <p class="tag">Role 03 · Durable files</p>
+        <h3>Storage keyring <span class="role">(AES-256-GCM)</span></h3>
+        <p>Stable 256-bit key per keyring slot with a random 32-byte per-file
+          salt and 365-day <span class="term" tabindex="0" data-tip="The planned lifetime of a key before you rotate to a fresh one and re-seal stored files.">cryptoperiod</span>. Survives growth; rotates via
+          <code>kf storage rotate</code> + <code>kf reseal</code>.</p>
+      </div>
+      <div class="arch-card">
+        <p class="tag">Role 04 · Self-healing wire</p>
+        <h3>Session ratchet <span class="role">(ML-KEM-1024)</span></h3>
+        <p>Bootstraps via air-gapped pollination or online <code>kf pair</code>
+          over a blind WS relay. Per-message symmetric chain plus ML-KEM-1024
+          (and optional <code>--hybrid</code> <span class="term" tabindex="0" data-tip="A classical elliptic-curve key exchange added only as an opt-in extra layer alongside ML-KEM-1024 so sessions survive a break of either one.">X25519</span>) on every turn for
+          <code>kf chat</code>, <code>kf mcp</code>, and L3 migration.</p>
+      </div>
+    </div>
+
+    <div class="intro">
+      <p class="kicker">Visual model (L5)</p>
+      <h2>Watch the one-way lineage and <span class="lead">cryptoperiod wilting</span></h2>
+      <p>Use the top bar (<em>Plant</em>, <em>Grow</em>, <em>Cross-pollinate</em>,
+        or <em>Live ticks</em>) to step the deterministic visual model, or paste a
+        real 32-hex <code>LivingFlower.view()</code> tag from <code>kf view</code>
+        or <code>kf live</code>. Drag the storage-key age slider below to watch the
+        bouquet wilt as a key nears its 365-day cryptoperiod, then rotate the
+        storage key to revive it without touching the living epoch.</p>
+      <p class="lead-note">Note: this browser visual runs a lightweight WebCrypto
+        SHA-256 + HKDF sketch with no hidden entropy taps so you can verify
+        determinism and one-way steps directly in the page. The real Node 24+
+        keystore uses CNSA 2.0 (SHA-384, ML-KEM-1024, ML-DSA-87) and fresh CSPRNG
+        taps on every step. A pasted 32-hex <code>view</code> tag is a public
+        domain-separated HKDF output and reveals zero bits of any key.</p>
+    </div>
+
+    <div class="genome" id="panel" aria-live="polite"></div>
+
+    <div class="health-bar" aria-label="Storage key cryptoperiod wilting control">
+      <div class="health-top">
+        <span class="title">L5 cryptoperiod health (storage key age)</span>
+        <span id="healthReadout"><span class="health-badge fresh">100% fresh</span> · day 0 of 365</span>
+      </div>
+      <div class="health-slider-row">
+        <input id="ageSlider" type="range" min="0" max="365" step="1" value="0" aria-label="Storage key age in days" />
+        <div class="health-presets">
+          <button type="button" data-days="0">Fresh (d0)</button>
+          <button type="button" data-days="200">Aging (d200)</button>
+          <button type="button" data-days="320">Wilting (d320)</button>
+          <button type="button" data-days="365">Expired (d365)</button>
+          <button type="button" id="rotateStorage" class="grow" title="Simulate kf storage rotate: reset storage health to 100% without changing the living epoch">Rotate storage key</button>
+        </div>
+      </div>
+      <p class="health-note">Drives <code>cryptoperiodStatus().health</code> in <code>storage.mjs</code>: as a storage key ages toward 365 days, stems droop, petals tighten, and colors fade as a visual cue to run <code>kf storage rotate</code> + <code>kf reseal</code>.</p>
+    </div>
+
+    <div class="lineage" id="lineage"></div>
+
+    <main id="bouquet" class="bouquet feature" aria-live="polite"></main>
+
+    <div class="learn">
+      <section>
+        <p class="kicker">Mechanic 01 · Genome vs. secret</p>
+        <h2>The genome is a deterministic mixer. <span class="lead">Entropy taps are the secret.</span></h2>
+        <p>A KEYflower genome comes from an artificial-life field simulation: a
+          small recurrent neural controller plus a few chemistry parameters that
+          evolve across generations. The flowers above are its visual phenotype,
+          so when the genome mutates, the bunch changes with it.</p>
+        <p>Planting a seed runs a deterministic sequence, so the same seed always
+          grows the same generation-0 ancestor and the same bouquet. That is
+          lesson one in plain sight: <em>the genome and its chaotic dynamics are
+          worth zero bits of secrecy</em>. Anyone who learns your seed can regrow
+          the exact same genome byte for byte and still cannot derive a single key.</p>
+        <p class="muted">Where does the real secret come from? In the Node library,
+          every plant, grow, living tick, and pollination folds in fresh
+          <code><span class="term" tabindex="0" data-tip="Cryptographically secure random number generator: the OS source of unguessable randomness.">CSPRNG</span></code> entropy taps via <code>HKDF-SHA384</code>. Those
+          secret taps never appear in the seed and are not shown in this visual
+          sketch.</p>
+      </section>
+
+      <section>
+        <p class="kicker">Mechanic 02 · Forward-only growth &amp; living ticks</p>
+        <h2>Forward only. <span class="lead">Never back up the tree.</span></h2>
+        <p>Each <code>Grow</code> advances the root one generation forward through
+          a one-way derivation combining the previous root, the mutated genome,
+          the generation counter, and fresh CSPRNG entropy:</p>
+        <ul>
+          <li>Visual sketch: <code>child&#8345;&#8330;&#8321; = SHA-256(parent&#8345; &#8214; n+1)</code></li>
+          <li>Real suite v2: <code>root&#8345;&#8330;&#8321; = HKDF-SHA384(root&#8345; &#8214; tap, genome, "keyflower/v2/ratchet/n+1")</code></li>
+        </ul>
+        <p>Because HKDF is one-way, you can step forward forever and never rewind
+          to an earlier root. That gives <b>forward secrecy</b> for epoch keys.
+          In <code>living.mjs</code>, a <b>LivingFlower</b> keeps ticking on a
+          timer in memory without ever serializing its root to disk: a stolen RAM
+          snapshot holds the current epoch key at the moment of theft, then goes
+          permanently stale on the very next tick because the thief never sees the
+          new CSPRNG tap.</p>
+      </section>
+
+      <section>
+        <p class="kicker">Mechanic 03 · Key separation</p>
+        <h2>Never slice raw weights, <span class="lead">and keep files off the ratcheting root.</span></h2>
+        <p>Two design rules govern how keys leave a flower:</p>
+        <ul>
+          <li><b>Never use raw genome bytes as key material.</b> Controller weights
+            are structured and leak statistical patterns across slices. Every usable
+            key comes from an <code>HKDF-SHA384</code> expansion with a distinct
+            domain-separated <code>info</code> label:
+            <code>key&#8345; = HKDF(root&#8345;, salt, "keyflower/v2/msgkey")</code>.</li>
+          <li><b>Separate stored files from the ratcheting root.</b> If a root
+            keeps advancing on <code>kf grow</code> or living ticks, sealing
+            long-lived files directly under that root would lock you out of your
+            own data. Suite v2 stores a dedicated 256-bit <b>storage keyring</b>
+            (<code>storage.mjs</code>) inside the passphrase-wrapped flower. Each
+            <code>.kf</code> file gets its own one-time AES-256-GCM key derived
+            from the storage key plus a random 32-byte <code>fileSalt</code>, with
+            the header (including <code>keyId</code>) authenticated as <span class="term" tabindex="0" data-tip="Additional Authenticated Data: plaintext header metadata cryptographically bound to the AES-GCM tag so tampering breaks decryption.">GCM AAD</span>.
+            Files survive growth; you rotate keys on a 365-day schedule with
+            <code>kf storage rotate</code>, <code>kf reseal</code>, and
+            <code>kf storage prune --force</code>.</li>
+        </ul>
+        <p class="muted">Honest trade-off: the storage keyring lives inside the
+          passphrase-wrapped flower file, so anyone who steals both file and
+          passphrase can open stored files unless you bind the flower to device
+          hardware with <code>kf bind</code> (L4 Linux TPM 2.0). If you
+          specifically want a disposable file that <code>kf grow</code>
+          permanently destroys, pass <code>kf encrypt --epoch</code> to seal
+          under the ratcheting root.</p>
+      </section>
+
+      <section>
+        <p class="kicker">Mechanic 04 · Off-wire pollination</p>
+        <h2>Two lineages, <span class="lead">one shared root, no Diffie-Hellman on the wire.</span></h2>
+        <p>Two flowers agree on a shared secret by exchanging signed <b>pollen</b>
+          grains out of band. Each side verifies the peer's <code>ML-DSA-87</code>
+          signature against a pinned SHA-384 fingerprint (<code>--expect</code>),
+          then mixes both grains in a fixed sorted order:</p>
+        <ul>
+          <li><code>shared = HKDF-SHA384( sort(pollen_A, pollen_B), info )</code></li>
+        </ul>
+        <p>Sorting makes the derivation commutative: A then B and B then A land on
+          the exact same shared root and the exact same shared storage key, so
+          files either side seals open on both even after either flower grows.
+          Because no classical Diffie-Hellman transcript ever crosses a public
+          network, there is nothing for a
+          <span class="term" tabindex="0" data-tip="Attackers record your encrypted traffic today and wait to crack it once quantum computers arrive.">harvest-now, decrypt-later</span>
+          adversary to record and break later. Try the real cross-device exchange
+          (Animated QR, serverless WebRTC LAN, or GGwave acoustic) on the
+          <a href="setup/pair.html">interactive pollination demo</a>.</p>
+      </section>
+
+      <section>
+        <p class="kicker">Mechanic 05 · Self-healing sessions &amp; timed migration</p>
+        <h2>Recover automatically <span class="lead">even after a full session leak.</span></h2>
+        <p>Once two flowers share a root, live two-way communication runs a
+          post-quantum double ratchet (<code>ratchet.mjs</code>): every message
+          advances a symmetric <code>HKDF-SHA384</code> chain key (forward
+          secrecy), and every change of direction encapsulates a fresh
+          <code>ML-KEM-1024</code> shared secret (plus optional
+          <code>--hybrid</code> X25519) into the root key.</p>
+        <ul>
+          <li><b>Interactive chat &amp; agent/MCP tunnels:</b> <code>kf chat live</code>,
+            <code>kf tunnel</code>, and <code>kf mcp</code> wrap stdin/stdout, Unix
+            sockets, or TCP streams with fast <code>kf2ckpt:</code> AEAD checkpoints,
+            reconnect ciphertext replay, deny-by-default MCP authorization keyed off
+            verified peer fingerprints, and optional fixed-bucket padding.</li>
+          <li><b>Automatic background migration (<code>migration.mjs</code>):</b>
+            <span class="term" tabindex="0" data-tip="Even if an attacker steals your full live session state today, the next clean ML-KEM-1024 round trip locks them back out.">Post-compromise healing</span> only happens when fresh KEM steps actually run.
+            Paired flowers can exchange <code>ML-DSA-87</code>-signed migrants on a
+            timer (even when idle), taking strict turns over a shared folder or
+            channel and feeding a domain-separated export key back into both living
+            flowers. A thief holding a full stolen session is locked out after one
+            round.</li>
+        </ul>
+      </section>
+
+      <section>
+        <p class="kicker">Mechanic 06 · Genome-driven rendering &amp; wilting (L5)</p>
+        <h2>A multicellular body <span class="lead">that visibly ages with its storage key.</span></h2>
+        <p>In the artificial-life simulation these genomes come from, cells had to
+          earn teamwork: adhering to offspring into one body, sharing energy across
+          bonds, signaling neighbors, and budding only once the body had enough
+          reserve. The bouquet renderer mirrors that lineage by drawing every
+          species the genome expresses together in one tied ASCII frame instead of
+          unrelated tiles.</p>
+        <p>In milestone L5, rendering is fully deterministic from a flower's public
+          <code>view</code> tag (<code>HKDF-SHA384</code> under the dedicated
+          <code>"living/epoch/view"</code> label, never a slice of any key): both
+          species selection and every stem's layout and color sequence follow that
+          public tag. Separately, <code>cryptoperiodStatus().health</code> from
+          <code>storage.mjs</code> drives continuous wilting (droop, muted tones,
+          tighter petals) so a stale storage key is obvious at a glance. Run
+          <code>kf view</code> to print the public visual descriptor and viewer
+          link for any v2 flower. All cryptoperiod bars, lineage metrics, and
+          controls run 100% offline; decorative ASCII flower animations load
+          PixiJS when online and degrade cleanly offline.</p>
+      </section>
+    </div>
+  </div>
+
+  <footer class="kf-foot">
+    <div class="foot-inner">
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · install via <code>npm i -g keyflower</code></span>
+      <span>·</span>
+      <a href="index.html">Overview</a>
+      <a href="setup/index.html">Set up</a>
+      <a href="setup/garden.html">Garden view</a>
+      <a href="setup/pair.html">Pair devices</a>
+      <a href="wiki/index.html">Docs</a>
+      <a href="llms.txt">For AI agents</a>
+      <a href="BRAND-GUIDE.md">Brand Guide</a>
+      <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+      <a href="https://www.npmjs.com/package/keyflower">npm</a>
+    </div>
+  </footer>
+
+<script type="module">
+import { phenotypeFromTag, clampHealth, wiltingMetrics } from "./flowers/lib/phenotype.mjs";
+
+(() => {
+  "use strict";
+
+  const CRYPTOPERIOD_DAYS = 365;
+  const VIEW_TAG_RE = /^[0-9a-f]{32}$/i;
+
+  const enc = new TextEncoder();
+  const subtle = (self.crypto && self.crypto.subtle) || null;
+
+  // ---- lightweight visual-model crypto helpers (browser SHA-256 / HKDF sketch) ----
+  async function sha256(bytes) { return new Uint8Array(await subtle.digest("SHA-256", bytes)); }
+  async function hkdf(ikm, infoStr, len = 32) {
+    const key = await subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
+    const bits = await subtle.deriveBits(
+      { name: "HKDF", hash: "SHA-256", salt: enc.encode("keyflower/v1/bouquet"), info: enc.encode(infoStr) },
+      key, len * 8);
+    return new Uint8Array(bits);
+  }
+  const hex = (b) => [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  const concat = (...arrs) => {
+    const out = new Uint8Array(arrs.reduce((s, a) => s + a.length, 0));
+    let o = 0; for (const a of arrs) { out.set(a, o); o += a.length; } return out;
+  };
+  const u32 = (n) => new Uint8Array([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
+
+  // ---- state ----
+  // { mode: "sketch"|"view", label, gen, genome, viewTag, lineage:[{gen,fp,key}] }
+  let state = null;
+  let storageAgeDays = 0;
+  let liveTimer = null;
+  let bouquetFrame = null;
+  let bouquetLabel = null;
+
+  const els = {
+    bouquet: document.getElementById("bouquet"),
+    panel: document.getElementById("panel"),
+    lineage: document.getElementById("lineage"),
+    seed: document.getElementById("seed"),
+    ageSlider: document.getElementById("ageSlider"),
+    healthReadout: document.getElementById("healthReadout"),
+    liveTick: document.getElementById("liveTick"),
+    rotateStorage: document.getElementById("rotateStorage"),
+  };
+
+  function currentHealth() {
+    return clampHealth(1 - storageAgeDays / CRYPTOPERIOD_DAYS);
+  }
+
+  function updateHealthUI({ syncIframe = true } = {}) {
+    const h = currentHealth();
+    const m = wiltingMetrics(h);
+    const pct = Math.round(h * 100);
+    els.ageSlider.value = String(Math.round(storageAgeDays));
+    els.healthReadout.innerHTML =
+      `<span class="health-badge ${m.state}">${pct}% ${m.state}</span> · day ${Math.round(storageAgeDays)} of ${CRYPTOPERIOD_DAYS}` +
+      (m.state === "expired" ? " (rotate storage key)" : "");
+    if (syncIframe && bouquetFrame && bouquetFrame.contentWindow) {
+      bouquetFrame.contentWindow.postMessage({ type: "kf:health", health: h }, "*");
+    }
+    syncLocationHash();
+  }
+
+  function renderBouquet(viewTag, epoch) {
+    const pheno = phenotypeFromTag(viewTag);
+    const mix = pheno.species.join(",");
+    const names = pheno.labels.join(" · ");
+    const h = currentHealth();
+    const hStr = h.toFixed(3).replace(/\.?0+$/, (s) => (s.startsWith(".") ? "" : s)) || "1";
+
+    els.bouquet.classList.remove("feature");
+    els.bouquet.classList.add("bundle");
+
+    if (bouquetFrame && bouquetFrame.contentWindow && bouquetFrame.dataset.loaded === "1") {
+      bouquetFrame.contentWindow.postMessage(
+        { type: "kf:update", view: viewTag, mix, seed: viewTag, health: h, epoch },
+        "*"
+      );
+      if (bouquetLabel) bouquetLabel.innerHTML = "<b>" + names + "</b>";
+      return;
+    }
+
+    els.bouquet.innerHTML = "";
+    const cell = document.createElement("div");
+    cell.className = "stem";
+    const frame = document.createElement("iframe");
+    frame.src = `flowers/bundle.html?mix=${encodeURIComponent(mix)}&view=${encodeURIComponent(viewTag)}&health=${encodeURIComponent(hStr)}&epoch=${encodeURIComponent(epoch)}`;
+    frame.title = "a bunch of " + pheno.count;
+    frame.loading = "eager";
+    frame.setAttribute("scrolling", "no");
+    frame.addEventListener("load", () => {
+      frame.dataset.loaded = "1";
+      frame.contentWindow?.postMessage({ type: "kf:health", health: currentHealth() }, "*");
+    });
+    const label = document.createElement("div");
+    label.className = "label";
+    label.innerHTML = "<b>" + names + "</b>";
+    cell.append(frame, label);
+    els.bouquet.append(cell);
+    bouquetFrame = frame;
+    bouquetLabel = label;
+  }
+
+  function renderPanel(noteHtml, keyHex) {
+    if (state.mode === "view") {
+      els.panel.innerHTML = `
+        <div class="row"><span class="k">Mode</span><span class="v"><span class="gen-badge">public view tag (L5)</span> · epoch ${state.gen}</span></div>
+        <div class="row"><span class="k">Public view</span><span class="v hex">${escapeHtml(state.viewTag)}</span></div>
+        <div class="row"><span class="k">Species</span><span class="v">${escapeHtml(phenotypeFromTag(state.viewTag).labels.join(" · "))}</span></div>
+        <div class="row"><span class="k">Mechanic</span><span class="note">${noteHtml}</span></div>`;
+      return;
+    }
+    els.panel.innerHTML = `
+      <div class="row"><span class="k">Visual seed</span><span class="v">${escapeHtml(state.label)}</span></div>
+      <div class="row"><span class="k">Generation</span><span class="v"><span class="gen-badge">gen ${state.gen}</span></span></div>
+      <div class="row"><span class="k">Genome hash</span><span class="v hex">${hex(state.genome)}</span></div>
+      <div class="row"><span class="k">Public view</span><span class="v hex">${escapeHtml(state.viewTag)}</span></div>
+      <div class="row"><span class="k">HKDF msg key</span><span class="v key">${keyHex}</span></div>
+      <div class="row"><span class="k">Mechanic</span><span class="note">${noteHtml}</span></div>`;
+  }
+
+  function renderLineage() {
+    if (state.mode === "view") {
+      els.lineage.innerHTML =
+        `<h4>Public view snapshot</h4>` +
+        `<ol><li class="now"><span class="g">epoch ${state.gen}</span>` +
+        `<span class="fp">view ${escapeHtml(state.viewTag)}</span>` +
+        `<span class="ky">no secret key material present</span></li></ol>`;
+      return;
+    }
+    const rows = state.lineage.slice(-7);
+    const hidden = state.lineage.length - rows.length;
+    els.lineage.innerHTML =
+      `<h4>Lineage trace, one-way descent${hidden > 0 ? ` (+${hidden} earlier)` : ""}</h4>` +
+      `<ol>` + rows.map((e) => {
+        const now = (state.lineage.indexOf(e) === state.lineage.length - 1);
+        return `<li class="${now ? "now" : ""}"><span class="g">gen ${e.gen}</span>` +
+          `<span class="fp">view ${e.fp}&hellip;</span><span class="ky">key ${e.key}&hellip;</span></li>`;
+      }).join("") + `</ol>`;
+  }
+
+  async function commit(noteHtml) {
+    const key = await hkdf(state.genome, `keyflower/msg/${state.label}#${state.gen}`);
+    const viewBytes = await hkdf(state.genome, `living/epoch/view/${state.gen}`, 16);
+    state.viewTag = hex(viewBytes);
+    state.lineage.push({ gen: state.gen, fp: state.viewTag.slice(0, 16), key: hex(key).slice(0, 16) });
+    renderBouquet(state.viewTag, state.gen);
+    renderPanel(noteHtml, hex(key));
+    renderLineage();
+    syncLocationHash();
+  }
+
+  function loadPublicView(tagHex, epoch = 0) {
+    stopLiveTicks();
+    const clean = tagHex.trim().toLowerCase();
+    state = { mode: "view", label: clean, gen: Number.isFinite(Number(epoch)) ? Number(epoch) : 0, genome: null, viewTag: clean, lineage: [] };
+    renderBouquet(clean, state.gen);
+    renderPanel(
+      `<b>Milestone L5 (public view tag):</b> rendered directly from a 16-byte <code>LivingFlower.view()</code> / <code>viewTag()</code> output. ` +
+      `Both the species mix and every stem's layout and colour follow this tag deterministically, while revealing zero bits of the root or storage key.`,
+      null
+    );
+    renderLineage();
+    syncLocationHash();
+  }
+
+  // ---- the verbs ----
+  async function plant(inputStr) {
+    const trimmed = inputStr.trim();
+    if (VIEW_TAG_RE.test(trimmed)) {
+      loadPublicView(trimmed, 0);
+      return;
+    }
+    const root = await sha256(enc.encode(trimmed));
+    state = { mode: "sketch", label: trimmed, gen: 0, genome: root, viewTag: "", lineage: [] };
+    await commit(`<b>Mechanic 01 (deterministic plant):</b> planted <b>${escapeHtml(trimmed)}</b> at generation 0. ` +
+      `Anyone with this seed gets the same starting genome and bouquet (0 bits of secrecy); in the real CLI, fresh CSPRNG entropy is mixed in via HKDF-SHA384.`);
+  }
+
+  async function grow(fromTimer = false) {
+    if (!state) return;
+    if (state.mode === "view") {
+      // Stepping from a pasted public view tag starts a fresh sketch rooted on that tag
+      const root = await sha256(enc.encode(state.viewTag));
+      state = { mode: "sketch", label: state.viewTag.slice(0, 12), gen: state.gen, genome: root, viewTag: state.viewTag, lineage: [] };
+    }
+    state.gen += 1;
+    state.genome = await sha256(concat(state.genome, u32(state.gen)));
+    const verb = fromTimer ? "Living tick (visual model)" : "Mechanic 02 (one-way growth)";
+    await commit(`<b>${verb}:</b> stepped to <b>gen ${state.gen}</b>. ` +
+      `The new root, public view tag, and HKDF message key cannot be rewound to <b>gen ${state.gen - 1}</b> (forward secrecy), while stored files stay safe under the separate storage key.`);
+  }
+
+  function randomSeed() {
+    const words = ["bud", "stem", "petal", "pollen", "bloom", "root", "seed", "leaf",
+      "spore", "vine", "frost", "amber", "indigo", "ember", "dawn", "dusk", "moss", "gold"];
+    const pick = () => words[Math.floor(Math.random() * words.length)];
+    return pick() + "-" + pick() + "-" + Math.floor(Math.random() * 1000);
+  }
+
+  async function pollinate() {
+    if (!state) return;
+    stopLiveTicks();
+    if (state.mode === "view") {
+      await plant(state.viewTag.slice(0, 12));
+    }
+    const peerSeed = randomSeed();
+    const peerRoot = await sha256(enc.encode(peerSeed));
+    const selfRoot = state.genome;
+    // commutative: hash the two roots in a fixed (sorted) order
+    const [x, y] = hex(selfRoot) <= hex(peerRoot) ? [selfRoot, peerRoot] : [peerRoot, selfRoot];
+    const shared = await sha256(concat(x, y));
+    const selfFp = hex(selfRoot).slice(0, 12), peerFp = hex(peerRoot).slice(0, 12);
+    state = { mode: "sketch", label: `${state.label} ⧛ ${peerSeed}`, gen: 0, genome: shared, viewTag: "", lineage: [] };
+    await commit(`<b>Mechanic 04 (commutative pollination):</b> crossed self&nbsp;${selfFp}&hellip; with peer <b>${escapeHtml(peerSeed)}</b> (${peerFp}&hellip;) in sorted order. ` +
+      `Both sides derive the same shared root and shared storage key off the wire with no Diffie-Hellman.`);
+  }
+
+  function stopLiveTicks() {
+    if (liveTimer) {
+      clearInterval(liveTimer);
+      liveTimer = null;
+    }
+    els.liveTick.classList.remove("live-on");
+    els.liveTick.textContent = "Live ticks: off";
+  }
+
+  function toggleLiveTicks() {
+    if (liveTimer) {
+      stopLiveTicks();
+      return;
+    }
+    els.liveTick.classList.add("live-on");
+    els.liveTick.textContent = "Live ticks: on";
+    liveTimer = setInterval(() => { grow(true); }, 3500);
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (c) => (
+      { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function syncLocationHash() {
+    if (!state) return;
+    const url = new URL(location.href);
+    const p = new URLSearchParams();
+    if (state.mode === "view") {
+      p.set("view", state.viewTag);
+      if (state.gen) p.set("epoch", String(state.gen));
+    } else {
+      p.set("seed", state.label);
+    }
+    const h = currentHealth();
+    if (h < 0.999) p.set("health", h.toFixed(3).replace(/\.?0+$/, ""));
+    url.hash = p.toString();
+    history.replaceState(null, "", url);
+  }
+
+  // ---- wire up ----
+  if (!subtle) {
+    els.panel.innerHTML = `<div class="row"><span class="k">Note</span>` +
+      `<span class="note">Web Crypto needs a secure context (https or localhost). ` +
+      `Open this page over https or http://localhost to run the live visual model.</span></div>`;
+  } else {
+    document.getElementById("plant").addEventListener("click", () => { stopLiveTicks(); plant(els.seed.value.trim() || randomSeed()); });
+    document.getElementById("grow").addEventListener("click", () => grow(false));
+    document.getElementById("pollinate").addEventListener("click", pollinate);
+    els.liveTick.addEventListener("click", toggleLiveTicks);
+    els.seed.addEventListener("keydown", (e) => { if (e.key === "Enter") { stopLiveTicks(); plant(els.seed.value.trim() || randomSeed()); } });
+
+    els.ageSlider.addEventListener("input", () => {
+      storageAgeDays = Number(els.ageSlider.value) || 0;
+      updateHealthUI();
+    });
+    document.querySelectorAll(".health-presets button[data-days]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        storageAgeDays = Number(btn.dataset.days) || 0;
+        updateHealthUI();
+      });
+    });
+    els.rotateStorage.addEventListener("click", () => {
+      storageAgeDays = 0;
+      updateHealthUI();
+    });
+
+    const hashParams = new URLSearchParams(location.hash.slice(1));
+    const queryParams = new URLSearchParams(location.search);
+    const initHealth = hashParams.get("health") ?? queryParams.get("health");
+    if (initHealth != null && initHealth !== "") {
+      storageAgeDays = Math.round((1 - clampHealth(initHealth)) * CRYPTOPERIOD_DAYS);
+    }
+    updateHealthUI({ syncIframe: false });
+
+    const fromView = hashParams.get("view") ?? queryParams.get("view");
+    const fromEpoch = hashParams.get("epoch") ?? queryParams.get("epoch") ?? "0";
+    const fromSeed = hashParams.get("seed") ?? queryParams.get("seed");
+    if (fromView && VIEW_TAG_RE.test(fromView.trim())) {
+      els.seed.value = fromView.trim();
+      loadPublicView(fromView.trim(), Number(fromEpoch) || 0);
+    } else {
+      const initial = fromSeed || randomSeed();
+      els.seed.value = initial;
+      plant(initial);
+    }
+  }
+})();
+</script>
+
+<script>
+// Draggable scroll rail: reflects scroll position and lets a thumb slide the
+// page up/down. Shown only on coarse (touch) pointers via CSS. The ResizeObserver
+// keeps it in sync as the bouquet re-blooms and the page height changes.
+(function () {
+  var rail = document.getElementById('scrollrail');
+  if (!rail || !window.PointerEvent) return;
+  var thumb = rail.querySelector('.thumb');
+  var doc = document.documentElement;
+  var dragging = false;
+  function maxScroll() { return Math.max(0, doc.scrollHeight - doc.clientHeight); }
+  function layout() {
+    var m = maxScroll();
+    if (m <= 0) { rail.style.display = 'none'; return; }
+    rail.style.display = '';                       // revert to stylesheet (block on touch)
+    var trackH = rail.clientHeight;
+    var th = Math.max(44, trackH * doc.clientHeight / doc.scrollHeight);
+    thumb.style.height = th + 'px';
+    thumb.style.transform = 'translateY(' + (window.scrollY / m) * (trackH - th) + 'px)';
+  }
+  function scrollToPointer(clientY) {
+    var trackH = rail.clientHeight, th = thumb.offsetHeight;
+    var frac = (clientY - rail.getBoundingClientRect().top - th / 2) / (trackH - th);
+    frac = frac < 0 ? 0 : frac > 1 ? 1 : frac;
+    window.scrollTo(0, frac * maxScroll());
+  }
+  rail.addEventListener('pointerdown', function (e) {
+    dragging = true; rail.classList.add('active');
+    try { rail.setPointerCapture(e.pointerId); } catch (_) {}
+    scrollToPointer(e.clientY); e.preventDefault();
+  });
+  rail.addEventListener('pointermove', function (e) { if (dragging) { scrollToPointer(e.clientY); e.preventDefault(); } });
+  function end() { dragging = false; rail.classList.remove('active'); }
+  rail.addEventListener('pointerup', end);
+  rail.addEventListener('pointercancel', end);
+  window.addEventListener('scroll', layout, { passive: true });
+  window.addEventListener('resize', layout);
+  window.addEventListener('load', layout);
+  if (window.ResizeObserver) new ResizeObserver(layout).observe(document.body);
+  layout();
+})();
+</script>
+</body>
+</html>

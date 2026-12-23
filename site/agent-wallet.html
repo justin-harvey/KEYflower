@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>KEYflower: Agent Wallet (Planned Module)</title>
-<meta name="description" content="You keep the wallet. Your agent gets a leash. Spend-limited AI agents backed by an ERC-4337 / ERC-7579 smart account, post-quantum KEYflower tunnels, and owner approvals for anything over the cap." />
-<!-- DRAFT: planned module on main (design only, nothing built yet). Not linked from the nav, kept out of search until shipped. -->
+<title>KEYflower Agent Wallet: let an AI agent spend within your limits (preview)</title>
+<meta name="description" content="You keep the wallet. Your agent gets a leash. Let an AI agent pay and move money from an account you own, only within limits the account enforces, with your approval for anything over them. Preview, test network only." />
+<!-- Preview module: kept out of search until it ships. Plain-language copy (W8); the technical page is wiki/agent-wallet.html. -->
 <meta name="robots" content="noindex" />
 <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 <link rel="stylesheet" href="brand.css" />
@@ -84,37 +84,35 @@
         <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
         <a href="https://www.npmjs.com/package/keyflower">npm</a>
       </div>
-      <span class="kf-stamp">preview · <b>testnet only</b></span>
+      <span class="kf-stamp">Preview · <b>test network only</b></span>
     </div>
   </nav>
 
-  <div class="preview-band">In progress, not released. Spend intents and the local spend policy (M1), the on-chain spend module (M2), the <code>kf wallet</code> desk with its post-quantum gated relayer (M3) and owner approvals signed with your post-quantum key over the tunnel (M4) are on main, tested end to end on a local chain; and the pilot (M5) ran end to end on the Avalanche Fuji testnet. M7 fuzz and invariant tests, a per-session gas cap and a threat model are done; a third-party audit is not (AGENT-WALLET-PLAN.md).</div>
+  <div class="preview-band">Preview: tested on a public test network, not audited, not for real money yet.</div>
 
   <main class="wrap">
-
     <header class="gw-hero">
-      <p class="kicker">Planned module · KEYflower Agent Wallet</p>
+      <p class="kicker">Preview · KEYflower Agent Wallet</p>
       <h1>You keep the wallet. <span class="bud">Your agent gets a leash.</span></h1>
-      <p class="lede">Let an AI agent you talk to over a KEYflower tunnel pay and transfer from an ERC-4337 / ERC-7579 smart account you own.
-        It can only spend within limits the account's session-key module enforces on-chain, never holds a key that can exceed them, and every request carries a
-        <span class="term" tabindex="0" data-tip="Still safe against a future large quantum computer, which would break today's RSA, ECC, and Diffie-Hellman signatures.">post-quantum</span>
-        signed reason.</p>
+      <p class="lede">Let an AI agent pay bills and move money from a crypto account you own, but only within limits the
+        account itself enforces. The agent never holds a key that can go past them, and every payment carries a signed reason
+        built to stay safe against future
+        <span class="term" tabindex="0" data-tip="Large quantum computers, once built, could break the signatures most accounts and websites use today. KEYflower's signatures are built to withstand them.">quantum computers</span>.</p>
       <div class="cta">
-        <a class="kf-btn primary" href="https://github.com/justin-harvey/KEYflower/blob/main/AGENT-WALLET-PLAN.md">Read the milestone plan &rarr;</a>
-        <a class="kf-btn" href="#how">How it works &rarr;</a>
+        <a class="kf-btn primary" href="wiki/agent-wallet.html">Learn how it works &rarr;</a>
+        <a class="kf-btn" href="setup/agent-wallet.html">Try it on a test network &rarr;</a>
         <a class="kf-btn" href="#isnt">What it is not &rarr;</a>
-        <a class="kf-btn" href="agent-gateway.html">ERC-3643 Gateway &rarr;</a>
+        <a class="kf-btn" href="agent-gateway.html">Agent Gateway &rarr;</a>
       </div>
     </header>
 
     <section id="problem">
       <p class="kicker">The problem</p>
       <h2>Handing an agent a private key gives it everything</h2>
-      <p>If you want an AI agent to pay for APIs, settle a vendor invoice, top up gas, or call an allowlisted contract, you usually face two bad choices:
-        drop a hot private key into its environment and hope a prompt injection never drains the account, or click approve on every tiny payment by hand.
-        KEYflower Agent Wallet keeps custody in an
-        <span class="term" tabindex="0" data-tip="ERC-4337 account abstraction paired with ERC-7579 modular smart accounts (such as Safe7579, Kernel, or Nexus): lets owners install portable validator and executor modules with scoped session-key rules.">ERC-4337 / ERC-7579</span>
-        smart account you own and gives each agent an on-chain spend policy it cannot bypass.</p>
+      <p>If you want an AI agent to pay for services, settle a vendor invoice or keep your own accounts topped up, you usually
+        face two bad choices: put a key that can spend everything where the agent runs and hope nobody ever tricks it into
+        draining the account, or click approve on every small payment by hand. Agent Wallet keeps the money in a smart account
+        you own and gives each agent spending rules it cannot get around.</p>
     </section>
 
     <section id="tiers">
@@ -123,74 +121,55 @@
       <div class="grid3">
         <div class="card plate">
           <div class="tier-tag leaf">Within limits · immediate</div>
-          <h3>Pay, transfer, allowlisted calls</h3>
-          <p>Native coin (<code>PAY</code>),
-            <span class="term" tabindex="0" data-tip="ERC-20: the standard interface for fungible tokens on Ethereum and EVM chains, including stablecoins like USDC.">ERC-20</span>
-            transfers (<code>TRANSFER</code>), and scoped contract calls (<code>CALL</code>) within the per-tx cap, rolling window budget, and payee allowlist execute in one step.</p>
+          <h3>Payments, transfers and approved actions</h3>
+          <p>Payments in the account's own coin or in stablecoins, and actions in apps you approved, go through in one step
+            while they stay under the per-payment cap, the rolling budget and your list of approved payees.</p>
         </div>
         <div class="card plate">
-          <div class="tier-tag gold">Over limit · owner approval</div>
+          <div class="tier-tag gold">Over limit · your approval</div>
           <h3>New payees and larger amounts</h3>
-          <p>Anything above a cap or to a recipient not on the allowlist becomes a proposal. It reaches you over your KEYflower tunnel and waits for your post-quantum signed approval.</p>
+          <p>Anything over a cap, or to someone not on your list, waits for you. The request reaches you privately, and nothing
+            moves until you sign yes with your own key.</p>
         </div>
         <div class="card plate">
           <div class="tier-tag bad">Kill switches · instant</div>
           <h3>Suspend, revoke, remove</h3>
-          <p>Only you, acting through your own smart account, can suspend an agent, revoke its post-quantum fingerprint permanently, pause the spend policy, or uninstall the module.</p>
+          <p>Only you, through your own account, can stop an agent at once, ban its key for good, pause all spending or remove
+            the feature.</p>
         </div>
       </div>
-      <p style="margin-top:16px">The worst a misbehaving or prompt-injected agent can do is spend up to its remaining rolling budget at payees you already approved, and you stay in full control of the smart account.</p>
+      <p style="margin-top:16px">The worst a misbehaving or tricked agent can do is spend what is left of its budget, at payees
+        you already approved. The account stays yours.</p>
     </section>
 
     <section id="how">
       <p class="kicker">How it works</p>
-      <h2>Agents send spend intents, never raw wallet keys</h2>
-      <p>A <b>spend intent</b> (<code>keyflower/agent-spend/v1</code>) names one asset, action, recipient or contract call, amount, deadline, and mandatory reason. It crosses four independent gates:</p>
-      <div class="flow plate">
-        <ol>
-          <li><div><b>Encrypted, policy-scoped channel</b><span>You and the agent talk over a KEYflower
-            <span class="term" tabindex="0" data-tip="Model Context Protocol: the JSON-RPC protocol AI hosts use to call tools.">MCP</span> tunnel
-            (<span class="term" tabindex="0" data-tip="NIST FIPS 203 post-quantum key encapsulation, used here inside a self-healing double ratchet.">ML-KEM-1024</span>, pinned identity).
-            A deny-by-default allowlist decides which tools (<code>wallet_pay</code>, <code>wallet_transfer</code>, <code>wallet_call</code>, <code>wallet_status</code>) the agent may call.</span></div></li>
-          <li><div><b>Desk preflight and post-quantum signature</b><span>The wallet desk (<code>kf wallet serve</code>) checks per-asset caps, rolling window spend, payee and selector allowlists, and a mandatory reason, then signs the intent with
-            <span class="term" tabindex="0" data-tip="NIST FIPS 204 post-quantum digital signature (Category 5).">ML-DSA-87</span>.</span></div></li>
-          <li><div><b>Verifying relayer</b><span>Before any blockchain key signs a transaction, the relayer verifies the post-quantum document against the pinned agent identity and local
-            <span class="term" tabindex="0" data-tip="Certificate Revocation List (revoked.json): a local fail-closed list of signed KEYflower revocation tombstones checked before trusting any peer.">CRL</span>,
-            then rebuilds the
-            <span class="term" tabindex="0" data-tip="EIP-712: Ethereum's standard for signing structured data, so wallets and contracts agree on exactly what was signed.">EIP-712</span>
-            spend struct directly from it.</span></div></li>
-          <li><div><b>On-chain ERC-7579 module (<code>KeyflowerSpendModule</code>)</b><span>Installed on your ERC-4337 / ERC-7579 smart account, the module enforces per-agent caps, rolling windows, allowlists, sequential nonces, expiry, write-once proposals, and revocation. Over-limit proposals wait for your ML-DSA-87 approval sent back over the KEYflower tunnel.</span></div></li>
-        </ol>
-      </div>
-      <p style="margin-top:16px">Every execution commits the hash of the post-quantum intent document on-chain inside the signed EIP-712 struct, so you can always match each transfer back to the exact agent request and reason.</p>
+      <h2>Independent checks, and any one can say no</h2>
+      <p>The agent never touches the account's keys. It sends a request: what to pay, to whom, how much, by when and why. That
+        request passes four checks run in different places: your private channel to the agent, your local spending rules, the
+        service that submits it, and the account itself. It has to pass all four, and every payment is tied back to the agent's
+        signed request and its reason.</p>
+      <p class="cta" style="margin-top:14px"><a class="kf-btn" href="wiki/agent-wallet.html#how-it-works-spend-intents-never-raw-wallet-keys">Learn how it works &rarr;</a><a class="kf-btn" href="setup/agent-wallet.html">Set it up &rarr;</a></p>
     </section>
 
     <section id="safety">
       <p class="kicker">Safety model</p>
       <h2>Your smart account stays yours</h2>
-      <table>
-        <thead><tr><th>Property</th><th>What it means</th></tr></thead>
-        <tbody>
-          <tr><td><b>Independent gates</b></td><td>The tunnel tool policy, desk preflight, verifying relayer, and on-chain <code>KeyflowerSpendModule</code> each enforce bounds independently.</td></tr>
-          <tr><td><b>Self-custody by design</b></td><td>Your smart account's own owner keeps full authority over the account. Installing, pausing, or uninstalling the module is always an owner action.</td></tr>
-          <tr><td><b>Fail closed</b></td><td>Suspending an agent, revoking its post-quantum fingerprint, or pausing the module blocks both new intents and pending proposals immediately.</td></tr>
-          <tr><td><b>No blind signing</b></td><td>The relayer refuses tampered bundles and rebuilds the EIP-712 struct from the verified post-quantum intent document.</td></tr>
-          <tr><td><b>No replay or overwrites</b></td><td>Chain id and module address are signed in, nonces are strictly sequential, deadlines are enforced, and proposals are write-once.</td></tr>
-          <tr><td><b>Reuses shipped primitives</b></td><td>Built directly on KEYflower's existing tunnels, deny-by-default MCP policy, ID1-ID5 identity and CRL, and the dual-signed intent and PQ approval pattern from the ERC-3643 gateway.</td></tr>
-        </tbody>
-      </table>
+      <div class="grid3">
+        <div class="card plate"><h3>Self-custody</h3><p>Your account's owner key keeps full control. Turning the feature on, pausing it or removing it is always your call.</p></div>
+        <div class="card plate"><h3>Instant kill switch</h3><p>Stopping an agent blocks its new requests and anything still waiting for you, at once.</p></div>
+      </div>
+      <p style="margin-top:14px"><a href="wiki/agent-wallet.html#safety-model-your-smart-account-stays-yours">The full safety model &rarr;</a></p>
     </section>
 
     <section id="uses">
       <p class="kicker">Where it fits</p>
-      <h2>Bounded autonomy for everyday on-chain spend</h2>
+      <h2>Bounded autonomy for everyday spending</h2>
       <div class="grid3">
-        <div class="card plate"><h3>Pay-per-call AI and compute</h3><p>Let an agent settle API, RPC, or inference invoices in stablecoins up to a daily allowance without human clicks.</p></div>
-        <div class="card plate"><h3>Recurring vendor payouts</h3><p>Allowlist known supplier addresses and monthly caps. Any new payee or over-budget invoice escalates to you over the tunnel.</p></div>
-        <div class="card plate"><h3>Gas and service refills</h3><p>Keep worker or relayer addresses funded automatically within tight per-transaction and per-hour limits.</p></div>
-        <div class="card plate"><h3>Scoped contract calls</h3><p>Allow specific target contracts and function selectors with a hashed calldata commitment so an agent can claim or rebalance without broad approval.</p></div>
-        <div class="card plate"><h3>Optional single-venue swaps</h3><p>Future opt-in adapter (M6) that decodes swap calldata on-chain to enforce token pair, max input, and minimum output, never relying on a selector allowlist alone.</p></div>
-        <div class="card plate"><h3>Signed spend receipts</h3><p>Every automatic payment and every over-limit owner approval leaves a post-quantum signed record tied to the on-chain transaction.</p></div>
+        <div class="card plate"><h3>Pay-per-use AI and computing</h3><p>Let an agent settle invoices for the services it uses, in stablecoins, up to a daily allowance, without anyone clicking approve.</p></div>
+        <div class="card plate"><h3>Recurring vendor payouts</h3><p>Approve known suppliers and monthly caps. Any new payee or over-budget invoice comes to you first.</p></div>
+        <div class="card plate"><h3>Top-ups for your own services</h3><p>Keep the accounts your own services run on funded automatically, within tight limits per payment and per hour.</p></div>
+        <div class="card plate"><h3>Signed spend receipts</h3><p>Every automatic payment and every approval you give leaves a signed record tied to the payment itself.</p></div>
       </div>
     </section>
 
@@ -199,10 +178,10 @@
       <h2>What it is not</h2>
       <div class="isnt plate">
         <ul>
-          <li><b>Not custody of anyone else's funds.</b> Targeted at owner-operated self-custody of your own smart account, not pooled customer deposits or third-party asset management.</li>
-          <li><b>Not the ERC-3643 Agent Gateway.</b> The <a href="agent-gateway.html">ERC-3643 Agent Gateway</a> lets agents perform issuer compliance and admin actions on someone else's regulated token. Agent Wallet lets an agent spend your own funds under your own rules.</li>
-          <li><b>Not a trading strategy or fiat payment rail.</b> The agent decides what to pay or buy; this module only bounds what it is allowed to spend. Fiat APIs are out of scope for v1.</li>
-          <li><b>Not on by default.</b> KEYflower core stays zero-dependency. The wallet remains an optional module with dev-only EVM tooling.</li>
+          <li><b>Not custody of anyone else's money.</b> It is built for you running your own account, not for holding customer deposits or managing other people's assets.</li>
+          <li><b>Not the Agent Gateway.</b> The <a href="agent-gateway.html">Agent Gateway</a> lets agents do compliance and admin work on someone else's regulated token. Agent Wallet lets an agent spend your own money under your own rules.</li>
+          <li><b>Not a trading strategy or a bank payment rail.</b> The agent decides what to pay for; this only limits what it may spend. Bank transfers are out of scope for now.</li>
+          <li><b>Not on by default.</b> KEYflower works without it. The wallet is an optional add-on.</li>
         </ul>
       </div>
     </section>
@@ -212,38 +191,18 @@
       <h2>Read this before you plan around it</h2>
       <div class="honest plate">
         <ul>
-          <li><b>M0 to M4 done, M5 pilot run; testnet only.</b> M0 decisions are locked (ERC-4337 / ERC-7579 session-key module, Avalanche Fuji testnet, native coin plus one testnet stablecoin, packaged under <code>agent/</code>, payments-only v1 with M6 swaps deferred). The spend module, the <code>kf wallet serve</code> desk and the post-quantum gated relayer are tested end to end on a local chain against a real EntryPoint v0.7 and an OpenZeppelin ERC-7579 account. Over-limit spends reach you over your own tunnel; you check that the agent really asked, approve or deny with your own post-quantum key, and the chain records which signed approval decided it. The post-quantum check on your approval happens at the desk and the relayer, not on-chain. The M5 pilot ran the in-limit spend and the over-limit owner approval on Avalanche Fuji; an independent run from the runbook and a public bundler trace are still open, and nothing is on mainnet or audited.</li>
-          <li><b>Third-party audit required before real funds.</b> M7 fuzz and invariant tests (budgets never exceeded, no execution after revoke, gas bounded per session) and the threat-model doc are done; an independent audit still gates any mainnet use.</li>
-          <li><b>Legal review for non-personal use.</b> Owner-operated self-custody of your own funds is the target. Spending other people's money, or trading on their behalf, can trigger money-transmission, custody, or investment-adviser rules.</li>
+          <li><b>Test network only.</b> It runs end to end on a public test network. It is not on a live network and not for real money.</li>
+          <li><b>Needs an independent audit first.</b> Our own attack and stress tests pass, but an outside security audit has to come before any real money.</li>
+          <li><b>Personal use.</b> Spending other people's money, or trading for them, can bring legal rules about holding and moving money.</li>
         </ul>
       </div>
+      <p style="margin-top:14px"><a href="wiki/agent-wallet-limits.html">Status and limits in full &rarr;</a> · <a href="wiki/agent-wallet-roadmap.html">The milestone plan &rarr;</a></p>
     </section>
-
-    <section id="roadmap">
-      <p class="kicker">Milestone plan</p>
-      <h2>From shared intent core to audited pilot</h2>
-      <p>Work is broken into eight small, independently tested milestones tracked in
-        <a href="https://github.com/justin-harvey/KEYflower/blob/main/AGENT-WALLET-PLAN.md">AGENT-WALLET-PLAN.md</a>:</p>
-      <table>
-        <thead><tr><th>Milestone</th><th>Deliverable</th></tr></thead>
-        <tbody>
-          <tr><td class="ms-id">M0</td><td><b>Decisions and shared intent core:</b> lock open design choices and extract generic EIP-712 + ML-DSA-87 intent helpers from <code>agent/erc3643.mjs</code> into <code>agent/intent-core.mjs</code> with zero behavior change.</td></tr>
-          <tr><td class="ms-id">M1</td><td><b>Spend intents and local policy:</b> zero-dep <code>keyflower/agent-spend/v1</code> (19th ML-DSA-87 domain) covering <code>PAY</code>, <code>TRANSFER</code>, and <code>CALL</code>, with pinned vectors and local policy preflight.</td></tr>
-          <tr><td class="ms-id">M2</td><td><b><code>KeyflowerSpendModule.sol</code>:</b> on-chain ERC-4337 / ERC-7579 validator and executor module enforcing caps, windows, allowlists, nonces, deadlines, write-once proposals, and revocation, tested against a real local EntryPoint and smart account.</td></tr>
-          <tr><td class="ms-id">M3</td><td><b>Wallet desk and MCP tools:</b> <code>kf wallet serve</code> exposing <code>wallet_pay</code>, <code>wallet_transfer</code>, <code>wallet_call</code>, and <code>wallet_status</code> behind a KEYflower MCP tunnel and PQ-gated relayer.</td></tr>
-          <tr><td class="ms-id">M4</td><td><b>PQ-signed owner approvals over tunnel:</b> over-limit proposals arrive as KEYflower messages and execute only after a pinned ML-DSA-87 owner approval.</td></tr>
-          <tr><td class="ms-id">M5</td><td><b>Testnet pilot and runbook:</b> reproducible deployment on Avalanche Fuji with an ERC-7579 smart account, EntryPoint v0.7, and a testnet stablecoin, covering in-limit and over-limit spends.</td></tr>
-          <tr><td class="ms-id">M6</td><td><b>Deferred trading adapter (post-v1):</b> single DEX venue with on-chain calldata decoding for token pair, max input, minimum output (slippage), and optional oracle sanity check.</td></tr>
-          <tr><td class="ms-id">M7</td><td><b>Hardening and pre-value gates:</b> fuzz and invariant suites, threat-model doc, independent third-party audit, and legal review before any real money.</td></tr>
-        </tbody>
-      </table>
-    </section>
-
   </main>
 
   <footer class="kf-foot">
     <div class="foot-inner">
-      <span>KEY<b style="color:var(--gold)">flower</b> · Agent Wallet planned module · MIT</span>
+      <span>KEY<b style="color:var(--gold)">flower</b> · Agent Wallet preview · Open source (MIT)</span>
       <span>·</span>
       <a href="index.html">Overview</a>
       <a href="agents.html">Agents</a>
@@ -254,9 +213,9 @@
       <a href="setup/garden.html">Garden view</a>
       <a href="setup/pair.html">Pair devices</a>
       <a href="wiki/index.html">Docs</a>
+      <a href="llms.txt">For AI agents</a>
       <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
     </div>
   </footer>
-
 </body>
 </html>

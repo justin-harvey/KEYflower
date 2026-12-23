@@ -300,6 +300,46 @@ try {
     }
   }
 
+  // --- 1e. plain language on the W8 pages (mechanics, Agent Wallet, Agent
+  // Gateway); their old technical copy on the wiki and portal pages ----------
+  console.log("\n1e. Plain language (W8 pages) and where their technical copy went");
+  {
+    const { plainCopyFindings, readerText, acronymsIn } = await import("../scripts/plain-copy.mjs");
+    for (const file of ["bouquet.html", "agent-wallet.html", "agent-gateway.html"]) {
+      const html = readFileSync(join(SITE, file), "utf8");
+      const found = plainCopyFindings(html, file);
+      check(`${file} copy is plain: no commands, flags, file names, file modes, module names or codes; acronyms on budget`, found.length === 0, found.join("; "));
+      check(`${file} has a plain <title> and meta description`, plainCopyFindings(`${html.match(/<title>[\s\S]*?<\/title>/)[0]}${html.match(/<meta name="description"[^>]*>/)[0]}`, file).length === 0);
+      const acr = acronymsIn(readerText(html));
+      check(`${file} uses 3 or fewer acronyms (${acr.join(", ")})`, acr.length <= 3);
+      check(`${file} keeps the shared footer link for AI agents`, html.includes('<a href="llms.txt">For AI agents</a>'));
+    }
+    for (const file of ["agent-wallet.html", "agent-gateway.html"]) {
+      const html = readFileSync(join(SITE, file), "utf8");
+      const limits = (html.split('id="honest"')[1] || "").split("</ul>")[0].match(/<li>/g) || [];
+      check(`${file} keeps exactly three honest limits and one preview line`, limits.length === 3 && (html.match(/class="preview-band"/g) || []).length === 1, `limits=${limits.length}`);
+    }
+    const oldW8 = readFileSync(join(HERE, "..", "wiki/archive/pre-w8/agent-wallet.html"), "utf8");
+    check("plain-language checker flags the pre-W8 wallet page (codes, file names, acronyms)", plainCopyFindings(oldW8, "agent-wallet.html").length >= 3);
+    for (const [owner, terms] of [
+      ["wiki/flower-mechanics.html", ["HKDF-SHA384", "Diffie-Hellman", "0600"]],
+      ["wiki/keys-and-files.html", ["PBKDF2-HMAC-SHA384", "AES-256-GCM"]],
+      ["wiki/key-roles.html", ["ML-DSA-87", "ML-KEM-1024", "kf storage rotate", "kf reseal"]],
+      ["wiki/key-health.html", ["kf view"]],
+      ["wiki/agent-wallet.html", ["KeyflowerSpendModule", "wallet_pay", "EIP-712", "ERC-7579"]],
+      ["wiki/agent-wallet-roadmap.html", ["M6"]],
+      ["wiki/agent-gateway.html", ["ERC-3643", "EIP-712", "kf erc3643"]],
+      ["wiki/agent-gateway-limits.html", ["IMlDsa87Verifier", "setOnChainPqPolicy"]],
+      ["setup/agent-gateway.html", ["kf erc3643"]],
+    ]) {
+      const { page, errors } = await openCleanPage(owner);
+      const text = await page.evaluate(() => document.body.innerText);
+      const missing = terms.filter((t) => !text.includes(t));
+      check(`${owner} carries the moved technical copy (${terms.join(", ")})`, errors.length === 0 && missing.length === 0, `missing=${missing.join(", ")} ${errors.join("; ")}`);
+      await page.close();
+    }
+  }
+
   // --- 1c. phone layout across every page ------------------------------------
   console.log("\n1c. Phone layout (390px): no sideways scroll, one-row masthead");
   {
@@ -466,14 +506,14 @@ try {
     await page.click("#pollinate");
     await page.waitForTimeout(200);
     const pollinatedPanel = await page.textContent("#panel");
-    check("bouquet.html Cross-pollinate creates commutative child", pollinatedPanel.includes("commutative pollination"));
+    check("bouquet.html Cross-pollinate gives the same result from either side", pollinatedPanel.includes("the same result from either side"));
 
     const bTips = await page.evaluate(() => ({
       hasEmDash: document.body.innerText.includes("\u2014") || [...document.querySelectorAll(".term[data-tip]")].some((el) => (el.getAttribute("data-tip") || "").includes("\u2014")),
       count: document.querySelectorAll(".term[data-tip]").length,
     }));
     check("bouquet.html has zero em dashes (body + tooltips)", !bTips.hasEmDash);
-    check("bouquet.html retains & expands glossary tooltips", bTips.count >= 18, `count=${bTips.count}`);
+    check("bouquet.html keeps tooltips to the plain survivors (W8: 1 to 3)", bTips.count >= 1 && bTips.count <= 3, `count=${bTips.count}`);
     check("bouquet.html had zero JS/console errors", errors.length === 0, errors.join("; "));
     await page.close();
   }
@@ -525,9 +565,11 @@ try {
       count: document.querySelectorAll(".term[data-tip]").length,
       noindex: document.querySelector('meta[name="robots"]')?.content === "noindex",
       sections: ["problem", "tiers", "how", "safety", "uses", "isnt", "honest", "try"].every((id) => document.getElementById(id)),
+      learn: [...document.querySelectorAll('a[href^="wiki/agent-gateway"]')].length >= 3 && !!document.querySelector('a[href="setup/agent-gateway.html"]'),
     }));
     check("agent-gateway.html has zero em dashes (body + tooltips)", !g.hasEmDash);
-    check("agent-gateway.html includes glossary tooltips", g.count >= 6, `count=${g.count}`);
+    check("agent-gateway.html keeps tooltips to the plain survivors (W8: 1 to 3)", g.count >= 1 && g.count <= 3, `count=${g.count}`);
+    check("agent-gateway.html links its wiki pages and the setup guide", g.learn);
     check("agent-gateway.html is noindex while the module is a preview", g.noindex);
     check("agent-gateway.html has all sections", g.sections);
     check("agent-gateway.html had zero JS/console errors", errors.length === 0, errors.join("; "));
@@ -541,10 +583,12 @@ try {
       hasEmDash: document.body.innerText.includes("—") || [...document.querySelectorAll(".term[data-tip]")].some((el) => (el.getAttribute("data-tip") || "").includes("—")),
       count: document.querySelectorAll(".term[data-tip]").length,
       noindex: document.querySelector('meta[name="robots"]')?.content === "noindex",
-      sections: ["problem", "tiers", "how", "safety", "uses", "isnt", "honest", "roadmap"].every((id) => document.getElementById(id)),
+      sections: ["problem", "tiers", "how", "safety", "uses", "isnt", "honest"].every((id) => document.getElementById(id)),
+      learn: [...document.querySelectorAll('a[href^="wiki/agent-wallet"]')].length >= 3 && !!document.querySelector('a[href="setup/agent-wallet.html"]'),
     }));
     check("agent-wallet.html has zero em dashes (body + tooltips)", !w.hasEmDash);
-    check("agent-wallet.html includes glossary tooltips", w.count >= 6, `count=${w.count}`);
+    check("agent-wallet.html keeps tooltips to the plain survivors (W8: 1 to 3)", w.count >= 1 && w.count <= 3, `count=${w.count}`);
+    check("agent-wallet.html links its wiki pages (how it works, limits, roadmap) and the setup guide", w.learn);
     check("agent-wallet.html is noindex while the module is planned", w.noindex);
     check("agent-wallet.html has all sections", w.sections);
     check("agent-wallet.html had zero JS/console errors", errors.length === 0, errors.join("; "));

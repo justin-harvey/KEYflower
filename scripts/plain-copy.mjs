@@ -15,9 +15,11 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 /** Acronyms a marketing page may use, each explained the first time. MIT is
- * the license name, and MCP belongs on the agents page only. */
-export const ACRONYM_BUDGET = ["AI", "QR", "MCP", "MIT"];
-export const ACRONYM_PAGES = { MCP: ["agents.html"] };
+ * the license name, MCP belongs on the agents page only, and ERC (named once,
+ * as "ERC-3643, the standard for regulated tokens", which its buyers search
+ * for) on the Agent Gateway page only. */
+export const ACRONYM_BUDGET = ["AI", "QR", "MCP", "MIT", "ERC"];
+export const ACRONYM_PAGES = { MCP: ["agents.html"], ERC: ["agent-gateway.html"] };
 /** Upper-case words that are not acronyms: the brand wordmark (KEY<span>flower</span>). */
 const NOT_ACRONYMS = new Set(["KEY"]);
 

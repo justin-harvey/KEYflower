@@ -674,8 +674,10 @@ console.log("\n10. W5: module pages (preview)");
   const corpus = norm(corpusRaw);
   // Renamed on purpose in the wiki (marketing text was inexact); fix the card in W7.
   const renamed = new Map([["three independent gates", "independent gates"]]);
+  // W8 rewrote both pages in plain language: check the copy they had before it
+  // (wiki/archive/pre-w8/), so the wiki must keep holding everything they said.
   for (const f of ["agent-wallet.html", "agent-gateway.html"]) {
-    const html = src(`site/${f}`);
+    const html = preRewritePage(ROOT, f);
     const body = html.slice(html.indexOf("<main") > 0 ? html.indexOf("<main") : html.indexOf("<body"), html.lastIndexOf("<footer") > 0 ? html.lastIndexOf("<footer") : undefined);
     const missing = [];
     let n = 0;

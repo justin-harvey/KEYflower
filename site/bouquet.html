@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>KEYflower: How the Mechanics Work</title>
-<meta name="description" content="A step-by-step explanation of KEYflower's post-quantum mechanics: deterministic genome vs. secret entropy taps, forward-only growth, stable storage keys, off-wire pollination, and self-healing ML-KEM-1024 ratchets." />
+<title>KEYflower Mechanics: how a flower becomes a key</title>
+<meta name="description" content="See how KEYflower works in six plain steps and a living picture: plant a key nobody can guess, grow it forward, pair two devices without sending a key, and heal after a leak." />
 <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 <link rel="stylesheet" href="brand.css" />
 <script src="tooltips.js" defer></script>
@@ -352,18 +352,18 @@
     </div>
   </nav>
 
-  <div class="mech-toolbar" role="region" aria-label="Visual model controls">
+  <div class="mech-toolbar" role="region" aria-label="Living picture controls">
     <div class="mech-toolbar-inner">
       <div class="seedbox">
-        <label for="seed">Seed / View Tag</label>
+        <label for="seed">Seed</label>
         <input id="seed" type="text" spellcheck="false" autocomplete="off"
-               placeholder="type a visual seed or paste a 32-hex kf view tag" />
+               placeholder="type any word to plant a flower" />
       </div>
       <div class="controls">
-        <button id="plant" class="primary" title="Step 1: plant a seed or load a public view tag">Plant</button>
-        <button id="grow" class="grow" title="Step 2: advance one generation forward (one-way)">Grow &rarr;</button>
-        <button id="pollinate" title="Step 3: cross two lineages in a fixed order, no Diffie-Hellman">Cross-pollinate</button>
-        <button id="liveTick" title="Toggle a visual living-flower tick timer (every 3.5 s)">Live ticks: off</button>
+        <button id="plant" class="primary" title="Step 1: plant a flower from any word">Plant</button>
+        <button id="grow" class="grow" title="Step 2: grow it one step forward (there is no way back)">Grow &rarr;</button>
+        <button id="pollinate" title="Step 3: cross two flowers so both sides end up with the same shared root">Cross-pollinate</button>
+        <button id="liveTick" title="Let the flower grow on its own every few seconds">Live ticks: off</button>
       </div>
     </div>
   </div>
@@ -373,278 +373,80 @@
       <p class="kicker">How KEYflower works</p>
       <h1>The hard part of encryption was never the lock. <span class="lead">It was
         agreeing on the key</span>, and keeping it moving after you do.</h1>
-      <p>Most encryption agrees on a key with a classical handshake
-        (<span class="term" tabindex="0" data-tip="A widely used public-key system. A quantum computer running Shor's algorithm breaks it.">RSA</span>,
-        <span class="term" tabindex="0" data-tip="Elliptic-curve cryptography: the public-key crypto used almost everywhere today. Quantum computers break it too.">ECC</span>,
-        <span class="term" tabindex="0" data-tip="The classic way two parties agree on a shared key over an open line. A quantum computer can break it.">Diffie-Hellman</span>).
-        KEYflower skips that handshake. Under the botanical metaphor, every flower
-        is a local-first keyfile built strictly on vetted
-        <span class="term" tabindex="0" data-tip="Commercial National Security Algorithm Suite 2.0: the NSA's required set of post-quantum algorithms. KEYflower's default suite uses only these.">CNSA 2.0</span>
-        primitives (<code>AES-256-GCM</code>, <code>HKDF-SHA384</code>,
-        <code>ML-KEM-1024</code>, <code>ML-DSA-87</code>, <code>PBKDF2-HMAC-SHA384</code>).
-        The six mechanics below are the whole system:</p>
+      <p>Most encryption agrees on a key with a handshake over the network, and a future
+        <span class="term" tabindex="0" data-tip="Large quantum computers, once built, could break the handshakes and signatures most of the internet uses today. KEYflower's building blocks are chosen to withstand them.">quantum computer</span>
+        could break the kind most of the world uses today. KEYflower skips that handshake. Every flower is a key file that
+        lives on your own device, and six steps are the whole system:</p>
       <ul class="steps">
-        <li><span class="verb">1. Plant</span><span>Separate the public <b>seed</b>
-          (how the genome grows, worth 0 bits of secrecy) from secret
-          <b><span class="term" tabindex="0" data-tip="True randomness an attacker can't guess or reproduce. This is the real secret.">entropy</span></b>
-          taps mixed with <code><span class="term" tabindex="0" data-tip="A standard key-derivation function, here on SHA-384. It turns raw secret bytes into clean, full-strength keys.">HKDF-SHA384</span></code>.</span></li>
-        <li><span class="verb">2. Grow &amp; tick</span><span>Push the root one way
-          with fresh randomness on <code>kf grow</code> or on a live memory timer
-          with <code>kf live</code> (<code>living.mjs</code>). Old roots can never
-          be recovered (<b><span class="term" tabindex="0" data-tip="Stealing today's key still can't unlock yesterday's messages.">forward secrecy</span></b>),
-          and a stolen live snapshot goes stale at the next tick.</span></li>
-        <li><span class="verb">3. Separate keys</span><span>Stored files live under
-          a dedicated <b>storage keyring</b> (<code>storage.mjs</code>) with a fresh
-          per-file <code>HKDF-SHA384</code> key, so growing never locks out your own
-          files. Use <code>--epoch</code> when you want disposable files bound to the
-          ratcheting root instead.</span></li>
-        <li><span class="verb">4. Pollinate</span><span>Trade
-          <b><span class="term" tabindex="0" data-tip="Signed with ML-DSA-87, a post-quantum signature standard from NIST (FIPS 204), so you can tell it was not altered and pin who it came from.">ML-DSA-87 signed</span></b>
-          pollen off the wire so two peers derive the same shared root and shared
-          storage key with <b>no Diffie-Hellman</b> transcript to harvest.</span></li>
-        <li><span class="verb">5. Heal &amp; migrate</span><span>In two-way chat,
-          air-gapped agent/MCP tunnels, or timed <code>kf live</code> file-drop
-          migration (<code>migration.mjs</code>), each turn runs an
-          <code><span class="term" tabindex="0" data-tip="A post-quantum key-exchange standard from NIST (FIPS 203, also called Kyber), Category 5, used to re-key the chat.">ML-KEM-1024</span></code>
-          step so a full session theft heals after one round (unaudited implementation).</span></li>
-        <li><span class="verb">6. Seal &amp; bind</span><span>Press the flower to disk
-          mode <code>0600</code> under <code><span class="term" tabindex="0" data-tip="A password-based key function (NIST SP 800-132) built to be slow, so guessing your passphrase is expensive.">PBKDF2-HMAC-SHA384</span></code>
-          + <code><span class="term" tabindex="0" data-tip="The standard symmetric cipher that actually scrambles your data, with built-in tamper detection.">AES-256-GCM</span></code>,
-          and optionally bind it to local Linux <span class="term" tabindex="0" data-tip="Trusted Platform Module 2.0: a security chip on modern motherboards that seals your keyfile to one physical machine.">TPM 2.0</span> hardware with
-          <code>kf bind</code>. A living flower's ticking root stays in RAM and is
-          never serialized.</span></li>
+        <li><span class="verb">1. Plant</span><span>Start a key nobody can guess. The flower's pattern is public; the
+          randomness mixed into it is the secret.</span></li>
+        <li><span class="verb">2. Grow</span><span>Move the key forward. Old keys can't be brought back, so stealing
+          today's key doesn't unlock yesterday's messages.</span></li>
+        <li><span class="verb">3. Separate</span><span>Your files stay readable. They are locked with a key of their own,
+          so moving the main key forward never locks you out.</span></li>
+        <li><span class="verb">4. Pollinate</span><span>Pair two devices without ever sending a key over the
+          network.</span></li>
+        <li><span class="verb">5. Heal</span><span>A leak fixes itself. If someone copies a live conversation's keys, they
+          are locked out again after one round of messages.</span></li>
+        <li><span class="verb">6. Seal</span><span>The flower is locked on disk with your password, or tied to your
+          computer's own security chip.</span></li>
       </ul>
+      <p>Two lessons hold it together. <b>The pattern is public; the randomness is the secret.</b> And <b>we never use the
+        flower itself as the key.</b></p>
+      <p class="cta" style="margin-top:14px"><a class="kf-btn primary" href="wiki/flower-mechanics.html">Learn how it works &rarr;</a><a class="kf-btn" href="wiki/key-roles.html">The four keys inside a flower &rarr;</a></p>
     </section>
 
     <div class="demo-banner">
-      <span><b>Looking for the live interactive demo?</b> This page explains the
-        mechanics step by step. Inspect a full multi-flower topology in the
-        <a href="setup/garden.html">multi-flower garden view</a>, or exchange real
-        signed pollen grains between devices over Animated QR, serverless
-        WebRTC, or acoustic sound in the pollination demo.</span>
-      <a class="cta-link" href="setup/pair.html">Open pollination demo &rarr;</a>
-    </div>
-
-    <div class="arch-grid" aria-label="Four key roles inside a KEYflower">
-      <div class="arch-card">
-        <p class="tag">Role 01 · Who you are (ID1-ID5)</p>
-        <h3>Identity <span class="role">(ML-DSA-87)</span></h3>
-        <p>Exports zero-secret public <code>*.id.json</code> cards, pins scoped
-          <code>@alias</code> peers in <code>trusted.json</code>, signs detached
-          <code>*.kfsig</code> artifacts, proves liveness, rotates keys, and
-          enforces fail-closed local <span class="term" tabindex="0" data-tip="Certificate Revocation Lists: local signed lists of cancelled or compromised identities checked automatically before trusting a peer.">CRLs</span> (<code>revoked.json</code>) across 14
-          disjoint signing domains.</p>
-      </div>
-      <div class="arch-card">
-        <p class="tag">Role 02 · Forward-only epoch</p>
-        <h3>Ratcheting root <span class="role">(HKDF-SHA384)</span></h3>
-        <p>Advances on <code>kf grow</code> and every tick of a
-          <code>LivingFlower</code>. Drives epoch keys, initial pollination
-          agreement, and optional <code>--epoch</code> files.</p>
-      </div>
-      <div class="arch-card">
-        <p class="tag">Role 03 · Durable files</p>
-        <h3>Storage keyring <span class="role">(AES-256-GCM)</span></h3>
-        <p>Stable 256-bit key per keyring slot with a random 32-byte per-file
-          salt and 365-day <span class="term" tabindex="0" data-tip="The planned lifetime of a key before you rotate to a fresh one and re-seal stored files.">cryptoperiod</span>. Survives growth; rotates via
-          <code>kf storage rotate</code> + <code>kf reseal</code>.</p>
-      </div>
-      <div class="arch-card">
-        <p class="tag">Role 04 · Self-healing wire</p>
-        <h3>Session ratchet <span class="role">(ML-KEM-1024)</span></h3>
-        <p>Bootstraps via air-gapped pollination or online <code>kf pair</code>
-          over a blind WS relay. Per-message symmetric chain plus ML-KEM-1024
-          (and optional <code>--hybrid</code> <span class="term" tabindex="0" data-tip="A classical elliptic-curve key exchange added only as an opt-in extra layer alongside ML-KEM-1024 so sessions survive a break of either one.">X25519</span>) on every turn for
-          <code>kf chat</code>, <code>kf mcp</code>, and L3 migration.</p>
-      </div>
+      <span><b>Want to try it for real?</b> Pair two devices by QR code, local network or sound in the
+        <a href="setup/pair.html">pairing tool</a>, or see many flowers on one map in the
+        <a href="setup/garden.html">garden view</a>.</span>
+      <a class="cta-link" href="setup/index.html">Set it up &rarr;</a>
     </div>
 
     <div class="intro">
-      <p class="kicker">Visual model (L5)</p>
-      <h2>Watch the one-way lineage and <span class="lead">cryptoperiod wilting</span></h2>
-      <p>Use the top bar (<em>Plant</em>, <em>Grow</em>, <em>Cross-pollinate</em>,
-        or <em>Live ticks</em>) to step the deterministic visual model, or paste a
-        real 32-hex <code>LivingFlower.view()</code> tag from <code>kf view</code>
-        or <code>kf live</code>. Drag the storage-key age slider below to watch the
-        bouquet wilt as a key nears its 365-day cryptoperiod, then rotate the
-        storage key to revive it without touching the living epoch.</p>
-      <p class="lead-note">Note: this browser visual runs a lightweight WebCrypto
-        SHA-256 + HKDF sketch with no hidden entropy taps so you can verify
-        determinism and one-way steps directly in the page. The real Node 24+
-        keystore uses CNSA 2.0 (SHA-384, ML-KEM-1024, ML-DSA-87) and fresh CSPRNG
-        taps on every step. A pasted 32-hex <code>view</code> tag is a public
-        domain-separated HKDF output and reveals zero bits of any key.</p>
+      <p class="kicker">The living picture</p>
+      <h2>Watch a key grow, <span class="lead">and wilt as it ages</span></h2>
+      <p>Use the buttons at the top to plant a flower, grow it forward, cross two flowers, or let it grow on its own. Drag the
+        slider to age the file key: the bouquet wilts as the key nears the end of its year, and a fresh key revives it.
+        Keys age like flowers: rotate before they wilt.</p>
+      <p class="lead-note">This page is a picture of the idea, not the real encryption.
+        <a href="wiki/flower-mechanics.html#about-the-browser-demo">What the picture does and doesn't show &rarr;</a></p>
     </div>
 
     <div class="genome" id="panel" aria-live="polite"></div>
 
-    <div class="health-bar" aria-label="Storage key cryptoperiod wilting control">
+    <div class="health-bar" aria-label="File key age control">
       <div class="health-top">
-        <span class="title">L5 cryptoperiod health (storage key age)</span>
+        <span class="title">File key age</span>
         <span id="healthReadout"><span class="health-badge fresh">100% fresh</span> · day 0 of 365</span>
       </div>
       <div class="health-slider-row">
-        <input id="ageSlider" type="range" min="0" max="365" step="1" value="0" aria-label="Storage key age in days" />
+        <input id="ageSlider" type="range" min="0" max="365" step="1" value="0" aria-label="File key age in days" />
         <div class="health-presets">
-          <button type="button" data-days="0">Fresh (d0)</button>
-          <button type="button" data-days="200">Aging (d200)</button>
-          <button type="button" data-days="320">Wilting (d320)</button>
-          <button type="button" data-days="365">Expired (d365)</button>
-          <button type="button" id="rotateStorage" class="grow" title="Simulate kf storage rotate: reset storage health to 100% without changing the living epoch">Rotate storage key</button>
+          <button type="button" data-days="0">Fresh (day 0)</button>
+          <button type="button" data-days="200">Aging (day 200)</button>
+          <button type="button" data-days="320">Wilting (day 320)</button>
+          <button type="button" data-days="365">Expired (day 365)</button>
+          <button type="button" id="rotateStorage" class="grow" title="Start a fresh file key: the bouquet revives and the main key is unchanged">Rotate file key</button>
         </div>
       </div>
-      <p class="health-note">Drives <code>cryptoperiodStatus().health</code> in <code>storage.mjs</code>: as a storage key ages toward 365 days, stems droop, petals tighten, and colors fade as a visual cue to run <code>kf storage rotate</code> + <code>kf reseal</code>.</p>
+      <p class="health-note">As a file key ages toward a year, stems droop, petals close and colors fade: a reminder to switch
+        to a fresh one. <a href="wiki/key-health.html">How key health works &rarr;</a></p>
     </div>
 
     <div class="lineage" id="lineage"></div>
 
     <main id="bouquet" class="bouquet feature" aria-live="polite"></main>
-
-    <div class="learn">
-      <section>
-        <p class="kicker">Mechanic 01 · Genome vs. secret</p>
-        <h2>The genome is a deterministic mixer. <span class="lead">Entropy taps are the secret.</span></h2>
-        <p>A KEYflower genome comes from an artificial-life field simulation: a
-          small recurrent neural controller plus a few chemistry parameters that
-          evolve across generations. The flowers above are its visual phenotype,
-          so when the genome mutates, the bunch changes with it.</p>
-        <p>Planting a seed runs a deterministic sequence, so the same seed always
-          grows the same generation-0 ancestor and the same bouquet. That is
-          lesson one in plain sight: <em>the genome and its chaotic dynamics are
-          worth zero bits of secrecy</em>. Anyone who learns your seed can regrow
-          the exact same genome byte for byte and still cannot derive a single key.</p>
-        <p class="muted">Where does the real secret come from? In the Node library,
-          every plant, grow, living tick, and pollination folds in fresh
-          <code><span class="term" tabindex="0" data-tip="Cryptographically secure random number generator: the OS source of unguessable randomness.">CSPRNG</span></code> entropy taps via <code>HKDF-SHA384</code>. Those
-          secret taps never appear in the seed and are not shown in this visual
-          sketch.</p>
-      </section>
-
-      <section>
-        <p class="kicker">Mechanic 02 · Forward-only growth &amp; living ticks</p>
-        <h2>Forward only. <span class="lead">Never back up the tree.</span></h2>
-        <p>Each <code>Grow</code> advances the root one generation forward through
-          a one-way derivation combining the previous root, the mutated genome,
-          the generation counter, and fresh CSPRNG entropy:</p>
-        <ul>
-          <li>Visual sketch: <code>child&#8345;&#8330;&#8321; = SHA-256(parent&#8345; &#8214; n+1)</code></li>
-          <li>Real suite v2: <code>root&#8345;&#8330;&#8321; = HKDF-SHA384(root&#8345; &#8214; tap, genome, "keyflower/v2/ratchet/n+1")</code></li>
-        </ul>
-        <p>Because HKDF is one-way, you can step forward forever and never rewind
-          to an earlier root. That gives <b>forward secrecy</b> for epoch keys.
-          In <code>living.mjs</code>, a <b>LivingFlower</b> keeps ticking on a
-          timer in memory without ever serializing its root to disk: a stolen RAM
-          snapshot holds the current epoch key at the moment of theft, then goes
-          permanently stale on the very next tick because the thief never sees the
-          new CSPRNG tap.</p>
-      </section>
-
-      <section>
-        <p class="kicker">Mechanic 03 · Key separation</p>
-        <h2>Never slice raw weights, <span class="lead">and keep files off the ratcheting root.</span></h2>
-        <p>Two design rules govern how keys leave a flower:</p>
-        <ul>
-          <li><b>Never use raw genome bytes as key material.</b> Controller weights
-            are structured and leak statistical patterns across slices. Every usable
-            key comes from an <code>HKDF-SHA384</code> expansion with a distinct
-            domain-separated <code>info</code> label:
-            <code>key&#8345; = HKDF(root&#8345;, salt, "keyflower/v2/msgkey")</code>.</li>
-          <li><b>Separate stored files from the ratcheting root.</b> If a root
-            keeps advancing on <code>kf grow</code> or living ticks, sealing
-            long-lived files directly under that root would lock you out of your
-            own data. Suite v2 stores a dedicated 256-bit <b>storage keyring</b>
-            (<code>storage.mjs</code>) inside the passphrase-wrapped flower. Each
-            <code>.kf</code> file gets its own one-time AES-256-GCM key derived
-            from the storage key plus a random 32-byte <code>fileSalt</code>, with
-            the header (including <code>keyId</code>) authenticated as <span class="term" tabindex="0" data-tip="Additional Authenticated Data: plaintext header metadata cryptographically bound to the AES-GCM tag so tampering breaks decryption.">GCM AAD</span>.
-            Files survive growth; you rotate keys on a 365-day schedule with
-            <code>kf storage rotate</code>, <code>kf reseal</code>, and
-            <code>kf storage prune --force</code>.</li>
-        </ul>
-        <p class="muted">Honest trade-off: the storage keyring lives inside the
-          passphrase-wrapped flower file, so anyone who steals both file and
-          passphrase can open stored files unless you bind the flower to device
-          hardware with <code>kf bind</code> (L4 Linux TPM 2.0). If you
-          specifically want a disposable file that <code>kf grow</code>
-          permanently destroys, pass <code>kf encrypt --epoch</code> to seal
-          under the ratcheting root.</p>
-      </section>
-
-      <section>
-        <p class="kicker">Mechanic 04 · Off-wire pollination</p>
-        <h2>Two lineages, <span class="lead">one shared root, no Diffie-Hellman on the wire.</span></h2>
-        <p>Two flowers agree on a shared secret by exchanging signed <b>pollen</b>
-          grains out of band. Each side verifies the peer's <code>ML-DSA-87</code>
-          signature against a pinned SHA-384 fingerprint (<code>--expect</code>),
-          then mixes both grains in a fixed sorted order:</p>
-        <ul>
-          <li><code>shared = HKDF-SHA384( sort(pollen_A, pollen_B), info )</code></li>
-        </ul>
-        <p>Sorting makes the derivation commutative: A then B and B then A land on
-          the exact same shared root and the exact same shared storage key, so
-          files either side seals open on both even after either flower grows.
-          Because no classical Diffie-Hellman transcript ever crosses a public
-          network, there is nothing for a
-          <span class="term" tabindex="0" data-tip="Attackers record your encrypted traffic today and wait to crack it once quantum computers arrive.">harvest-now, decrypt-later</span>
-          adversary to record and break later. Try the real cross-device exchange
-          (Animated QR, serverless WebRTC LAN, or GGwave acoustic) on the
-          <a href="setup/pair.html">interactive pollination demo</a>.</p>
-      </section>
-
-      <section>
-        <p class="kicker">Mechanic 05 · Self-healing sessions &amp; timed migration</p>
-        <h2>Recover automatically <span class="lead">even after a full session leak.</span></h2>
-        <p>Once two flowers share a root, live two-way communication runs a
-          post-quantum double ratchet (<code>ratchet.mjs</code>): every message
-          advances a symmetric <code>HKDF-SHA384</code> chain key (forward
-          secrecy), and every change of direction encapsulates a fresh
-          <code>ML-KEM-1024</code> shared secret (plus optional
-          <code>--hybrid</code> X25519) into the root key.</p>
-        <ul>
-          <li><b>Interactive chat &amp; agent/MCP tunnels:</b> <code>kf chat live</code>,
-            <code>kf tunnel</code>, and <code>kf mcp</code> wrap stdin/stdout, Unix
-            sockets, or TCP streams with fast <code>kf2ckpt:</code> AEAD checkpoints,
-            reconnect ciphertext replay, deny-by-default MCP authorization keyed off
-            verified peer fingerprints, and optional fixed-bucket padding.</li>
-          <li><b>Automatic background migration (<code>migration.mjs</code>):</b>
-            <span class="term" tabindex="0" data-tip="Even if an attacker steals your full live session state today, the next clean ML-KEM-1024 round trip locks them back out.">Post-compromise healing</span> only happens when fresh KEM steps actually run.
-            Paired flowers can exchange <code>ML-DSA-87</code>-signed migrants on a
-            timer (even when idle), taking strict turns over a shared folder or
-            channel and feeding a domain-separated export key back into both living
-            flowers. A thief holding a full stolen session is locked out after one
-            round.</li>
-        </ul>
-      </section>
-
-      <section>
-        <p class="kicker">Mechanic 06 · Genome-driven rendering &amp; wilting (L5)</p>
-        <h2>A multicellular body <span class="lead">that visibly ages with its storage key.</span></h2>
-        <p>In the artificial-life simulation these genomes come from, cells had to
-          earn teamwork: adhering to offspring into one body, sharing energy across
-          bonds, signaling neighbors, and budding only once the body had enough
-          reserve. The bouquet renderer mirrors that lineage by drawing every
-          species the genome expresses together in one tied ASCII frame instead of
-          unrelated tiles.</p>
-        <p>In milestone L5, rendering is fully deterministic from a flower's public
-          <code>view</code> tag (<code>HKDF-SHA384</code> under the dedicated
-          <code>"living/epoch/view"</code> label, never a slice of any key): both
-          species selection and every stem's layout and color sequence follow that
-          public tag. Separately, <code>cryptoperiodStatus().health</code> from
-          <code>storage.mjs</code> drives continuous wilting (droop, muted tones,
-          tighter petals) so a stale storage key is obvious at a glance. Run
-          <code>kf view</code> to print the public visual descriptor and viewer
-          link for any v2 flower. All cryptoperiod bars, lineage metrics, and
-          controls run 100% offline; decorative ASCII flower animations load
-          PixiJS when online and degrade cleanly offline.</p>
-      </section>
-    </div>
   </div>
 
   <footer class="kf-foot">
     <div class="foot-inner">
-      <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · install via <code>npm i -g keyflower</code></span>
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · Open source (MIT) · private files, identity and AI agents</span>
       <span>·</span>
-      <a href="index.html">Overview</a>
+      <a href="agents.html">Agents</a>
+      <a href="identity.html">Identity</a>
+      <a href="files.html">Files</a>
+      <a href="bouquet.html">Mechanics</a>
       <a href="setup/index.html">Set up</a>
       <a href="setup/garden.html">Garden view</a>
       <a href="setup/pair.html">Pair devices</a>
@@ -714,7 +516,7 @@ import { phenotypeFromTag, clampHealth, wiltingMetrics } from "./flowers/lib/phe
     els.ageSlider.value = String(Math.round(storageAgeDays));
     els.healthReadout.innerHTML =
       `<span class="health-badge ${m.state}">${pct}% ${m.state}</span> · day ${Math.round(storageAgeDays)} of ${CRYPTOPERIOD_DAYS}` +
-      (m.state === "expired" ? " (rotate storage key)" : "");
+      (m.state === "expired" ? " (rotate the file key)" : "");
     if (syncIframe && bouquetFrame && bouquetFrame.contentWindow) {
       bouquetFrame.contentWindow.postMessage({ type: "kf:health", health: h }, "*");
     }
@@ -764,19 +566,19 @@ import { phenotypeFromTag, clampHealth, wiltingMetrics } from "./flowers/lib/phe
   function renderPanel(noteHtml, keyHex) {
     if (state.mode === "view") {
       els.panel.innerHTML = `
-        <div class="row"><span class="k">Mode</span><span class="v"><span class="gen-badge">public view tag (L5)</span> · epoch ${state.gen}</span></div>
+        <div class="row"><span class="k">Mode</span><span class="v"><span class="gen-badge">public view</span> · epoch ${state.gen}</span></div>
         <div class="row"><span class="k">Public view</span><span class="v hex">${escapeHtml(state.viewTag)}</span></div>
         <div class="row"><span class="k">Species</span><span class="v">${escapeHtml(phenotypeFromTag(state.viewTag).labels.join(" · "))}</span></div>
-        <div class="row"><span class="k">Mechanic</span><span class="note">${noteHtml}</span></div>`;
+        <div class="row"><span class="k">What happened</span><span class="note">${noteHtml}</span></div>`;
       return;
     }
     els.panel.innerHTML = `
-      <div class="row"><span class="k">Visual seed</span><span class="v">${escapeHtml(state.label)}</span></div>
+      <div class="row"><span class="k">Seed</span><span class="v">${escapeHtml(state.label)}</span></div>
       <div class="row"><span class="k">Generation</span><span class="v"><span class="gen-badge">gen ${state.gen}</span></span></div>
-      <div class="row"><span class="k">Genome hash</span><span class="v hex">${hex(state.genome)}</span></div>
+      <div class="row"><span class="k">Pattern</span><span class="v hex">${hex(state.genome)}</span></div>
       <div class="row"><span class="k">Public view</span><span class="v hex">${escapeHtml(state.viewTag)}</span></div>
-      <div class="row"><span class="k">HKDF msg key</span><span class="v key">${keyHex}</span></div>
-      <div class="row"><span class="k">Mechanic</span><span class="note">${noteHtml}</span></div>`;
+      <div class="row"><span class="k">Message key</span><span class="v key">${keyHex}</span></div>
+      <div class="row"><span class="k">What happened</span><span class="note">${noteHtml}</span></div>`;
   }
 
   function renderLineage() {
@@ -816,8 +618,8 @@ import { phenotypeFromTag, clampHealth, wiltingMetrics } from "./flowers/lib/phe
     state = { mode: "view", label: clean, gen: Number.isFinite(Number(epoch)) ? Number(epoch) : 0, genome: null, viewTag: clean, lineage: [] };
     renderBouquet(clean, state.gen);
     renderPanel(
-      `<b>Milestone L5 (public view tag):</b> rendered directly from a 16-byte <code>LivingFlower.view()</code> / <code>viewTag()</code> output. ` +
-      `Both the species mix and every stem's layout and colour follow this tag deterministically, while revealing zero bits of the root or storage key.`,
+      `<b>A public view of a real flower:</b> drawn from the public view tag a real flower shares. ` +
+      `The species and every stem's layout and colour follow the tag exactly, and the tag reveals nothing about the flower's keys.`,
       null
     );
     renderLineage();
@@ -833,8 +635,8 @@ import { phenotypeFromTag, clampHealth, wiltingMetrics } from "./flowers/lib/phe
     }
     const root = await sha256(enc.encode(trimmed));
     state = { mode: "sketch", label: trimmed, gen: 0, genome: root, viewTag: "", lineage: [] };
-    await commit(`<b>Mechanic 01 (deterministic plant):</b> planted <b>${escapeHtml(trimmed)}</b> at generation 0. ` +
-      `Anyone with this seed gets the same starting genome and bouquet (0 bits of secrecy); in the real CLI, fresh CSPRNG entropy is mixed in via HKDF-SHA384.`);
+    await commit(`<b>Step 1, plant:</b> planted <b>${escapeHtml(trimmed)}</b> at generation 0. ` +
+      `Anyone with this seed gets the same pattern and bouquet, so the pattern is no secret; a real flower mixes in fresh randomness nobody can guess.`);
   }
 
   async function grow(fromTimer = false) {
@@ -846,9 +648,9 @@ import { phenotypeFromTag, clampHealth, wiltingMetrics } from "./flowers/lib/phe
     }
     state.gen += 1;
     state.genome = await sha256(concat(state.genome, u32(state.gen)));
-    const verb = fromTimer ? "Living tick (visual model)" : "Mechanic 02 (one-way growth)";
+    const verb = fromTimer ? "Living tick" : "Step 2, grow";
     await commit(`<b>${verb}:</b> stepped to <b>gen ${state.gen}</b>. ` +
-      `The new root, public view tag, and HKDF message key cannot be rewound to <b>gen ${state.gen - 1}</b> (forward secrecy), while stored files stay safe under the separate storage key.`);
+      `The new key can't be wound back to <b>gen ${state.gen - 1}</b>, so an old key stays gone, while your files stay readable under their own key.`);
   }
 
   function randomSeed() {
@@ -872,8 +674,8 @@ import { phenotypeFromTag, clampHealth, wiltingMetrics } from "./flowers/lib/phe
     const shared = await sha256(concat(x, y));
     const selfFp = hex(selfRoot).slice(0, 12), peerFp = hex(peerRoot).slice(0, 12);
     state = { mode: "sketch", label: `${state.label} ⧛ ${peerSeed}`, gen: 0, genome: shared, viewTag: "", lineage: [] };
-    await commit(`<b>Mechanic 04 (commutative pollination):</b> crossed self&nbsp;${selfFp}&hellip; with peer <b>${escapeHtml(peerSeed)}</b> (${peerFp}&hellip;) in sorted order. ` +
-      `Both sides derive the same shared root and shared storage key off the wire with no Diffie-Hellman.`);
+    await commit(`<b>Step 4, pollinate (the same result from either side):</b> crossed this flower (${selfFp}&hellip;) with <b>${escapeHtml(peerSeed)}</b> (${peerFp}&hellip;). ` +
+      `Both sides end up with the same shared root and file key, and no key ever crossed the network.`);
   }
 
   function stopLiveTicks() {
