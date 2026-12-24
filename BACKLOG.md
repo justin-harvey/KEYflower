@@ -1,10 +1,17 @@
 # 🌼 KEYflower — Backlog & Handoff
 
-_Last updated: 2026-12-23 (Hidden bouquets S0 + S1 + S2 done on local `main`; DEPLOY HOLD until stego is complete, per Justin; F5 decided as D13; next = stego S3 renderer)_
+_Last updated: 2026-12-23 (Hidden bouquets S0 to S3 done on local `main`; DEPLOY HOLD until stego is complete, per Justin; next = stego S4 exact reader)_
 
 ## ▶ NEXT SESSION PICKUP
 
-- **▶ START HERE NEXT SESSION (2026-12-23, later): Hidden bouquets S3 = the renderer.** S2 (the envelope) is DONE on branch `stego/s2` (local `main` fast-forwarded to it; nothing pushed, the deploy hold below still stands). Full write-up: STEGO-PLAN "S2 progress and findings".
+- **▶ START HERE NEXT SESSION (2026-12-23, end): Hidden bouquets S4 = the exact reader.** S3 is DONE on branch `stego/s3` (`f5cdc20` D13 + composition mode + still renderer, `03564a2` stalls + flower market + PNG + D1 switch, then docs; local `main` fast-forwarded; nothing pushed, the deploy hold below still stands). Full write-up: STEGO-PLAN "S3 progress and findings".
+  - **Built:** `drawStallShape` / `STALL_RULE` (D13) in the pack; `sampleOrdinary` in the core; `hide()` in the envelope (draws the shape blind, refuses with `STEGO_TOO_LONG`; `seal()` still takes an explicit shape); `site/flowers/lib/composition.mjs` (values to engine defs, scene seed, stall grid, `drawnMismatches`); engine `createScene` shared by live + `createStillRenderer`; `stall.mjs` + `site/flowers/stall.html` (flower market view, `#view=` / `#c=` / fresh, Download PNG); `site/lib/stego/ordinary.mjs` (view-tag stalls via HKDF `stall/v1/view`, Node `ordinaryStall` == browser); `species-list.mjs`, `registry.mjs`; spray species read `api.blossoms`.
+  - **D1 DONE (visible change, call out in release notes):** `phenotypeFromTag` = one grammar bouquet (3, 5 or 7 stems, was 3 to 5 free species) + its composition string; `bundle.html` lays out with `bouquetDefs`, so `kf view`, the bouquet page and both garden views all changed. `?mix=` keeps the old layout.
+  - **Gates:** root 207, CNSA-only 197, `test:stego` 87, NEW `npm run test:stego-browser` 16 (headless Chromium + real PixiJS from the CDN; skips cleanly offline; NOT in CI, which has no browser), `test:l5` 83 (README synced), site 195, setup 41, wiki 202.
+  - **Findings for Justin:** F8 heads overlap by about half, so the S4 reader must handle occlusion (a wider layout = new pack version); F9 a 9-bouquet stall is 2532 x 4092 px / ~2.4 MB, so S5 should treat a 50% downscale as normal in `social` mode; F10 wilting pushed edge heads out of the frame (old layout too, up to 28 px), now capped in the engine.
+  - **S4 to build:** read an untouched stall PNG back to its composition: grid finder from `stallGrid` (the margin and gaps are fixed), then per bouquet analysis by synthesis (render candidate compositions with `createStillRenderer` and compare characters + colours cell by cell; template and species first, then per-stem features, matching the walk's levels), then `open`. Done when 10^3 random compositions (all sizes, both modes) read back exactly from untouched PNGs and hide then reveal works end to end in the browser. Keep `drawnMismatches` as the oracle. Tidy-up: dedupe the PIXI shim in `test/l5-render.mjs` onto `test/fixtures/pixi-mock.mjs`.
+
+- **▶ (earlier 2026-12-23, later) START HERE: Hidden bouquets S3 = the renderer (DONE, see above).** S2 (the envelope) is DONE on branch `stego/s2` (local `main` fast-forwarded to it; nothing pushed, the deploy hold below still stands). Full write-up: STEGO-PLAN "S2 progress and findings".
   - **Built:** `site/lib/stego/envelope.mjs` (generic over pack + crypto provider), `stego.mjs` (Node, via `src/suite.mjs`, which gains `hmac`), `site/lib/stego/webcrypto.mjs` (browser twin), unit helpers + `minCapacity` in `bouquet-pack.mjs`, `headerOnly` read in `core.mjs`. 7 stego KATs in `test/kat.mjs` (key/tag/PRP cross-checked in Python). HKDF + HMAC rows in CRYPTO-INVENTORY.
   - **Gates:** root `npm test` **207** (stego.mjs joins §0 agility; README + landing synced), CNSA-only **197**, `test:stego` **67** (now ~35 s: the 10^5-bouquet false-reveal sweep is most of it), `test:wiki` 202, plus test:site / test:setup / test:l5 (see the commit).
   - **Design changes vs the S0 plan (tell Justin):** F6, a plain XOR parity bouquet leaks (the XOR of the bouquets' templates is constant per key + shape), so every cell is masked with a keystream keyed by the check value, the check value is carried twice on disjoint bouquets (the second copy through a keyed 32-bit Feistel), and parity is per column (any single lost or misread bouquet is rebuilt). Cost: a 128-bit key needs six 7-stem bouquets in social mode, four in file mode (plan said 4 to 5). F7, SIV made repeated short messages look identical; the unused data bits are now fresh randomness under the check value (free).
@@ -194,9 +201,9 @@ no em dashes, preview/noindex until S7.
 
 - [x] **S0: Plan + wiki page.** `STEGO-PLAN.md`, wiki `hidden-bouquets`, `test:wiki` §11. Shipped to `main` 2026-12-23.
 - [x] **S1: Generic core + bouquet pack.** DONE 2026-12-23 (`3f6810f` inventory + roulette core, `fe8ca7a` slot grammar + stall encoder/decoder; `test:stego` 49). D1 live switch moved to S3.
-- [ ] **S2: Envelope** (1 to 2 sessions; NEXT). Details + F5 decision in START HERE. `stego.mjs`: keys, SIV framing, stall sets + parity, CRYPTO-INVENTORY labels, KATs.
-- [ ] **S3: Composition renderer** (2 sessions). Engine composition mode, stills (no color cycling), stall layout, PNG export.
-- [ ] **S4: Exact reader** (1 session). Lossless PNG, analysis by synthesis.
+- [x] **S2: Envelope.** DONE 2026-12-23 (`fb7b8b0`; F6 column parity + two check-value copies, F7 random pad, F5 decided as D13).
+- [x] **S3: Composition renderer.** DONE 2026-12-23 on `stego/s3` (D13 size rule, composition mode, stills, stall grid, PNG, flower market view, D1 switch; `test:stego` 87, `test:stego-browser` 16, `test:l5` 83).
+- [ ] **S4: Exact reader** (1 to 2 sessions; NEXT). Lossless PNG, analysis by synthesis; must handle overlapping heads (F8). Details in START HERE.
 - [ ] **S5: Robust reader, go/no-go** (2 to 4 sessions). JPEG 90/75/60, 75%/50% downscale, screenshots; ship lossless-only on no-go.
 - [ ] **S6: CLI, portal, MCP** (1 to 2 sessions). `kf bouquet hide|reveal|capacity`, `setup/hidden-bouquet.html`, `bouquet_hide`/`bouquet_reveal`.
 - [ ] **S7: Steganalysis + hardening** (1 to 2 sessions). Distinguishers at chance, reader fuzzing, page goes live.

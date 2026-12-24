@@ -1,6 +1,6 @@
 # KEYflower Hidden Bouquets: semantic steganography (milestone plan)
 
-_Status (2026-12-23): S0 and S1 done (rule pack, slot grammar, roulette core, stall encoder and decoder, `npm run test:stego`); S2 (envelope) next. Switching the live bouquets onto the grammar (D1) moved to S3. Nothing is usable yet._
+_Status (2026-12-23): S0 to S3 done (rule pack, slot grammar, roulette core, envelope, D13 stall size rule, composition-mode renderer with still frames, flower-stall grid and PNG export, ordinary "flower market" stalls, and the D1 switch of live bouquets onto the grammar). S4 (exact reader) next. Nothing is usable as a tool yet._
 
 ## The idea in one line
 
@@ -302,7 +302,7 @@ the first estimate of 10 to 15.
 | S0 | This plan: grammar draft, capacity estimate, envelope, roulette, threat model, decisions | 1 session | Done |
 | S1 | Generic core (`site/lib/stego/core.mjs`) and the bouquet rule pack (`site/flowers/lib/bouquet-pack.mjs`): feature inventory, rules, ranking and unranking, roulette selection, capacity; ordinary bouquets moved onto it | 2 to 3 sessions | Done (the D1 switch of live bouquets moved to S3) |
 | S2 | Envelope: keys, SIV framing, roulette seeding, sets with a parity bouquet, Node and browser implementations with shared test vectors, `CRYPTO-INVENTORY.md` labels | 1 to 2 sessions | Done (parity as column parity with two check-value copies, F6) |
-| S3 | Renderer: engine composition mode for every inventory feature, still frames, flower-stall layout, PNG export | 2 to 3 sessions | Planned |
+| S3 | Renderer: engine composition mode for every inventory feature, still frames, flower-stall layout, PNG export | 2 to 3 sessions | Done (with the D13 size rule, ordinary stalls and the D1 switch, in one session) |
 | S4 | Exact reader for untouched PNGs, end to end hide then reveal, both sharing modes | 1 to 2 sessions | Planned |
 | S5 | Robust reader for screenshots, resizes and JPEG, measured per feature tier, with a go/no-go gate | 3 to 5 sessions | Planned |
 | S6 | CLI, portal guide and tool, MCP tools with owner-visible logging, signed pack format, agent skill bundle | 2 to 3 sessions | Planned |
@@ -576,6 +576,68 @@ social media case.
   and a fixed 6 x 7 gives 20 / 32 always but every stall looks alike.
 - **Single bouquets:** a lone bouquet cannot hold a 32-bit check value on
   robust features (F1), so the one-bouquet canary is not offered.
+
+### S3 progress and findings (2026-12-23)
+
+- **Built:**
+  - `drawStallShape` / `STALL_RULE` / `allStallShapes` in the bouquet pack
+    (D13) and `sampleOrdinary` in the core.
+  - `hide()` in the envelope: the D13 entry point. It draws the shape blind
+    and refuses a message that does not fit (`STEGO_TOO_LONG`, naming `file`
+    mode or a shorter secret), never redrawing. `seal()` keeps taking an
+    explicit shape, for vectors and tests.
+  - `site/flowers/lib/composition.mjs`: a values Map becomes engine defs
+    (layout, height shapes, every per-stem feature), plus the per-bouquet
+    scene seed, the stall grid and `drawnMismatches`.
+  - Engine composition mode and `createStillRenderer` (full bloom, no colour
+    cycling, seeded character jitter, one WebGL context for a whole stall).
+  - `site/flowers/lib/stall.mjs` (`renderStall`, `toPngBlob`) and the flower
+    market page `site/flowers/stall.html` (`#view=`, `#c=` or fresh;
+    Download PNG; noindex; Preview stamp).
+  - `site/lib/stego/ordinary.mjs`: ordinary stalls from a public view tag
+    through an HKDF stream (label `stall/v1/view`), the same in Node
+    (`stego.mjs` `ordinaryStall`) and in the browser.
+- **D1 done.** `phenotypeFromTag` now samples one grammar bouquet (3, 5 or 7
+  stems) and also returns its composition string; `flowers/bundle.html` lays
+  it out with `bouquetDefs`. Every page that shows a key's bouquet (`kf view`,
+  the bouquet page, both garden views) goes through those two, so they all
+  changed together. `?mix=` keeps the old free layout as a developer override.
+  Live bouquets still cycle colour (they are decorative); stills never do.
+- **What the composition fixes, and what the scene seed fills in.** A
+  composition fixes the direction of head tilt and stem curve and which half
+  of the leaf-length range is used. The size of the tilt, the curve and the
+  exact leaf length, plus every other free detail, come from a scene seed
+  hashed from the bouquet's own composition string (never from a key). So the
+  same composition always gives the same PNG, byte for byte (checked in
+  Chromium), and ordinary and hidden bouquets fill their free detail the same
+  way.
+- **Finding F8: heads overlap by about half.** The bunch layout from
+  `bundle.html` nests neighbouring heads so they read as one bouquet. S4's
+  reader has to classify species and colorways where heads overlap, so it
+  needs to handle occlusion (synthesis over the whole bouquet, not one head
+  at a time). If that proves too hard, wider spacing is an option, but it
+  changes every picture, so it would need a new pack version.
+- **Finding F9: stall pictures are large.** At native resolution (6 x 10
+  pixels per character) a 9-bouquet stall is 2532 x 4092 pixels, about 2.4 MB
+  as PNG. Most social platforms shrink anything that big, so S5 should treat a
+  50% downscale as the normal case for `social` mode, not an edge case. S4
+  reads native resolution only.
+- **Finding F10: wilting pushed edge heads out of the frame.** This happened
+  in the old layout too (up to 28 px). The engine now stops the outward sag at
+  the frame edge, for every layout.
+- **Gates:** `test:stego` 87 (section 12, D13: smallest stall 12 / 21 bytes,
+  a 16-byte key fits 85% / 100% of draws, refusal after one blind draw, one
+  shape distribution; section 13, composition mode via a PIXI mock: every
+  feature lands in the scene for about 5,400 stems, fewer blossoms draw less,
+  deterministic, every head inside the frame for 1,200 bouquets, grid rows).
+  New `npm run test:stego-browser` 16 (real PixiJS in headless Chromium, skips
+  cleanly without a browser or the CDN): a sealed stall becomes a PNG at the
+  grid size with zero errors, every feature the engine reports drawing
+  matches, the drawn composition still opens, the same composition gives the
+  same PNG bytes, view-tag stalls match Node, a fresh stall is inside the
+  rule, and `bundle.html` draws the grammar bouquet Node computes. `test:l5`
+  83 (3, 5 or 7 stems, the composition, 7-stem and wilted frame checks). Root
+  207, CNSA-only 197, site 195, setup 41, wiki 202.
 
 ## Risks
 

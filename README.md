@@ -52,7 +52,7 @@ npm run test:online     # online ML-KEM-1024 handshake, blind WS relay, --room a
 npm run test:fuzz       # deterministic fuzz & property suite: canonical(), AEAD, padding, ratchet, containers, ID1-ID5, fountain (43 checks)
 npm run test:net        # UDS/TCP/TLS transport E2E, framing bounds, MAX_SKIP mitigation & reconnect replay (65 checks)
 npm run test:live       # kf live CLI E2E: RAM-only ticks, --repl epoch keys, L4 mock, air-gapped file-drop migration (46 checks)
-npm run test:l5         # L5 deterministic view-tag rendering, cryptoperiod wilting & kf view (78 checks)
+npm run test:l5         # L5 deterministic view-tag rendering, cryptoperiod wilting & kf view (83 checks)
 npm run test:garden     # L6 multi-flower gardens: ring/star/mesh topologies, tenant isolation, kf garden CLI & site viewer (65 checks)
 npm run test:l7         # L7 garden-backed MCP/tunnel endpoints, per-plot passphrases & live policy revocation (55 checks)
 npm run test:erc3643    # ERC-3643 agent intents, PQ guardian approvals, Safe ERC-1271, Avalanche L1 PQ auth & 24-event indexer/zgres store (156 checks; also in npm test)
