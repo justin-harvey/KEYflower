@@ -66,6 +66,14 @@ const HEAD_FEATURES = ["colorway", "head-size", "head-tilt", "blossom-count"];
 // a replay of the character jitter, microseconds).
 const MAX_TIE_COMBOS = 1 << 20;
 
+// The most points of the distance-0 plateau scanned for dependent ties (F20;
+// each scan costs one cell render per feature value of the bouquet).
+const MAX_TIE_POINTS = 24;
+
+// How many runner-up species the slow path fits and proves per slot when the
+// best head's proof fails (F18).
+const ALT_SPECIES = 5;
+
 // The features of one stem searched jointly when single changes cannot fix
 // the picture (one extra leaf against one longer leaf, say).
 const JOINT_FEATURES = ["leaf-count", "leaf-side", "leaf-length", "stem-curve", "stem-width"];
@@ -276,7 +284,7 @@ const clone = (g) => ({ ...g, species: g.species.slice(), feats: g.feats.map((f)
  *   b:        the bouquet's index in its stall (part of its scene seed)
  * Returns { ok, n, values, string, renders, tries }.
  */
-export async function readBouquet(renderer, target, pixels, b, { stems = STEM_COUNTS, onRender, yieldEvery = 8, maxStarts = 3 } = {}) {
+export async function readBouquet(renderer, target, pixels, b, { stems = STEM_COUNTS, onRender, yieldEvery = 8, maxStarts = 3, heightRetry = true } = {}) {
   // a cell no glyph explains: the tile was changed and can never be proven
   if (target.unknown) return { ok: false, changed: target.unknown, renders: 0, tries: [], stages: {} };
   let renders = 0;
@@ -366,11 +374,30 @@ export async function readBouquet(renderer, target, pixels, b, { stems = STEM_CO
   starts.sort((x, y) => x.d - y.d);
 
   const tries = [];
-  for (const { dec } of starts.slice(0, maxStarts)) {
+  const run = async (dec) => {
     const res = await dec.finish();
     tries.push({ n: res.g.n, h: res.g.h, d: res.d, ok: !!res.values, guess: res.g.t === undefined ? null : bouquetCompositionString(guessValues(b, res.g), b, res.g.n) });
-    if (res.values) {
-      return { ok: true, n: res.g.n, values: res.values, string: bouquetCompositionString(res.values, b, res.g.n), renders, tries, stages };
+    return res.values ? { ok: true, n: res.g.n, values: res.values, string: bouquetCompositionString(res.values, b, res.g.n), renders, tries, stages } : null;
+  };
+  for (const { dec } of starts.slice(0, maxStarts)) {
+    const got = await run(dec);
+    if (got) return got;
+  }
+  // e. fallback (only when every start failed, so it costs nothing on a
+  // bouquet that reads): the probe species can pick a wrong height shape
+  // that the descent never leaves (finding F17), so start again from every
+  // height shape not yet tried, best stem count first
+  if (heightRetry) {
+    for (const { dec } of starts.slice(0, maxStarts)) {
+      const n = dec.start.n;
+      const species = dec.start.species;
+      for (let h = 0; h < HEIGHT_SHAPES.length; h++) {
+        if (h === dec.start.h || tries.some((t) => t.n === n && t.h === h)) continue;
+        const d2 = createDecoder({ n, h, species, feats: freshFeats(species) }, score, proof, (name) => { stage = name; });
+        stage = "retry";
+        const got = await run(d2);
+        if (got) return got;
+      }
     }
   }
   return { ok: false, renders, tries, stages };
@@ -523,8 +550,8 @@ function createDecoder(start, score, proof, onStage = () => {}) {
 
   // every value of one stem's joint features at once (up to 32 drawings);
   // keeps the best, true if it is better than before
-  const stemJoint = async (s) => {
-    const ids = JOINT_FEATURES.filter((id) => optionsOf(id, g.species[s]) >= 2);
+  const stemJoint = async (s, feats = JOINT_FEATURES) => {
+    const ids = feats.filter((id) => optionsOf(id, g.species[s]) >= 2);
     const sizes = ids.map((id) => optionsOf(id, g.species[s]));
     const total = sizes.reduce((x, y) => x * y, 1);
     let bestD = await base("full"), best = null;
@@ -540,26 +567,61 @@ function createDecoder(start, score, proof, onStage = () => {}) {
     g = best; d = bestD; dm = "full";
     return true;
   };
+  // F20: one stem's leaf can hide where another stem's leaf would be, so
+  // the two are wrong only as a pair (either change alone explains no more
+  // of the picture). Every joint feature is tried on every pair of stems at
+  // once; the best pair that explains more is kept.
+  const crossPairs = async () => {
+    let bestD = await base("full"), best = null;
+    for (const id of JOINT_FEATURES) {
+      for (let s1 = 0; s1 < g.n && bestD > 0; s1++) {
+        const k1 = optionsOf(id, g.species[s1]);
+        if (k1 < 2) continue;
+        for (let s2 = s1 + 1; s2 < g.n && bestD > 0; s2++) {
+          const k2 = optionsOf(id, g.species[s2]);
+          if (k2 < 2) continue;
+          for (let v1 = 0; v1 < k1; v1++) {
+            if (v1 === g.feats[s1][id]) continue;
+            for (let v2 = 0; v2 < k2; v2++) {
+              if (v2 === g.feats[s2][id]) continue;
+              const c = clone(g);
+              c.feats[s1][id] = v1;
+              c.feats[s2][id] = v2;
+              const cd = await score(c);
+              if (cd < bestD) { bestD = cd; best = c; }
+            }
+          }
+        }
+      }
+    }
+    if (!best) return false;
+    g = best; d = bestD; dm = "full";
+    return true;
+  };
 
   // At distance 0 the cells are explained exactly; what is left are features
   // that do not show in any cell (a leaf behind a head). Every such value
   // still changes the scene seed, so the stars and the character jitter, and
-  // only the true combination reproduces them (finding F12).
-  const resolveTies = async () => {
-    const tied = [];
-    for (let s = 0; s < g.n; s++) {
+  // only the true combination reproduces them (finding F12). Below: the
+  // single changes from h that keep every cell explained (distance 0)
+  const zeroMoves = async (h) => {
+    const out = [];
+    for (let s = 0; s < h.n; s++) {
       for (const f of STEM_FEATURES) {
-        const k = optionsOf(f.id, g.species[s]);
-        const vals = [];
+        const k = optionsOf(f.id, h.species[s]);
         for (let v = 0; v < k; v++) {
-          if (v === g.feats[s][f.id]) continue;
-          const c = clone(g);
+          if (v === h.feats[s][f.id]) continue;
+          const c = clone(h);
           c.feats[s][f.id] = v;
-          if ((await score(c)) === 0) vals.push(v);
+          if ((await score(c)) === 0) out.push({ s, id: f.id, v });
         }
-        if (vals.length) tied.push({ s, id: f.id, values: vals });
       }
     }
+    return out;
+  };
+  // every combination of the tied values, filtered on the character jitter,
+  // then proved
+  const tryTieCombos = async (tied) => {
     let combos = 1;
     for (const t of tied) combos *= t.values.length + 1;
     if (combos > MAX_TIE_COMBOS) return null;
@@ -579,6 +641,46 @@ function createDecoder(start, score, proof, onStage = () => {}) {
     }
     return null;
   };
+  const tiedList = (moves) => {
+    const by = new Map();
+    for (const { s, id, v } of moves) {
+      const key = `${s}:${id}`;
+      if (!by.has(key)) by.set(key, { s, id, values: [] });
+      if (!by.get(key).values.includes(v)) by.get(key).values.push(v);
+    }
+    return [...by.values()];
+  };
+  const resolveTies = async () => {
+    const first = await zeroMoves(g);
+    const v = await tryTieCombos(tiedList(first));
+    if (v) return v;
+    // F20: ties can depend on each other. A leaf hidden by a head hides its
+    // length too, so the length only ties once the count has moved. The tie
+    // set is closed over the distance-0 plateau: from each point reached by
+    // one more tied change, the changes that tie there join the set.
+    const moves = first.filter((m) => m.v !== g.feats[m.s][m.id]);
+    const seenMove = new Set(moves.map((m) => `${m.s}:${m.id}:${m.v}`));
+    const seenPoint = new Set([""]);
+    const queue = moves.map((m) => [m]);
+    let expanded = 0, grew = false;
+    while (queue.length && expanded < MAX_TIE_POINTS) {
+      const path = queue.shift();
+      const sig = path.map((m) => `${m.s}:${m.id}:${m.v}`).sort().join("|");
+      if (seenPoint.has(sig)) continue;
+      seenPoint.add(sig);
+      const h = clone(g);
+      for (const m of path) h.feats[m.s][m.id] = m.v;
+      expanded++;
+      for (const m of await zeroMoves(h)) {
+        if (m.v === g.feats[m.s][m.id]) continue;
+        const key = `${m.s}:${m.id}:${m.v}`;
+        if (path.some((p) => p.s === m.s && p.id === m.id)) continue;
+        if (!seenMove.has(key)) { seenMove.add(key); moves.push(m); grew = true; }
+        queue.push([...path, m]);
+      }
+    }
+    return grew ? tryTieCombos(tiedList(moves)) : null;
+  };
 
   // From a templated guess: the proof; else joint changes per stem where the
   // picture is still unexplained, a feature pass, and once every cell is
@@ -590,6 +692,24 @@ function createDecoder(start, score, proof, onStage = () => {}) {
     if ((await base("full")) > 0) {
       for (const s of await score.slotsByResidual(g)) { if (d === 0) break; await stemJoint(s); }
       if (d > 0) {
+        const vv = await featurePasses(1);
+        if (vv) return vv;
+      }
+      // F19: head features can also be wrong only as a pair (a smaller head
+      // with fewer blossoms looks like neither alone), so the head features
+      // of each unexplained stem are tried jointly too, then the stem's own
+      // joint features again
+      if (d > 0) {
+        for (const s of await score.slotsByResidual(g)) {
+          if (d === 0) break;
+          if (await stemJoint(s, HEAD_FEATURES)) await stemJoint(s);
+        }
+        if (d > 0) {
+          const vv = await featurePasses(1);
+          if (vv) return vv;
+        }
+      }
+      while (d > 0 && (await crossPairs())) {
         const vv = await featurePasses(1);
         if (vv) return vv;
       }
@@ -639,6 +759,7 @@ function createDecoder(start, score, proof, onStage = () => {}) {
     // stem's other features carried over), compared on the head's box
     const bestHead = async (s) => {
       let best = null;
+      const perSpecies = new Map();
       for (const sp of choices[s]) {
         const base0 = carryFeats(g.feats[s], sp);
         const ids = HEAD_FEATURES.filter((id) => optionsOf(id, sp) >= 2);
@@ -652,9 +773,42 @@ function createDecoder(start, score, proof, onStage = () => {}) {
           ids.forEach((id, i) => { c.feats[s][id] = x % sizes[i]; x = Math.floor(x / sizes[i]); });
           const hd = await score.head(c, s);
           if (!best || hd < best.hd) best = { sp, feats: c.feats[s], hd };
+          if (!perSpecies.has(sp) || hd < perSpecies.get(sp).hd) perSpecies.set(sp, { sp, feats: c.feats[s], hd });
         }
       }
+      // the runners-up, best head per species, for the alternates below
+      best.others = [...perSpecies.values()].filter((x) => x.sp !== best.sp).sort((x, y) => x.hd - y.hd);
       return best;
+    };
+    // F18: on the head box alone the true species can rank a few places down
+    // (the stem's leaves and stem width are not fitted yet), so when the best
+    // head's proof fails, the next ALT_SPECIES species are each fitted on the
+    // whole stem and proven too. Only on bouquets that would stay unread.
+    // Each runner-up is fitted on its whole stem and compared on the whole
+    // picture; only the closest, and only if it beats the current guess, goes
+    // to the (costly) proof. A runner-up that beats the guess is kept even if
+    // its proof fails (it is a better guess; the sweep goes on from it).
+    // Returns { values } when proven, { moved } when the guess changed.
+    const tryAlternates = async (s, keep, others) => {
+      const after = clone(g), afterD = await base("full"), afterT = g.t;
+      let pick = null;
+      for (const alt of others.slice(0, ALT_SPECIES)) {
+        g = clone(keep);
+        g.species[s] = alt.sp;
+        g.feats[s] = { ...alt.feats };
+        d = await score(g); dm = "full";
+        await stemJoint(s);
+        for (const f of STEM_FEATURES) await feature(s, f.id);
+        if (d < afterD && (!pick || d < pick.d)) pick = { g: clone(g), d };
+      }
+      if (pick) {
+        g = pick.g; d = pick.d; dm = "full";
+        const v = await tryProof();
+        if (v) return { values: v };
+        return { moved: true };
+      }
+      g = after; g.t = afterT; d = afterD; dm = "full";
+      return {};
     };
     for (let sweep = 0; sweep < 2; sweep++) {
       let moved = false;
@@ -662,7 +816,14 @@ function createDecoder(start, score, proof, onStage = () => {}) {
         if ((await base("full")) === 0) break;
         const best = await bestHead(s);
         const same = best.sp === g.species[s] && Object.keys(best.feats).every((k) => best.feats[k] === g.feats[s][k]);
-        if (same) continue;
+        if (same) {
+          // the slot already holds its best head: the runner-ups still get a
+          // look (F18), from the guess as it is
+          const alt = await tryAlternates(s, clone(g), best.others);
+          if (alt.values) return { g, d, values: alt.values };
+          if (alt.moved) moved = again = true;
+          continue;
+        }
         const keep = clone(g), keepD = d;
         g.species[s] = best.sp;
         g.feats[s] = { ...best.feats };
@@ -671,6 +832,8 @@ function createDecoder(start, score, proof, onStage = () => {}) {
         if (d >= keepD && best.sp === keep.species[s]) { g = keep; d = keepD; dm = "full"; continue; }
         moved = again = true;
         if ((values = await tryProof())) return { g, d, values };
+        const alt = await tryAlternates(s, keep, best.others);
+        if (alt.values) return { g, d, values: alt.values };
       }
       if (!moved) break;
     }
@@ -681,7 +844,7 @@ function createDecoder(start, score, proof, onStage = () => {}) {
     return { g, d, values };
   };
 
-  return { shapeStage, finish };
+  return { shapeStage, finish, start: clone(start) };
 }
 
 /* ---------------- a whole stall ---------------- */

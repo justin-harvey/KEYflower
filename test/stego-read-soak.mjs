@@ -1,187 +1,165 @@
 // Hidden bouquets (STEGO-PLAN.md) S4 soak: `npm run test:stego-read-soak`.
 //
 // The S4 done-when, measured: random stalls (hidden in social mode, hidden in
-// file mode, and ordinary, all drawn by the D13 size rule) are drawn to PNG in
-// headless Chromium with the real PixiJS engine and read back by the exact
-// reader (site/flowers/lib/reader.mjs) from the untouched PNG. Every bouquet
-// must come back exactly, and every hidden stall must open to its secret.
+// file mode, and ordinary, all drawn by the D13 size rule) are drawn by the
+// in-app renderer (D14), written to PNG by our own encoder, and read back by
+// the exact reader (site/flowers/lib/reader.mjs) from those PNG bytes. Every
+// bouquet must come back exactly, every hidden stall must open to its secret,
+// and no ordinary stall may read as anything but itself.
 //
-//   node test/stego-read-soak.mjs [--bouquets 1000] [--workers 4] [--out report.json]
+// Since D14 the renderer gives the same bytes in Node and in every browser
+// (test/stego-engines.mjs proves that), so the soak runs in Node, in parallel
+// worker threads, with no browser at all.
 //
-// Slow on purpose (software WebGL: about 10 to 40 s per bouquet), so it is not
-// part of any gate; run it in the background and keep the report. Skips
-// cleanly (exit 0) without playwright-core or PixiJS (CDN).
+//   node test/stego-read-soak.mjs [--bouquets 1000 | --stalls N] [--workers 8] [--out report.json]
+//
+// Not part of any gate (minutes to hours); keep the report. A worker that
+// dies is counted as a crash, its stall is not retried, and the run stops
+// after 3 crashes instead of looping.
 
-import { createServer } from "node:http";
-import { readFile, existsSync, writeFileSync, cpSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, extname, dirname } from "node:path";
+import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
+import { writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
-import { createRequire } from "node:module";
 import { randomBytes } from "node:crypto";
-import { PACK, deriveStegoKeys, hide, open, ordinaryStall } from "../stego.mjs";
-import { revealFromRead } from "../site/flowers/lib/reader.mjs";
-
-const HERE = dirname(fileURLToPath(import.meta.url));
-// serve a snapshot of site/ taken at start, so edits made while a long soak
-// runs cannot mix code versions into one report
-const SITE = mkdtempSync(join(tmpdir(), "kf-soak-site-"));
-cpSync(join(HERE, "..", "site"), SITE, { recursive: true });
-const require = createRequire(import.meta.url);
-
-const arg = (name, dflt) => {
-  const i = process.argv.indexOf(`--${name}`);
-  return i > 0 ? process.argv[i + 1] : dflt;
-};
-const TARGET = +arg("bouquets", 1000);
-const WORKERS = +arg("workers", 4);
-const OUT = arg("out", null);
-
-let chromium;
-for (const p of [join(process.env.HOME, "interactive-book-club", "node_modules", "playwright-core")]) {
-  if (existsSync(p)) { chromium = require(join(p, "index.js")).chromium; break; }
-}
-if (!chromium) { console.log("SKIP: playwright-core not found"); process.exit(0); }
-
-const MIME = { ".html": "text/html; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".js": "text/javascript; charset=utf-8" };
-const server = createServer((req, res) => {
-  const url = decodeURIComponent(req.url.split("?")[0]);
-  const file = join(SITE, url.endsWith("/") ? `${url}index.html` : url);
-  if (!file.startsWith(SITE)) { res.writeHead(403); res.end(); return; }
-  readFile(file, (err, buf) => {
-    if (err) { res.writeHead(404); res.end("not found"); return; }
-    res.writeHead(200, { "content-type": MIME[extname(file)] || "application/octet-stream" });
-    res.end(buf);
-  });
-});
-await new Promise((r) => server.listen(0, r));
-const PORT = server.address().port;
-
-let exe;
-for (const d of ["1255", "1243", "1217", "1181"]) {
-  const p = join(process.env.HOME, ".cache/ms-playwright", `chromium-${d}`, "chrome-linux64", "chrome");
-  if (existsSync(p)) { exe = p; break; }
-}
 
 const MODES = ["social", "file", "ordinary"];
-let nextStall = 0, bouquetsStarted = 0;
-const stalls = [];
-const crashes = [];
-const t0 = Date.now();
 
-async function makeStall(kind) {
-  if (kind === "ordinary") {
-    const o = await ordinaryStall(null);
-    return { kind, shape: o.shape, values: o.values };
-  }
-  const keys = await deriveStegoKeys(new Uint8Array(randomBytes(32)), { epoch: 0 });
-  const secret = randomBytes(4 + (nextStall % 9));
-  const h = await hide(keys, new Uint8Array(secret), { mode: kind });
-  return { kind, shape: h.shape, values: h.values, keys, secret: Buffer.from(secret).toString("hex") };
-}
+if (!isMainThread) {
+  // ---------------- worker: one stall at a time ----------------
+  const { PACK, deriveStegoKeys, hide, open, ordinaryStall } = await import("../stego.mjs");
+  const { REGISTRY } = await import("../site/flowers/lib/registry.mjs");
+  const { createStillRenderer } = await import("../site/flowers/lib/engine.mjs");
+  const { renderStallImage, stallPng } = await import("../site/flowers/lib/stall.mjs");
+  const { readStall, revealFromRead } = await import("../site/flowers/lib/reader.mjs");
+  const renderer = await createStillRenderer(REGISTRY);
 
-async function worker(id) {
-  const browser = await chromium.launch({
-    executablePath: exe,
-    args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
-    env: { ...process.env, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME || "/tmp/kf-pw-xdg-cfg", XDG_CACHE_HOME: process.env.XDG_CACHE_HOME || "/tmp/kf-pw-xdg-cache" },
-  });
-  try {
-    while (bouquetsStarted < TARGET) {
-      const k = nextStall++;
-      let st;
-      try { st = await makeStall(MODES[k % MODES.length]); }
-      catch (e) { if (e.code === "STEGO_TOO_LONG") continue; throw e; }
-      bouquetsStarted += st.shape.length;
-      const comp = PACK.toCompositionString(st.values, st.shape);
-      try {
-      const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
-      const errors = [];
-      page.on("pageerror", (e) => errors.push(String(e)));
-      await page.goto(`http://localhost:${PORT}/flowers/stall.html#c=${encodeURIComponent(comp)}`, { waitUntil: "load" });
-      if (!(await page.evaluate(() => typeof window.PIXI !== "undefined"))) { console.log("SKIP: PixiJS did not load (offline?)"); process.exit(0); }
-      await page.waitForFunction(() => window.__kfStall && window.__kfStall.ready, null, { timeout: 60000 });
-      const res = await page.evaluate(async () => {
-        await window.__kfStall.ready;
-        const { readStall } = await import("./lib/reader.mjs");
-        const c = document.querySelector("#stall canvas");
-        const blob = await new Promise((r) => c.toBlob(r, "image/png"));
-        const out = await readStall(blob);
-        return { ok: out.ok, composition: out.composition, shape: out.shape, values: [...out.values], ms: out.ms, renders: out.renders, bouquets: out.bouquets.map((b) => ({ ok: b.ok, string: b.string, renders: b.renders, tries: b.ok ? undefined : b.tries })) };
-      }, null);
-      await page.close();
-      const want = comp.split(";").slice(1);
-      // per bouquet: one unread bouquet must not hide how the others did
-      const got = res.bouquets.map((b) => b.string);
-      const exact = res.bouquets.map((b, i) => b.ok && got[i] === want[i]);
-      let opened = null;
-      let repaired = null;
-      if (st.keys) {
-        // an unread bouquet is tried at every stem count and rebuilt from
-        // the parity where the stall has room for it
-        const back = await revealFromRead(open, st.keys, { ...res, values: new Map(res.values) });
-        opened = back.status === "ok" && Buffer.from(back.payload).toString("hex") === st.secret;
-        repaired = back.repaired ?? null;
-      } else if (res.ok) {
-        // an ordinary stall must never be "proven" as anything but itself
-        opened = res.composition === comp;
-      }
-      const rec = {
-        kind: st.kind, shape: st.shape, exact: exact.filter(Boolean).length, of: st.shape.length,
-        stallExact: res.composition === comp, opened, repaired, ms: res.ms, renders: res.renders,
-        perBouquet: res.bouquets.map((b, i) => ({ n: st.shape[i], ok: exact[i], renders: b.renders })),
-        misses: want.map((w, i) => (exact[i] ? null : { b: i, want: w, got: got[i] ?? null, tries: res.bouquets[i].tries })).filter(Boolean),
-        errors,
-      };
-      stalls.push(rec);
-      const done = stalls.reduce((s, x) => s + x.of, 0), good = stalls.reduce((s, x) => s + x.exact, 0);
-      console.log(`[w${id}] ${st.kind.padEnd(8)} ${st.shape.join(",").padEnd(17)} ${rec.exact}/${rec.of} exact, open ${opened}${repaired != null ? ` (b${repaired} rebuilt)` : ""}, ${(res.ms / 1000).toFixed(0)} s | total ${good}/${done} bouquets, ${((Date.now() - t0) / 60000).toFixed(1)} min`);
-      if (OUT) writeFileSync(OUT, JSON.stringify({ summary: summarize(), stalls }, null, 2));
-      } catch (e) {
-        // a crashed page is logged and counted, not fatal to the run
-        crashes.push({ kind: st.kind, shape: st.shape, error: String(e).slice(0, 300) });
-        console.log(`[w${id}] CRASH ${st.kind} ${st.shape.join(",")}: ${String(e).split("\n")[0]}`);
-        bouquetsStarted -= st.shape.length;
-      }
+  async function makeStall(kind, k) {
+    if (kind === "ordinary") {
+      const o = await ordinaryStall(null);
+      return { kind, shape: o.shape, values: o.values };
     }
-  } finally {
-    await browser.close();
+    const keys = await deriveStegoKeys(new Uint8Array(randomBytes(32)), { epoch: 0 });
+    const secret = randomBytes(4 + (k % 9));
+    for (;;) {
+      try {
+        const h = await hide(keys, new Uint8Array(secret), { mode: kind });
+        return { kind, shape: h.shape, values: h.values, keys, secret: secret.toString("hex") };
+      } catch (e) { if (e.code !== "STEGO_TOO_LONG") throw e; }
+    }
   }
-}
 
-function summarize() {
+  parentPort.on("message", async ({ k }) => {
+    const kind = MODES[k % MODES.length];
+    const st = await makeStall(kind, k);
+    const comp = PACK.toCompositionString(st.values, st.shape);
+    const drawn = await renderStallImage(st.values, st.shape, { renderer });
+    const png = await stallPng(drawn.image);
+    const res = await readStall(png, { renderer });
+    const want = comp.split(";").slice(1);
+    const got = res.bouquets.map((b) => b.string);
+    const exact = res.bouquets.map((b, i) => b.ok && got[i] === want[i]);
+    let opened = null, repaired = null;
+    if (st.keys) {
+      // an unread bouquet is tried at every stem count and rebuilt from the
+      // parity where the stall has room for it
+      const back = await revealFromRead(open, st.keys, res);
+      opened = back.status === "ok" && Buffer.from(back.payload).toString("hex") === st.secret;
+      repaired = back.repaired ?? null;
+    } else if (res.ok) {
+      // an ordinary stall must never be "proven" as anything but itself
+      opened = res.composition === comp;
+    }
+    parentPort.postMessage({
+      k, kind, shape: st.shape, exact: exact.filter(Boolean).length, of: st.shape.length,
+      stallExact: res.composition === comp, opened, repaired, ms: res.ms, renders: res.renders, pngBytes: png.length,
+      perBouquet: res.bouquets.map((b, i) => ({ n: st.shape[i], ok: exact[i], renders: b.renders })),
+      misses: want.map((w, i) => (exact[i] ? null : { b: i, want: w, got: got[i] ?? null, tries: res.bouquets[i].tries })).filter(Boolean),
+      composition: exact.every(Boolean) ? undefined : comp,
+    });
+  });
+} else {
+  // ---------------- main: hand out stalls, collect, report ----------------
+  const arg = (name, dflt) => {
+    const i = process.argv.indexOf(`--${name}`);
+    return i > 0 ? process.argv[i + 1] : dflt;
+  };
+  const STALLS = arg("stalls", null) != null ? +arg("stalls") : null;
+  const BOUQUETS = STALLS == null ? +arg("bouquets", 1000) : Infinity;
+  const WORKERS = +arg("workers", Math.max(1, Math.min(8, availableParallelism() - 2)));
+  const OUT = arg("out", null);
+  const MAX_CRASHES = 3;
+
+  const stalls = [], crashes = [];
+  let nextK = 0, bouquetsQueued = 0, stop = false;
+  const t0 = Date.now();
+  const more = () => !stop && (STALLS != null ? nextK < STALLS : bouquetsQueued < BOUQUETS);
+  // stall sizes are only known once drawn, so queue against an estimate
+  // (7.5 bouquets per stall) and settle on the real count as results come in
+  const EST = 7.5;
+
+  function summarize() {
+    const all = stalls.flatMap((s) => s.perBouquet);
+    const pct = (xs, p) => { const a = xs.slice().sort((x, y) => x - y); return a[Math.min(a.length - 1, Math.floor(p * a.length))]; };
+    const renders = all.map((b) => b.renders);
+    return {
+      when: new Date().toISOString(),
+      renderer: "in-app (D14), Node worker threads",
+      bouquets: all.length, exact: all.filter((b) => b.ok).length,
+      byStems: Object.fromEntries([5, 7].map((n) => [n, `${all.filter((b) => b.n === n && b.ok).length}/${all.filter((b) => b.n === n).length}`])),
+      stalls: stalls.length,
+      stallsExact: stalls.filter((s) => s.stallExact).length,
+      byKind: Object.fromEntries(MODES.map((m) => [m, `${stalls.filter((s) => s.kind === m && s.stallExact).length}/${stalls.filter((s) => s.kind === m).length}`])),
+      byStallSize: Object.fromEntries([...new Set(stalls.map((s) => s.of))].sort((a, b) => a - b).map((n) => [n, stalls.filter((s) => s.of === n).length])),
+      hiddenOpened: `${stalls.filter((s) => s.opened === true && s.kind !== "ordinary").length}/${stalls.filter((s) => s.kind !== "ordinary").length}`,
+      hiddenRebuilt: stalls.filter((s) => s.repaired != null).length,
+      falseReads: stalls.filter((s) => s.kind === "ordinary" && s.opened === false).length,
+      rendersPerBouquet: renders.length ? { p50: pct(renders, 0.5), p90: pct(renders, 0.9), max: Math.max(...renders) } : null,
+      secondsPerBouquet: all.length ? +(stalls.reduce((s, x) => s + x.ms, 0) / 1000 / all.length).toFixed(1) : null,
+      workers: WORKERS, wallMinutes: +((Date.now() - t0) / 60000).toFixed(1),
+      crashes: crashes.length,
+    };
+  }
+  const save = () => { if (OUT) writeFileSync(OUT, JSON.stringify({ summary: summarize(), crashes, stalls }, null, 2)); };
+
+  const self = fileURLToPath(import.meta.url);
+  function startWorker(id) {
+    return new Promise((resolve) => {
+      if (!more()) { resolve(); return; }
+      const w = new Worker(self, { workerData: { id } });
+      let current = null;
+      const feed = () => {
+        if (!more()) { w.terminate(); return; }
+        current = nextK++;
+        bouquetsQueued += EST;
+        w.postMessage({ k: current });
+      };
+      w.on("message", (rec) => {
+        bouquetsQueued += rec.of - EST;
+        current = null;
+        stalls.push(rec);
+        const done = stalls.reduce((s, x) => s + x.of, 0), good = stalls.reduce((s, x) => s + x.exact, 0);
+        console.log(`[w${id}] ${rec.kind.padEnd(8)} ${rec.shape.join(",").padEnd(17)} ${rec.exact}/${rec.of} exact, open ${rec.opened}${rec.repaired != null ? ` (b${rec.repaired} rebuilt)` : ""}, ${(rec.ms / 1000).toFixed(0)} s | total ${good}/${done} bouquets, ${stalls.length} stalls, ${((Date.now() - t0) / 60000).toFixed(1)} min`);
+        save();
+        feed();
+      });
+      w.on("error", (e) => {
+        crashes.push({ k: current, error: String(e?.stack || e).slice(0, 600) });
+        console.log(`[w${id}] CRASH on stall ${current}: ${String(e).split("\n")[0]}`);
+        if (current != null) bouquetsQueued -= EST;   // not retried
+        if (crashes.length >= MAX_CRASHES) { stop = true; console.log(`stopping: ${crashes.length} crashes`); }
+      });
+      w.on("exit", () => resolve(more() ? startWorker(id) : undefined));
+      w.on("online", feed);
+    });
+  }
+
+  await Promise.all(Array.from({ length: WORKERS }, (_, i) => startWorker(i)));
+  const summary = summarize();
+  console.log("\n" + JSON.stringify(summary, null, 2));
+  save();
   const all = stalls.flatMap((s) => s.perBouquet);
   const good = all.filter((b) => b.ok).length;
-  const pct = (xs, p) => { const a = xs.slice().sort((x, y) => x - y); return a[Math.min(a.length - 1, Math.floor(p * a.length))]; };
-  const renders = all.map((b) => b.renders);
-  const summary = {
-    when: new Date().toISOString(),
-    bouquets: all.length, exact: good,
-    byStems: Object.fromEntries([5, 7].map((n) => [n, `${all.filter((b) => b.n === n && b.ok).length}/${all.filter((b) => b.n === n).length}`])),
-    stalls: stalls.length,
-    stallsExact: stalls.filter((s) => s.stallExact).length,
-    byKind: Object.fromEntries(MODES.map((m) => [m, `${stalls.filter((s) => s.kind === m && s.stallExact).length}/${stalls.filter((s) => s.kind === m).length}`])),
-    hiddenOpened: `${stalls.filter((s) => s.opened === true && s.kind !== "ordinary").length}/${stalls.filter((s) => s.kind !== "ordinary").length}`,
-    hiddenRebuilt: stalls.filter((s) => s.repaired != null).length,
-    falseReads: stalls.filter((s) => s.kind === "ordinary" && s.opened === false).length,
-    rendersPerBouquet: { p50: pct(renders, 0.5), p90: pct(renders, 0.9), max: Math.max(...renders) },
-    secondsPerBouquet: +(stalls.reduce((s, x) => s + x.ms, 0) / 1000 / all.length).toFixed(1),
-    workers: WORKERS, wallMinutes: +((Date.now() - t0) / 60000).toFixed(1),
-    pageErrors: stalls.reduce((s, x) => s + x.errors.length, 0),
-    crashes: crashes.length,
-  };
-  return summary;
+  const hiddenAll = stalls.filter((s) => s.kind !== "ordinary").every((s) => s.opened === true);
+  process.exit(good === all.length && hiddenAll && summary.falseReads === 0 && crashes.length === 0 ? 0 : 1);
 }
-
-try {
-  await Promise.all(Array.from({ length: WORKERS }, (_, i) => worker(i)));
-} finally {
-  server.close();
-}
-
-const summary = summarize();
-const all = stalls.flatMap((s) => s.perBouquet);
-const good = all.filter((b) => b.ok).length;
-console.log("\n" + JSON.stringify(summary, null, 2));
-if (OUT) writeFileSync(OUT, JSON.stringify({ summary, stalls }, null, 2));
-process.exit(good === all.length && summary.falseReads === 0 && summary.pageErrors === 0 ? 0 : 1);

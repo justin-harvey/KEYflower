@@ -1,6 +1,6 @@
 # KEYflower Hidden Bouquets: semantic steganography (milestone plan)
 
-_Status (2026-12-23): S0 to S3 done (rule pack, slot grammar, roulette core, envelope, D13 stall size rule, composition-mode renderer with still frames, flower-stall grid and PNG export, ordinary "flower market" stalls, and the D1 switch of live bouquets onto the grammar). S4 (exact reader) next. Nothing is usable as a tool yet._
+_Status (2026-12-24): S0 to S4 done (rule pack, slot grammar, roulette core, envelope, D13 stall size rule, composition-mode renderer with still frames, flower-stall grid and PNG export, ordinary "flower market" stalls, and the D1 switch of live bouquets onto the grammar). S4 (the exact reader, on our own deterministic renderer, D14) done: 1,003 of 1,003 bouquets read back exactly in the final soak. S6 portal tool next. Nothing is usable as a tool yet._
 
 ## The idea in one line
 
@@ -288,6 +288,7 @@ All twelve were accepted as recommended. D13 (stall size) was added after S2, al
 | D11 | Sharing modes | **`social` (default)** uses robust and medium features only; **`file`** may also use fragile ones. |
 | D12 | Robust floor | **Required**: the check value always sits on robust features, so a damaged picture reads as "nothing hidden here" or "damaged", never as a wrong message. |
 | D13 | Stall size (F5, decided 2026-12-23) | **One size rule for ordinary and hidden stalls: 6 to 9 bouquets (equally likely), each of 5 or 7 stems (equally likely), drawn without looking at the message; a message that does not fit the drawn stall is refused, never redrawn.** Up to 12 bytes (`social`) or 21 bytes (`file`) always fits; a 128-bit key fits 85% of draws in `social` and every draw in `file`. On refusal the tool points to `file` mode or a shorter secret. KEYflower also ships ordinary stall pictures in the same size range, so a stall is not unusual in itself. |
+| D14 | Stall renderer (F15, decided 2026-12-24) | **Our own deterministic renderer for every stego path**: stall pictures and the reader's test drawings come from `raster.mjs` (scene shim, scanline rasteriser, our own 13 glyphs) with `detmath.mjs` instead of `Math` transcendentals and our own PNG codec (`png.mjs`). No GPU, no system fonts, no canvas reads: the same bytes in Node, Chromium, Brave and Firefox. The live garden keeps PixiJS. |
 
 ## Milestones
 
@@ -303,7 +304,7 @@ the first estimate of 10 to 15.
 | S1 | Generic core (`site/lib/stego/core.mjs`) and the bouquet rule pack (`site/flowers/lib/bouquet-pack.mjs`): feature inventory, rules, ranking and unranking, roulette selection, capacity; ordinary bouquets moved onto it | 2 to 3 sessions | Done (the D1 switch of live bouquets moved to S3) |
 | S2 | Envelope: keys, SIV framing, roulette seeding, sets with a parity bouquet, Node and browser implementations with shared test vectors, `CRYPTO-INVENTORY.md` labels | 1 to 2 sessions | Done (parity as column parity with two check-value copies, F6) |
 | S3 | Renderer: engine composition mode for every inventory feature, still frames, flower-stall layout, PNG export | 2 to 3 sessions | Done (with the D13 size rule, ordinary stalls and the D1 switch, in one session) |
-| S4 | Exact reader for untouched PNGs, end to end hide then reveal, both sharing modes | 1 to 2 sessions | Planned |
+| S4 | Exact reader for untouched PNGs, end to end hide then reveal, both sharing modes | 1 to 2 sessions | Done (on the D14 deterministic renderer; four soaks, findings F11 to F20) |
 | S5 | Robust reader for screenshots, resizes and JPEG, measured per feature tier, with a go/no-go gate | 3 to 5 sessions | Planned |
 | S6 | CLI, portal guide and tool, MCP tools with owner-visible logging, signed pack format, agent skill bundle | 2 to 3 sessions | Planned |
 | S7 | Steganalysis and hardening, fuzzing, threat model review, wiki page goes live | 1 to 2 sessions | Planned |
@@ -406,6 +407,15 @@ social media case.
 - Portal guide "Hide a message in a bouquet" and the local-only tool
   `setup/hidden-bouquet.html` (hide, download PNG, reveal by file drop or
   camera; nothing leaves the page).
+- **Justin, 2026-12-24: a must-have for human users.** People generate
+  pictures (type a message, get a stall picture to download or share) and
+  translate them (drop a picture in, get the message back), in the page, with
+  no CLI. This is the portal tool above, built first in S6 and part of the
+  minimum useful slice (file mode), not left until after S5. Open question
+  for Justin: which key a person uses, an existing KEYflower pair key only,
+  or also a shared passphrase between two people who have no KEYflower keys
+  (easier to use, weaker: a passphrase can be guessed offline, so it would
+  need a slow KDF and a plain warning).
 - MCP tools `bouquet_hide` / `bouquet_reveal` on composition strings, behind the
   existing tool policy, every call written to the owner-visible log (D9).
 - Signed pack format (D8): `kf bouquet pack verify`, the bouquet pack shipped
@@ -725,11 +735,76 @@ social media case.
   or (c) both: a reference rasteriser for the stego paths only, the live
   garden keeps PixiJS. Recommendation: (c), because exact reading is the
   whole point of S4 and the live bouquets need not change.
+  **Resolved 2026-12-24 as D14** (Justin approved option (c)): the stego
+  paths draw with our own deterministic renderer. `test:stego-engines`
+  draws one fixed stall in Node, Chromium, Brave and Firefox: byte for byte
+  the same, through our PNG encoder and decoder, and read back exactly in
+  each (9/9). WebKit/Safari is not covered (no build on this machine).
+- **Finding F16: Brave changes canvas reads and canvas PNGs ("farbling").**
+  Its `getImageData` and `canvas.toBlob` add small noise (258 channel values
+  on the test stall), so a picture made through a canvas would never read
+  exactly in Brave. The stego path now never reads a canvas: drawing is in
+  JS, PNG files come from `encodePng`, and the reader decodes PNG bytes with
+  `decodePng`. The canvas is for display only.
+- **Finding F17: a wrong height shape can stick.** The structure step picks
+  each stem count's height shape with probe species; on some bouquets the
+  probe's best shape is wrong and the descent never leaves it (soak miss:
+  "dome" chosen for a "step" bouquet). When every start fails, the reader now
+  starts again from each untried height shape. This only runs on bouquets
+  that would otherwise stay unread, so it adds no cost to the rest.
+- **Finding F18: the true focal species can rank a few places down.** Soak
+  run 1 on the D14 renderer (2026-12-24, 8 Node workers, 64 min): 999 of
+  1,002 bouquets exact (5 stems 483/483, 7 stems 516/519), 131/134 stalls
+  exact, 90/90 hidden stalls opened to their secret (one through the parity
+  bouquet), 0 false reads, 0 crashes. All three misses were the focal stem of
+  a 7-stem bouquet read as the wrong species (peony as gerbera, gerbera as
+  hydrangea, lilies as orchid). On the head box alone, before the stem's
+  leaves and width are fitted, the true species ranked up to 5th, and the
+  slow path only ever tried the top one (and skipped a slot whose top head
+  it already held). Now the next 5 species are each fitted on the whole stem
+  and compared on the whole picture; the closest goes to the proof if it
+  beats the guess and stays as the new guess even if the proof fails. All
+  three misses then read in 23 to 39 s.
+- **Finding F19: head features can be wrong only as a pair.** Soak run 2
+  (with F18, 79 min): 1,009 of 1,010 bouquets exact (7 stems 515/515),
+  134/135 stalls, 90/90 hidden opened with no parity needed, 0 false reads,
+  0 crashes. The one miss had every species right and was nearly explained
+  (distance 4,585): one stem's head size and blossom count were both off by
+  one, which neither single-feature step could fix (plus a leaf count on a
+  neighbour that followed from it). The settle step now also tries each
+  unexplained stem's head features (colorway, head size, tilt, blossom
+  count) jointly, then its stem features again. The miss then reads in 7 s,
+  and every earlier miss still reads.
+- **Finding F20: leaves between stems tie and hide each other.** Soak run 3
+  (with F19, 96 min): 1,003 of 1,005 bouquets exact (5 stems 510/510, 7
+  stems 493/495), 132/134 stalls, 90/90 hidden opened (one by parity), 0
+  false reads, 0 crashes. Both misses were leaf features on two different
+  stems. In the first the guess explained every cell (distance 0), but the
+  truth was three changes away, and one of them, a leaf length, only tied
+  once the same stem's leaf count had moved (the leaf hidden, its length no
+  longer shows). The tie step collected ties from one point only, so it
+  never saw it. It now first tries the single-point ties as before, then, if
+  none proves, closes the tie set over the distance-0 plateau (up to 24
+  points, each scanned for further ties) and tries again. In the second, one
+  stem's leaf covered the place another stem's leaf would be: neither leaf
+  count alone explained more, both together explained everything but one
+  hidden tie. The settle step now also tries every joint stem feature on
+  every pair of stems at once, keeping the best pair that explains more. Both
+  misses then read in about 30 s, every earlier miss still reads (7 to 13%
+  more renders), and the stego suite passes 102/102.
 - **Erasures (for S5).** An unread bouquet leaves its stem count unknown, and
   the envelope needs the shape. `revealFromRead` tries every stem count the
   stall rule allows for up to two unread bouquets; the shape is in the MAC
   input, so a wrong guess fails the check and cannot mislead.
-- **Soak (the done-when):** SOAK_RESULT_PLACEHOLDER
+- **Soak (the done-when): met.** Soak run 4 (with F20, Node worker threads, 8
+  workers, 93 min): 1,003 of 1,003 bouquets exact (5 stems 523/523, 7 stems
+  480/480), 133/133 stalls (social 45, file 44, ordinary 44; stall sizes 6
+  to 9), 89/89 hidden stalls opened with no parity needed, 0 false reads, 0
+  crashes. Renders per bouquet: median 1,494, p90 4,355, max 45,425; about
+  44 s of one core per bouquet. Earlier runs, for the record: run 1 999/1002
+  (F18), run 2 1009/1010 (F19), run 3 1003/1005 (F20); every miss was an
+  honest refusal, never a false read. Reports in
+  `/home/nah/keyflower-stego-soak/report-d14-run{1,2,3,4}.json` (local only).
 
 ## Risks
 

@@ -141,6 +141,7 @@
     "test:wiki": "node test/wiki-build.mjs",
     "test:stego": "node test/stego.mjs",
     "test:stego-browser": "node test/stego-browser.mjs",
+    "test:stego-engines": "node test/stego-engines.mjs",
     "test:stego-read-soak": "node test/stego-read-soak.mjs",
     "wiki:build": "node scripts/build-wiki.mjs",
     "wiki:check": "node scripts/build-wiki.mjs --check",

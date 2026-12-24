@@ -55,7 +55,7 @@ import { createStillRenderer } from "../site/flowers/lib/engine.mjs";
 import { installPixiMock } from "./fixtures/pixi-mock.mjs";
 import { createPixiStillRenderer } from "../site/flowers/lib/engine.mjs";
 // D14: the pinned bytes of section 15's fixed bouquet (sha256 of its RGBA)
-const STILL_GOLDEN = "PENDING";
+const STILL_GOLDEN = "c72475cc14f7a951a57f92f64fd35517a41447cdf1573becf92bccad8180b03e";
 import { STEGO_VECTORS, computeStego } from "./kat.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -1008,7 +1008,7 @@ console.log("\n15. The in-app renderer (D14): same bytes everywhere");
   const DM = await import("../site/flowers/lib/detmath.mjs");
   let worst = 0;
   for (let i = 0; i < 20000; i++) {
-    const x = (rb(1 << 20) / (1 << 20) - 0.5) * 60, y = (rb(1 << 20) / (1 << 20) - 0.5) * 60, p = rb(1 << 20) / (1 << 18);
+    const x = (rb(1 << 16) / (1 << 16) - 0.5) * 60, y = (rb(1 << 16) / (1 << 16) - 0.5) * 60, p = rb(1 << 16) / (1 << 14); // rb is 16-bit: n above 65536 never returns
     worst = Math.max(worst, Math.abs(DM.sin(x) - Math.sin(x)), Math.abs(DM.cos(x) - Math.cos(x)), Math.abs(DM.atan2(y, x) - Math.atan2(y, x)),
       Math.abs(DM.pow(p, 1.3) / Math.pow(p + 1e-300, 1.3) - 1) * (p > 1e-6), Math.abs(DM.pow(p, 3) - Math.pow(p, 3)) / (1 + p ** 3));
   }

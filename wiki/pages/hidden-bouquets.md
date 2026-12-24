@@ -1,7 +1,7 @@
 > **Planned, not built.** This page is the plan for a future module, now being
-> built (the rule engine, the encryption layer and the picture renderer are
-> done; reading pictures back is next). No command on this page works yet, and
-> nothing here is audited.
+> built (the rule engine, the encryption layer, the picture renderer and the
+> exact picture reader are done; the page tool is next). No command on this
+> page works yet, and nothing here is audited.
 
 ## The idea
 
