@@ -706,6 +706,25 @@ social media case.
   gave no speedup and was not pixel identical, so it was dropped. A real GPU
   should be much faster but is not measured yet; S6's portal must show
   progress (the flower market page does).
+- **Finding F15 (blocker for the done-when as written): stall pictures are
+  not the same on every device.** The same `#view=` stall drawn in headless
+  Chromium 159 with SwiftShader and with hardware GL (Mesa, Intel Iris Xe)
+  gives different PNGs; in bouquet 0 alone, 14 cells are lit in one and empty
+  in the other, and 637 cell colours differ (54 by more than 30). WebGL
+  rasterisation (antialiasing, blending) is not specified to the bit, so a
+  pixel-exact proof only holds when the reader draws on the same kind of
+  renderer as the person who made the picture. In Brave the stall also fails
+  `findStall` (its own picture is refused as not untouched; plain 2D canvas
+  readback is clean there, so it is the WebGL path, not yet pinned down).
+  Every S4 test so far draws and reads on one renderer, so none of them sees
+  this. **Decision needed (Justin):** (a) draw stall pictures with our own
+  deterministic software rasteriser (plain JS, no GPU: same bytes
+  everywhere, slower to draw, and the reader then also no longer needs
+  WebGL), or (b) keep WebGL and make the proof tolerant (a match within a
+  noise bound per cell, which gives up "never guesses" in its strict form),
+  or (c) both: a reference rasteriser for the stego paths only, the live
+  garden keeps PixiJS. Recommendation: (c), because exact reading is the
+  whole point of S4 and the live bouquets need not change.
 - **Erasures (for S5).** An unread bouquet leaves its stem count unknown, and
   the envelope needs the shape. `revealFromRead` tries every stem count the
   stall rule allows for up to two unread bouquets; the shape is in the MAC
