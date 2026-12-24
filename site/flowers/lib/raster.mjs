@@ -184,10 +184,12 @@ export const DET_PIXI = Object.freeze({ Container, Graphics });
 
 /* ---------------- rasterising ---------------- */
 
-// Fill polygons (non-zero winding) at pixel centres: calls hit(index) once
-// for every covered pixel. `rings` are flat [x0, y0, x1, y1, ...] lists in
-// pixel space, each implicitly closed.
-function scanRings(rings, W, H, hit) {
+// Fill polygons (non-zero winding) at pixel centres: every covered pixel
+// index not yet stamped with `st` in `mark` is stamped and pushed to `hits`
+// (inlined, no callback per pixel: the reader draws thousands of stills).
+// `rings` are flat [x0, y0, x1, y1, ...] lists in pixel space, each
+// implicitly closed.
+function scanRings(rings, W, H, mark, st, hits) {
   let minY = Infinity, maxY = -Infinity;
   for (const r of rings) for (let i = 1; i < r.length; i += 2) { if (r[i] < minY) minY = r[i]; if (r[i] > maxY) maxY = r[i]; }
   const y0 = Math.max(0, Math.ceil(minY - 0.5)), y1 = Math.min(H - 1, Math.ceil(maxY - 0.5) - 1);
@@ -226,7 +228,7 @@ function scanRings(rings, W, H, hit) {
       else if (was !== 0 && wind === 0) {
         const a = Math.max(0, Math.ceil(start - 0.5)), b = Math.min(W, Math.ceil(xs[2 * i] - 0.5));
         const row = y * W;
-        for (let x = a; x < b; x++) hit(row + x);
+        for (let x = row + a, e = row + b; x < e; x++) if (mark[x] !== st) { mark[x] = st; hits.push(x); }
       }
     }
   }
@@ -287,7 +289,7 @@ export function rasterize(root, w, h, into = null) {
       return out;
     });
     stamp++; hits.length = 0;
-    scanRings(world, w, h, (i) => { if (mark[i] !== stamp) { mark[i] = stamp; hits.push(i); } });
+    scanRings(world, w, h, mark, stamp, hits);
     return hits;
   };
   const blend = (list, color, alpha, tint) => {
@@ -342,7 +344,7 @@ export function rasterize(root, w, h, into = null) {
               wq[i] = M[0] * q[i] + M[2] * q[i + 1] + M[4];
               wq[i + 1] = M[1] * q[i] + M[3] * q[i + 1] + M[5];
             }
-            scanRings([wq], w, h, (i) => { if (mark[i] !== st) { mark[i] = st; hits.push(i); } });
+            scanRings([wq], w, h, mark, st, hits);
           }
           blend(hits, op.color, oa, t);
         }
@@ -408,11 +410,20 @@ export class GlyphCanvas {
     this.textBaseline = "top";
   }
   set fillStyle(s) { this._style = parseStyle(s); }
+  /** fillStyle = `rgb(r,g,b)` without building and parsing the string */
+  setRGB(r, g, b) { this._style = [r, g, b, 1]; }
   set font(f) { this._bold = /\bbold\b/.test(String(f)); }
   fillRect(x, y, w, h) {
     const [R, G, B, A] = this._style;
+    const x0 = Math.max(0, x), x1 = Math.min(this.width, x + w);
     for (let yy = Math.max(0, y); yy < Math.min(this.height, y + h); yy++) {
-      for (let xx = Math.max(0, x); xx < Math.min(this.width, x + w); xx++) this._put((yy * this.width + xx) * 4, R, G, B, A);
+      if (A >= 1) {
+        // opaque: the same bytes _put would write, without the call per pixel
+        const d = this.data;
+        for (let o = (yy * this.width + x0) * 4, e = (yy * this.width + x1) * 4; o < e; o += 4) { d[o] = R; d[o + 1] = G; d[o + 2] = B; d[o + 3] = 255; }
+      } else {
+        for (let xx = x0; xx < x1; xx++) this._put((yy * this.width + xx) * 4, R, G, B, A);
+      }
     }
   }
   _put(o, R, G, B, A) {

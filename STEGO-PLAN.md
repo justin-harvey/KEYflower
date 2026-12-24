@@ -288,6 +288,7 @@ All twelve were accepted as recommended. D13 (stall size) was added after S2, al
 | D11 | Sharing modes | **`social` (default)** uses robust and medium features only; **`file`** may also use fragile ones. |
 | D12 | Robust floor | **Required**: the check value always sits on robust features, so a damaged picture reads as "nothing hidden here" or "damaged", never as a wrong message. |
 | D13 | Stall size (F5, decided 2026-12-23) | **One size rule for ordinary and hidden stalls: 6 to 9 bouquets (equally likely), each of 5 or 7 stems (equally likely), drawn without looking at the message; a message that does not fit the drawn stall is refused, never redrawn.** Up to 12 bytes (`social`) or 21 bytes (`file`) always fits; a 128-bit key fits 85% of draws in `social` and every draw in `file`. On refusal the tool points to `file` mode or a shorter secret. KEYflower also ships ordinary stall pictures in the same size range, so a stall is not unusual in itself. |
+| D14 | Stall renderer (F15, decided 2026-12-24) | **Our own deterministic renderer for every stego path**: stall pictures and the reader's test drawings come from `raster.mjs` (scene shim, scanline rasteriser, our own 13 glyphs) with `detmath.mjs` instead of `Math` transcendentals and our own PNG codec (`png.mjs`). No GPU, no system fonts, no canvas reads: the same bytes in Node, Chromium, Brave and Firefox. The live garden keeps PixiJS. |
 
 ## Milestones
 
@@ -406,6 +407,15 @@ social media case.
 - Portal guide "Hide a message in a bouquet" and the local-only tool
   `setup/hidden-bouquet.html` (hide, download PNG, reveal by file drop or
   camera; nothing leaves the page).
+- **Justin, 2026-12-24: a must-have for human users.** People generate
+  pictures (type a message, get a stall picture to download or share) and
+  translate them (drop a picture in, get the message back), in the page, with
+  no CLI. This is the portal tool above, built first in S6 and part of the
+  minimum useful slice (file mode), not left until after S5. Open question
+  for Justin: which key a person uses, an existing KEYflower pair key only,
+  or also a shared passphrase between two people who have no KEYflower keys
+  (easier to use, weaker: a passphrase can be guessed offline, so it would
+  need a slow KDF and a plain warning).
 - MCP tools `bouquet_hide` / `bouquet_reveal` on composition strings, behind the
   existing tool policy, every call written to the owner-visible log (D9).
 - Signed pack format (D8): `kf bouquet pack verify`, the bouquet pack shipped
@@ -725,6 +735,23 @@ social media case.
   or (c) both: a reference rasteriser for the stego paths only, the live
   garden keeps PixiJS. Recommendation: (c), because exact reading is the
   whole point of S4 and the live bouquets need not change.
+  **Resolved 2026-12-24 as D14** (Justin approved option (c)): the stego
+  paths draw with our own deterministic renderer. `test:stego-engines`
+  draws one fixed stall in Node, Chromium, Brave and Firefox: byte for byte
+  the same, through our PNG encoder and decoder, and read back exactly in
+  each (9/9). WebKit/Safari is not covered (no build on this machine).
+- **Finding F16: Brave changes canvas reads and canvas PNGs ("farbling").**
+  Its `getImageData` and `canvas.toBlob` add small noise (258 channel values
+  on the test stall), so a picture made through a canvas would never read
+  exactly in Brave. The stego path now never reads a canvas: drawing is in
+  JS, PNG files come from `encodePng`, and the reader decodes PNG bytes with
+  `decodePng`. The canvas is for display only.
+- **Finding F17: a wrong height shape can stick.** The structure step picks
+  each stem count's height shape with probe species; on some bouquets the
+  probe's best shape is wrong and the descent never leaves it (soak miss:
+  "dome" chosen for a "step" bouquet). When every start fails, the reader now
+  starts again from each untried height shape. This only runs on bouquets
+  that would otherwise stay unread, so it adds no cost to the rest.
 - **Erasures (for S5).** An unread bouquet leaves its stem count unknown, and
   the envelope needs the shape. `revealFromRead` tries every stem count the
   stall rule allows for up to two unread bouquets; the shape is in the MAC

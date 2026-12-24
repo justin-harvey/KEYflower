@@ -424,7 +424,7 @@ function createScene(PIXI, registry, renderer, { defs, seed = null, health, stil
         const cr = Math.min(255, R * k) | 0, cg = Math.min(255, G * k) | 0, cb = Math.min(255, B * k) | 0;
         if (cells) { const o = (r * COLS + c) * 4; cells[o] = cr; cells[o + 1] = cg; cells[o + 2] = cb; cells[o + 3] = idx + 1; }
         if (ctx === NULL_CTX) continue;
-        ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+        if (ctx.setRGB) ctx.setRGB(cr, cg, cb); else ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
         ctx.fillText(RAMP[idx], c * CW, r * CH);
       }
     }
