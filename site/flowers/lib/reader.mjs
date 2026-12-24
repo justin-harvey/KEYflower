@@ -276,7 +276,7 @@ const clone = (g) => ({ ...g, species: g.species.slice(), feats: g.feats.map((f)
  *   b:        the bouquet's index in its stall (part of its scene seed)
  * Returns { ok, n, values, string, renders, tries }.
  */
-export async function readBouquet(renderer, target, pixels, b, { stems = STEM_COUNTS, onRender, yieldEvery = 8, maxStarts = 3 } = {}) {
+export async function readBouquet(renderer, target, pixels, b, { stems = STEM_COUNTS, onRender, yieldEvery = 8, maxStarts = 3, heightRetry = true } = {}) {
   // a cell no glyph explains: the tile was changed and can never be proven
   if (target.unknown) return { ok: false, changed: target.unknown, renders: 0, tries: [], stages: {} };
   let renders = 0;
@@ -366,11 +366,30 @@ export async function readBouquet(renderer, target, pixels, b, { stems = STEM_CO
   starts.sort((x, y) => x.d - y.d);
 
   const tries = [];
-  for (const { dec } of starts.slice(0, maxStarts)) {
+  const run = async (dec) => {
     const res = await dec.finish();
     tries.push({ n: res.g.n, h: res.g.h, d: res.d, ok: !!res.values, guess: res.g.t === undefined ? null : bouquetCompositionString(guessValues(b, res.g), b, res.g.n) });
-    if (res.values) {
-      return { ok: true, n: res.g.n, values: res.values, string: bouquetCompositionString(res.values, b, res.g.n), renders, tries, stages };
+    return res.values ? { ok: true, n: res.g.n, values: res.values, string: bouquetCompositionString(res.values, b, res.g.n), renders, tries, stages } : null;
+  };
+  for (const { dec } of starts.slice(0, maxStarts)) {
+    const got = await run(dec);
+    if (got) return got;
+  }
+  // e. fallback (only when every start failed, so it costs nothing on a
+  // bouquet that reads): the probe species can pick a wrong height shape
+  // that the descent never leaves (finding F17), so start again from every
+  // height shape not yet tried, best stem count first
+  if (heightRetry) {
+    for (const { dec } of starts.slice(0, maxStarts)) {
+      const n = dec.start.n;
+      const species = dec.start.species;
+      for (let h = 0; h < HEIGHT_SHAPES.length; h++) {
+        if (h === dec.start.h || tries.some((t) => t.n === n && t.h === h)) continue;
+        const d2 = createDecoder({ n, h, species, feats: freshFeats(species) }, score, proof, (name) => { stage = name; });
+        stage = "retry";
+        const got = await run(d2);
+        if (got) return got;
+      }
     }
   }
   return { ok: false, renders, tries, stages };
@@ -681,7 +700,7 @@ function createDecoder(start, score, proof, onStage = () => {}) {
     return { g, d, values };
   };
 
-  return { shapeStage, finish };
+  return { shapeStage, finish, start: clone(start) };
 }
 
 /* ---------------- a whole stall ---------------- */

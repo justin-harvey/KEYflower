@@ -1,7 +1,7 @@
 // Hidden bouquets (STEGO-PLAN.md) S3 browser gate: `npm run test:stego-browser`.
 //
 // Drives site/flowers/stall.html in headless Chromium (Playwright, like
-// test:site) with the real PixiJS engine:
+// test:site) with the in-app renderer (D14: no GPU, no PixiJS):
 //   1. A hidden stall sealed in Node renders to a PNG with zero console
 //      errors, at the stall grid's size, and every feature the engine reports
 //      drawing matches the composition.
@@ -17,9 +17,9 @@
 //      envelope, stall PNG, reader, open); an ordinary view-tag stall reads
 //      back to its exact composition and reveals nothing; a resized picture
 //      is refused and a tampered bouquet is reported unread, never guessed.
-//      (Slow on software WebGL: a few minutes. KF_STEGO_SKIP_READ=1 skips it.
-//      The 10^3-bouquet soak is test/stego-read-soak.mjs.)
-// Skips cleanly (exit 0) if playwright-core or PixiJS (CDN) is unavailable.
+//      (A few minutes. KF_STEGO_SKIP_READ=1 skips it. The 10^3-stall soak is
+//      test/stego-read-soak.mjs, in Node.)
+// Skips cleanly (exit 0) if playwright-core is unavailable.
 // PNGs are written to $KF_STEGO_PNG_DIR when it is set, for a look by eye.
 
 import { createServer } from "node:http";
@@ -83,15 +83,12 @@ async function drawStall(hash, name) {
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   await page.goto(`http://localhost:${PORT}/flowers/stall.html${hash}`, { waitUntil: "load" });
-  const hasPixi = await page.evaluate(() => typeof window.PIXI !== "undefined");
-  if (!hasPixi) { await page.close(); return { skipped: true }; }
   await page.waitForFunction(() => window.__kfStall && window.__kfStall.ready, null, { timeout: 30000 });
   const info = await page.evaluate(() => window.__kfStall.ready);
   if (PNG_DIR && name && !info.error) {
     const b64 = await page.evaluate(async () => {
-      const c = document.querySelector("#stall canvas");
-      const blob = await new Promise((r) => c.toBlob(r, "image/png"));
-      const u8 = new Uint8Array(await blob.arrayBuffer());
+      // the page's own PNG bytes (our encoder), never canvas.toBlob (D14)
+      const u8 = new Uint8Array(await window.__kfStall.png().arrayBuffer());
       let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
       return btoa(s);
     });
@@ -112,7 +109,6 @@ try {
   const hidden = await hide(keys, secret, { mode: "social" });
   const comp = PACK.toCompositionString(hidden.values, hidden.shape);
   const h1 = await drawStall(`#c=${encodeURIComponent(comp)}`, "hidden");
-  if (h1.skipped) { console.log("SKIP: PixiJS did not load (offline?)"); await browser.close(); server.close(); done(); }
   const i1 = h1.info;
   check("stall.html draws a hidden composition with zero page or console errors", !i1.error && h1.errors.length === 0, i1.error || h1.errors.join("; "));
   const grid = stallGrid(hidden.shape.length);
@@ -120,7 +116,7 @@ try {
     i1.png.signature.join(",") === PNG_SIG.join(",") && i1.width === grid.width && i1.height === grid.height && i1.png.size > 10000);
   check("the page read the composition string exactly", i1.composition === comp && i1.source === "composition");
   const mism = drawnMismatches(hidden.values, hidden.shape, i1.stems, REGISTRY);
-  check(`every feature the real engine drew matches the composition (${i1.stems.flat().length} stems)`, mism.length === 0, mism.slice(0, 5).join("; "));
+  check(`every feature the in-app renderer drew matches the composition (${i1.stems.flat().length} stems)`, mism.length === 0, mism.slice(0, 5).join("; "));
   const back = await open(keys, hidden.shape, PACK.parseCompositionString(i1.composition).values);
   check("the composition the page drew still opens to the secret", back.status === "ok" && new TextDecoder().decode(back.payload) === "meet at noon");
 
@@ -179,7 +175,7 @@ try {
       const { PACK } = await import("./lib/bouquet-pack.mjs");
       const { createEnvelope } = await import("../lib/stego/envelope.mjs");
       const { webCryptoStegoProvider } = await import("../lib/stego/webcrypto.mjs");
-      const { renderStall, toPngBlob } = await import("./lib/stall.mjs");
+      const { renderStall, stallPng } = await import("./lib/stall.mjs");
       const { readStall } = await import("./lib/reader.mjs");
       const env = createEnvelope({ pack: PACK, crypto: webCryptoStegoProvider() });
       const keys = await env.deriveKeys(crypto.getRandomValues(new Uint8Array(32)), { epoch: 0 });
@@ -190,7 +186,7 @@ try {
         catch (e) { if (e.code !== "STEGO_TOO_LONG") throw e; }
       }
       const drawn = await renderStall(hidden.values, hidden.shape);
-      const png = await toPngBlob(drawn.canvas);
+      const png = await stallPng(drawn.image);
       const read = await readStall(png);
       const back = read.ok ? await env.open(keys, read.shape, read.values) : { status: "unread" };
       return {
@@ -208,26 +204,27 @@ try {
       const { PACK } = await import("./lib/bouquet-pack.mjs");
       const { ordinaryFromTag } = await import("../lib/stego/ordinary.mjs");
       const { webCryptoStegoProvider } = await import("../lib/stego/webcrypto.mjs");
-      const { renderStall, toPngBlob } = await import("./lib/stall.mjs");
-      const { readStall, readBouquet, tileCells, tilePixels, toImageData, findStall } = await import("./lib/reader.mjs");
+      const { renderStall, stallPng } = await import("./lib/stall.mjs");
+      const { readStall, readBouquet, tileCells, tilePixels, findStall } = await import("./lib/reader.mjs");
       const { createStillRenderer } = await import("./lib/engine.mjs");
       const { REGISTRY } = await import("./lib/registry.mjs");
       const { shape, values } = await ordinaryFromTag(PACK, webCryptoStegoProvider(), tag);
       const drawn = await renderStall(values, shape);
-      const read = await readStall(await toPngBlob(drawn.canvas));
+      const read = await readStall(await stallPng(drawn.image));
       // a downscaled copy is not an untouched picture
       const small = document.createElement("canvas");
       small.width = Math.round(drawn.canvas.width * 0.75); small.height = Math.round(drawn.canvas.height * 0.75);
       small.getContext("2d").drawImage(drawn.canvas, 0, 0, small.width, small.height);
       let refused = null;
-      try { await readStall(await toPngBlob(small)); refused = false; } catch (e) { refused = e.code; }
+      const smallImg = small.getContext("2d").getImageData(0, 0, small.width, small.height);
+      try { await readStall(await stallPng(smallImg)); refused = false; } catch (e) { refused = e.code; }
       // a bouquet with a painted-over patch: unread, not a wrong guess
-      const img = await toImageData(drawn.canvas);
-      const cell = findStall(img).cells[0];
-      const ctx = drawn.canvas.getContext("2d");
-      ctx.fillStyle = "rgb(255,0,255)";
-      ctx.fillRect(cell.x + 300, cell.y + 500, 120, 80);
-      const img2 = await toImageData(drawn.canvas);
+      // patch the drawn bytes directly (a canvas read may be farbled, D14)
+      const cell = findStall(drawn.image).cells[0];
+      const img2 = { ...drawn.image, data: drawn.image.data.slice() };
+      for (let y = cell.y + 500; y < cell.y + 580; y++) {
+        for (let x = cell.x + 300; x < cell.x + 420; x++) img2.data.set([255, 0, 255, 255], (y * img2.width + x) * 4);
+      }
       const r = await createStillRenderer(REGISTRY);
       const tampered = await readBouquet(r, tileCells(img2, cell), tilePixels(img2, cell), 0, { stems: [5, 7] });
       r.destroy();
