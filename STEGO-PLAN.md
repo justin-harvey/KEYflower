@@ -752,6 +752,19 @@ social media case.
   "dome" chosen for a "step" bouquet). When every start fails, the reader now
   starts again from each untried height shape. This only runs on bouquets
   that would otherwise stay unread, so it adds no cost to the rest.
+- **Finding F18: the true focal species can rank a few places down.** Soak
+  run 1 on the D14 renderer (2026-12-24, 8 Node workers, 64 min): 999 of
+  1,002 bouquets exact (5 stems 483/483, 7 stems 516/519), 131/134 stalls
+  exact, 90/90 hidden stalls opened to their secret (one through the parity
+  bouquet), 0 false reads, 0 crashes. All three misses were the focal stem of
+  a 7-stem bouquet read as the wrong species (peony as gerbera, gerbera as
+  hydrangea, lilies as orchid). On the head box alone, before the stem's
+  leaves and width are fitted, the true species ranked up to 5th, and the
+  slow path only ever tried the top one (and skipped a slot whose top head
+  it already held). Now the next 5 species are each fitted on the whole stem
+  and compared on the whole picture; the closest goes to the proof if it
+  beats the guess and stays as the new guess even if the proof fails. All
+  three misses then read in 23 to 39 s.
 - **Erasures (for S5).** An unread bouquet leaves its stem count unknown, and
   the envelope needs the shape. `revealFromRead` tries every stem count the
   stall rule allows for up to two unread bouquets; the shape is in the MAC
