@@ -66,6 +66,10 @@ const HEAD_FEATURES = ["colorway", "head-size", "head-tilt", "blossom-count"];
 // a replay of the character jitter, microseconds).
 const MAX_TIE_COMBOS = 1 << 20;
 
+// How many runner-up species the slow path fits and proves per slot when the
+// best head's proof fails (F18).
+const ALT_SPECIES = 5;
+
 // The features of one stem searched jointly when single changes cannot fix
 // the picture (one extra leaf against one longer leaf, say).
 const JOINT_FEATURES = ["leaf-count", "leaf-side", "leaf-length", "stem-curve", "stem-width"];
@@ -658,6 +662,7 @@ function createDecoder(start, score, proof, onStage = () => {}) {
     // stem's other features carried over), compared on the head's box
     const bestHead = async (s) => {
       let best = null;
+      const perSpecies = new Map();
       for (const sp of choices[s]) {
         const base0 = carryFeats(g.feats[s], sp);
         const ids = HEAD_FEATURES.filter((id) => optionsOf(id, sp) >= 2);
@@ -671,9 +676,42 @@ function createDecoder(start, score, proof, onStage = () => {}) {
           ids.forEach((id, i) => { c.feats[s][id] = x % sizes[i]; x = Math.floor(x / sizes[i]); });
           const hd = await score.head(c, s);
           if (!best || hd < best.hd) best = { sp, feats: c.feats[s], hd };
+          if (!perSpecies.has(sp) || hd < perSpecies.get(sp).hd) perSpecies.set(sp, { sp, feats: c.feats[s], hd });
         }
       }
+      // the runners-up, best head per species, for the alternates below
+      best.others = [...perSpecies.values()].filter((x) => x.sp !== best.sp).sort((x, y) => x.hd - y.hd);
       return best;
+    };
+    // F18: on the head box alone the true species can rank a few places down
+    // (the stem's leaves and stem width are not fitted yet), so when the best
+    // head's proof fails, the next ALT_SPECIES species are each fitted on the
+    // whole stem and proven too. Only on bouquets that would stay unread.
+    // Each runner-up is fitted on its whole stem and compared on the whole
+    // picture; only the closest, and only if it beats the current guess, goes
+    // to the (costly) proof. A runner-up that beats the guess is kept even if
+    // its proof fails (it is a better guess; the sweep goes on from it).
+    // Returns { values } when proven, { moved } when the guess changed.
+    const tryAlternates = async (s, keep, others) => {
+      const after = clone(g), afterD = await base("full"), afterT = g.t;
+      let pick = null;
+      for (const alt of others.slice(0, ALT_SPECIES)) {
+        g = clone(keep);
+        g.species[s] = alt.sp;
+        g.feats[s] = { ...alt.feats };
+        d = await score(g); dm = "full";
+        await stemJoint(s);
+        for (const f of STEM_FEATURES) await feature(s, f.id);
+        if (d < afterD && (!pick || d < pick.d)) pick = { g: clone(g), d };
+      }
+      if (pick) {
+        g = pick.g; d = pick.d; dm = "full";
+        const v = await tryProof();
+        if (v) return { values: v };
+        return { moved: true };
+      }
+      g = after; g.t = afterT; d = afterD; dm = "full";
+      return {};
     };
     for (let sweep = 0; sweep < 2; sweep++) {
       let moved = false;
@@ -681,7 +719,14 @@ function createDecoder(start, score, proof, onStage = () => {}) {
         if ((await base("full")) === 0) break;
         const best = await bestHead(s);
         const same = best.sp === g.species[s] && Object.keys(best.feats).every((k) => best.feats[k] === g.feats[s][k]);
-        if (same) continue;
+        if (same) {
+          // the slot already holds its best head: the runner-ups still get a
+          // look (F18), from the guess as it is
+          const alt = await tryAlternates(s, clone(g), best.others);
+          if (alt.values) return { g, d, values: alt.values };
+          if (alt.moved) moved = again = true;
+          continue;
+        }
         const keep = clone(g), keepD = d;
         g.species[s] = best.sp;
         g.feats[s] = { ...best.feats };
@@ -690,6 +735,8 @@ function createDecoder(start, score, proof, onStage = () => {}) {
         if (d >= keepD && best.sp === keep.species[s]) { g = keep; d = keepD; dm = "full"; continue; }
         moved = again = true;
         if ((values = await tryProof())) return { g, d, values };
+        const alt = await tryAlternates(s, keep, best.others);
+        if (alt.values) return { g, d, values: alt.values };
       }
       if (!moved) break;
     }
