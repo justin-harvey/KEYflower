@@ -250,6 +250,33 @@ export function createEnvelope({ pack, crypto }) {
     return values;
   }
 
+  // The D13 entry point: draw the stall shape from the pack's size rule
+  // WITHOUT looking at the message, then seal. A message that does not fit the
+  // drawn stall is refused, never redrawn. Returns { shape, values, mode }.
+  // An explicit shape skips the draw (tests, vectors, a caller that already
+  // drew one with pack.drawShape).
+  async function hide(keys, payload, { shape, set = 0, mode = "social", randomBelow } = {}) {
+    checkSet(set);
+    checkMode(mode);
+    if (!(payload instanceof Uint8Array)) throw new TypeError("payload must be a Uint8Array");
+    const rnd = randomBelow ?? randomBelowFrom(crypto.randomBytes);
+    let drawn = shape;
+    if (!drawn) {
+      if (typeof pack.drawShape !== "function") throw new TypeError("this rule pack has no size rule (drawShape); pass a shape");
+      drawn = pack.drawShape(rnd);
+    }
+    const room = capacityBytes(drawn, mode);
+    if (payload.length > room) {
+      const hint = mode === "social" ? "use file mode (for pictures sent as untouched files) or a shorter secret" : "use a shorter secret";
+      const err = new RangeError(`message too long for this picture: ${payload.length} bytes, this stall holds ${room} in ${mode} mode; ${hint}`);
+      err.code = "STEGO_TOO_LONG";
+      err.capacity = room;
+      throw err;
+    }
+    const values = await seal(keys, payload, { shape: drawn, set, mode, randomBelow: rnd });
+    return { shape: drawn.slice(), values, mode };
+  }
+
   function tagOffset(L, i) {
     let off = 0;
     for (let k = 0; k < i; k++) if (L.tagCopy[k] === L.tagCopy[i]) off += L.tagBits[k];
@@ -350,7 +377,7 @@ export function createEnvelope({ pack, crypto }) {
   }
 
   return Object.freeze({
-    pack, deriveKeys, seal, open, capacityBytes,
+    pack, deriveKeys, seal, hide, open, capacityBytes,
     layout: (shape, mode) => layout(pack, shape, mode),
     // exposed for known-answer tests
     tagOf, prp, prpInverse,

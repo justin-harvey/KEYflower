@@ -9,7 +9,8 @@
 //   const keys = await deriveStegoKeys(pairStorageKey, { epoch });
 //   const values = await seal(keys, payload, { shape: [7, 7, 5, 7], mode: "social" });
 //   const text = PACK.toCompositionString(values, shape);
-//   const out = await open(keys, shape, values);   // { status: "ok", payload } | { status: "nothing" } | { status: "damaged" }
+//   const out = await open(keys, shape, values);
+//   const { shape, values } = await hide(keys, payload, { mode: "social" }); // D13: the shape is drawn blind   // { status: "ok", payload } | { status: "nothing" } | { status: "damaged" }
 
 import { suite as getSuite, CURRENT, hkdf, hmac, randomBytes } from "./src/suite.mjs";
 import { createEnvelope } from "./site/lib/stego/envelope.mjs";
@@ -27,5 +28,5 @@ export function nodeStegoCrypto(suiteId = CURRENT) {
 }
 
 export const envelope = createEnvelope({ pack: PACK, crypto: nodeStegoCrypto() });
-export const { deriveKeys: deriveStegoKeys, seal, open, capacityBytes, layout } = envelope;
+export const { deriveKeys: deriveStegoKeys, seal, hide, open, capacityBytes, layout } = envelope;
 export { PACK };

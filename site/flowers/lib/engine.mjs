@@ -92,19 +92,30 @@ function makeLeaf(PIXI, len, wide = 0.17, color = 0x2f9a35, vein = 0xb6f08a) {
   return g;
 }
 
-/**
- * Grow a bouquet into the page.
- * @param {Array} defs   - [{ species, x, y, L, d }] : which flower, where its head sits, its radius, start delay
- * @param {Object} registry - { [name]: speciesModule }
- * @param {Object} [options] - { seed?: string|number|null, health?: number }
- */
-export async function run(defs, registry, options = {}) {
-  const PIXI = globalThis.PIXI;
-  if (!PIXI) throw new Error("PIXI global not found; load the pixi.js <script> before the engine.");
+// Leaf stops for a composition: the species' own stops, plus one more when
+// the composition asks for an extra leaf (leaf-count feature).
+function leafStops(stops, count) {
+  if (count === undefined || count <= stops.length) return stops;
+  const out = stops.slice();
+  const step = stops.length > 1 ? stops[1] - stops[0] : 0.16;
+  while (out.length < count) out.push(Math.min(0.78, (out.length ? out[out.length - 1] : 0.1) + step));
+  return out;
+}
 
+// Full bloom for a still: every stem has grown and every head has opened.
+export const STILL_SETTLE = BLOOM_DELAY + BLOOM_TIME + 1.5;
+
+/*
+ * One offscreen bouquet scene, shared by the live page (run) and still frames
+ * (createStillRenderer). `defs` may carry composition-mode overrides (S3,
+ * site/flowers/lib/composition.mjs): colorway, leafCount, leafSide, headTilt,
+ * blossoms, stemWidth, leafLength, stemCurve. With none of them set, the scene
+ * draws exactly as before (same PRNG draws in the same order).
+ */
+function createScene(PIXI, registry, renderer, { defs, seed = null, health, still = false }) {
   let activeDefs = defs;
-  let activeSeed = options.seed ?? null;
-  let currentHealth = clampHealth(options.health);
+  let activeSeed = seed;
+  let currentHealth = clampHealth(health);
   let targetHealth = currentHealth;
 
   let sceneRand = makePrng(activeSeed);
@@ -116,15 +127,6 @@ export async function run(defs, registry, options = {}) {
     STEM_TIME, BLOOM_DELAY, BLOOM_TIME,
   };
 
-  /* ---------- display app ---------- */
-  const app = new PIXI.Application();
-  await app.init({
-    width: W, height: H, background: 0x000000,
-    antialias: false, resolution: Math.min(window.devicePixelRatio || 1, 2), autoDensity: true,
-  });
-  document.body.appendChild(app.canvas);
-
-  /* ---------- offscreen vector scene ---------- */
   const rt = PIXI.RenderTexture.create({ width: COLS * SS, height: ROWS * SS });
   const scene = new PIXI.Container();
   const world = new PIXI.Container();
@@ -154,16 +156,26 @@ export async function run(defs, registry, options = {}) {
       if (!species) throw new Error(`unknown species: ${def.species}`);
 
       const sx = BASE.x + rnd(-28, 28), sy = BASE.y;
-      const ctrl = { x: lerp(sx, def.x, 0.35) + rnd(-20, 20), y: def.y + (sy - def.y) * 0.5 };
+      // stem curve: the jitter is always drawn; a composition only fixes its sign
+      const jit = rnd(-20, 20);
+      const bow = def.stemCurve === undefined ? jit : def.stemCurve * (8 + Math.abs(jit));
+      const ctrl = { x: lerp(sx, def.x, 0.35) + bow, y: def.y + (sy - def.y) * 0.5 };
       const stemG = new PIXI.Graphics();
       stemLayer.addChild(stemG);
 
       // leaves along the stem (species picks size + splay)
       const lf = species.leaf || {};
-      const stops = lf.stops || [0.22, 0.4, 0.58];
-      const firstSide = sceneRand() < 0.5 ? 1 : -1;
+      const stops = leafStops(lf.stops || [0.22, 0.4, 0.58], def.leafCount);
+      const coin = sceneRand();
+      const firstSide = def.leafSide === undefined ? (coin < 0.5 ? 1 : -1) : def.leafSide;
+      const lo = lf.lenMin ?? 170, hi = lf.lenMax ?? 230, mid = (lo + hi) / 2;
+      const leafLens = [];
       const leaves = stops.map((t, i) => {
-        const leaf = makeLeaf(PIXI, rnd(lf.lenMin ?? 170, lf.lenMax ?? 230), lf.wide ?? 0.26);
+        const r = sceneRand();
+        const len = def.leafLength === undefined ? lo + r * (hi - lo)
+          : def.leafLength ? mid + r * (hi - mid) : lo + r * (mid - lo);
+        leafLens.push(len);
+        const leaf = makeLeaf(PIXI, len, lf.wide ?? 0.26);
         leaf.t = t; leaf.side = i % 2 ? -firstSide : firstSide;
         leaf.scale.set(0);
         leafLayer.addChild(leaf);
@@ -173,23 +185,38 @@ export async function run(defs, registry, options = {}) {
       const head = new PIXI.Container();
       const inner = new PIXI.Container();
       head.addChild(inner);
-      head.finalRot = rnd(-0.35, 0.35);
+      // head tilt: the magnitude is always drawn; a composition fixes the side
+      const tilt = rnd(-0.35, 0.35);
+      head.finalRot = def.headTilt === undefined || species.nod === false ? tilt
+        : def.headTilt * (0.12 + Math.abs(tilt) * (0.23 / 0.35));
       head.visible = false;
       flowerLayer.addChild(head);
 
-      // the species fills `inner` and returns its private handle (parts + state)
-      const handle = species.buildHead(inner, def.L, api);
+      // the species fills `inner` and returns its private handle (parts + state);
+      // a composition may set the blossom count of spray species
+      const handle = species.buildHead(inner, def.L, def.blossoms === undefined ? api : { ...api, blossoms: def.blossoms });
+      if (def.colorway !== undefined && handle && handle.palette) handle.colorFrom = def.colorway % handle.palette.length;
 
       // Per-flower deterministic colour stream so palette transitions stay stable
       const colorRand = makePrng(activeSeed != null && activeSeed !== "" ? `${activeSeed}:color:${idx}` : null);
       const lean = def.x < BASE.x - 4 ? -1 : def.x > BASE.x + 4 ? 1 : (idx % 2 === 0 ? 1 : -1);
+      const stemWidth = def.stemWidth ?? species.stemWidth ?? 16;
 
       flowers.push({
         def, species, sx, sy, ctrl, stemG, leaves, head, inner, handle, colorRand, lean,
         splay: (lf.splayDeg ?? 48) * deg,
-        stemWidth: species.stemWidth ?? 16,
+        stemWidth,
         headScaleY: species.headScaleY ?? 0.92,
         swayPhase: rnd(0, 6.28),
+        // what this stem was actually drawn with (tests and the S4 reader check it)
+        applied: {
+          species: def.species, x: def.x, y: def.y, L: def.L,
+          leaves: stops.length, firstSide, leafLens,
+          headRot: head.finalRot, stemWidth,
+          bow: ctrl.x - lerp(sx, def.x, 0.35),
+          colorway: handle && handle.palette ? handle.colorFrom ?? null : null,
+          blossoms: def.blossoms ?? null,
+        },
       });
     });
   }
@@ -225,6 +252,8 @@ export async function run(defs, registry, options = {}) {
 
     const wilt = wiltingMetrics(currentHealth);
     const leafTint = lerpRgbHex(0xffffff, 0xc8b878, wilt.wilt);
+    // stills never cycle colour: the colorway is part of the picture
+    const cycle = still ? 0 : wilt.colorCycleSpeed;
 
     flowers.forEach((f) => {
       const local = t - f.def.d;
@@ -237,7 +266,7 @@ export async function run(defs, registry, options = {}) {
 
       // generic colour drift (species that declare a palette), then any custom
       // per-frame state the species wants; either may set handle.pulse
-      colorTick(f.handle, local, f.colorRand, wilt.colorCycleSpeed);
+      colorTick(f.handle, local, f.colorRand, cycle);
       f.species.tick?.(f.handle, local, api);
       const pulse = (f.handle.pulse || 0) * (1 - wilt.wilt * 0.8);
 
@@ -281,15 +310,6 @@ export async function run(defs, registry, options = {}) {
     });
   }
 
-  /* ---------- ascii canvas ---------- */
-  const ascii = document.createElement("canvas");
-  ascii.width = W; ascii.height = H;
-  const ctx = ascii.getContext("2d");
-  ctx.textBaseline = "top";
-  ctx.font = `bold ${CH}px "SF Mono", Menlo, Consolas, monospace`;
-  const sprite = new PIXI.Sprite(PIXI.Texture.from(ascii));
-  app.stage.addChild(sprite);
-
   let stars = [];
   function buildStars() {
     const starRand = makePrng(activeSeed != null && activeSeed !== "" ? `${activeSeed}:stars` : null);
@@ -301,14 +321,19 @@ export async function run(defs, registry, options = {}) {
   buildStars();
 
   function readPixels() {
-    const res = app.renderer.extract.pixels({ target: rt });
+    const res = renderer.extract.pixels({ target: rt });
     return res && res.pixels ? res : { pixels: res, width: rt.width, height: rt.height };
   }
 
-  function drawAscii(t) {
-    app.renderer.render({ container: scene, target: rt, clear: true, clearColor: [0, 0, 0, 1] });
+  // Render the scene through the ASCII pass into a 2D context (W x H pixels).
+  function drawAscii(ctx, t) {
+    renderer.render({ container: scene, target: rt, clear: true, clearColor: [0, 0, 0, 1] });
     const { pixels, width: pw } = readPixels();
+    // live pages jitter the character ramp at random; stills jitter from the
+    // scene seed so the same composition always gives the same PNG
+    const jitter = still ? makePrng(activeSeed != null && activeSeed !== "" ? `${activeSeed}:ascii` : "kf-still") : Math.random;
 
+    ctx.textBaseline = "top";
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, W, H);
 
@@ -338,43 +363,115 @@ export async function run(defs, registry, options = {}) {
         }
         const postLum = 0.299 * R + 0.587 * G + 0.114 * B;
         let idx = Math.round(clamp01(postLum / 215) * (RAMP.length - 1));
-        const j = Math.random();
+        const j = jitter();
         if (j < 0.08) idx = Math.max(0, idx - 1); else if (j > 0.94) idx = Math.min(RAMP.length - 1, idx + 1);
         const k = 1.25;
         ctx.fillStyle = `rgb(${Math.min(255, R * k) | 0},${Math.min(255, G * k) | 0},${Math.min(255, B * k) | 0})`;
         ctx.fillText(RAMP[idx], c * CW, r * CH);
       }
     }
-    sprite.texture.source.update();
   }
 
-  /* ---------- run / replay / live controls ---------- */
-  let t0 = performance.now();
-  function replay() { buildScene(); t0 = performance.now(); }
   function setHealth(nextHealth, { immediate = false } = {}) {
     targetHealth = clampHealth(nextHealth);
     if (immediate) currentHealth = targetHealth;
   }
-  function getHealth() { return targetHealth; }
+
+  return {
+    buildScene, updateScene, drawAscii, buildStars, setHealth,
+    getHealth: () => targetHealth,
+    setDefs(nextDefs) { if (Array.isArray(nextDefs) && nextDefs.length > 0) activeDefs = nextDefs; },
+    setSeed(nextSeed) { activeSeed = nextSeed; buildStars(); },
+    describe: () => flowers.map((f) => ({ ...f.applied })),
+    destroy() {
+      scene.destroy({ children: true });
+      rt.destroy?.(true);
+    },
+  };
+}
+
+/**
+ * Grow a bouquet into the page.
+ * @param {Array} defs   - [{ species, x, y, L, d }] : which flower, where its head sits, its radius, start delay
+ *                         (plus optional composition-mode overrides, see createScene)
+ * @param {Object} registry - { [name]: speciesModule }
+ * @param {Object} [options] - { seed?: string|number|null, health?: number, still?: boolean }
+ */
+export async function run(defs, registry, options = {}) {
+  const PIXI = globalThis.PIXI;
+  if (!PIXI) throw new Error("PIXI global not found; load the pixi.js <script> before the engine.");
+
+  /* ---------- display app ---------- */
+  const app = new PIXI.Application();
+  await app.init({
+    width: W, height: H, background: 0x000000,
+    antialias: false, resolution: Math.min(window.devicePixelRatio || 1, 2), autoDensity: true,
+  });
+  document.body.appendChild(app.canvas);
+
+  const sc = createScene(PIXI, registry, app.renderer, {
+    defs, seed: options.seed ?? null, health: options.health, still: !!options.still,
+  });
+
+  /* ---------- ascii canvas ---------- */
+  const ascii = document.createElement("canvas");
+  ascii.width = W; ascii.height = H;
+  const ctx = ascii.getContext("2d");
+  ctx.textBaseline = "top";
+  ctx.font = `bold ${CH}px "SF Mono", Menlo, Consolas, monospace`;
+  const sprite = new PIXI.Sprite(PIXI.Texture.from(ascii));
+  app.stage.addChild(sprite);
+
+  /* ---------- run / replay / live controls ---------- */
+  let t0 = performance.now();
+  function replay() { sc.buildScene(); t0 = performance.now(); }
   function setDefs(nextDefs, { seed: nextSeed, health: nextHealth } = {}) {
-    if (Array.isArray(nextDefs) && nextDefs.length > 0) activeDefs = nextDefs;
-    if (nextSeed !== undefined) {
-      activeSeed = nextSeed;
-      buildStars();
-    }
-    if (nextHealth !== undefined) setHealth(nextHealth);
+    sc.setDefs(nextDefs);
+    if (nextSeed !== undefined) sc.setSeed(nextSeed);
+    if (nextHealth !== undefined) sc.setHealth(nextHealth);
     replay();
   }
-  buildScene();
+  sc.buildScene();
 
   app.ticker.add(() => {
     const t = (performance.now() - t0) / 1000;
-    updateScene(t);
-    drawAscii(t);
+    sc.updateScene(t);
+    sc.drawAscii(ctx, t);
+    sprite.texture.source.update();
   });
 
   window.addEventListener("keydown", (e) => { if (e.key.toLowerCase() === "r") replay(); });
   window.addEventListener("pointerdown", replay);
 
-  return { app, replay, setHealth, getHealth, setDefs };
+  return { app, replay, setHealth: sc.setHealth, getHealth: sc.getHealth, setDefs, describe: sc.describe };
+}
+
+/**
+ * Still frames (S3): full bloom, no colour cycling, seeded character jitter,
+ * nothing added to the page. One WebGL context is reused for every bouquet.
+ *   const r = await createStillRenderer(registry);
+ *   const { canvas, stems } = await r.render(defs, { seed });
+ *   r.destroy();
+ * The canvas is W x H (780 x 1300) pixels: 130 x 130 character cells.
+ */
+export async function createStillRenderer(registry, { PIXI = globalThis.PIXI } = {}) {
+  if (!PIXI) throw new Error("PIXI global not found; load the pixi.js <script> before the engine.");
+  const app = new PIXI.Application();
+  await app.init({ width: COLS * SS, height: ROWS * SS, background: 0x000000, antialias: false, resolution: 1, autoDensity: false });
+  return {
+    size: { width: W, height: H, cols: COLS, rows: ROWS, cellWidth: CW, cellHeight: CH },
+    async render(defs, { seed = null, health = 1, t } = {}) {
+      const sc = createScene(PIXI, registry, app.renderer, { defs, seed, health, still: true });
+      sc.buildScene();
+      const T = t ?? Math.max(0, ...defs.map((d) => d.d || 0)) + STILL_SETTLE;
+      sc.updateScene(T);
+      const canvas = document.createElement("canvas");
+      canvas.width = W; canvas.height = H;
+      sc.drawAscii(canvas.getContext("2d"), T);
+      const stems = sc.describe();
+      sc.destroy();
+      return { canvas, stems };
+    },
+    destroy() { app.destroy(true, { children: true }); },
+  };
 }

@@ -57,14 +57,14 @@ export const SPECIES_FACTS = Object.freeze({
   scabiosa: { palette: 5, leaves: 3, stemWidth: 8, nods: true, blossom: null },
   lisianthus: { palette: 5, leaves: 3, stemWidth: 8, nods: true, blossom: null },
   periwinkle: { palette: 4, leaves: 3, stemWidth: 6, nods: true, blossom: null },
-  orchid: { palette: 5, leaves: 2, stemWidth: 7, nods: true, blossom: { unit: "blooms", constant: "const N = 5;", base: 5, fewer: 4 } },
+  orchid: { palette: 5, leaves: 2, stemWidth: 7, nods: true, blossom: { unit: "blooms", constant: "const N = api.blossoms ?? 5;", base: 5, fewer: 4 } },
   "calla-lily": { palette: 5, leaves: 2, stemWidth: 17, nods: true, blossom: null },
   hydrangea: { palette: 5, leaves: 3, stemWidth: 16, nods: true, blossom: null },
-  delphinium: { palette: 5, leaves: 2, stemWidth: 12, nods: false, blossom: { unit: "florets", constant: "const N = 34;", base: 34, fewer: 28 } },
-  mimosa: { palette: 3, leaves: 4, stemWidth: 7, nods: false, blossom: { unit: "twigs", constant: "const TWIGS = 9,", base: 9, fewer: 7 } },
+  delphinium: { palette: 5, leaves: 2, stemWidth: 12, nods: false, blossom: { unit: "florets", constant: "const N = api.blossoms ?? 34;", base: 34, fewer: 28 } },
+  mimosa: { palette: 3, leaves: 4, stemWidth: 7, nods: false, blossom: { unit: "twigs", constant: "const TWIGS = api.blossoms ?? 9,", base: 9, fewer: 7 } },
   "babys-breath": { palette: 3, leaves: 2, stemWidth: 8, nods: false, blossom: null },
-  "lily-of-the-valley": { palette: 3, leaves: 2, stemWidth: 7, nods: false, blossom: { unit: "bells", constant: "const N = 9,", base: 9, fewer: 7 } },
-  snapdragon: { palette: 6, leaves: 5, stemWidth: 12, nods: false, blossom: { unit: "florets", constant: "const N = 14;", base: 14, fewer: 11 } },
+  "lily-of-the-valley": { palette: 3, leaves: 2, stemWidth: 7, nods: false, blossom: { unit: "bells", constant: "const N = api.blossoms ?? 9,", base: 9, fewer: 7 } },
+  snapdragon: { palette: 6, leaves: 5, stemWidth: 12, nods: false, blossom: { unit: "florets", constant: "const N = api.blossoms ?? 14;", base: 14, fewer: 11 } },
 });
 
 // Largest power of two <= n (0 and 1 give 1: no bits).
@@ -73,9 +73,10 @@ export const pow2Floor = (n) => (n < 2 ? 1 : 2 ** Math.floor(Math.log2(n)));
 // The feature menu. scope: "bouquet" (once per picture of one bouquet) or
 // "stem" (once per stem). tier: expected survival (STEGO-PLAN, rule roulette);
 // S5 measures every medium feature and demotes any that fails.
-// engine: "prng" = the engine already varies it from its scene PRNG and needs
-// only an override hook; "param" = a fixed number in the species or engine
-// code that S3 turns into a parameter.
+// engine: "prng" = the engine varies it from its scene PRNG (a composition
+// fixes it through an override); "param" = a number in the species or engine
+// code that a composition sets. S3 wires every one of them into the engine's
+// composition mode (site/flowers/lib/composition.mjs, engine.mjs createScene).
 // options(species) returns the power-of-two option count for one stem (1 = the
 // feature does not apply to that species).
 export const FEATURES = Object.freeze([
@@ -212,6 +213,36 @@ export const TEMPLATES = Object.freeze({
 });
 export const STEM_COUNTS = Object.freeze([3, 5, 7]);
 export const HEIGHT_SHAPES = Object.freeze(["fan", "dome", "crescent", "step"]);
+
+// Stall size rule (decision D13, S3). One rule for ordinary AND hidden stalls:
+// 6 to 9 bouquets (equally likely), each of 5 or 7 stems (equally likely),
+// drawn without looking at the message. A message that does not fit the drawn
+// stall is refused, never redrawn (redrawing would put long messages on bigger
+// pictures more often than ordinary pictures are big).
+export const STALL_RULE = Object.freeze({
+  bouquets: Object.freeze([6, 7, 8, 9]),
+  stems: Object.freeze([5, 7]),
+});
+export function drawStallShape(randomBelow) {
+  if (typeof randomBelow !== "function") throw new TypeError("randomBelow is required");
+  const m = STALL_RULE.bouquets[randomBelow(STALL_RULE.bouquets.length)];
+  return Array.from({ length: m }, () => STALL_RULE.stems[randomBelow(STALL_RULE.stems.length)]);
+}
+// Every shape the rule can draw, with its probability (for tests and capacity
+// tables). 960 shapes.
+export function allStallShapes() {
+  const out = [];
+  const pm = 1 / STALL_RULE.bouquets.length, ps = 1 / STALL_RULE.stems.length;
+  for (const m of STALL_RULE.bouquets) {
+    for (let code = 0; code < STALL_RULE.stems.length ** m; code++) {
+      const shape = [];
+      let c = code;
+      for (let i = 0; i < m; i++) { shape.push(STALL_RULE.stems[c % STALL_RULE.stems.length]); c = Math.floor(c / STALL_RULE.stems.length); }
+      out.push({ shape, p: pm * ps ** m });
+    }
+  }
+  return out;
+}
 
 // Short codes for the composition string.
 const CODES = Object.freeze({
@@ -415,6 +446,7 @@ export const PACK = Object.freeze({
   toUnit,
   fromUnit,
   minCapacity,
+  drawShape: drawStallShape,
   maxRobustCarrierBits: MAX_ROBUST_CARRIER_BITS,
   toCompositionString,
   parseCompositionString,

@@ -44,7 +44,7 @@ export default {
 
     // twigs fan up and out from the head origin, each carrying a run of puffs
     const twigLines = [], puffs = [];
-    const TWIGS = 9, puffR = L * 0.1;
+    const TWIGS = api.blossoms ?? 9, puffR = L * 0.1;
     for (let i = 0; i < TWIGS; i++) {
       const u = i / (TWIGS - 1);
       const ang = lerp(-1.0, 1.0, u);                       // fan, 0 = straight up

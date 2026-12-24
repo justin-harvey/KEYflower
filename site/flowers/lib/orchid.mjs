@@ -67,7 +67,7 @@ export default {
 
     // hang a short spray of blooms down from the head origin; largest on top, two
     // buds trailing at the tip
-    const N = 5;
+    const N = api.blossoms ?? 5;
     const base = L * 0.46, spacing = base * 0.66;
     const blooms = [];
     for (let i = 0; i < N; i++) {

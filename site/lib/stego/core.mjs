@@ -279,6 +279,16 @@ export function sampleStall(pack, shape, randomBelow) {
   return values;
 }
 
+// An ordinary picture under the pack's size rule (D13): the shape is drawn
+// with pack.drawShape from the same randomness, then every instance. Hidden
+// stalls draw their shape with the very same function (envelope.hide), so the
+// two share one shape distribution by construction.
+export function sampleOrdinary(pack, randomBelow) {
+  if (typeof pack.drawShape !== "function") throw new TypeError("this rule pack has no size rule (drawShape)");
+  const shape = pack.drawShape(randomBelow);
+  return { shape, values: sampleStall(pack, shape, randomBelow) };
+}
+
 // Robust / social / file capacity of one concrete stall.
 export function stallCapacity(pack, shape, values) {
   const out = { robust: 0, social: 0, file: 0 };

@@ -18,6 +18,12 @@
 //      relation between pictures, hidden stalls match ordinary ones.
 //  10. Node and WebCrypto agree on every stego vector (test/kat.mjs).
 //  11. Ordinary stalls (10^5 bouquets) never reveal anything.
+//  12. S3 stall size rule (D13): 6 to 9 bouquets of 5 or 7 stems drawn blind,
+//      smallest capacity pinned, hide refuses (never redraws), and ordinary and
+//      hidden stalls share one shape distribution.
+//  13. S3 composition mode (engine through a PIXI mock): every drawn feature
+//      lands in the scene, stills are deterministic, heads stay in the frame,
+//      the stall grid.
 
 import { readFileSync } from "node:fs";
 import { webcrypto } from "node:crypto";
@@ -29,15 +35,20 @@ import { ALL_SPECIES } from "../site/flowers/lib/phenotype.mjs";
 import {
   ROLES, SPECIES_FACTS, FEATURES, EXCLUDED, featureInstances, roleOf, pow2Floor,
   POOLS, TEMPLATES, STEM_COUNTS, PACK, instancesAt, bouquetSpecies, toCompositionString, parseCompositionString,
+  STALL_RULE, drawStallShape, allStallShapes,
 } from "../site/flowers/lib/bouquet-pack.mjs";
 import {
   MODES, isPow2, validateInstances, wheel, capacity, spinHeader, spinBody, packBits, unpackBits,
-  encodeStall, decodeStall, sampleStall, stallCapacity,
+  encodeStall, decodeStall, sampleStall, stallCapacity, sampleOrdinary,
 } from "../site/lib/stego/core.mjs";
 import { suite as getSuite, hkdf } from "../src/suite.mjs";
 import { createEnvelope, layout, budgets, bitsToBytes, randomBelowFrom, TAG_BITS } from "../site/lib/stego/envelope.mjs";
 import { webCryptoStegoProvider } from "../site/lib/stego/webcrypto.mjs";
-import { envelope, deriveStegoKeys, seal, open } from "../stego.mjs";
+import { envelope, deriveStegoKeys, seal, hide, open } from "../stego.mjs";
+import { createHash } from "node:crypto";
+import { bouquetDefs, stallScenes, stallGrid, sceneSeed, FRAME, DRAWN_FEATURES } from "../site/flowers/lib/composition.mjs";
+import { createStillRenderer } from "../site/flowers/lib/engine.mjs";
+import { installPixiMock } from "./fixtures/pixi-mock.mjs";
 import { STEGO_VECTORS, computeStego } from "./kat.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -75,7 +86,7 @@ console.log("1. Feature inventory matches the species files");
     if (nods !== f.nods) wrong.push(`${sp} nods ${nods} != ${f.nods}`);
     if (f.blossom) {
       if (!src.includes(f.blossom.constant)) wrong.push(`${sp} blossom constant "${f.blossom.constant}" not in source`);
-      const n = +(f.blossom.constant.match(/= (\d+)/) || [])[1];
+      const n = +(f.blossom.constant.match(/(\d+)[;,]$/) || [])[1];
       if (n !== f.blossom.base) wrong.push(`${sp} blossom base ${f.blossom.base} != ${n}`);
       if (!(f.blossom.fewer >= 2 && f.blossom.fewer < f.blossom.base)) wrong.push(`${sp} blossom fewer out of range`);
     }
@@ -626,6 +637,222 @@ console.log("\n11. Ordinary stalls never reveal anything");
   }
   console.log(`       ${bouquets} bouquets in ${stalls} stalls: ${JSON.stringify(statuses)} in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   check(`${bouquets} ordinary bouquets give zero false reveals`, revealed === 0);
+}
+
+console.log("\n12. Stall size rule (D13)");
+{
+  // a seeded byte source, so a draw can be replayed exactly
+  const seeded = (seed) => {
+    let ctr = 0;
+    return randomBelowFrom((n) => {
+      const out = new Uint8Array(n);
+      for (let o = 0; o < n; o += 48) out.set(createHash("sha384").update(`${seed}/${ctr++}`).digest().subarray(0, Math.min(48, n - o)), o);
+      return out;
+    });
+  };
+  const shapes = allStallShapes();
+  const psum = shapes.reduce((s, x) => s + x.p, 0);
+  check(`the rule spans ${shapes.length} shapes (6 to 9 bouquets of 5 or 7 stems), probabilities sum to 1`,
+    shapes.length === 960 && Math.abs(psum - 1) < 1e-12 && shapes.every((x) => x.shape.length >= 6 && x.shape.length <= 9 && x.shape.every((n) => n === 5 || n === 7)));
+  const stat = { social: { min: Infinity, mean: 0, fit16: 0 }, file: { min: Infinity, mean: 0, fit16: 0 } };
+  for (const { shape, p } of shapes) {
+    for (const mode of ["social", "file"]) {
+      const c = envelope.capacityBytes(shape, mode);
+      stat[mode].min = Math.min(stat[mode].min, c);
+      stat[mode].mean += p * c;
+      if (c >= 16) stat[mode].fit16 += p;
+    }
+  }
+  console.log(`       bytes social / file: smallest ${stat.social.min} / ${stat.file.min}, mean ${stat.social.mean.toFixed(1)} / ${stat.file.mean.toFixed(1)}, a 16-byte key fits ${(stat.social.fit16 * 100).toFixed(1)}% / ${(stat.file.fit16 * 100).toFixed(1)}% of draws`);
+  check("smallest stall under the rule holds 12 bytes (social) and 21 bytes (file), pinned", stat.social.min === 12 && stat.file.min === 21);
+  check("a 128-bit key fits about 85% of draws in social mode and every draw in file mode",
+    Math.abs(stat.social.fit16 - 0.85) < 0.01 && stat.file.fit16 === 1);
+  check("mean capacity 23.3 bytes (social) and 36.8 bytes (file)",
+    Math.abs(stat.social.mean - 23.3) < 0.06 && Math.abs(stat.file.mean - 36.8) < 0.06);
+
+  // drawStallShape is uniform over bouquet count and stem count
+  const N = 8000, byM = new Map(), byStem = { 5: 0, 7: 0 };
+  for (let t = 0; t < N; t++) {
+    const sh = drawStallShape(rb);
+    byM.set(sh.length, (byM.get(sh.length) || 0) + 1);
+    for (const n of sh) byStem[n]++;
+  }
+  const chiM = STALL_RULE.bouquets.reduce((s, m) => s + ((byM.get(m) || 0) - N / 4) ** 2 / (N / 4), 0);
+  const stems = byStem[5] + byStem[7];
+  const chiS = ((byStem[5] - stems / 2) ** 2 + (byStem[7] - stems / 2) ** 2) / (stems / 2);
+  check(`drawn shapes are uniform: bouquet count chi-square ${chiM.toFixed(1)} < 16.3 (3 dof), stem count ${chiS.toFixed(1)} < 10.8 (1 dof)`,
+    chiM < 16.3 && chiS < 10.8 && [...byM.keys()].every((m) => m >= 6 && m <= 9));
+
+  // hide draws the shape blind, from the same randomness the rule uses
+  const keys = await newKeys(3);
+  const payload = new Uint8Array(randomBytes(10));
+  const r = await hide(keys, payload, { randomBelow: seeded("a") });
+  const replay = drawStallShape(seeded("a"));
+  const back = await open(keys, r.shape, viaString(r.values, r.shape).values);
+  check("hide without a shape draws it with the rule (replayed exactly) and the stall opens",
+    r.shape.join(",") === replay.join(",") && back.status === "ok" && sameBytes(back.payload, payload));
+  let okCount = 0;
+  for (let t = 0; t < 12; t++) {
+    const mode = t % 2 ? "file" : "social";
+    const p = new Uint8Array(randomBytes(rb(13)));
+    const h = await hide(keys, p, { mode });
+    const o = await open(keys, h.shape, viaString(h.values, h.shape).values);
+    if (o.status === "ok" && sameBytes(o.payload, p) && h.mode === mode && h.shape.length >= 6) okCount++;
+  }
+  check(`messages up to 12 bytes always fit, both modes (${okCount}/12)`, okCount === 12);
+
+  // too long: refused after ONE draw, pointing to file mode; never redrawn
+  let calls = 0;
+  const inner = seeded("b");
+  const counting = (n) => { calls++; return inner(n); };
+  let refused = null;
+  try { await hide(keys, new Uint8Array(40), { randomBelow: counting }); } catch (e) { refused = e; }
+  const expectShape = drawStallShape(seeded("b"));
+  check("a message that does not fit is refused after one blind draw, never redrawn, and the error names file mode",
+    refused?.code === "STEGO_TOO_LONG" && /file mode/.test(refused.message) && calls === 1 + expectShape.length);
+  let refusedFile = null;
+  try { await hide(keys, new Uint8Array(70), { mode: "file" }); } catch (e) { refusedFile = e; }
+  check("in file mode the refusal points to a shorter secret", refusedFile?.code === "STEGO_TOO_LONG" && /shorter secret/.test(refusedFile.message));
+
+  // ordinary and hidden stalls share one shape distribution
+  const keyOf = (sh) => `${sh.length}:${sh.filter((n) => n === 7).length}`;
+  const hid = new Map(), ord = new Map(), M = 1500;
+  for (let t = 0; t < M; t++) {
+    const h = await hide(keys, new Uint8Array(randomBytes(rb(13))), { mode: "social" });
+    hid.set(keyOf(h.shape), (hid.get(keyOf(h.shape)) || 0) + 1);
+    const o = sampleOrdinary(PACK_FULL, rb);
+    ord.set(keyOf(o.shape), (ord.get(keyOf(o.shape)) || 0) + 1);
+  }
+  let chi2 = 0, dof = -1;
+  for (const k of new Set([...hid.keys(), ...ord.keys()])) {
+    const a = hid.get(k) || 0, b = ord.get(k) || 0;
+    if (a + b < 10) continue;
+    chi2 += (a - b) ** 2 / (a + b);
+    dof++;
+  }
+  const crit = dof + 3.72 * Math.sqrt(2 * dof) + 6;
+  check(`hidden and ordinary stalls share one shape distribution (two-sample chi-square ${chi2.toFixed(1)}, ${dof} dof, bound ${crit.toFixed(1)})`, chi2 < crit);
+  check("ordinary stalls under the rule are full stalls the reader accepts", (() => {
+    const o = sampleOrdinary(PACK_FULL, rb);
+    return o.shape.length >= 6 && viaString(o.values, o.shape).shape.join(",") === o.shape.join(",");
+  })());
+}
+
+console.log("\n13. Composition mode (engine through a PIXI mock)");
+{
+  const registry = {};
+  for (const [sp] of ALL_SPECIES) registry[sp] = (await import(`../site/flowers/lib/${sp}.mjs`)).default;
+  const env = installPixiMock();
+  try {
+    const r = await createStillRenderer(registry);
+    const facts = SPECIES_FACTS;
+    const errs = [];
+    let stems = 0, bouquets = 0;
+    const seenFeature = new Set();
+    for (let t = 0; t < 120; t++) {
+      const { shape, values } = t % 2 ? sampleOrdinary(PACK_FULL, rb) : await hide(await newKeys(t), new Uint8Array(randomBytes(rb(13))), { mode: t % 4 ? "social" : "file" });
+      const scenes = stallScenes(values, shape);
+      for (const sc of scenes) {
+        bouquets++;
+        const xs = sc.defs.map((d) => d.x);
+        if (!xs.every((x, i) => i === 0 || x > xs[i - 1])) errs.push(`b${sc.index}: slots not left to right`);
+        if (sc.defs.map((d) => d.species).join(",") !== bouquetSpecies(values, shape, sc.index).join(",")) errs.push(`b${sc.index}: species order`);
+        const out = await r.render(sc.defs, { seed: sc.seed });
+        for (const d of sc.defs) {
+          stems++;
+          const s = sc.defs.indexOf(d);
+          const a = out.stems.find((x) => x.species === d.species);
+          const v = (id) => values.get(`b${sc.index}.${id}@${s}`);
+          const f = facts[d.species];
+          const bad = (what) => errs.push(`b${sc.index}.${d.species}: ${what}`);
+          if (!a) { bad("not drawn"); continue; }
+          if (v("colorway") !== undefined) { seenFeature.add("colorway"); if (a.colorway !== v("colorway")) bad(`colorway ${a.colorway} != ${v("colorway")}`); }
+          if (v("leaf-count") !== undefined) { seenFeature.add("leaf-count"); if (a.leaves !== f.leaves + v("leaf-count")) bad(`leaves ${a.leaves}`); }
+          else if (a.leaves !== f.leaves) bad(`leaves ${a.leaves} without a leaf-count value`);
+          if (v("leaf-side") !== undefined) { seenFeature.add("leaf-side"); if (a.firstSide !== (v("leaf-side") ? 1 : -1)) bad("leaf side"); }
+          if (v("head-tilt") !== undefined) {
+            seenFeature.add("head-tilt");
+            if (Math.sign(a.headRot) !== (v("head-tilt") ? 1 : -1) || Math.abs(a.headRot) < 0.12 - 1e-9 || Math.abs(a.headRot) > 0.35 + 1e-9) bad(`head tilt ${a.headRot}`);
+          }
+          if (v("head-size") !== undefined) seenFeature.add("head-size");
+          if (v("blossom-count") !== undefined) { seenFeature.add("blossom-count"); if (a.blossoms !== (v("blossom-count") ? f.blossom.base : f.blossom.fewer)) bad("blossoms"); }
+          if (v("stem-width") !== undefined) { seenFeature.add("stem-width"); if (a.stemWidth !== (v("stem-width") ? Math.round(f.stemWidth * 1.4) : f.stemWidth)) bad("stem width"); }
+          if (v("leaf-length") !== undefined) {
+            seenFeature.add("leaf-length");
+            const lf = registry[d.species].leaf || {}, lo = lf.lenMin ?? 170, hi = lf.lenMax ?? 230, mid = (lo + hi) / 2;
+            if (!a.leafLens.every((len) => (v("leaf-length") ? len >= mid && len <= hi : len >= lo && len <= mid))) bad("leaf length");
+          }
+          if (v("stem-curve") !== undefined) { seenFeature.add("stem-curve"); if (Math.sign(a.bow) !== (v("stem-curve") ? 1 : -1) || Math.abs(a.bow) < 8) bad("stem curve"); }
+        }
+      }
+    }
+    check(`every drawn feature lands in the scene as composed (${stems} stems in ${bouquets} bouquets, ordinary and hidden)`, errs.length === 0, errs.slice(0, 6).join("; "));
+    check(`all ${DRAWN_FEATURES.length} per-stem features were exercised`, DRAWN_FEATURES.every((id) => seenFeature.has(id)), DRAWN_FEATURES.filter((id) => !seenFeature.has(id)).join(", "));
+
+    // blossom counts really change what the species builds
+    const parts = [];
+    for (const [sp, f] of Object.entries(facts).filter(([, x]) => x.blossom)) {
+      const sizes = [];
+      for (const n of [f.blossom.fewer, f.blossom.base]) {
+        await r.render([{ species: sp, x: 390, y: 470, L: 160, d: 0, blossoms: n }], { seed: "blossoms" });
+        const countPts = (node) => (node.pts ? node.pts.length : 0) + node.children.reduce((s2, ch) => s2 + countPts(ch), 0);
+        sizes.push(countPts(env.layers()[2]));
+      }
+      parts.push(`${sp} ${sizes.join("<")}`);
+      if (!(sizes[0] < sizes[1])) parts.push("FAIL");
+    }
+    check(`fewer blossoms draw less (${parts.filter((x) => x !== "FAIL").join(", ")})`, parts.length === 5 && !parts.includes("FAIL"));
+
+    // determinism: one composition, one picture
+    const { shape, values } = sampleOrdinary(PACK_FULL, rb);
+    const shot = async () => {
+      const outs = [];
+      for (const sc of stallScenes(values, shape)) {
+        env.drawCalls.length = 0;
+        const out = await r.render(sc.defs, { seed: sc.seed });
+        outs.push(JSON.stringify(out.stems), createHash("sha256").update(JSON.stringify(env.drawCalls)).digest("hex"));
+      }
+      return outs.join("|");
+    };
+    const s1 = await shot(), s2 = await shot();
+    const again = stallScenes(PACK_FULL.parseCompositionString(PACK_FULL.toCompositionString(values, shape)).values, shape);
+    check("the same composition gives the same features and the same characters every time (also after a trip through the string)",
+      s1 === s2 && again.every((sc, i) => sc.seed === sceneSeed(values, shape, i)));
+    const other = sampleOrdinary(PACK_FULL, rb);
+    check("different compositions give different scene seeds", sceneSeed(values, shape, 0) !== sceneSeed(other.values, other.shape, 0) || PACK_FULL.toCompositionString(values, shape) === PACK_FULL.toCompositionString(other.values, other.shape));
+
+    // every head stays inside its frame, for every height shape and stem count
+    const over = [];
+    let framed = 0;
+    for (let t = 0; t < 1200; t++) {
+      const n = STEM_COUNTS[t % 3];
+      const v = sampleStall(PACK_FULL, [n], rb);
+      v.set("b0.height-shape", t % 4);
+      const sc = stallScenes(v, [n])[0];
+      await r.render(sc.defs, { seed: sc.seed });
+      const b = env.headBounds();
+      framed++;
+      if (b.minX < 0 || b.maxX > FRAME.width || b.minY < 0 || b.maxY > FRAME.height) over.push(`${PACK_FULL.toCompositionString(v, [n]).slice(5, 60)} x ${b.minX | 0}..${b.maxX | 0} y ${b.minY | 0}..${b.maxY | 0}`);
+    }
+    check(`every head stays inside the 780 x 1300 frame (${framed - over.length}/${framed} bouquets, all height shapes, 3 to 7 stems)`, over.length === 0, over.slice(0, 3).join("; "));
+
+    // height shapes order the heads as named
+    let v5;
+    do v5 = sampleStall(PACK_FULL, [5], rb); while (v5.get("b0.template") !== 1); // Fi2a M4a F8 M4b Fi2b: no line flowers
+    const ys = (h) => { v5.set("b0.height-shape", h); return bouquetDefs(v5, [5], 0).map((d) => d.y - (d.role === "line" ? -80 : 0) - (bouquetDefs(v5, [5], 0).indexOf(d) % 2) * 22); };
+    const [fan, dome, cres, step] = [0, 1, 2, 3].map(ys);
+    check("height shapes: fan and dome peak in the middle, crescent dips there, step rises left to right",
+      fan[2] < fan[0] && dome[2] < dome[0] && dome[1] < fan[1] && cres[2] > cres[0] && step[4] < step[0] && step[2] < step[0]);
+    r.destroy();
+  } finally {
+    env.restore();
+  }
+  const g = [6, 7, 8, 9].map((m) => stallGrid(m));
+  const rowsOf = (gr) => { const by = new Map(); for (const c of gr.cells) by.set(c.y, (by.get(c.y) || 0) + 1); return [...by.values()].join("+"); };
+  const noOverlap = g.every((gr) => gr.cells.every((a, i) => gr.cells.every((b, j) => i === j || a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y))
+    && gr.cells.every((c) => c.x >= 0 && c.y >= 0 && c.x + c.width <= gr.width && c.y + c.height <= gr.height));
+  check(`stall grid rows: ${g.map(rowsOf).join(", ")} (6 to 9 bouquets), cells inside the picture and apart`,
+    g.map(rowsOf).join(",") === "3+3,4+3,4+4,3+3+3" && noOverlap);
 }
 
 console.log(`\nstego: ${pass} passed, ${fail} failed`);
