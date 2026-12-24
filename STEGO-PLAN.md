@@ -271,7 +271,7 @@ would need a model dependency and lose the exact-distribution property).
 
 ## Decisions (locked 2026-12-23)
 
-All twelve were accepted as recommended.
+All twelve were accepted as recommended. D13 (stall size) was added after S2, also as recommended.
 
 | # | Decision | Locked choice |
 |---|---|---|
@@ -287,6 +287,7 @@ All twelve were accepted as recommended.
 | D10 | Rule roulette | **On**: the key spins which features carry bits, per message. |
 | D11 | Sharing modes | **`social` (default)** uses robust and medium features only; **`file`** may also use fragile ones. |
 | D12 | Robust floor | **Required**: the check value always sits on robust features, so a damaged picture reads as "nothing hidden here" or "damaged", never as a wrong message. |
+| D13 | Stall size (F5, decided 2026-12-23) | **One size rule for ordinary and hidden stalls: 6 to 9 bouquets (equally likely), each of 5 or 7 stems (equally likely), drawn without looking at the message; a message that does not fit the drawn stall is refused, never redrawn.** Up to 12 bytes (`social`) or 21 bytes (`file`) always fits; a 128-bit key fits 85% of draws in `social` and every draw in `file`. On refusal the tool points to `file` mode or a shorter secret. KEYflower also ships ordinary stall pictures in the same size range, so a stall is not unusual in itself. |
 
 ## Milestones
 
@@ -349,6 +350,16 @@ social media case.
   vector; 10^5 ordinary bouquets give zero false reveals; CNSA-only gate green.
 
 ### S3: Renderer
+
+- **Stall size rule (D13):** `drawStallShape(randomBelow)` in the bouquet pack
+  (6 to 9 bouquets, 5 or 7 stems each, uniform), used by both the ordinary
+  stall view and `seal`; `seal` without an explicit shape draws one and
+  refuses (`message too long for this picture`) if the message does not fit,
+  naming `file` mode. A test pins the rule's smallest capacity (12 / 21 bytes)
+  and checks ordinary and hidden stalls share one shape distribution.
+- **Ordinary stall pictures:** a "flower market" view that draws an ordinary
+  stall in the D13 size range (for example from a garden or a view tag), so a
+  stall picture is ordinary in itself.
 
 - **D1 switch (moved here from S1):** `phenotypeFromTag` and every page that
   draws ordinary bouquets (`kf view`, the bouquet page, the garden view, the
@@ -553,10 +564,16 @@ social media case.
   per observable; the WebCrypto twin reproduces every vector and opens stalls
   sealed in Node and back; 100,000 ordinary bouquets (about 18,000 stalls) give
   zero false reveals.
-- **Still open (F5):** the number of bouquets in a picture is the encoder's
-  choice. S2 takes the shape as an input; the policy that draws it (one fixed
-  distribution for ordinary and hidden stalls, short messages padded) waits on
-  Justin's call and lands with the renderer in S3.
+- **F5 decided (D13):** the number of bouquets in a picture is the encoder's
+  choice, so it must not depend on the message. S2 takes the shape as an
+  input; S3 adds the one size rule (6 to 9 bouquets of 5 or 7 stems, drawn
+  blind, refuse if the message does not fit) and ordinary stall pictures in
+  the same range. Why refuse and not redraw: redrawing makes long messages
+  land on bigger pictures more often than ordinary ones do. Measured over the
+  rule (bytes, social / file): smallest stall 12 / 21, mean 23.3 / 36.8, a
+  16-byte key fits 85% / 100% of draws. For comparison, 4 to 9 bouquets of any
+  stem count gives a smallest stall of 5 / 9 bytes (16 bytes fits 41% / 79%),
+  and a fixed 6 x 7 gives 20 / 32 always but every stall looks alike.
 - **Single bouquets:** a lone bouquet cannot hold a 32-bit check value on
   robust features (F1), so the one-bouquet canary is not offered.
 
