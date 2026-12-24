@@ -546,8 +546,8 @@ function createDecoder(start, score, proof, onStage = () => {}) {
 
   // every value of one stem's joint features at once (up to 32 drawings);
   // keeps the best, true if it is better than before
-  const stemJoint = async (s) => {
-    const ids = JOINT_FEATURES.filter((id) => optionsOf(id, g.species[s]) >= 2);
+  const stemJoint = async (s, feats = JOINT_FEATURES) => {
+    const ids = feats.filter((id) => optionsOf(id, g.species[s]) >= 2);
     const sizes = ids.map((id) => optionsOf(id, g.species[s]));
     const total = sizes.reduce((x, y) => x * y, 1);
     let bestD = await base("full"), best = null;
@@ -615,6 +615,20 @@ function createDecoder(start, score, proof, onStage = () => {}) {
       if (d > 0) {
         const vv = await featurePasses(1);
         if (vv) return vv;
+      }
+      // F19: head features can also be wrong only as a pair (a smaller head
+      // with fewer blossoms looks like neither alone), so the head features
+      // of each unexplained stem are tried jointly too, then the stem's own
+      // joint features again
+      if (d > 0) {
+        for (const s of await score.slotsByResidual(g)) {
+          if (d === 0) break;
+          if (await stemJoint(s, HEAD_FEATURES)) await stemJoint(s);
+        }
+        if (d > 0) {
+          const vv = await featurePasses(1);
+          if (vv) return vv;
+        }
       }
     }
     if (d !== 0) return null;

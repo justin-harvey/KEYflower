@@ -765,6 +765,16 @@ social media case.
   and compared on the whole picture; the closest goes to the proof if it
   beats the guess and stays as the new guess even if the proof fails. All
   three misses then read in 23 to 39 s.
+- **Finding F19: head features can be wrong only as a pair.** Soak run 2
+  (with F18, 79 min): 1,009 of 1,010 bouquets exact (7 stems 515/515),
+  134/135 stalls, 90/90 hidden opened with no parity needed, 0 false reads,
+  0 crashes. The one miss had every species right and was nearly explained
+  (distance 4,585): one stem's head size and blossom count were both off by
+  one, which neither single-feature step could fix (plus a leaf count on a
+  neighbour that followed from it). The settle step now also tries each
+  unexplained stem's head features (colorway, head size, tilt, blossom
+  count) jointly, then its stem features again. The miss then reads in 7 s,
+  and every earlier miss still reads.
 - **Erasures (for S5).** An unread bouquet leaves its stem count unknown, and
   the envelope needs the shape. `revealFromRead` tries every stem count the
   stall rule allows for up to two unread bouquets; the shape is in the MAC
