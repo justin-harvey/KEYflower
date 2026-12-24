@@ -1,6 +1,6 @@
 # KEYflower Hidden Bouquets: semantic steganography (milestone plan)
 
-_Status (2026-12-23): S0 to S3 done (rule pack, slot grammar, roulette core, envelope, D13 stall size rule, composition-mode renderer with still frames, flower-stall grid and PNG export, ordinary "flower market" stalls, and the D1 switch of live bouquets onto the grammar). S4 (exact reader) next. Nothing is usable as a tool yet._
+_Status (2026-12-24): S0 to S4 done (rule pack, slot grammar, roulette core, envelope, D13 stall size rule, composition-mode renderer with still frames, flower-stall grid and PNG export, ordinary "flower market" stalls, and the D1 switch of live bouquets onto the grammar). S4 (the exact reader, on our own deterministic renderer, D14) done: 1,003 of 1,003 bouquets read back exactly in the final soak. S6 portal tool next. Nothing is usable as a tool yet._
 
 ## The idea in one line
 
@@ -304,7 +304,7 @@ the first estimate of 10 to 15.
 | S1 | Generic core (`site/lib/stego/core.mjs`) and the bouquet rule pack (`site/flowers/lib/bouquet-pack.mjs`): feature inventory, rules, ranking and unranking, roulette selection, capacity; ordinary bouquets moved onto it | 2 to 3 sessions | Done (the D1 switch of live bouquets moved to S3) |
 | S2 | Envelope: keys, SIV framing, roulette seeding, sets with a parity bouquet, Node and browser implementations with shared test vectors, `CRYPTO-INVENTORY.md` labels | 1 to 2 sessions | Done (parity as column parity with two check-value copies, F6) |
 | S3 | Renderer: engine composition mode for every inventory feature, still frames, flower-stall layout, PNG export | 2 to 3 sessions | Done (with the D13 size rule, ordinary stalls and the D1 switch, in one session) |
-| S4 | Exact reader for untouched PNGs, end to end hide then reveal, both sharing modes | 1 to 2 sessions | Planned |
+| S4 | Exact reader for untouched PNGs, end to end hide then reveal, both sharing modes | 1 to 2 sessions | Done (on the D14 deterministic renderer; four soaks, findings F11 to F20) |
 | S5 | Robust reader for screenshots, resizes and JPEG, measured per feature tier, with a go/no-go gate | 3 to 5 sessions | Planned |
 | S6 | CLI, portal guide and tool, MCP tools with owner-visible logging, signed pack format, agent skill bundle | 2 to 3 sessions | Planned |
 | S7 | Steganalysis and hardening, fuzzing, threat model review, wiki page goes live | 1 to 2 sessions | Planned |
@@ -796,7 +796,15 @@ social media case.
   the envelope needs the shape. `revealFromRead` tries every stem count the
   stall rule allows for up to two unread bouquets; the shape is in the MAC
   input, so a wrong guess fails the check and cannot mislead.
-- **Soak (the done-when):** SOAK_RESULT_PLACEHOLDER
+- **Soak (the done-when): met.** Soak run 4 (with F20, Node worker threads, 8
+  workers, 93 min): 1,003 of 1,003 bouquets exact (5 stems 523/523, 7 stems
+  480/480), 133/133 stalls (social 45, file 44, ordinary 44; stall sizes 6
+  to 9), 89/89 hidden stalls opened with no parity needed, 0 false reads, 0
+  crashes. Renders per bouquet: median 1,494, p90 4,355, max 45,425; about
+  44 s of one core per bouquet. Earlier runs, for the record: run 1 999/1002
+  (F18), run 2 1009/1010 (F19), run 3 1003/1005 (F20); every miss was an
+  honest refusal, never a false read. Reports in
+  `/home/nah/keyflower-stego-soak/report-d14-run{1,2,3,4}.json` (local only).
 
 ## Risks
 
