@@ -775,6 +775,23 @@ social media case.
   unexplained stem's head features (colorway, head size, tilt, blossom
   count) jointly, then its stem features again. The miss then reads in 7 s,
   and every earlier miss still reads.
+- **Finding F20: leaves between stems tie and hide each other.** Soak run 3
+  (with F19, 96 min): 1,003 of 1,005 bouquets exact (5 stems 510/510, 7
+  stems 493/495), 132/134 stalls, 90/90 hidden opened (one by parity), 0
+  false reads, 0 crashes. Both misses were leaf features on two different
+  stems. In the first the guess explained every cell (distance 0), but the
+  truth was three changes away, and one of them, a leaf length, only tied
+  once the same stem's leaf count had moved (the leaf hidden, its length no
+  longer shows). The tie step collected ties from one point only, so it
+  never saw it. It now first tries the single-point ties as before, then, if
+  none proves, closes the tie set over the distance-0 plateau (up to 24
+  points, each scanned for further ties) and tries again. In the second, one
+  stem's leaf covered the place another stem's leaf would be: neither leaf
+  count alone explained more, both together explained everything but one
+  hidden tie. The settle step now also tries every joint stem feature on
+  every pair of stems at once, keeping the best pair that explains more. Both
+  misses then read in about 30 s, every earlier miss still reads (7 to 13%
+  more renders), and the stego suite passes 102/102.
 - **Erasures (for S5).** An unread bouquet leaves its stem count unknown, and
   the envelope needs the shape. `revealFromRead` tries every stem count the
   stall rule allows for up to two unread bouquets; the shape is in the MAC
