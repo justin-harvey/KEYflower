@@ -20,7 +20,7 @@
 // secret: the menu is public by design; the key decides which features a given
 // message uses (the rule roulette, decision D10).
 
-import { ALL_SPECIES } from "./phenotype.mjs";
+import { ALL_SPECIES } from "./species-list.mjs";
 
 export const PACK_ID = "keyflower/bouquet-pack/v1-draft";
 

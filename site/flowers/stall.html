@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+<title>ASCII Bouquet: flower stall</title>
+<style>
+  html, body { margin: 0; min-height: 100%; background: #000; color: #ffffffaa; font: 12px monospace; }
+  body { display: flex; flex-direction: column; align-items: center; }
+  #bar { position: sticky; top: 0; z-index: 1; display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+         justify-content: center; padding: 8px 12px; background: #000c; width: 100%; box-sizing: border-box; }
+  button { font: inherit; color: #fff; background: #ffffff14; border: 1px solid #ffffff33; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+  button:hover { background: #ffffff26; }
+  button[disabled] { opacity: 0.4; cursor: default; }
+  #stall canvas { display: block; max-width: 100vw; height: auto; }
+  #status { min-width: 12em; text-align: center; }
+  .stamp { color: #ffd27a; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <span class="stamp">Preview, not audited</span>
+  <button id="fresh" type="button">New stall</button>
+  <button id="png" type="button" disabled>Download PNG</button>
+  <span id="status">drawing the stall...</span>
+</div>
+<div id="stall"></div>
+<script src="https://cdn.jsdelivr.net/npm/pixi.js@8.6.6/dist/pixi.min.js"></script>
+<script type="module">
+  // A flower market stall: 6 to 9 bouquets in one still picture (STEGO-PLAN
+  // D13). Ordinary stalls are what most stall pictures are; a hidden bouquet
+  // stall is drawn by the exact same code from its composition.
+  //   #view=<hex>  the ordinary stall of a public view tag (same picture every time)
+  //   #c=kfb1;...  draw this composition (ordinary or hidden: the page cannot tell)
+  //   (nothing)    a fresh ordinary stall
+  // Everything stays in this page: the fragment is never sent to a server.
+  import { PACK } from "./lib/bouquet-pack.mjs";
+  import { renderStall, toPngBlob } from "./lib/stall.mjs";
+  import { ordinaryFromTag, ordinaryFresh } from "../lib/stego/ordinary.mjs";
+  import { webCryptoStegoProvider } from "../lib/stego/webcrypto.mjs";
+
+  const statusEl = document.getElementById("status");
+  const stallEl = document.getElementById("stall");
+  const pngBtn = document.getElementById("png");
+  const freshBtn = document.getElementById("fresh");
+  const provider = webCryptoStegoProvider();
+  let lastBlob = null;
+
+  async function resolve() {
+    const params = new URLSearchParams(location.hash.slice(1));
+    if (params.get("c")) {
+      const { shape, values } = PACK.parseCompositionString(params.get("c"));
+      return { source: "composition", shape, values };
+    }
+    if (params.get("view")) {
+      const { shape, values } = await ordinaryFromTag(PACK, provider, params.get("view"));
+      return { source: "view", shape, values };
+    }
+    const { shape, values } = ordinaryFresh(PACK, provider);
+    return { source: "fresh", shape, values };
+  }
+
+  async function sha256Hex(buf) {
+    const d = new Uint8Array(await crypto.subtle.digest("SHA-256", buf));
+    return [...d].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  async function draw() {
+    pngBtn.disabled = true;
+    statusEl.textContent = "drawing the stall...";
+    if (typeof window.PIXI === "undefined") {
+      statusEl.textContent = "offline: the flower engine did not load";
+      return { error: "no PIXI" };
+    }
+    const { source, shape, values } = await resolve();
+    const out = await renderStall(values, shape);
+    stallEl.replaceChildren(out.canvas);
+    lastBlob = await toPngBlob(out.canvas);
+    const bytes = new Uint8Array(await lastBlob.arrayBuffer());
+    pngBtn.disabled = false;
+    statusEl.textContent = `${shape.length} bouquets, ${shape.reduce((s, n) => s + n, 0)} stems`;
+    return {
+      source,
+      shape,
+      composition: PACK.toCompositionString(values, shape),
+      width: out.canvas.width,
+      height: out.canvas.height,
+      grid: out.grid,
+      stems: out.stems,
+      png: { size: bytes.length, sha256: await sha256Hex(bytes), signature: [...bytes.slice(0, 8)] },
+    };
+  }
+
+  function run() {
+    const p = draw().catch((e) => { statusEl.textContent = `error: ${e.message}`; console.error(e); return { error: e.message }; });
+    window.__kfStall = { ready: p };
+    return p;
+  }
+
+  pngBtn.addEventListener("click", () => {
+    if (!lastBlob) return;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(lastBlob);
+    a.download = "flower-stall.png";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  freshBtn.addEventListener("click", () => {
+    if (location.hash) history.replaceState(null, "", location.pathname);
+    run();
+  });
+  window.addEventListener("hashchange", run);
+  run();
+</script>
+</body>
+</html>

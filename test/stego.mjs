@@ -46,7 +46,7 @@ import { createEnvelope, layout, budgets, bitsToBytes, randomBelowFrom, TAG_BITS
 import { webCryptoStegoProvider } from "../site/lib/stego/webcrypto.mjs";
 import { envelope, deriveStegoKeys, seal, hide, open } from "../stego.mjs";
 import { createHash } from "node:crypto";
-import { bouquetDefs, stallScenes, stallGrid, sceneSeed, FRAME, DRAWN_FEATURES } from "../site/flowers/lib/composition.mjs";
+import { bouquetDefs, stallScenes, stallGrid, sceneSeed, drawnMismatches, FRAME, DRAWN_FEATURES } from "../site/flowers/lib/composition.mjs";
 import { createStillRenderer } from "../site/flowers/lib/engine.mjs";
 import { installPixiMock } from "./fixtures/pixi-mock.mjs";
 import { STEGO_VECTORS, computeStego } from "./kat.mjs";
@@ -787,6 +787,19 @@ console.log("\n13. Composition mode (engine through a PIXI mock)");
       }
     }
     check(`every drawn feature lands in the scene as composed (${stems} stems in ${bouquets} bouquets, ordinary and hidden)`, errs.length === 0, errs.slice(0, 6).join("; "));
+    // the shared checker (used by the browser gate and the S4 reader) agrees,
+    // and catches a stem drawn the wrong way
+    {
+      const { shape, values } = sampleOrdinary(PACK_FULL, rb);
+      const drawn = [];
+      for (const sc of stallScenes(values, shape)) drawn.push((await r.render(sc.defs, { seed: sc.seed })).stems);
+      const clean = drawnMismatches(values, shape, drawn, registry);
+      const tampered = drawn.map((b) => b.map((x) => ({ ...x })));
+      tampered[0][0].firstSide *= -1;
+      tampered[1][0].stemWidth += 1;
+      check("drawnMismatches passes a faithful stall and flags a flipped leaf and a wrong stem width",
+        clean.length === 0 && drawnMismatches(values, shape, tampered, registry).length >= 1, clean.join("; "));
+    }
     check(`all ${DRAWN_FEATURES.length} per-stem features were exercised`, DRAWN_FEATURES.every((id) => seenFeature.has(id)), DRAWN_FEATURES.filter((id) => !seenFeature.has(id)).join(", "));
 
     // blossom counts really change what the species builds

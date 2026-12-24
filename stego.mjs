@@ -15,6 +15,7 @@
 import { suite as getSuite, CURRENT, hkdf, hmac, randomBytes } from "./src/suite.mjs";
 import { createEnvelope } from "./site/lib/stego/envelope.mjs";
 import { PACK } from "./site/flowers/lib/bouquet-pack.mjs";
+import { ordinaryFromTag, ordinaryFresh } from "./site/lib/stego/ordinary.mjs";
 
 export function nodeStegoCrypto(suiteId = CURRENT) {
   const s = getSuite(suiteId);
@@ -30,3 +31,7 @@ export function nodeStegoCrypto(suiteId = CURRENT) {
 export const envelope = createEnvelope({ pack: PACK, crypto: nodeStegoCrypto() });
 export const { deriveKeys: deriveStegoKeys, seal, hide, open, capacityBytes, layout } = envelope;
 export { PACK };
+
+// Ordinary flower-stall pictures (D13, S3): the same picture for the same
+// public view tag here and in site/flowers/stall.html#view=<tag>.
+export const ordinaryStall = (tag) => (tag == null ? ordinaryFresh(PACK, nodeStegoCrypto()) : ordinaryFromTag(PACK, nodeStegoCrypto(), tag));

@@ -140,6 +140,7 @@
     "test:site": "node test/site-browser.mjs",
     "test:wiki": "node test/wiki-build.mjs",
     "test:stego": "node test/stego.mjs",
+    "test:stego-browser": "node test/stego-browser.mjs",
     "wiki:build": "node scripts/build-wiki.mjs",
     "wiki:check": "node scripts/build-wiki.mjs --check",
     "setup:build": "node scripts/build-setup.mjs",

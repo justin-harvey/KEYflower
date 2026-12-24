@@ -142,5 +142,40 @@ export function stallGrid(count, { cellWidth = FRAME.width, cellHeight = FRAME.h
   return { width, height, cols, rows, cells };
 }
 
+// Compare what the engine reports it drew (engine describe(), one list per
+// bouquet) with the composition. Returns a list of mismatches (empty = every
+// feature landed as composed). `registry` gives the species' leaf ranges.
+export function drawnMismatches(values, shape, drawn, registry) {
+  const errs = [];
+  shape.forEach((n, b) => {
+    const defs = bouquetDefs(values, shape, b);
+    const stems = drawn[b] || [];
+    if (stems.length !== defs.length) errs.push(`b${b}: ${stems.length} stems drawn, ${defs.length} composed`);
+    defs.forEach((d, s) => {
+      const a = stems.find((x) => x.species === d.species);
+      const v = (id) => values.get(`b${b}.${id}@${s}`);
+      const f = SPECIES_FACTS[d.species];
+      const bad = (what) => errs.push(`b${b}.${d.species}: ${what}`);
+      if (!a) { bad("not drawn"); return; }
+      if (Math.abs(a.x - d.x) > 1e-6 || Math.abs(a.y - d.y) > 1e-6 || a.L !== d.L) bad("position or size");
+      if (v("colorway") !== undefined && a.colorway !== v("colorway")) bad(`colorway ${a.colorway} != ${v("colorway")}`);
+      if (a.leaves !== f.leaves + (v("leaf-count") ?? 0)) bad(`leaves ${a.leaves}`);
+      if (v("leaf-side") !== undefined && a.firstSide !== (v("leaf-side") ? 1 : -1)) bad("leaf side");
+      if (v("head-tilt") !== undefined) {
+        const r = a.headRot;
+        if (Math.sign(r) !== (v("head-tilt") ? 1 : -1) || Math.abs(r) < 0.12 - 1e-9 || Math.abs(r) > 0.35 + 1e-9) bad(`head tilt ${r}`);
+      }
+      if (v("blossom-count") !== undefined && a.blossoms !== (v("blossom-count") ? f.blossom.base : f.blossom.fewer)) bad("blossoms");
+      if (v("stem-width") !== undefined && a.stemWidth !== (v("stem-width") ? Math.round(f.stemWidth * WIDE_STEM) : f.stemWidth)) bad("stem width");
+      if (v("leaf-length") !== undefined && registry) {
+        const lf = registry[d.species]?.leaf || {}, lo = lf.lenMin ?? 170, hi = lf.lenMax ?? 230, mid = (lo + hi) / 2;
+        if (!a.leafLens.every((len) => (v("leaf-length") ? len >= mid && len <= hi : len >= lo && len <= mid))) bad("leaf length");
+      }
+      if (v("stem-curve") !== undefined && (Math.sign(a.bow) !== (v("stem-curve") ? 1 : -1) || Math.abs(a.bow) < 8)) bad("stem curve");
+    });
+  });
+  return errs;
+}
+
 // Every per-stem feature id the composition mode draws (for tests).
 export const DRAWN_FEATURES = Object.freeze(STEM_FEATURE_IDS.slice());

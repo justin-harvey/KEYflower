@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>ASCII Bouquet: bundle</title>
+<link rel="icon" href="../favicon.svg" type="image/svg+xml" />
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   body { display: flex; justify-content: center; align-items: center; }
@@ -19,6 +20,7 @@
 <script type="module">
   import { run } from "./lib/engine.mjs";
   import { phenotypeFromTag, clampHealth, wiltingMetrics } from "./lib/phenotype.mjs";
+  import { bouquetDefs } from "./lib/composition.mjs";
   import rose from "./lib/rose.mjs";
   import sunflower from "./lib/sunflower.mjs";
   import tulips from "./lib/tulips.mjs";
@@ -50,8 +52,7 @@
                      orchid, "calla-lily": callaLily, hydrangea, delphinium,
                      mimosa, "babys-breath": babysBreath,
                      "lily-of-the-valley": lilyOfTheValley, snapdragon };
-  const ALL = Object.keys(registry);
-
+  
   // Which species to bundle.
   //   ?mix=rose,sunflower forces an explicit species list
   //   ?view=<32-hex> renders a public LivingFlower.view() / viewTag() deterministically
@@ -60,45 +61,35 @@
   //   ?epoch=<n> optionally labels the epoch in the subtle hint line
   const params = new URLSearchParams(location.search);
 
-  function resolveBundle({ mixParam, viewParam, seedParam }) {
-    const effectiveSeed = (viewParam && viewParam.trim()) || (seedParam && seedParam.trim()) || null;
-    let mix;
-    if (mixParam) {
-      mix = mixParam.split(",").map((s) => s.trim()).filter((s) => registry[s]);
-    } else if (effectiveSeed) {
-      mix = phenotypeFromTag(effectiveSeed).species.filter((s) => registry[s]);
-    } else {
-      const count = 3 + Math.floor(Math.random() * 3); // 3..5 stems
-      const deck = ALL.slice();
-      for (let i = deck.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [deck[i], deck[j]] = [deck[j], deck[i]];
-      }
-      mix = Array.from({ length: count }, (_, i) => deck[i % deck.length]);
-    }
-    if (mix.length === 0) mix.push("rose", "sunflower");
-
-    // Lay the heads out as a tied bunch fanning from the shared base (BASE.x = 390).
-    // Heads sit ~one radius apart so neighbours overlap by about half and read as one
-    // bunch; the row arches (middle highest) and alternates depth so they nest, while
-    // keeping outer blooms comfortably inside the 780x1300 virtual frame.
+  // A dev-only explicit mix keeps the old free layout; every other bouquet
+  // follows the Hidden bouquets grammar (decision D1): 3, 5 or 7 stems, a
+  // floristry template, a height shape and every per-stem feature, laid out by
+  // composition.mjs exactly as a hidden bouquet would be.
+  function mixDefs(mix) {
     const n = mix.length;
     const L = n <= 1 ? 275 : Math.max(135, 200 - (n - 2) * 16);
     const gap = L * (n <= 2 ? 0.95 : 0.92);
     const band = Math.min((n - 1) * gap, Math.max(0, 780 - 2 * L * 1.25));
-    const archDepth = 110;
-
-    const defs = mix.map((species, i) => {
+    return mix.map((species, i) => {
       if (n === 1) return { species, x: 390, y: 500, L: 275, d: 0 };
       const frac = i / (n - 1) - 0.5;
-      return {
-        species,
-        x: 390 + frac * band,
-        y: 500 + frac * frac * (archDepth * 4) + (i % 2) * 46,
-        L,
-        d: i * 0.45,
-      };
+      return { species, x: 390 + frac * band, y: 500 + frac * frac * 440 + (i % 2) * 46, L, d: i * 0.45 };
     });
+  }
+  function randomTag() {
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    return [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  }
+  function resolveBundle({ mixParam, viewParam, seedParam }) {
+    const effectiveSeed = (viewParam && viewParam.trim()) || (seedParam && seedParam.trim()) || randomTag();
+    if (mixParam) {
+      const mix = mixParam.split(",").map((s) => s.trim()).filter((s) => registry[s]);
+      if (mix.length === 0) mix.push("rose", "sunflower");
+      return { defs: mixDefs(mix), seed: effectiveSeed };
+    }
+    const pheno = phenotypeFromTag(effectiveSeed);
+    const defs = bouquetDefs(pheno.values, pheno.shape, 0).map((d, i) => ({ ...d, d: i * 0.45 }));
+    window.__kfBouquet = { seed: effectiveSeed, composition: pheno.composition, defs };
     return { defs, seed: effectiveSeed };
   }
 

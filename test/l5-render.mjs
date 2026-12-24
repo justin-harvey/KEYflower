@@ -28,6 +28,8 @@ import {
   buildRenderUrls,
 } from "../site/flowers/lib/phenotype.mjs";
 import { run as runEngine } from "../site/flowers/lib/engine.mjs";
+import { PACK, bouquetSpecies } from "../site/flowers/lib/bouquet-pack.mjs";
+import { bouquetDefs } from "../site/flowers/lib/composition.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const CLI = join(ROOT, "cli.mjs");
@@ -84,12 +86,21 @@ section("1. Species catalog parity (24 modules, zero Math.random)");
     const pHex = phenotypeFromTag(tagHex);
     const pBytes = phenotypeFromTag(tagBytes);
     check(JSON.stringify(pHex.species) === JSON.stringify(pBytes.species), "phenotypeFromTag matches across hex string and byte array");
-    check(pHex.count >= 3 && pHex.count <= 5, `species count in 3..5 (got ${pHex.count})`);
+    check([3, 5, 7].includes(pHex.count) && pHex.species.length === pHex.count, `stem count is 3, 5 or 7 under the grammar (got ${pHex.count})`);
     check(new Set(pHex.species).size === pHex.count, "picked species are unique");
     check(pHex.species.every((k) => Boolean(registry[k])), "every picked species exists in registry");
 
     const pOther = phenotypeFromTag("00112233445566778899aabbccddeeff");
     check(JSON.stringify(pHex.species) !== JSON.stringify(pOther.species), "different view tags yield different bouquets");
+    // D1 (Hidden bouquets S3): ordinary bouquets follow the grammar
+    const parsed = PACK.parseCompositionString(pHex.composition);
+    check(parsed.shape.join(",") === String(pHex.count) && PACK.toCompositionString(parsed.values, parsed.shape) === pHex.composition
+      && bouquetSpecies(parsed.values, parsed.shape, 0).join(",") === pHex.species.join(","),
+      "phenotypeFromTag returns a rule-following composition string whose species match (D1)");
+    check(pHex.composition === phenotypeFromTag(tagBytes).composition, "the composition is the same for the hex string and the byte array");
+    const counts = { 3: 0, 5: 0, 7: 0 };
+    for (let i = 0; i < 3000; i++) counts[phenotypeFromTag(`${i.toString(16).padStart(8, "0")}cafe`).count]++;
+    check(Object.values(counts).every((c) => c > 850 && c < 1150), `view tags spread over 3, 5 and 7 stems (${counts[3]} / ${counts[5]} / ${counts[7]})`);
 
     const urls = buildRenderUrls({ view: tagHex, health: 0.425, epoch: 7 });
     check(urls.bundle === `flowers/bundle.html?view=${tagHex}&health=0.425&epoch=7`, "buildRenderUrls formats bundle URL");
@@ -403,6 +414,40 @@ section("1. Species catalog parity (24 modules, zero Math.random)");
       envBounds.restore();
     }
     check(overruns.length === 0, `all 24 solo + 8 non-radial 5-stem bouquets fit within 780x1300 frame${overruns.length ? ` (${overruns.join(", ")})` : ""}`);
+
+    // D1: grammar bouquets (as bundle.html now lays them out), 7 stems and
+    // every height shape, stay inside the frame, also as the key ages
+    const env7 = makeMockEnv();
+    const over7 = [];
+    let n7 = 0, wiltWorst = 0, nWilt = 0;
+    try {
+      let t = 0;
+      const ctrl7 = await runEngine([{ species: "rose", x: 390, y: 500, L: 275, d: 0 }], registry, { seed: "g7", health: 1 });
+      for (let i = 0; i < 400; i++) {
+        const tag = `${(0x7a000000 + i * 7919).toString(16)}00112233445566778899aabb`;
+        const p = phenotypeFromTag(tag);
+        if (p.count !== 7 && i % 3) continue;
+        const defs = bouquetDefs(p.values, p.shape, 0).map((d, k) => ({ ...d, d: k * 0.45 }));
+        const health = i % 4 === 3 ? 0 : 1;
+        ctrl7.setDefs(defs, { seed: tag, health });
+        ctrl7.setHealth(health, { immediate: true });
+        t += 12000;
+        const b = env7.headBounds(t);
+        if (health === 0) {
+          // wilting sags stems outward; the engine caps the sag at the frame
+          // edge (the old free layout overran by up to 28 px before S3)
+          nWilt++;
+          wiltWorst = Math.max(wiltWorst, -b.minX, b.maxX - 780, -b.minY, b.maxY - 1300);
+          continue;
+        }
+        n7++;
+        if (b.minX < 0 || b.maxX > 780 || b.minY < 0 || b.maxY > 1300) over7.push(`${p.composition.slice(5, 50)} x ${b.minX | 0}..${b.maxX | 0} y ${b.minY | 0}..${b.maxY | 0}`);
+      }
+    } finally {
+      env7.restore();
+    }
+    check(over7.length === 0 && n7 >= 150, `${n7} fresh grammar bouquets (mostly 7-stem, every height shape) fit within 780x1300 frame${over7.length ? ` (${over7.slice(0, 3).join(", ")})` : ""}`);
+    check(nWilt >= 40 && wiltWorst <= 0, `${nWilt} wilted grammar bouquets stay inside the frame too (worst ${wiltWorst.toFixed(0)} px; the sag stops at the edge)`);
   }
 }
 
@@ -454,7 +499,7 @@ section("5. Core & CLI L5 integration (viewTag, kf view, wilting & rotation, kf 
     check(r.status === 0, "kf view --json exits 0");
     const vFresh = JSON.parse(r.stdout);
     check(/^[0-9a-f]{32}$/.test(vFresh.view), "kf view --json returns 32-hex view tag");
-    check(Array.isArray(vFresh.species) && vFresh.species.length >= 3 && vFresh.species.length <= 5, "kf view --json returns 3..5 species");
+    check(Array.isArray(vFresh.species) && [3, 5, 7].includes(vFresh.species.length), "kf view --json returns 3, 5 or 7 species (the grammar, D1)");
     check(vFresh.state === "fresh" && vFresh.health > 0.99, "fresh flower reports fresh health (~1.0)");
     check(vFresh.urls?.bundle?.includes(`view=${vFresh.view}`), "kf view --json provides bundle render URL");
     check(vFresh.urls?.explainer?.includes(`view=${vFresh.view}`), "kf view --json provides explainer URL");

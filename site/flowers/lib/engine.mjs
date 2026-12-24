@@ -224,9 +224,12 @@ function createScene(PIXI, registry, renderer, { defs, seed = null, health, stil
   // Compute stem Bezier with optional cryptoperiod wilting sag.
   const stemShape = (f, wilt, p) => {
     const sag = p;
-    const tx = f.def.x + f.lean * wilt.stemSagX * sag;
+    // a wilting stem sags outward, but never so far that its head leaves the frame
+    const room = Math.max(0, f.lean > 0 ? W - f.def.L * 1.2 - f.def.x : f.def.x - f.def.L * 1.2);
+    const sagX = Math.min(wilt.stemSagX, room);
+    const tx = f.def.x + f.lean * sagX * sag;
     const ty = f.def.y + wilt.stemSagY * sag;
-    const cx = f.ctrl.x + f.lean * wilt.stemSagX * 0.45 * sag;
+    const cx = f.ctrl.x + f.lean * sagX * 0.45 * sag;
     const cy = f.ctrl.y + wilt.stemSagY * 0.35 * sag;
     return { tx, ty, cx, cy };
   };

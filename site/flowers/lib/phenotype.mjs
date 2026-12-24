@@ -9,38 +9,18 @@
 // or viewTag()) and non-secret storage-key age ratios (cryptoperiodStatus().health).
 // Nothing derived here is secret or fed back into any cryptographic key.
 
-export const ALL_SPECIES = Object.freeze([
-  ["rose", "Rose"],
-  ["sunflower", "Sunflower"],
-  ["tulips", "Tulips"],
-  ["daisy", "Shasta daisies"],
-  ["gerbera", "Gerbera daisies"],
-  ["carnation", "Carnations"],
-  ["lilies", "Lilies"],
-  ["cosmos", "Cosmos"],
-  ["zinnia", "Zinnias"],
-  ["peony", "Peony"],
-  ["chrysanthemum", "Chrysanthemum"],
-  ["aster", "Asters"],
-  ["ranunculus", "Ranunculus"],
-  ["scabiosa", "Scabiosa"],
-  ["lisianthus", "Lisianthus"],
-  ["periwinkle", "Periwinkle"],
-  ["orchid", "Moth orchid"],
-  ["calla-lily", "Calla lilies"],
-  ["hydrangea", "Hydrangea"],
-  ["delphinium", "Delphinium"],
-  ["mimosa", "Mimosa"],
-  ["babys-breath", "Baby's breath"],
-  ["lily-of-the-valley", "Lily of the valley"],
-  ["snapdragon", "Snapdragons"],
-]);
+import { ALL_SPECIES } from "./species-list.mjs";
+import { PACK, STEM_COUNTS, bouquetSpecies, toCompositionString } from "./bouquet-pack.mjs";
+import { sampleStall } from "../../lib/stego/core.mjs";
+
+export { ALL_SPECIES };
 
 export const SPECIES_KEYS = Object.freeze(ALL_SPECIES.map(([key]) => key));
 export const SPECIES_LABELS = Object.freeze(Object.fromEntries(ALL_SPECIES));
 
+// Stem counts of an ordinary single bouquet: the grammar's 3, 5 or 7 (D1).
 export const SIZE_MIN = 3;
-export const SIZE_MAX = 5;
+export const SIZE_MAX = 7;
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -79,11 +59,13 @@ export function makePrng(seed) {
 }
 
 // Normalize a 32-hex (or general hex) view tag / bytes / string into a
-// deterministic phenotype: 3..5 unique species + layout seed.
-export function phenotypeFromTag(tagOrBytes, { min = SIZE_MIN, max = SIZE_MAX } = {}) {
-  const lo = Math.max(1, Math.min(min, ALL_SPECIES.length));
-  const hi = Math.max(lo, Math.min(max, ALL_SPECIES.length));
-
+// deterministic phenotype. Since S3 (decision D1) an ordinary bouquet is drawn
+// from the Hidden bouquets grammar (site/flowers/lib/bouquet-pack.mjs): 3, 5
+// or 7 stems, a floristry template, species from disjoint pools, and every
+// per-stem feature, so ordinary bouquets and hidden ones share one look.
+// Returns { seed, count, species, labels, picks } as before (species left to
+// right), plus the composition: { shape, values, composition }.
+export function phenotypeFromTag(tagOrBytes) {
   let seedInput = tagOrBytes;
   let canonicalSeed;
   if (tagOrBytes instanceof Uint8Array) {
@@ -94,7 +76,7 @@ export function phenotypeFromTag(tagOrBytes, { min = SIZE_MIN, max = SIZE_MAX } 
     canonicalSeed = s;
     // If it's a hex tag of at least 8 hex chars (e.g. LivingFlower.view() 32-hex
     // or a genome hash), seed from its first 4 bytes so hex-string and byte-array
-    // representations of the same tag always yield the exact same species mix.
+    // representations of the same tag always yield the exact same bouquet.
     if (/^[0-9a-f]{8,}$/i.test(s)) {
       const b0 = parseInt(s.slice(0, 2), 16);
       const b1 = parseInt(s.slice(2, 4), 16);
@@ -106,20 +88,24 @@ export function phenotypeFromTag(tagOrBytes, { min = SIZE_MIN, max = SIZE_MAX } 
     }
   }
 
+  // A public picture, so a seeded PRNG is enough here (a hidden bouquet's
+  // free choices come from crypto randomness instead, see envelope.mjs).
   const rand = makePrng(seedInput);
-  const count = lo + Math.floor(rand() * (hi - lo + 1));
-  const deck = ALL_SPECIES.slice();
-  for (let i = deck.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [deck[i], deck[j]] = [deck[j], deck[i]];
-  }
-  const picks = deck.slice(0, count);
+  const randomBelow = (n) => Math.min(n - 1, Math.floor(rand() * n));
+  const count = STEM_COUNTS[randomBelow(STEM_COUNTS.length)];
+  const shape = [count];
+  const values = sampleStall(PACK, shape, randomBelow);
+  const species = bouquetSpecies(values, shape, 0);
+  const picks = species.map((k) => ALL_SPECIES.find(([key]) => key === k));
   return {
     seed: canonicalSeed,
     count,
-    species: picks.map(([key]) => key),
+    species,
     labels: picks.map(([, label]) => label),
     picks,
+    shape,
+    values,
+    composition: toCompositionString(values, shape),
   };
 }
 
