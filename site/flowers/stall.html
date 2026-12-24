@@ -17,6 +17,11 @@
   #stall canvas { display: block; max-width: 100vw; height: auto; }
   #status { min-width: 12em; text-align: center; }
   .stamp { color: #ffd27a; }
+  #readout { max-width: min(96vw, 900px); margin: 8px auto; word-break: break-all; color: #ffffffcc; }
+  #readout:empty { display: none; }
+  label.btn { font: inherit; color: #fff; background: #ffffff14; border: 1px solid #ffffff33; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+  label.btn:hover { background: #ffffff26; }
+  #pick { position: absolute; width: 1px; height: 1px; opacity: 0; }
 </style>
 </head>
 <body>
@@ -24,8 +29,11 @@
   <span class="stamp">Preview, not audited</span>
   <button id="fresh" type="button">New stall</button>
   <button id="png" type="button" disabled>Download PNG</button>
+  <label class="btn" for="pick">Read a picture</label>
+  <input id="pick" type="file" accept="image/png" />
   <span id="status">drawing the stall...</span>
 </div>
+<div id="readout" role="status" aria-live="polite"></div>
 <div id="stall"></div>
 <script src="https://cdn.jsdelivr.net/npm/pixi.js@8.6.6/dist/pixi.min.js"></script>
 <script type="module">
@@ -40,6 +48,7 @@
   import { renderStall, toPngBlob } from "./lib/stall.mjs";
   import { ordinaryFromTag, ordinaryFresh } from "../lib/stego/ordinary.mjs";
   import { webCryptoStegoProvider } from "../lib/stego/webcrypto.mjs";
+  import { readStall } from "./lib/reader.mjs";
 
   const statusEl = document.getElementById("status");
   const stallEl = document.getElementById("stall");
@@ -110,6 +119,34 @@
   freshBtn.addEventListener("click", () => {
     if (location.hash) history.replaceState(null, "", location.pathname);
     run();
+  });
+  // Read a picture (S4 exact reader): an untouched stall PNG back to its
+  // composition. Reading never needs a key and never leaves this page;
+  // revealing a secret is the setup portal's job.
+  const readout = document.getElementById("readout");
+  document.getElementById("pick").addEventListener("change", async (ev) => {
+    const file = ev.target.files && ev.target.files[0];
+    ev.target.value = "";
+    if (!file) return;
+    readout.textContent = "reading the picture...";
+    try {
+      const out = await readStall(file, {
+        onProgress: ({ bouquet, of, renders }) => { readout.textContent = `reading bouquet ${bouquet + 1} of ${of} (${renders} test drawings)`; },
+      });
+      const unread = out.bouquets.filter((b) => !b.ok).length;
+      readout.replaceChildren();
+      if (out.ok) {
+        const a = document.createElement("a");
+        a.href = `#c=${encodeURIComponent(out.composition)}`;
+        a.textContent = "draw it again";
+        a.style.color = "#9fd8ff";
+        readout.append(`Read exactly, every bouquet proven pixel for pixel (${(out.ms / 1000).toFixed(0)} s): ${out.composition} `, a);
+      } else {
+        readout.textContent = `${unread} of ${out.bouquets.length} bouquets could not be proven, so nothing is guessed. Only untouched PNG files read exactly for now.`;
+      }
+    } catch (e) {
+      readout.textContent = e.code === "STEGO_NO_STALL" ? "This is not an untouched flower-stall picture (it may have been resized or recompressed)." : `error: ${e.message}`;
+    }
   });
   window.addEventListener("hashchange", run);
   run();

@@ -68,6 +68,14 @@ export function sceneSeed(values, shape, b) {
   return `kfs1:${b}:${fnv(bouquetString(values, shape, b)).toString(16).padStart(8, "0")}`;
 }
 
+// The name of one stem's free-detail streams (engine.mjs `stream`): public,
+// a function of the bouquet's position in the stall, its stem count, its
+// height shape, the slot and the species. Ordinary and hidden stems use it
+// alike; it never depends on a key.
+export function stemStream(b, n, h, s, species) {
+  return `kfg1:${b}:n${n}.h${h}:${s}:${species}`;
+}
+
 // Engine defs for bouquet b. Every def carries the slot's decoded features;
 // features that do not apply to a species stay undefined (the engine then
 // draws them as usual).
@@ -77,6 +85,16 @@ export function bouquetDefs(values, shape, b) {
   const species = bouquetSpecies(values, shape, b);
   if (!species || species.includes(null)) throw new Error(`bouquet ${b}: species not decided`);
   const h = values.get(`b${b}.height-shape`);
+  return stemDefs(b, n, h, species, (id, s) => values.get(`b${b}.${id}@${s}`));
+}
+
+// The same defs from parts: bouquet index b, stem count n, height shape h,
+// the species left to right, and feature(id, slot) -> option index or
+// undefined. The S4 reader uses this to draw species lists no template has
+// been decided for yet.
+export function stemDefs(b, n, h, species, feature) {
+  if (!TEMPLATES[n]) throw new RangeError(`stem count ${n} is not 3, 5 or 7`);
+  if (species.length !== n) throw new RangeError(`${species.length} species for ${n} stems`);
   if (!Number.isInteger(h) || h < 0 || h >= HEIGHT_SHAPES.length) throw new Error(`bouquet ${b}: no height shape`);
   const rise = HEIGHT_RISE[HEIGHT_SHAPES[h]];
   const L0 = headRadius(n);
@@ -84,10 +102,11 @@ export function bouquetDefs(values, shape, b) {
   // room for the largest head size at both edges
   const band = Math.min((n - 1) * gap, Math.max(0, FRAME.width - 2 * L0 * HEAD_SIZE[1] * 1.25));
   return species.map((sp, s) => {
-    const f = (id) => values.get(`b${b}.${id}@${s}`);
+    const f = (id) => feature(id, s);
     const frac = n === 1 ? 0 : s / (n - 1) - 0.5;
     const u = frac * 2;
     const facts = SPECIES_FACTS[sp];
+    if (!facts) throw new Error(`unknown species: ${sp}`);
     const headSize = f("head-size");
     const def = {
       species: sp,
@@ -96,6 +115,10 @@ export function bouquetDefs(values, shape, b) {
       y: HEAD_Y + (1 - rise(u)) * HEIGHT_DEPTH + (s % 2) * NEST - (roleOf(sp) === "line" ? LINE_LIFT : 0),
       L: Math.round(L0 * (headSize === undefined ? 1 : HEAD_SIZE[headSize])),
       d: s * 0.3,
+      // S4: this stem's own free-detail streams, keyed by where it stands and
+      // what it is (never by its other features or by any other stem), so a
+      // reader can decide one stem's features without redrawing the others.
+      stream: stemStream(b, n, h, s, sp),
     };
     const cw = f("colorway");
     if (cw !== undefined) def.colorway = cw;

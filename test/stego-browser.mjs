@@ -13,6 +13,12 @@
 //      hidden composition and an ordinary one report the same fields.
 //   5. D1: the live bouquet page (flowers/bundle.html) draws a view tag's
 //      bouquet from the grammar, the same composition Node computes.
+//   6. S4 exact reader: hide then reveal, all in the browser (WebCrypto
+//      envelope, stall PNG, reader, open); an ordinary view-tag stall reads
+//      back to its exact composition and reveals nothing; a resized picture
+//      is refused and a tampered bouquet is reported unread, never guessed.
+//      (Slow on software WebGL: a few minutes. KF_STEGO_SKIP_READ=1 skips it.
+//      The 10^3-bouquet soak is test/stego-read-soak.mjs.)
 // Skips cleanly (exit 0) if playwright-core or PixiJS (CDN) is unavailable.
 // PNGs are written to $KF_STEGO_PNG_DIR when it is set, for a look by eye.
 
@@ -157,6 +163,81 @@ try {
     const want = phenotypeFromTag(vt);
     check(`bundle.html?view= draws the grammar bouquet Node computes (${want.count} stems: ${want.labels.join(", ")}), zero errors`,
       got === want.composition && errors.length === 0, errors.join("; "));
+    await page.close();
+  }
+
+  if (!process.env.KF_STEGO_SKIP_READ) {
+    console.log("\n6. Exact reader (S4)");
+    const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+    await page.goto(`http://localhost:${PORT}/flowers/stall.html`, { waitUntil: "load" });
+    await page.waitForFunction(() => window.__kfStall && window.__kfStall.ready, null, { timeout: 30000 });
+    const e2e = await page.evaluate(async () => {
+      await window.__kfStall.ready;
+      const { PACK } = await import("./lib/bouquet-pack.mjs");
+      const { createEnvelope } = await import("../lib/stego/envelope.mjs");
+      const { webCryptoStegoProvider } = await import("../lib/stego/webcrypto.mjs");
+      const { renderStall, toPngBlob } = await import("./lib/stall.mjs");
+      const { readStall } = await import("./lib/reader.mjs");
+      const env = createEnvelope({ pack: PACK, crypto: webCryptoStegoProvider() });
+      const keys = await env.deriveKeys(crypto.getRandomValues(new Uint8Array(32)), { epoch: 0 });
+      const secret = "meet at the flower market";
+      let hidden;
+      for (;;) {
+        try { hidden = await env.hide(keys, new TextEncoder().encode(secret), { mode: "file" }); break; }
+        catch (e) { if (e.code !== "STEGO_TOO_LONG") throw e; }
+      }
+      const drawn = await renderStall(hidden.values, hidden.shape);
+      const png = await toPngBlob(drawn.canvas);
+      const read = await readStall(png);
+      const back = read.ok ? await env.open(keys, read.shape, read.values) : { status: "unread" };
+      return {
+        shape: hidden.shape, wanted: PACK.toCompositionString(hidden.values, hidden.shape), got: read.composition,
+        ok: read.ok, status: back.status, text: back.payload ? new TextDecoder().decode(back.payload) : null,
+        ms: read.ms, renders: read.renders, bouquets: read.bouquets.map((b) => b.ok),
+      };
+    });
+    check(`hide then reveal in the browser: a ${e2e.shape.length}-bouquet file-mode stall drawn to PNG reads back exactly and opens to the secret (${(e2e.ms / 1000).toFixed(0)} s, ${e2e.renders} renders)`,
+      e2e.ok && e2e.got === e2e.wanted && e2e.status === "ok" && e2e.text === "meet at the flower market", `${e2e.bouquets.join(",")} ${e2e.status}`);
+
+    const tag = randomBytes(16).toString("hex");
+    const nodeView = await ordinaryStall(tag);
+    const ord = await page.evaluate(async (tag) => {
+      const { PACK } = await import("./lib/bouquet-pack.mjs");
+      const { ordinaryFromTag } = await import("../lib/stego/ordinary.mjs");
+      const { webCryptoStegoProvider } = await import("../lib/stego/webcrypto.mjs");
+      const { renderStall, toPngBlob } = await import("./lib/stall.mjs");
+      const { readStall, readBouquet, tileCells, tilePixels, toImageData, findStall } = await import("./lib/reader.mjs");
+      const { createStillRenderer } = await import("./lib/engine.mjs");
+      const { REGISTRY } = await import("./lib/registry.mjs");
+      const { shape, values } = await ordinaryFromTag(PACK, webCryptoStegoProvider(), tag);
+      const drawn = await renderStall(values, shape);
+      const read = await readStall(await toPngBlob(drawn.canvas));
+      // a downscaled copy is not an untouched picture
+      const small = document.createElement("canvas");
+      small.width = Math.round(drawn.canvas.width * 0.75); small.height = Math.round(drawn.canvas.height * 0.75);
+      small.getContext("2d").drawImage(drawn.canvas, 0, 0, small.width, small.height);
+      let refused = null;
+      try { await readStall(await toPngBlob(small)); refused = false; } catch (e) { refused = e.code; }
+      // a bouquet with a painted-over patch: unread, not a wrong guess
+      const img = await toImageData(drawn.canvas);
+      const cell = findStall(img).cells[0];
+      const ctx = drawn.canvas.getContext("2d");
+      ctx.fillStyle = "rgb(255,0,255)";
+      ctx.fillRect(cell.x + 300, cell.y + 500, 120, 80);
+      const img2 = await toImageData(drawn.canvas);
+      const r = await createStillRenderer(REGISTRY);
+      const tampered = await readBouquet(r, tileCells(img2, cell), tilePixels(img2, cell), 0, { stems: [5, 7] });
+      r.destroy();
+      return { got: read.composition, ok: read.ok, refused, tamperedOk: tampered.ok, tamperedRenders: tampered.renders };
+    }, tag);
+    check("an ordinary view-tag stall reads back to the exact composition Node computes for the tag", ord.ok && ord.got === PACK.toCompositionString(nodeView.values, nodeView.shape));
+    check("the ordinary stall it read opens to nothing hidden", (await open(keys, nodeView.shape, nodeView.values)).status === "nothing");
+    check("a picture shrunk to 75% is refused as not untouched (STEGO_NO_STALL), not misread", ord.refused === "STEGO_NO_STALL", String(ord.refused));
+    check(`a bouquet with a painted-over patch is reported unread, never guessed (${ord.tamperedRenders} renders)`, ord.tamperedOk === false);
+    check("the reader ran with zero page or console errors", errors.length === 0, errors.slice(0, 3).join("; "));
     await page.close();
   }
 } finally {

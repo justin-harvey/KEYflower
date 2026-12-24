@@ -1,6 +1,6 @@
 // A minimal PIXI + DOM shim for running site/flowers/lib/engine.mjs in Node.
 //
-// Same idea as the shim inside test/l5-render.mjs (kept there as is): records
+// One shim for test/l5-render.mjs and test/stego.mjs (S4 moved l5 onto it): records
 // the scene graph and every character the ASCII pass draws, so tests can check
 // geometry and determinism without a browser. test/stego.mjs uses this one
 // for the S3 composition-mode checks.
@@ -22,6 +22,7 @@ export function installPixiMock() {
     addChild(...items) { this.children.push(...items); return items[0]; }
     addChildAt(item, idx) { this.children.splice(idx, 0, item); return item; }
     removeChildren() { const old = this.children; this.children = []; return old; }
+    removeChild(item) { const i = this.children.indexOf(item); if (i >= 0) this.children.splice(i, 1); return item; }
     destroy() {}
   }
   class MockGraphics extends MockContainer {
@@ -66,7 +67,14 @@ export function installPixiMock() {
         this.canvas = {};
         this.ticker = { add: (fn) => tickerCallbacks.push(fn) };
         this.renderer = {
-          render: ({ container }) => { lastRoot = container; roots.push(container); },
+          // still renderers render each scene under one long-lived holder
+          // (engine.mjs); record the scene itself
+          render: ({ container }) => {
+            // holder -> [scene]; scene -> [world]; world -> [stems, leaves, heads]
+            const one = container.children.length === 1 ? container.children[0] : null;
+            const scene = one && one.children.length === 1 && one.children[0].children?.length === 3 ? one : container;
+            lastRoot = scene; roots.push(scene);
+          },
           extract: { pixels: () => ({ pixels, width: 260, height: 260 }) },
         };
       }

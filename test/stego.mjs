@@ -24,6 +24,10 @@
 //  13. S3 composition mode (engine through a PIXI mock): every drawn feature
 //      lands in the scene, stills are deterministic, heads stay in the frame,
 //      the stall grid.
+//  14. S4 exact reader, the parts that need no browser: the stall finder
+//      (sizes, black gaps, 7 against 8 bouquets, refusals), the cell grid
+//      (star dots read as empty), the reader's guesses map to exactly the
+//      pack's values, and per-stem streams keep a stem's free detail its own.
 
 import { readFileSync } from "node:fs";
 import { webcrypto } from "node:crypto";
@@ -866,6 +870,124 @@ console.log("\n13. Composition mode (engine through a PIXI mock)");
     && gr.cells.every((c) => c.x >= 0 && c.y >= 0 && c.x + c.width <= gr.width && c.y + c.height <= gr.height));
   check(`stall grid rows: ${g.map(rowsOf).join(", ")} (6 to 9 bouquets), cells inside the picture and apart`,
     g.map(rowsOf).join(",") === "3+3,4+3,4+4,3+3+3" && noOverlap);
+}
+
+console.log("\n14. S4 exact reader (no browser)");
+{
+  const R = await import("../site/flowers/lib/reader.mjs");
+  const { findStall, tileCells, cellDistance, maskDistance, __internals: I } = R;
+  const { stemDefs, stemStream } = await import("../site/flowers/lib/composition.mjs");
+
+  // synthetic stall pictures: black, with a short green stem near the base
+  // of every cell (where every real bouquet has its tied stems)
+  const fake = (count, { skip = -1, gapPixel = false } = {}) => {
+    const g = stallGrid(count);
+    const data = new Uint8ClampedArray(g.width * g.height * 4);
+    for (const c of g.cells) {
+      if (c.index === skip) continue;
+      for (let y = c.y + 1200; y < c.y + 1290; y++) {
+        const i = (y * g.width + c.x + 390) * 4;
+        data[i] = 40; data[i + 1] = 160; data[i + 2] = 50; data[i + 3] = 255;
+      }
+    }
+    if (gapPixel) { const i = (10 * g.width + 10) * 4; data[i] = data[i + 1] = data[i + 2] = 90; data[i + 3] = 255; }
+    return { width: g.width, height: g.height, data };
+  };
+  const counts = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((m) => { try { return findStall(fake(m)).cells.length; } catch { return -1; } });
+  check(`the stall finder reads the bouquet count from size and gaps (${counts.join(", ")}), 5 and 6, and 7 and 8, apart though each pair shares a picture size`,
+    counts.join(",") === "1,2,3,4,5,6,7,8,9" && stallGrid(5).width === stallGrid(6).width && stallGrid(7).width === stallGrid(8).width && stallGrid(7).height === stallGrid(8).height);
+  const refuses = (img) => { try { findStall(img); return false; } catch (e) { return e.code === "STEGO_NO_STALL"; } };
+  const g6 = stallGrid(6);
+  check("it refuses a resized picture, a lit pixel in a gap, and a stall with a bouquet missing",
+    refuses({ width: g6.width - 6, height: g6.height, data: new Uint8ClampedArray((g6.width - 6) * g6.height * 4) })
+    && refuses(fake(6, { gapPixel: true })) && refuses(fake(8, { skip: 7 })) && refuses(fake(9, { skip: 4 })));
+
+  // the cell grid: brightest pixel per 6 x 10 cell, dim pure grey = a star dot
+  {
+    const img = { width: 780, height: 1300, data: new Uint8ClampedArray(780 * 1300 * 4) };
+    const put = (x, y, r, g, b) => { const i = (y * 780 + x) * 4; img.data.set([r, g, b, 255], i); };
+    put(2, 5, 100, 100, 100);                         // cell (0, 0): a star dot
+    put(7, 3, 120, 40, 40); put(8, 4, 200, 50, 50);   // cell (0, 1): brightest wins
+    put(13, 2, 240, 240, 240);                        // cell (0, 2): bright white flower
+    const c = tileCells(img, { x: 0, y: 0, width: 780, height: 1300 });
+    check("cell grid: a dim grey dot is an empty cell, the brightest pixel gives the colour, bright white is lit",
+      c[3] === 0 && c[7] === 1 && c[4] === 200 && c[5] === 50 && c[6] === 50 && c[11] === 1 && c[8] === 240);
+    const other = c.slice(); other[4] = 190;
+    check("distances: zero for the same grid, colour counts on lit cells, shape counts lit against empty",
+      cellDistance(c, c) === 0 && cellDistance(c, other) === 10 && maskDistance(c, other) === 0 && maskDistance(c, new Uint8ClampedArray(c.length)) === 2);
+  }
+
+  // every species a template allows in a slot is a choice the reader tries
+  const covered = STEM_COUNTS.every((n) => TEMPLATES[n].every((t) => t.every((pool, s) => POOLS[pool].every((sp) => I.SLOT_CHOICES[n][s].includes(sp)))));
+  check(`the reader's species choices per slot cover every template (${STEM_COUNTS.map((n) => I.SLOT_CHOICES[n].map((x) => x.length).join("/")).join(", ")})`, covered);
+
+  // a finished guess is exactly the pack's values, and draws the same defs
+  let same = 0, total = 0;
+  const bad = [];
+  for (let t = 0; t < 600; t++) {
+    const n = STEM_COUNTS[t % 3];
+    const values = sampleStall(PACK_FULL, [n], rb);
+    const species = bouquetSpecies(values, [n], 0);
+    const feats = species.map((sp, s) => {
+      const f = {};
+      for (const feat of FEATURES) if (feat.scope === "stem" && feat.options(sp) > 1) f[feat.id] = values.get(`b0.${feat.id}@${s}`);
+      return f;
+    });
+    const g = { n, t: values.get("b0.template"), h: values.get("b0.height-shape"), species, feats };
+    total++;
+    const back = I.guessValues(0, g);
+    const key = (m) => [...m].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => `${k}=${v}`).join(";");
+    const defsSame = JSON.stringify(I.guessDefs(0, g)) === JSON.stringify(bouquetDefs(values, [n], 0));
+    if (key(back) === key(values) && defsSame) same++; else if (bad.length < 3) bad.push(toCompositionString(values, [n]).slice(0, 60));
+  }
+  check(`a reader guess maps to exactly the pack's values and draws the same defs (${same}/${total} bouquets, 3, 5 and 7 stems)`, same === total, bad.join("; "));
+
+  // stem streams: public, per stem, never a function of the stem's features
+  {
+    const values = sampleStall(PACK_FULL, [7], rb);
+    const defs = bouquetDefs(values, [7], 0);
+    const v2 = new Map(values);
+    for (const [k, v] of values) if (/@3$/.test(k) && !k.includes("species")) v2.set(k, v ? 0 : 1);
+    const defs2 = bouquetDefs(v2, [7], 0);
+    check("a stem's stream names its stall position, stem count, height shape, slot and species, and none of its features",
+      defs.every((d, s) => d.stream === stemStream(0, 7, values.get("b0.height-shape"), s, d.species)) && defs.every((d, s) => d.stream === defs2[s].stream)
+      && new Set(defs.map((d) => d.stream)).size === 7 && stemStream(1, 7, 0, 0, "rose") !== stemStream(0, 7, 0, 0, "rose"));
+  }
+  {
+    const registry = {};
+    for (const [sp] of ALL_SPECIES) registry[sp] = (await import(`../site/flowers/lib/${sp}.mjs`)).default;
+    const env = installPixiMock();
+    try {
+      const r = await createStillRenderer(registry);
+      const errs = [];
+      let flips = 0;
+      const geo = (x) => JSON.stringify([x.x, x.y, x.L, x.leaves, x.firstSide, x.leafLens.map((l) => +l.toFixed(6)), +x.headRot.toFixed(9), +x.bow.toFixed(9)]);
+      for (let t = 0; t < 40; t++) {
+        const n = t % 2 ? 7 : 5;
+        const values = sampleStall(PACK_FULL, [n], rb);
+        const base = (await r.render(bouquetDefs(values, [n], 0), { seed: "a" })).stems;
+        const s = t % n;
+        for (const [k, v] of values) {
+          if (!k.endsWith(`@${s}`) || k.includes("species")) continue;
+          const v2 = new Map(values);
+          v2.set(k, v ? 0 : 1);
+          // a different scene seed too: stars and jitter never move geometry
+          const out = (await r.render(bouquetDefs(v2, [n], 0), { seed: "b" })).stems;
+          flips++;
+          const sp = bouquetSpecies(values, [n], 0);
+          for (let o = 0; o < n; o++) {
+            if (o === s) continue;
+            const a = base.find((x) => x.species === sp[o]), b = out.find((x) => x.species === sp[o]);
+            if (geo(a) !== geo(b)) errs.push(`${k}: stem ${o} moved`);
+          }
+        }
+      }
+      check(`changing one stem's feature leaves every other stem's free detail as it was (${flips} single-feature changes)`, errs.length === 0 && flips > 200, errs.slice(0, 3).join("; "));
+      r.destroy();
+    } finally {
+      env.restore();
+    }
+  }
 }
 
 console.log(`\nstego: ${pass} passed, ${fail} failed`);

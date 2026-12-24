@@ -29,6 +29,9 @@ const STEM_TIME = 2.2, BLOOM_DELAY = 1.9, BLOOM_TIME = 2.6;
 const FIRST_CHANGE = BLOOM_DELAY + BLOOM_TIME + 0.6;
 const FADE_TIME = 1.2, HOLD_TIME = 1.2;
 
+// A 2D context that draws nothing (drawAscii with ctx = null).
+const NULL_CTX = { fillRect() {}, fillText() {}, set fillStyle(_) {}, set font(_) {}, set textBaseline(_) {} };
+
 /* ---------- shared math helpers (handed to every species) ---------- */
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -111,8 +114,15 @@ export const STILL_SETTLE = BLOOM_DELAY + BLOOM_TIME + 1.5;
  * site/flowers/lib/composition.mjs): colorway, leafCount, leafSide, headTilt,
  * blossoms, stemWidth, leafLength, stemCurve. With none of them set, the scene
  * draws exactly as before (same PRNG draws in the same order).
+ *
+ * `stream` (S4): a def that names a stream draws its free detail (base offset,
+ * stem bow, leaf side coin, tilt size, sway phase; leaf lengths; everything
+ * the species draws for its head) from its own PRNGs keyed by that name,
+ * instead of the one scene PRNG shared by every stem. Changing one stem's
+ * features then changes only that stem's pixels, which is what lets the S4
+ * reader decide one stem at a time. Composition mode always sets it.
  */
-function createScene(PIXI, registry, renderer, { defs, seed = null, health, still = false }) {
+function createScene(PIXI, registry, renderer, { defs, seed = null, health, still = false, target = null, holder = null }) {
   let activeDefs = defs;
   let activeSeed = seed;
   let currentHealth = clampHealth(health);
@@ -127,7 +137,9 @@ function createScene(PIXI, registry, renderer, { defs, seed = null, health, stil
     STEM_TIME, BLOOM_DELAY, BLOOM_TIME,
   };
 
-  const rt = PIXI.RenderTexture.create({ width: COLS * SS, height: ROWS * SS });
+  // the scene's render target: the caller's (still renderers share one), or
+  // its own, made on first use
+  let rt = target;
   const scene = new PIXI.Container();
   const world = new PIXI.Container();
   world.scale.set((COLS * SS) / W, (ROWS * SS) / H);
@@ -142,7 +154,7 @@ function createScene(PIXI, registry, renderer, { defs, seed = null, health, stil
 
   function buildScene() {
     [stemLayer, leafLayer, flowerLayer].forEach((l) =>
-      l.removeChildren().forEach((c) => c.destroy({ children: true })));
+      l.removeChildren().forEach((c) => c.destroy({ children: true, context: true })));
     flowers = [];
 
     // Re-seed per build so replay() and identical ?seed/?view inputs always
@@ -155,9 +167,15 @@ function createScene(PIXI, registry, renderer, { defs, seed = null, health, stil
       const species = registry[def.species];
       if (!species) throw new Error(`unknown species: ${def.species}`);
 
-      const sx = BASE.x + rnd(-28, 28), sy = BASE.y;
+      // free detail: the shared scene PRNG, or this stem's own streams (S4)
+      const own = typeof def.stream === "string" && def.stream !== "";
+      const geoRand = own ? makePrng(`${def.stream}:geo`) : sceneRand;
+      const leafRand = own ? makePrng(`${def.stream}:leaf`) : sceneRand;
+      const grnd = own ? (a, b) => a + geoRand() * (b - a) : rnd;
+
+      const sx = BASE.x + grnd(-28, 28), sy = BASE.y;
       // stem curve: the jitter is always drawn; a composition only fixes its sign
-      const jit = rnd(-20, 20);
+      const jit = grnd(-20, 20);
       const bow = def.stemCurve === undefined ? jit : def.stemCurve * (8 + Math.abs(jit));
       const ctrl = { x: lerp(sx, def.x, 0.35) + bow, y: def.y + (sy - def.y) * 0.5 };
       const stemG = new PIXI.Graphics();
@@ -166,12 +184,12 @@ function createScene(PIXI, registry, renderer, { defs, seed = null, health, stil
       // leaves along the stem (species picks size + splay)
       const lf = species.leaf || {};
       const stops = leafStops(lf.stops || [0.22, 0.4, 0.58], def.leafCount);
-      const coin = sceneRand();
+      const coin = geoRand();
       const firstSide = def.leafSide === undefined ? (coin < 0.5 ? 1 : -1) : def.leafSide;
       const lo = lf.lenMin ?? 170, hi = lf.lenMax ?? 230, mid = (lo + hi) / 2;
       const leafLens = [];
       const leaves = stops.map((t, i) => {
-        const r = sceneRand();
+        const r = leafRand();
         const len = def.leafLength === undefined ? lo + r * (hi - lo)
           : def.leafLength ? mid + r * (hi - mid) : lo + r * (mid - lo);
         leafLens.push(len);
@@ -186,7 +204,7 @@ function createScene(PIXI, registry, renderer, { defs, seed = null, health, stil
       const inner = new PIXI.Container();
       head.addChild(inner);
       // head tilt: the magnitude is always drawn; a composition fixes the side
-      const tilt = rnd(-0.35, 0.35);
+      const tilt = grnd(-0.35, 0.35);
       head.finalRot = def.headTilt === undefined || species.nod === false ? tilt
         : def.headTilt * (0.12 + Math.abs(tilt) * (0.23 / 0.35));
       head.visible = false;
@@ -194,7 +212,13 @@ function createScene(PIXI, registry, renderer, { defs, seed = null, health, stil
 
       // the species fills `inner` and returns its private handle (parts + state);
       // a composition may set the blossom count of spray species
-      const handle = species.buildHead(inner, def.L, def.blossoms === undefined ? api : { ...api, blossoms: def.blossoms });
+      let headApi = api;
+      if (own) {
+        const headRand = makePrng(`${def.stream}:head`);
+        headApi = { ...headApi, rnd: (a, b) => a + headRand() * (b - a) };
+      }
+      if (def.blossoms !== undefined) headApi = { ...headApi, blossoms: def.blossoms };
+      const handle = species.buildHead(inner, def.L, headApi);
       if (def.colorway !== undefined && handle && handle.palette) handle.colorFrom = def.colorway % handle.palette.length;
 
       // Per-flower deterministic colour stream so palette transitions stay stable
@@ -207,7 +231,7 @@ function createScene(PIXI, registry, renderer, { defs, seed = null, health, stil
         splay: (lf.splayDeg ?? 48) * deg,
         stemWidth,
         headScaleY: species.headScaleY ?? 0.92,
-        swayPhase: rnd(0, 6.28),
+        swayPhase: grnd(0, 6.28),
         // what this stem was actually drawn with (tests and the S4 reader check it)
         applied: {
           species: def.species, x: def.x, y: def.y, L: def.L,
@@ -327,14 +351,29 @@ function createScene(PIXI, registry, renderer, { defs, seed = null, health, stil
     const res = renderer.extract.pixels({ target: rt });
     return res && res.pixels ? res : { pixels: res, width: rt.width, height: rt.height };
   }
+  // `holder` (still renderers): a long-lived root the scene is rendered
+  // under. PIXI keeps batch buffers for every root container it has rendered,
+  // so a fresh root per still would leak about 2 MB each.
+  function renderOwn() {
+    if (!rt) rt = PIXI.RenderTexture.create({ width: COLS * SS, height: ROWS * SS });
+    if (holder) holder.addChild(scene);
+    renderer.render({ container: holder ?? scene, target: rt, clear: true, clearColor: [0, 0, 0, 1] });
+    if (holder) holder.removeChild(scene);
+    return readPixels();
+  }
 
   // Render the scene through the ASCII pass into a 2D context (W x H pixels).
-  function drawAscii(ctx, t) {
-    renderer.render({ container: scene, target: rt, clear: true, clearColor: [0, 0, 0, 1] });
-    const { pixels, width: pw } = readPixels();
+  // `cells` (optional, COLS * ROWS * 4 bytes) receives what every cell drew:
+  // R, G, B of its character and the ramp index + 1 (0 = empty cell). With
+  // ctx = null nothing is drawn and only `cells` is filled (the S4 reader's
+  // fast path: it compares cell grids, not pixels).
+  function drawAscii(ctx, t, cells = null) {
+    const { pixels, width: pw } = renderOwn();
     // live pages jitter the character ramp at random; stills jitter from the
     // scene seed so the same composition always gives the same PNG
     const jitter = still ? makePrng(activeSeed != null && activeSeed !== "" ? `${activeSeed}:ascii` : "kf-still") : Math.random;
+    if (cells) cells.fill(0);
+    if (!ctx) ctx = NULL_CTX;
 
     ctx.textBaseline = "top";
     ctx.fillStyle = "#000";
@@ -369,7 +408,10 @@ function createScene(PIXI, registry, renderer, { defs, seed = null, health, stil
         const j = jitter();
         if (j < 0.08) idx = Math.max(0, idx - 1); else if (j > 0.94) idx = Math.min(RAMP.length - 1, idx + 1);
         const k = 1.25;
-        ctx.fillStyle = `rgb(${Math.min(255, R * k) | 0},${Math.min(255, G * k) | 0},${Math.min(255, B * k) | 0})`;
+        const cr = Math.min(255, R * k) | 0, cg = Math.min(255, G * k) | 0, cb = Math.min(255, B * k) | 0;
+        if (cells) { const o = (r * COLS + c) * 4; cells[o] = cr; cells[o + 1] = cg; cells[o + 2] = cb; cells[o + 3] = idx + 1; }
+        if (ctx === NULL_CTX) continue;
+        ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
         ctx.fillText(RAMP[idx], c * CW, r * CH);
       }
     }
@@ -387,8 +429,11 @@ function createScene(PIXI, registry, renderer, { defs, seed = null, health, stil
     setSeed(nextSeed) { activeSeed = nextSeed; buildStars(); },
     describe: () => flowers.map((f) => ({ ...f.applied })),
     destroy() {
-      scene.destroy({ children: true });
-      rt.destroy?.(true);
+      // context: true frees every Graphics' own context; without it PIXI keeps
+      // them all (about 9 MB per bouquet, which the S4 reader's thousands of
+      // stills would run out of)
+      scene.destroy({ children: true, context: true });
+      if (rt !== target) rt?.destroy?.(true);
     },
   };
 }
@@ -461,20 +506,39 @@ export async function createStillRenderer(registry, { PIXI = globalThis.PIXI } =
   if (!PIXI) throw new Error("PIXI global not found; load the pixi.js <script> before the engine.");
   const app = new PIXI.Application();
   await app.init({ width: COLS * SS, height: ROWS * SS, background: 0x000000, antialias: false, resolution: 1, autoDensity: false });
+  const target = PIXI.RenderTexture.create({ width: COLS * SS, height: ROWS * SS });
+  const holder = new PIXI.Container();
+  function frame(defs, seed, health, t, ctx, cells) {
+    const sc = createScene(PIXI, registry, app.renderer, { defs, seed, health, still: true, target, holder });
+    sc.buildScene();
+    const T = t ?? Math.max(0, ...defs.map((d) => d.d || 0)) + STILL_SETTLE;
+    sc.updateScene(T);
+    sc.drawAscii(ctx, T, cells);
+    const stems = sc.describe();
+    sc.destroy();
+    // PIXI drops destroyed renderables on a timer; a reader drawing thousands
+    // of stills in a burst has to let them go now
+    app.renderer.renderableGC?.run?.();
+    return stems;
+  }
   return {
     size: { width: W, height: H, cols: COLS, rows: ROWS, cellWidth: CW, cellHeight: CH },
-    async render(defs, { seed = null, health = 1, t } = {}) {
-      const sc = createScene(PIXI, registry, app.renderer, { defs, seed, health, still: true });
-      sc.buildScene();
-      const T = t ?? Math.max(0, ...defs.map((d) => d.d || 0)) + STILL_SETTLE;
-      sc.updateScene(T);
+    ramp: RAMP,
+    renderer: app.renderer,
+    async render(defs, { seed = null, health = 1, t, cells = false } = {}) {
       const canvas = document.createElement("canvas");
       canvas.width = W; canvas.height = H;
-      sc.drawAscii(canvas.getContext("2d"), T);
-      const stems = sc.describe();
-      sc.destroy();
-      return { canvas, stems };
+      const grid = cells ? new Uint8ClampedArray(COLS * ROWS * 4) : null;
+      const stems = frame(defs, seed, health, t, canvas.getContext("2d"), grid);
+      return grid ? { canvas, stems, cells: grid } : { canvas, stems };
     },
-    destroy() { app.destroy(true, { children: true }); },
+    // The S4 reader's fast path: the cell grid only, no characters drawn.
+    // `into` (COLS * ROWS * 4 bytes) is reused when given.
+    cells(defs, { seed = null, health = 1, t, into } = {}) {
+      const grid = into ?? new Uint8ClampedArray(COLS * ROWS * 4);
+      const stems = frame(defs, seed, health, t, null, grid);
+      return { cells: grid, stems };
+    },
+    destroy() { holder.destroy(); target.destroy(true); app.destroy(true, { children: true }); },
   };
 }
