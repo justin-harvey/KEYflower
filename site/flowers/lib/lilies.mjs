@@ -1,6 +1,7 @@
 // Lily. A six-petal trumpet (two rings of three) with a burst of stamens at the
 // throat. Slightly foreshortened so it reads as opening toward the viewer.
 
+import * as DM from "./detmath.mjs";
 const PALETTE = [
   [0xd8232a, 0xff6a5a, 0x5e0710], // red
   [0xd94fb5, 0xff9be0, 0x6a1257], // pink
@@ -81,7 +82,7 @@ export default {
       const L = handle.L * 0.55 * s;
       handle.stamenSeed.forEach((r, i) => {
         const a = (i / 6) * Math.PI * 2 + r * 0.4;
-        const ex = Math.sin(a) * L * 0.9, ey = -Math.cos(a) * L * 0.9;
+        const ex = DM.sin(a) * L * 0.9, ey = -DM.cos(a) * L * 0.9;
         handle.stamens.moveTo(0, 0).lineTo(ex, ey).stroke({ width: 3, color: 0xf5e7a0, alpha: 0.95 });
         handle.stamens.ellipse(ex, ey, 6 * s + 1, 9 * s + 1).fill({ color: 0x8a3a10 });
       });

@@ -1,6 +1,7 @@
 // Sunflower species for the shared bouquet engine.
 // Head = two rings of golden rays over a seed-packed disk, opening with easeOutBack.
 
+import * as DM from "./detmath.mjs";
 export default {
   name: "sunflower",
   stemWidth: 20,
@@ -33,7 +34,7 @@ export default {
       const SEEDS = 260;
       for (let i = 1; i <= SEEDS; i++) {
         const u = Math.sqrt(i / SEEDS), a = i * 137.5 * deg;
-        g.circle(Math.cos(a) * R * 0.97 * u, Math.sin(a) * R * 0.97 * u, R * 0.035)
+        g.circle(DM.cos(a) * R * 0.97 * u, DM.sin(a) * R * 0.97 * u, R * 0.035)
           .fill({ color: u > 0.72 ? 0xb9802a : 0x2c170a });
       }
       g.circle(0, 0, R * 0.2).fill({ color: 0x77702a });

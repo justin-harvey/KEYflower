@@ -2,6 +2,7 @@
 // Head = four rings of white petals coloured by tint (so colour can drift without
 // redrawing). Colour cycling is handled generically by the engine via `palette`.
 
+import * as DM from "./detmath.mjs";
 const PALETTE = [
   [0xe4ddd4, 0xfaf6f0, 0x806c70], // white   [main, light, dark]
   [0xffa6c8, 0xffdbe9, 0xa83a72], // soft pink
@@ -71,7 +72,7 @@ export default {
     const spiral = new PIXI.Graphics();
     for (let i = 0; i <= 40; i++) {
       const u = i / 40, a = u * Math.PI * 3.5, rad = L * (0.01 + 0.2 * u);
-      const x = Math.cos(a) * rad, y = Math.sin(a) * rad;
+      const x = DM.cos(a) * rad, y = DM.sin(a) * rad;
       if (i === 0) spiral.moveTo(x, y); else spiral.lineTo(x, y);
     }
     spiral.stroke({ width: 11, color: 0xffffff, cap: "round", join: "round" });

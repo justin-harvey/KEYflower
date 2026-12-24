@@ -6,6 +6,7 @@
 // tinted via `palette`; `wave` travels the colour up the spike. Head stays aligned
 // to the stem (no nod).
 
+import * as DM from "./detmath.mjs";
 const PALETTE = [
   [0xf184b2, 0xffc8df, 0xa52a6c], // pink [main, light, dark]
   [0xf7d44a, 0xfff2a0, 0xb88a10], // yellow
@@ -70,7 +71,7 @@ export default {
       const u = i / (N - 1);                 // 0 = open mouth near stem, 1 = bud at tip
       const isBud = u > 0.76;
       const side = i % 2 ? 1 : -1;
-      const size = base * lerp(1, 0.42, Math.pow(u, 1.2));
+      const size = base * lerp(1, 0.42, DM.pow(u, 1.2));
       const fl = isBud ? makeSnapBud(size * 0.9, rnd(0.9, 1), u) : makeSnap(size, side, rnd(0.88, 1), u);
       fl.u = u;
       fl.baseScale = isBud ? 1 : side;

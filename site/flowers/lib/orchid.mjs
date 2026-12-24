@@ -5,6 +5,7 @@
 // the trailing tip. Petals are tinted via `palette`; "dark" colours the lip, which
 // stays deeper, and `wave` travels the new colour along the spray.
 
+import * as DM from "./detmath.mjs";
 const PALETTE = [
   [0xf4f2ee, 0xffffff, 0xc04a8a], // white [main, light, dark=lip]
   [0xf0a0c8, 0xffd6ea, 0xa81868], // pink
@@ -27,7 +28,7 @@ export default {
 
     // adds one rounded petal to g, pointing along angle a
     function rotPetal(g, a, R, w, cx = 0, cy = 0) {
-      const c = Math.cos(a), s = Math.sin(a);
+      const c = DM.cos(a), s = DM.sin(a);
       const X = (x, y) => cx + x * c - y * s, Y = (x, y) => cy + x * s + y * c;
       g.moveTo(cx, cy)
         .bezierCurveTo(X(w, -R * 0.25), Y(w, -R * 0.25), X(w * 1.05, -R * 0.95), Y(w * 1.05, -R * 0.95), X(0, -R), Y(0, -R))

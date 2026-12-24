@@ -9,9 +9,11 @@
 //   1. findStall: the picture's size and its black gaps give the stall grid
 //      (composition.mjs stallGrid: margin and gaps are fixed), so the tiles
 //      are cut out exactly.
-//   2. tileCells: every tile is 130 x 130 character cells; the brightest
-//      pixel of a cell is (nearly always exactly) the colour its character
-//      was drawn in, and a cell with nothing but a grey star dot is empty.
+//   2. tileCells: every tile is 130 x 130 character cells. Since D14 the
+//      characters are the in-app renderer's own glyphs (raster.mjs), each
+//      drawn in one flat colour on a cleared cell, so every cell reads back
+//      exactly: which character, and its colour. A cell with nothing but a
+//      star dot is empty; a cell no glyph explains means the picture changed.
 //   3. readBouquet, per tile, coarse to fine like the envelope's levels:
 //        a. structure: stem count and height shape, from probe bouquets;
 //        b. species slot by slot (every species any template allows there),
@@ -27,14 +29,18 @@
 //      reader tries the next structure guess and then a slower full search;
 //      a bouquet that never matches is reported as unread, never guessed.
 //
-// Browser only (canvas, WebGL through PIXI), like stall.mjs.
+// Runs anywhere (D14): the still renderer and the PNG decoder are plain
+// JavaScript, so the same reader works in Node and in every browser.
 
 import {
   TEMPLATES, POOLS, FEATURES, STEM_COUNTS, HEIGHT_SHAPES, SPECIES_FACTS, STALL_RULE, toCompositionString,
 } from "./bouquet-pack.mjs";
 import { FRAME, stallGrid, stemDefs, sceneSeed, bouquetString } from "./composition.mjs";
-import { createStillRenderer } from "./engine.mjs";
+import { createStillRenderer, asciiJitterSeed, jitterStep } from "./engine.mjs";
+import { makePrng } from "./phenotype.mjs";
 import { REGISTRY } from "./registry.mjs";
+import { glyphCellAt } from "./raster.mjs";
+import { decodePng } from "./png.mjs";
 
 const COLS = 130, ROWS = 130, CW = 6, CH = 10;
 const CELLS = COLS * ROWS;
@@ -52,33 +58,37 @@ const STEM_FEATURES = FEATURE_ORDER.map((id) => FEATURES.find((f) => f.id === id
 // slot, a focal flower in the middle.
 const PROBE_MASS = "carnation", PROBE_FOCAL = "peony";
 
-// What a species candidate gets fitted with in the slow path before it is
-// compared (the features that change a head or stem the most).
-const QUICK_FEATURES = ["colorway", "head-size", "head-tilt", "blossom-count", "leaf-count"];
+// The head features a species candidate is fitted with, jointly, before the
+// slow path compares candidates on the box around that head.
+const HEAD_FEATURES = ["colorway", "head-size", "head-tilt", "blossom-count"];
 
-// The most combinations of tied features the proof tries for one bouquet.
-const MAX_TIE_PROOFS = 128;
+// The most combinations of tied features tried for one bouquet (each costs
+// a replay of the character jitter, microseconds).
+const MAX_TIE_COMBOS = 1 << 20;
+
+// The features of one stem searched jointly when single changes cannot fix
+// the picture (one extra leaf against one longer leaf, say).
+const JOINT_FEATURES = ["leaf-count", "leaf-side", "leaf-length", "stem-curve", "stem-width"];
 
 /* ---------------- picture in ---------------- */
 
-// A PNG Blob, File, ArrayBuffer or bytes, an ImageBitmap or a canvas to
-// ImageData. Browser only.
+// A PNG (Blob, File, ArrayBuffer or bytes) to pixels, with our own decoder
+// (png.mjs): never through a canvas, which some browsers change on read
+// (Brave's farbling, colour management). An ImageBitmap or a canvas still
+// works, through a canvas, but is not exact in every browser.
 export async function toImageData(src) {
+  if (src && src.data && src.width && src.height) return src;
+  if (src instanceof ArrayBuffer || ArrayBuffer.isView(src)) return decodePng(src instanceof ArrayBuffer ? new Uint8Array(src) : new Uint8Array(src.buffer, src.byteOffset, src.byteLength));
+  if (typeof Blob !== "undefined" && src instanceof Blob) return decodePng(new Uint8Array(await src.arrayBuffer()));
   if (src && typeof src.getContext === "function") {
     return src.getContext("2d").getImageData(0, 0, src.width, src.height);
   }
-  let bitmap = src;
-  if (!(typeof ImageBitmap !== "undefined" && src instanceof ImageBitmap)) {
-    const blob = src instanceof Blob ? src : new Blob([src], { type: "image/png" });
-    // no colour management and no premultiply: the pixels exactly as stored
-    bitmap = await createImageBitmap(blob, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
-  }
   const canvas = document.createElement("canvas");
-  canvas.width = bitmap.width;
-  canvas.height = bitmap.height;
+  canvas.width = src.width;
+  canvas.height = src.height;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  ctx.drawImage(bitmap, 0, 0);
-  return ctx.getImageData(0, 0, bitmap.width, bitmap.height);
+  ctx.drawImage(src, 0, 0);
+  return ctx.getImageData(0, 0, src.width, src.height);
 }
 
 const lit = (d, i) => d[i] | d[i + 1] | d[i + 2];
@@ -123,30 +133,23 @@ function outsideBlack(img, g) {
   return true;
 }
 
-// The 130 x 130 cell grid of one tile: per cell the brightest pixel's RGB
-// and a lit flag (0 = empty). A cell whose brightest pixel is a dim pure grey
-// holds only a star dot (engine.mjs draws stars as dim white dots), which the
-// engine's cell grid does not include, so it reads as empty.
+// The 130 x 130 cell grid of one tile, read exactly (raster.mjs glyphs): per
+// cell the character's RGB and ramp index + 1 (0 = empty; a lone star dot is
+// empty, the engine's cell grid holds no stars). A cell no glyph explains is
+// marked 255, which no drawing ever matches.
 export function tileCells(img, cell) {
-  const d = img.data, W = img.width;
   const out = new Uint8ClampedArray(CELLS * 4);
+  let unknown = 0;
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
-      let best = 0, bi = -1;
-      for (let y = 0; y < CH; y++) {
-        let i = ((cell.y + r * CH + y) * W + cell.x + c * CW) * 4;
-        for (let x = 0; x < CW; x++, i += 4) {
-          const s = d[i] + d[i + 1] + d[i + 2];
-          if (s > best) { best = s; bi = i; }
-        }
-      }
-      if (bi < 0) continue;
-      const R = d[bi], G = d[bi + 1], B = d[bi + 2];
-      if (R === G && G === B && R <= 130) continue;
+      const g = glyphCellAt(img.data, img.width, cell.x + c * CW, cell.y + r * CH);
       const o = (r * COLS + c) * 4;
-      out[o] = R; out[o + 1] = G; out[o + 2] = B; out[o + 3] = 1;
+      if (!g) { out[o + 3] = 255; unknown++; continue; }
+      if (!g.idx) continue;
+      out[o] = g.r; out[o + 1] = g.g; out[o + 2] = g.b; out[o + 3] = g.idx;
     }
   }
+  out.unknown = unknown;
   return out;
 }
 
@@ -176,9 +179,9 @@ export function cellDistance(target, cand) {
 
 // cellDistance inside one stem's head box (a def's x, y and radius L, in
 // frame pixels).
-function boxDistance(target, cand, def) {
-  const c0 = Math.max(0, Math.floor((def.x - def.L * 1.2) / CW)), c1 = Math.min(COLS - 1, Math.ceil((def.x + def.L * 1.2) / CW));
-  const r0 = Math.max(0, Math.floor((def.y - def.L * 1.2) / CH)), r1 = Math.min(ROWS - 1, Math.ceil((def.y + def.L * 1.2) / CH));
+function boxDistance(target, cand, def, k = 1.2) {
+  const c0 = Math.max(0, Math.floor((def.x - def.L * k) / CW)), c1 = Math.min(COLS - 1, Math.ceil((def.x + def.L * k) / CW));
+  const r0 = Math.max(0, Math.floor((def.y - def.L * k) / CH)), r1 = Math.min(ROWS - 1, Math.ceil((def.y + def.L * k) / CH));
   let sum = 0;
   for (let r = r0; r <= r1; r++) {
     for (let c = c0; c <= c1; c++) {
@@ -233,6 +236,13 @@ function guessDefs(b, g) {
   return stemDefs(b, g.n, g.h, g.species, (id, s) => g.feats[s][id]);
 }
 
+// slot features for species sp, keeping the values of `old` that sp also has
+function carryFeats(old, sp) {
+  const f = freshFeats([sp])[0];
+  for (const k of Object.keys(f)) if (old && old[k] !== undefined && old[k] < optionsOf(k, sp)) f[k] = old[k];
+  return f;
+}
+
 function freshFeats(species) {
   return species.map((sp) => {
     const f = {};
@@ -267,6 +277,8 @@ const clone = (g) => ({ ...g, species: g.species.slice(), feats: g.feats.map((f)
  * Returns { ok, n, values, string, renders, tries }.
  */
 export async function readBouquet(renderer, target, pixels, b, { stems = STEM_COUNTS, onRender, yieldEvery = 8, maxStarts = 3 } = {}) {
+  // a cell no glyph explains: the tile was changed and can never be proven
+  if (target.unknown) return { ok: false, changed: target.unknown, renders: 0, tries: [], stages: {} };
   let renders = 0;
   const stages = {};
   let stage = "structure";
@@ -289,11 +301,50 @@ export async function readBouquet(renderer, target, pixels, b, { stems = STEM_CO
     await tick();
     return defs.map((def, s) => ({ s, r: boxDistance(target, cells, def) })).sort((x, y) => y.r - x.r).map((x) => x.s);
   };
+  // the distance in the box around slot s's head only (the slow path ranks
+  // species candidates on it: a stem's own leaves and bow differ between
+  // species and would drown the head out on the whole picture)
+  score.head = async (g, s) => {
+    const defs = guessDefs(b, g);
+    const { cells } = renderer.cells(defs, { seed: "kf-read" });
+    await tick();
+    return boxDistance(target, cells, defs[s], 1.0);
+  };
   const proof = async (g) => {
     if (g.t === undefined) return null;
     const values = guessValues(b, g);
     await tick();
     return (await proves(renderer, b, g, values, pixels)) ? values : null;
+  };
+  // For guesses whose cells all equal the tile's (distance 0, so the same
+  // light in every cell): does the character jitter of g's own scene seed
+  // give the tile's characters? `base` is the cell grid without jitter.
+  proof.jitterMatches = (g, base) => {
+    if (g.t === undefined) return false;
+    const shape = [];
+    shape[b] = g.n;
+    const rnd = makePrng(asciiJitterSeed(sceneSeed(guessValues(b, g), shape, b)));
+    for (let i = 3; i < CELLS * 4; i += 4) {
+      if (!base[i]) continue;
+      if (jitterStep(base[i] - 1, rnd()) + 1 !== target[i]) return false;
+    }
+    return true;
+  };
+  proof.baseCells = async (g) => {
+    const { cells } = renderer.cells(guessDefs(b, g), { seed: "kf-read", jitter: false });
+    await tick();
+    return cells;
+  };
+  // the cell grid drawn with the guess's own scene seed equals the tile's,
+  // character jitter included: a cheap filter before the full proof
+  proof.cellsMatch = async (g) => {
+    if (g.t === undefined) return false;
+    const shape = [];
+    shape[b] = g.n;
+    const { cells } = renderer.cells(guessDefs(b, g), { seed: sceneSeed(guessValues(b, g), shape, b) });
+    await tick();
+    for (let i = 0; i < CELLS * 4; i++) if (cells[i] !== target[i]) return false;
+    return true;
   };
 
   // a. structure: for every stem count, the height shape that fits probe
@@ -335,8 +386,7 @@ async function proves(renderer, b, g, values, pixels) {
   const shape = [];
   shape[b] = g.n;
   const out = await renderer.render(guessDefs(b, g), { seed: sceneSeed(values, shape, b) });
-  const drawn = out.canvas.getContext("2d").getImageData(0, 0, FRAME.width, FRAME.height).data;
-  return samePixels(drawn, pixels);
+  return samePixels(out.image.data, pixels);
 }
 
 // Coordinate descent from a structure guess: species on shape, the template,
@@ -460,7 +510,7 @@ function createDecoder(start, score, proof, onStage = () => {}) {
         const cd = await score(c, "mask");
         if (cd < bestTD) { bestT = t; bestTD = cd; bestSp = sp; }
       }
-      g.feats = bestSp.map((sp, s) => (sp === g.species[s] ? g.feats[s] : freshFeats([sp])[0]));
+      g.feats = bestSp.map((sp, s) => (sp === g.species[s] ? g.feats[s] : carryFeats(g.feats[s], sp)));
       g.species = bestSp;
       d = bestTD; dm = "mask";
       const pools = TEMPLATES[g.n][bestT];
@@ -471,27 +521,82 @@ function createDecoder(start, score, proof, onStage = () => {}) {
     return g.t !== undefined;
   };
 
-  // the proof, then the same with every combination of tied features
-  const proveWithTies = async () => {
-    const v = await proof(g);
-    if (v) return v;
-    onStage("ties");
-    const list = [...ties.values()];
+  // every value of one stem's joint features at once (up to 32 drawings);
+  // keeps the best, true if it is better than before
+  const stemJoint = async (s) => {
+    const ids = JOINT_FEATURES.filter((id) => optionsOf(id, g.species[s]) >= 2);
+    const sizes = ids.map((id) => optionsOf(id, g.species[s]));
+    const total = sizes.reduce((x, y) => x * y, 1);
+    let bestD = await base("full"), best = null;
+    for (let code = 0; code < total && bestD > 0; code++) {
+      const c = clone(g);
+      let x = code, same = true;
+      ids.forEach((id, i) => { const v = x % sizes[i]; x = Math.floor(x / sizes[i]); if (v !== g.feats[s][id]) same = false; c.feats[s][id] = v; });
+      if (same) continue;
+      const cd = await score(c);
+      if (cd < bestD) { bestD = cd; best = c; }
+    }
+    if (!best) return false;
+    g = best; d = bestD; dm = "full";
+    return true;
+  };
+
+  // At distance 0 the cells are explained exactly; what is left are features
+  // that do not show in any cell (a leaf behind a head). Every such value
+  // still changes the scene seed, so the stars and the character jitter, and
+  // only the true combination reproduces them (finding F12).
+  const resolveTies = async () => {
+    const tied = [];
+    for (let s = 0; s < g.n; s++) {
+      for (const f of STEM_FEATURES) {
+        const k = optionsOf(f.id, g.species[s]);
+        const vals = [];
+        for (let v = 0; v < k; v++) {
+          if (v === g.feats[s][f.id]) continue;
+          const c = clone(g);
+          c.feats[s][f.id] = v;
+          if ((await score(c)) === 0) vals.push(v);
+        }
+        if (vals.length) tied.push({ s, id: f.id, values: vals });
+      }
+    }
     let combos = 1;
-    for (const t of list) combos *= t.values.length + 1;
-    if (!list.length || combos > MAX_TIE_PROOFS) return null;
-    for (let code = 1; code < combos; code++) {
+    for (const t of tied) combos *= t.values.length + 1;
+    if (combos > MAX_TIE_COMBOS) return null;
+    const base = await proof.baseCells(g);
+    for (let code = 0; code < combos; code++) {
       const c = clone(g);
       let x = code;
-      for (const t of list) {
+      for (const t of tied) {
         const pick = x % (t.values.length + 1);
         x = Math.floor(x / (t.values.length + 1));
         if (pick) c.feats[t.s][t.id] = t.values[pick - 1];
       }
-      const cv = await proof(c);
-      if (cv) { g = c; return cv; }
+      if (!proof.jitterMatches(c, base)) continue;
+      const v = await proof(c);
+      if (v) { g = c; return v; }
+      if (code % 4096 === 4095) await new Promise((r) => setTimeout(r, 0));
     }
     return null;
+  };
+
+  // From a templated guess: the proof; else joint changes per stem where the
+  // picture is still unexplained, a feature pass, and once every cell is
+  // explained (distance 0), the hidden features.
+  const settle = async () => {
+    const v = await proof(g);
+    if (v) return v;
+    onStage("joint");
+    if ((await base("full")) > 0) {
+      for (const s of await score.slotsByResidual(g)) { if (d === 0) break; await stemJoint(s); }
+      if (d > 0) {
+        const vv = await featurePasses(1);
+        if (vv) return vv;
+      }
+    }
+    if (d !== 0) return null;
+    onStage("ties");
+    return resolveTies();
   };
 
   const finish = async () => {
@@ -502,7 +607,7 @@ function createDecoder(start, score, proof, onStage = () => {}) {
 
     // c. per-stem features on colour, then the proof
     ties = new Map();
-    let values = (await featurePasses(3)) ?? (await proveWithTies());
+    let values = (await featurePasses(3)) ?? (await settle());
     if (values) return { g, d, values };
 
     // d. the slow path: height on colour, then species again, slot by slot
@@ -513,61 +618,66 @@ function createDecoder(start, score, proof, onStage = () => {}) {
     // (Moves may pass through species lists no template allows; the template
     // is settled again before each proof.)
     onStage("slow");
-    const before = clone(g);
     let again = await heightOn("full");
     // a proof attempt that leaves the guess as it was when it fails
     const tryProof = async () => {
       const keep = clone(g), keepD = d, keepM = dm, keepT = g.t;
       if (await settleTemplate()) {
         if (g.species.some((sp, i) => sp !== keep.species[i])) {
-          g.species.forEach((sp, i) => { if (sp !== keep.species[i]) g.feats[i] = freshFeats([sp])[0]; });
+          g.species.forEach((sp, i) => { if (sp !== keep.species[i]) g.feats[i] = carryFeats(keep.feats[i], sp); });
           await base("full");
           for (const f of STEM_FEATURES) for (let i = 0; i < g.n; i++) if (g.species[i] !== keep.species[i]) await feature(i, f.id);
         }
-        const v = await proof(g);
+        const v = await settle();
         if (v) return v;
       }
       g = keep; g.t = keepT; d = keepD; dm = keepM;
       return null;
     };
     if (again && (values = await tryProof())) return { g, d, values };
-    // fit one slot's species with its own features: `quick` = the few that
-    // change a head most, otherwise every feature, twice
-    const fitSlot = async (s, sp, quick) => {
-      if (g.species[s] !== sp) { g.species[s] = sp; g.feats[s] = freshFeats([sp])[0]; d = await score(g); dm = "full"; }
-      if (quick) for (const id of QUICK_FEATURES) await feature(s, id);
-      else for (let pass = 0; pass < 2; pass++) for (const f of STEM_FEATURES) await feature(s, f.id);
-      return base("full");
-    };
-    for (const s of await score.slotsByResidual(g)) {
-      const startD = await base("full"), start = clone(g);
-      // every candidate fitted quickly, then the best three and the current
-      // species fitted in full, and the best of those kept
-      const quick = [];
+    // every species allowed in slot s, its head features fitted jointly (the
+    // stem's other features carried over), compared on the head's box
+    const bestHead = async (s) => {
+      let best = null;
       for (const sp of choices[s]) {
-        if (sp === start.species[s]) continue;
-        g = clone(start); d = startD; dm = "full";
-        quick.push({ sp, d: await fitSlot(s, sp, true), g: clone(g) });
+        const base0 = carryFeats(g.feats[s], sp);
+        const ids = HEAD_FEATURES.filter((id) => optionsOf(id, sp) >= 2);
+        const sizes = ids.map((id) => optionsOf(id, sp));
+        const total = sizes.reduce((x, y) => x * y, 1);
+        for (let code = 0; code < total; code++) {
+          const c = clone(g);
+          c.species[s] = sp;
+          c.feats[s] = { ...base0 };
+          let x = code;
+          ids.forEach((id, i) => { c.feats[s][id] = x % sizes[i]; x = Math.floor(x / sizes[i]); });
+          const hd = await score.head(c, s);
+          if (!best || hd < best.hd) best = { sp, feats: c.feats[s], hd };
+        }
       }
-      quick.sort((x, y) => x.d - y.d);
-      g = clone(start); d = startD; dm = "full";
-      let best = { g: clone(g), d: await fitSlot(s, start.species[s], false) };
-      for (const q of quick.slice(0, 3)) {
-        g = q.g; d = q.d; dm = "full";
-        const fd = await fitSlot(s, q.sp, false);
-        if (fd < best.d) best = { g: clone(g), d: fd };
+      return best;
+    };
+    for (let sweep = 0; sweep < 2; sweep++) {
+      let moved = false;
+      for (const s of await score.slotsByResidual(g)) {
+        if ((await base("full")) === 0) break;
+        const best = await bestHead(s);
+        const same = best.sp === g.species[s] && Object.keys(best.feats).every((k) => best.feats[k] === g.feats[s][k]);
+        if (same) continue;
+        const keep = clone(g), keepD = d;
+        g.species[s] = best.sp;
+        g.feats[s] = { ...best.feats };
+        d = await score(g); dm = "full";
+        await stemJoint(s);
+        if (d >= keepD && best.sp === keep.species[s]) { g = keep; d = keepD; dm = "full"; continue; }
+        moved = again = true;
+        if ((values = await tryProof())) return { g, d, values };
       }
-      g = best.g; d = best.d; dm = "full";
-      const changed = g.species[s] !== start.species[s];
-      if (!changed) continue;
-      again = true;
-      if ((values = await tryProof())) return { g, d, values };
+      if (!moved) break;
     }
     if (!again) return { g, d, values: null };
-    if (globalThis.__kfReadDebug) globalThis.__kfReadDebug.push({ h: [before.h, g.h], species: before.species.map((sp, i) => sp === g.species[i] ? null : `${i}:${sp}->${g.species[i]}`).filter(Boolean), feats: before.feats.map((f, i) => JSON.stringify(f) === JSON.stringify(g.feats[i]) ? null : `${i}:${JSON.stringify(f)}->${JSON.stringify(g.feats[i])}`).filter(Boolean) });
     if (!(await settleTemplate())) return { g, d, values: null };
     ties = new Map();
-    values = (await featurePasses(2)) ?? (await proveWithTies());
+    values = (await featurePasses(2)) ?? (await settle());
     return { g, d, values };
   };
 
@@ -577,8 +687,8 @@ function createDecoder(start, score, proof, onStage = () => {}) {
 /* ---------------- a whole stall ---------------- */
 
 /**
- * Read a flower-stall picture (PNG Blob, bytes, ImageBitmap, canvas or
- * ImageData) back to its composition.
+ * Read a flower-stall picture (PNG bytes or Blob, or decoded pixels
+ * { width, height, data }) back to its composition.
  * Returns { ok, shape, values, composition, bouquets: [{ ok, renders }], renders, ms }.
  * `values` holds every bouquet that was read (ok); a bouquet that could not
  * be proven is left out (the envelope then treats it as lost, and its parity
@@ -586,7 +696,7 @@ function createDecoder(start, score, proof, onStage = () => {}) {
  */
 export async function readStall(src, { renderer, registry = REGISTRY, onProgress, stems } = {}) {
   const t0 = performance.now();
-  const img = src && src.data && src.width ? src : await toImageData(src);
+  const img = await toImageData(src);
   const grid = findStall(img);
   // a stall of two or more follows the D13 size rule (5 or 7 stems); a single
   // bouquet may also have 3

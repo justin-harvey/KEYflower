@@ -1,6 +1,7 @@
 // Zinnia. Four dense rows of rounded petals around a studded crown; colour waves
 // out from the centre as it drifts.
 
+import * as DM from "./detmath.mjs";
 const PALETTE = [
   [0xec44a4, 0xff98d4, 0x8a1a5e], // magenta
   [0xf23a3e, 0xff8a80, 0x8a1418], // red
@@ -35,7 +36,7 @@ export default {
     }
 
     function rotPetal(g, a, R, w, cx = 0, cy = 0) {
-      const c = Math.cos(a), s = Math.sin(a);
+      const c = DM.cos(a), s = DM.sin(a);
       const X = (x, y) => cx + x * c - y * s, Y = (x, y) => cy + x * s + y * c;
       g.moveTo(cx, cy)
         .bezierCurveTo(X(w, -R * 0.25), Y(w, -R * 0.25), X(w * 1.05, -R * 0.95), Y(w * 1.05, -R * 0.95), X(0, -R), Y(0, -R))
@@ -48,7 +49,7 @@ export default {
       g.circle(0, 0, R).fill({ color: 0x3a1420 });
       for (let i = 0; i < 13; i++) {
         const a = (i * 360 / 13) * deg, r = R * 0.78;
-        const cx = Math.cos(a) * r, cy = Math.sin(a) * r;
+        const cx = DM.cos(a) * r, cy = DM.sin(a) * r;
         for (let k = 0; k < 5; k++) rotPetal(g, k * 72 * deg, R * 0.24, R * 0.09, cx, cy).fill({ color: 0xf8cc2c });
       }
       g.circle(0, 0, R * 0.34).fill({ color: 0x6a2a22 });

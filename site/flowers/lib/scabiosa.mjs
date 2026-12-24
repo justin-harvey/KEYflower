@@ -3,6 +3,7 @@
 // pale buds stuck with little pins. Petals are tinted via `palette`; the cushion
 // keeps its own fixed colours.
 
+import * as DM from "./detmath.mjs";
 const PALETTE = [
   [0xc8a8e8, 0xe8d8ff, 0x7a54ac], // lilac [main, light, dark]
   [0xe0b0d8, 0xffdcf0, 0x9c5a8c], // mauve
@@ -30,9 +31,9 @@ export default {
       g.moveTo(0, 0);
       for (let i = 0; i <= steps; i++) {
         const u = i / steps, a = lerp(-spread, spread, u);
-        const ripple = 1 - amp * (0.5 + 0.5 * Math.sin(u * teeth * 6.283 + phase));
-        const r = len * ripple * (1 - 0.1 * Math.pow(Math.abs(a) / spread, 3));
-        g.lineTo(Math.sin(a) * r, -Math.cos(a) * r);
+        const ripple = 1 - amp * (0.5 + 0.5 * DM.sin(u * teeth * 6.283 + phase));
+        const r = len * ripple * (1 - 0.1 * DM.pow(Math.abs(a) / spread, 3));
+        g.lineTo(DM.sin(a) * r, -DM.cos(a) * r);
       }
       g.closePath();
       return g;
@@ -46,7 +47,7 @@ export default {
       add(fanPath(new PIXI.Graphics(), len * 0.84, spread * 0.8, 0.14, 3).fill({ color: 0xffffff, alpha: 0.45 }), 1);
       const veins = new PIXI.Graphics();
       [-0.55, 0, 0.55].forEach((k) => veins.moveTo(0, 0)
-        .lineTo(Math.sin(k * spread) * len * 0.84, -Math.cos(k * spread) * len * 0.84)
+        .lineTo(DM.sin(k * spread) * len * 0.84, -DM.cos(k * spread) * len * 0.84)
         .stroke({ width: 3, color: 0xffffff, alpha: 0.7 }));
       add(veins, 2, 1);
       return pet;
@@ -58,12 +59,12 @@ export default {
       g.circle(0, 0, R).fill({ color: 0x5f7a50 });
       for (let i = 1; i <= 70; i++) {
         const u = Math.sqrt(i / 70), a = i * 137.5 * deg;
-        g.circle(Math.cos(a) * R * 0.94 * u, Math.sin(a) * R * 0.94 * u, R * 0.088)
+        g.circle(DM.cos(a) * R * 0.94 * u, DM.sin(a) * R * 0.94 * u, R * 0.088)
           .fill({ color: u < 0.55 ? 0xc4d49a : 0xeef0d8 });
       }
       for (let i = 3; i <= 70; i += 3) {
         const u = Math.sqrt(i / 70), a = i * 137.5 * deg;
-        g.circle(Math.cos(a) * R * 0.94 * u, Math.sin(a) * R * 0.94 * u, R * 0.035).fill({ color: 0x38482e });
+        g.circle(DM.cos(a) * R * 0.94 * u, DM.sin(a) * R * 0.94 * u, R * 0.035).fill({ color: 0x38482e });
       }
       return g;
     }

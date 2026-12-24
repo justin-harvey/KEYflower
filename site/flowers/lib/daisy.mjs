@@ -1,5 +1,6 @@
 // Shasta daisy. Head = two rings of white rays over a gold dome, cream/butter tints.
 
+import * as DM from "./detmath.mjs";
 const PALETTE = [
   [0xf8f7f2, 0xffffff, 0xc3bdaf], // white
   [0xf6eed4, 0xfffbe8, 0xbdae82], // cream
@@ -36,7 +37,7 @@ export default {
       g.circle(0, 0, R).fill({ color: 0xb88408 });
       for (let i = 1; i <= 90; i++) {
         const u = Math.sqrt(i / 90), a = i * 137.5 * deg;
-        g.circle(Math.cos(a) * R * 0.95 * u, Math.sin(a) * R * 0.95 * u, R * 0.07)
+        g.circle(DM.cos(a) * R * 0.95 * u, DM.sin(a) * R * 0.95 * u, R * 0.07)
           .fill({ color: u < 0.45 ? 0xffe14a : u < 0.8 ? 0xf6c420 : 0xdda010 });
       }
       return g;

@@ -5,6 +5,7 @@
 // open in a staggered sweep. Puffs are tinted via `palette`; `wave` drifts colour
 // from the base of the spray outward.
 
+import * as DM from "./detmath.mjs";
 const PALETTE = [
   [0xf6f4ee, 0xffffff, 0xb8b0a8], // white [main, light, dark]
   [0xf9d6de, 0xffeef2, 0xc88a9e], // blush
@@ -41,11 +42,11 @@ export default {
     // a fine branching network that ends in puffs; `start` (0..1) staggers the pop
     const branchSegs = [], puffs = [];
     const grow = (x, y, ang, len, depth, start) => {
-      const x1 = x + Math.sin(ang) * len, y1 = y - Math.cos(ang) * len;
+      const x1 = x + DM.sin(ang) * len, y1 = y - DM.cos(ang) * len;
       const end = start + 0.14;
       branchSegs.push({ x, y, x1, y1 });
       if (depth === 0 || rnd(0, 1) < 0.45) {
-        const puff = makePuff(L * rnd(0.032, 0.05), rnd(0.88, 1), clamp01(Math.hypot(x1, y1) / (L * 1.6)));
+        const puff = makePuff(L * rnd(0.032, 0.05), rnd(0.88, 1), clamp01(DM.hypot(x1, y1) / (L * 1.6)));
         puff.x = x1; puff.y = y1; puff.start = clamp01(end);
         puff.scale.set(0);
         inner.addChild(puff);

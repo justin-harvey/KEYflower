@@ -1,5 +1,6 @@
 // Cosmos. Eight broad notched petals around a small gold seed disk.
 
+import * as DM from "./detmath.mjs";
 const PALETTE = [
   [0xf6f3ec, 0xffffff, 0xb8b0a0], // white
   [0xf8c6d6, 0xffe6ee, 0xc56f93], // blush
@@ -39,7 +40,7 @@ export default {
       g.circle(0, 0, R).fill({ color: 0xc98a10 });
       for (let i = 1; i <= 46; i++) {
         const u = Math.sqrt(i / 46), a = i * 137.5 * deg;
-        g.circle(Math.cos(a) * R * 0.94 * u, Math.sin(a) * R * 0.94 * u, R * 0.085).fill({ color: u > 0.5 ? 0xffd93a : 0xe8b020 });
+        g.circle(DM.cos(a) * R * 0.94 * u, DM.sin(a) * R * 0.94 * u, R * 0.085).fill({ color: u > 0.5 ? 0xffd93a : 0xe8b020 });
       }
       return g;
     }

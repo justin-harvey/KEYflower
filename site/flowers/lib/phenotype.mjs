@@ -12,6 +12,7 @@
 import { ALL_SPECIES } from "./species-list.mjs";
 import { PACK, STEM_COUNTS, bouquetSpecies, toCompositionString } from "./bouquet-pack.mjs";
 import { sampleStall } from "../../lib/stego/core.mjs";
+import * as DM from "./detmath.mjs";
 
 export { ALL_SPECIES };
 
@@ -125,7 +126,7 @@ export function wiltingMetrics(rawHealth = 1) {
   const wilt = 1 - health;
   // Slightly superlinear onset so a fresh key (health ~0.85..1.0) stays crisp,
   // while aging and near-expiry visibly droop and dry out.
-  const ease = Math.pow(wilt, 1.3);
+  const ease = DM.pow(wilt, 1.3);
 
   let state = "fresh";
   if (health <= 0) state = "expired";

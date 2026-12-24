@@ -4,6 +4,7 @@
 // original's two twisted side-buds attach along the stem, which the shared engine
 // doesn't model per-species, so they're omitted here.
 
+import * as DM from "./detmath.mjs";
 const PALETTE = [
   [0xf8c8d2, 0xffe9ee, 0xcf8098], // blush [main, light, dark]
   [0xf4f1e6, 0xffffff, 0xb7ae94], // white
@@ -28,9 +29,9 @@ export default {
       g.moveTo(0, 0);
       for (let i = 0; i <= steps; i++) {
         const u = i / steps, a = lerp(-spread, spread, u);
-        const ripple = 1 - amp * (0.5 + 0.5 * Math.sin(u * teeth * 6.283 + phase));
-        const r = len * ripple * (1 - 0.1 * Math.pow(Math.abs(a) / spread, 3));
-        g.lineTo(Math.sin(a) * r, -Math.cos(a) * r);
+        const ripple = 1 - amp * (0.5 + 0.5 * DM.sin(u * teeth * 6.283 + phase));
+        const r = len * ripple * (1 - 0.1 * DM.pow(Math.abs(a) / spread, 3));
+        g.lineTo(DM.sin(a) * r, -DM.cos(a) * r);
       }
       g.closePath();
       return g;

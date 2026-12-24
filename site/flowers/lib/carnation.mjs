@@ -1,6 +1,7 @@
 // Carnation ("pink"). Rings of saw-toothed fan frills in a green calyx tube;
 // colour travels across the frills (wave) as it drifts.
 
+import * as DM from "./detmath.mjs";
 const PALETTE = [
   [0xf26a60, 0xffb0a0, 0xa82a30], // coral
   [0xf6a9bd, 0xffdce6, 0xc45c80], // baby pink
@@ -26,9 +27,9 @@ export default {
       g.moveTo(0, 0);
       for (let i = 0; i <= steps; i++) {
         const u = i / steps, a = lerp(-spread, spread, u);
-        const ripple = sharp ? (i % 2 ? 1 : 1 - amp) : 1 - amp * (0.5 + 0.5 * Math.sin(u * teeth * 6.283 + phase));
-        const r = len * ripple * (1 - 0.1 * Math.pow(Math.abs(a) / spread, 3));
-        g.lineTo(Math.sin(a) * r, -Math.cos(a) * r);
+        const ripple = sharp ? (i % 2 ? 1 : 1 - amp) : 1 - amp * (0.5 + 0.5 * DM.sin(u * teeth * 6.283 + phase));
+        const r = len * ripple * (1 - 0.1 * DM.pow(Math.abs(a) / spread, 3));
+        g.lineTo(DM.sin(a) * r, -DM.cos(a) * r);
       }
       g.closePath();
       return g;

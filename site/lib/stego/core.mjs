@@ -25,7 +25,8 @@ export const MODES = Object.freeze({
 });
 
 export const isPow2 = (n) => Number.isInteger(n) && n >= 2 && (n & (n - 1)) === 0;
-export const bitsOf = (n) => Math.log2(n);
+// exact for the powers of two the core allows (no Math.log2: D14, same bits on every engine)
+export const bitsOf = (n) => { let k = 0; for (let p = 2; p <= n; p *= 2) k++; return k; };
 
 export function validateInstances(instances) {
   const errs = [];

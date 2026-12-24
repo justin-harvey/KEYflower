@@ -5,6 +5,7 @@
 // tight tip near the origin. Each bell swings gently. Bells are tinted via
 // `palette` (whites and pale pinks); `wave` drifts colour along the raceme.
 
+import * as DM from "./detmath.mjs";
 const PALETTE = [
   [0xf3f5ee, 0xffffff, 0xa9b49a], // white [main, light, dark]
   [0xf9d7e2, 0xffeef4, 0xc97f9d], // pale pink
@@ -49,7 +50,7 @@ export default {
     for (let i = 0; i < N; i++) {
       const u = i / (N - 1);                 // 0 = open bell at the bottom, 1 = tight tip
       const side = i % 2 ? 1 : -1;
-      const bell = makeBell(size * lerp(1, 0.38, Math.pow(u, 1.3)), rnd(0.9, 1), u);
+      const bell = makeBell(size * lerp(1, 0.38, DM.pow(u, 1.3)), rnd(0.9, 1), u);
       const c = new PIXI.Container();
       const dx = side * L * 0.2 * lerp(1.15, 0.5, u), dy = L * 0.12 * lerp(0.55, 0.3, u);
       c.addChild(new PIXI.Graphics().moveTo(0, 0).quadraticCurveTo(dx * 0.7, -dy * 0.3, dx, dy).stroke({ width: 3.5, color: 0x6fbf6a, cap: "round" }));
@@ -70,7 +71,7 @@ export default {
     // bells open from the lowest upward; the tip stays small and tight
     handle.bells.forEach((c) => {
       c.scale.set(lerp(0.2, 1, easeOutBack(clamp01((oc * 1.5 - c.u * 0.8) / 0.7))));
-      c.bell.rotation = Math.sin(local * 1.5 + c.phase) * 0.05;
+      c.bell.rotation = DM.sin(local * 1.5 + c.phase) * 0.05;
     });
   },
 };

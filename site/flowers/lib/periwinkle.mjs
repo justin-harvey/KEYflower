@@ -3,6 +3,7 @@
 // star eye. The whole head unwinds (rotates) as it opens. Petals are tinted via
 // `palette`; the eye keeps its own fixed colours.
 
+import * as DM from "./detmath.mjs";
 const PALETTE = [
   [0xa0a0f0, 0xd2d0ff, 0x5a56c0], // lavender blue [main, light, dark]
   [0x7d64e0, 0xb8a8ff, 0x3e2aa0], // violet
@@ -23,7 +24,7 @@ export default {
 
     // adds one rounded petal to g, pointing along angle a (used by the eye star)
     function rotPetal(g, a, R, w, cx = 0, cy = 0) {
-      const c = Math.cos(a), s = Math.sin(a);
+      const c = DM.cos(a), s = DM.sin(a);
       const X = (x, y) => cx + x * c - y * s, Y = (x, y) => cy + x * s + y * c;
       g.moveTo(cx, cy)
         .bezierCurveTo(X(w, -R * 0.25), Y(w, -R * 0.25), X(w * 1.05, -R * 0.95), Y(w * 1.05, -R * 0.95), X(0, -R), Y(0, -R))

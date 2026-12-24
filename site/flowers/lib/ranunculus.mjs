@@ -3,6 +3,7 @@
 // eye. Colour drifts generically via `palette`; `wave` makes the new colour travel
 // from the outer ring inward.
 
+import * as DM from "./detmath.mjs";
 const PALETTE = [
   [0xf4785c, 0xffb8a0, 0xa93a24], // coral [main, light, dark]
   [0xfab48a, 0xffdcc4, 0xbb6f3e], // peach
@@ -46,7 +47,7 @@ export default {
       const r = lerp(1, 0.2, i / (RINGS - 1));
       const n = Math.round(lerp(9, 5, i / (RINGS - 1)));
       for (let k = 0; k < n; k++) {
-        const pet = makeCup(L * r, L * r * 0.54, lerp(0.8, 1, Math.sin((i / (RINGS - 1)) * 2.4)), 1 - i / (RINGS - 1));
+        const pet = makeCup(L * r, L * r * 0.54, lerp(0.8, 1, DM.sin((i / (RINGS - 1)) * 2.4)), 1 - i / (RINGS - 1));
         pet.openAngle = (i * 19 + (k * 360) / n + rnd(-3, 3)) * deg;
         pet.closedAngle = (k - (n - 1) / 2) * 6 * deg;
         pet.lag = i * 0.055;

@@ -6,6 +6,7 @@
 // the colour up the spire. Head stays aligned to the stem (no nod) so it reads
 // as a spike.
 
+import * as DM from "./detmath.mjs";
 const PALETTE = [
   [0x7fb2f0, 0xc8e0ff, 0x3d6ec0], // sky blue [main, light, dark]
   [0x3f68e0, 0x8aa6ff, 0x1c2f90], // cobalt
@@ -29,7 +30,7 @@ export default {
 
     // adds one rounded petal to g, pointing along angle a
     function rotPetal(g, a, R, w, cx = 0, cy = 0) {
-      const c = Math.cos(a), s = Math.sin(a);
+      const c = DM.cos(a), s = DM.sin(a);
       const X = (x, y) => cx + x * c - y * s, Y = (x, y) => cy + x * s + y * c;
       g.moveTo(cx, cy)
         .bezierCurveTo(X(w, -R * 0.25), Y(w, -R * 0.25), X(w * 1.05, -R * 0.95), Y(w * 1.05, -R * 0.95), X(0, -R), Y(0, -R))
@@ -62,9 +63,9 @@ export default {
     for (let i = 0; i < N; i++) {
       const u = i / (N - 1);                 // 0 = open floret near stem, 1 = bud at tip
       const isBud = u > 0.8;
-      const fl = makeFloret(base * lerp(1, 0.32, Math.pow(u, 1.25)) * rnd(0.92, 1.08), isBud, rnd(0.82, 1), u);
+      const fl = makeFloret(base * lerp(1, 0.32, DM.pow(u, 1.25)) * rnd(0.92, 1.08), isBud, rnd(0.82, 1), u);
       fl.u = u;
-      fl.x = Math.sin(i * 2.4) * spread * lerp(1, 0.08, Math.pow(u, 1.2));
+      fl.x = DM.sin(i * 2.4) * spread * lerp(1, 0.08, DM.pow(u, 1.2));
       fl.y = -u * columnLen;                 // spire points up from the stem tip
       fl.baseRot = rnd(0, 6.28);
       fl.scale.set(0);

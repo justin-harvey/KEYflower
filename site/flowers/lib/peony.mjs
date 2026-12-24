@@ -1,6 +1,7 @@
 // Peony. Seven rings of ruffled fan petals packed into a full, blowsy dome;
 // colour waves out from the centre.
 
+import * as DM from "./detmath.mjs";
 const PALETTE = [
   [0xf7c9d4, 0xffecef, 0xc4708f], // blush
   [0xef7fa6, 0xffc3d6, 0xa32e62], // rose pink
@@ -25,9 +26,9 @@ export default {
       g.moveTo(0, 0);
       for (let i = 0; i <= steps; i++) {
         const u = i / steps, a = lerp(-spread, spread, u);
-        const ripple = sharp ? (i % 2 ? 1 : 1 - amp) : 1 - amp * (0.5 + 0.5 * Math.sin(u * teeth * 6.283 + phase));
-        const r = len * ripple * (1 - 0.1 * Math.pow(Math.abs(a) / spread, 3));
-        g.lineTo(Math.sin(a) * r, -Math.cos(a) * r);
+        const ripple = sharp ? (i % 2 ? 1 : 1 - amp) : 1 - amp * (0.5 + 0.5 * DM.sin(u * teeth * 6.283 + phase));
+        const r = len * ripple * (1 - 0.1 * DM.pow(Math.abs(a) / spread, 3));
+        g.lineTo(DM.sin(a) * r, -DM.cos(a) * r);
       }
       g.closePath();
       return g;

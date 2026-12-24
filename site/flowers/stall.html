@@ -35,7 +35,6 @@
 </div>
 <div id="readout" role="status" aria-live="polite"></div>
 <div id="stall"></div>
-<script src="https://cdn.jsdelivr.net/npm/pixi.js@8.6.6/dist/pixi.min.js"></script>
 <script type="module">
   // A flower market stall: 6 to 9 bouquets in one still picture (STEGO-PLAN
   // D13). Ordinary stalls are what most stall pictures are; a hidden bouquet
@@ -44,8 +43,11 @@
   //   #c=kfb1;...  draw this composition (ordinary or hidden: the page cannot tell)
   //   (nothing)    a fresh ordinary stall
   // Everything stays in this page: the fragment is never sent to a server.
+  // The picture is drawn by our own renderer and written to PNG by our own
+  // encoder (D14), so it is the same file on every device and browser.
   import { PACK } from "./lib/bouquet-pack.mjs";
-  import { renderStall, toPngBlob } from "./lib/stall.mjs";
+  import { renderStall } from "./lib/stall.mjs";
+  import { encodePng } from "./lib/png.mjs";
   import { ordinaryFromTag, ordinaryFresh } from "../lib/stego/ordinary.mjs";
   import { webCryptoStegoProvider } from "../lib/stego/webcrypto.mjs";
   import { readStall } from "./lib/reader.mjs";
@@ -79,15 +81,11 @@
   async function draw() {
     pngBtn.disabled = true;
     statusEl.textContent = "drawing the stall...";
-    if (typeof window.PIXI === "undefined") {
-      statusEl.textContent = "offline: the flower engine did not load";
-      return { error: "no PIXI" };
-    }
     const { source, shape, values } = await resolve();
     const out = await renderStall(values, shape);
     stallEl.replaceChildren(out.canvas);
-    lastBlob = await toPngBlob(out.canvas);
-    const bytes = new Uint8Array(await lastBlob.arrayBuffer());
+    const bytes = await encodePng(out.image);
+    lastBlob = new Blob([bytes], { type: "image/png" });
     pngBtn.disabled = false;
     statusEl.textContent = `${shape.length} bouquets, ${shape.reduce((s, n) => s + n, 0)} stems`;
     return {
@@ -126,11 +124,12 @@
   const readout = document.getElementById("readout");
   document.getElementById("pick").addEventListener("change", async (ev) => {
     const file = ev.target.files && ev.target.files[0];
+    // read the file's own bytes (decodePng), never through a canvas
     ev.target.value = "";
     if (!file) return;
     readout.textContent = "reading the picture...";
     try {
-      const out = await readStall(file, {
+      const out = await readStall(new Uint8Array(await file.arrayBuffer()), {
         onProgress: ({ bouquet, of, renders }) => { readout.textContent = `reading bouquet ${bouquet + 1} of ${of} (${renders} test drawings)`; },
       });
       const unread = out.bouquets.filter((b) => !b.ok).length;
@@ -145,7 +144,7 @@
         readout.textContent = `${unread} of ${out.bouquets.length} bouquets could not be proven, so nothing is guessed. Only untouched PNG files read exactly for now.`;
       }
     } catch (e) {
-      readout.textContent = e.code === "STEGO_NO_STALL" ? "This is not an untouched flower-stall picture (it may have been resized or recompressed)." : `error: ${e.message}`;
+      readout.textContent = e.code === "STEGO_NO_STALL" || e.code === "STEGO_PNG" ? "This is not an untouched flower-stall picture (it may have been resized or recompressed)." : `error: ${e.message}`;
     }
   });
   window.addEventListener("hashchange", run);

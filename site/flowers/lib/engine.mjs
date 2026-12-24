@@ -15,6 +15,8 @@
 // PIXI is expected on the global (loaded via the CDN <script> tag in the host page).
 
 import { makePrng, clampHealth, wiltingMetrics, applyWiltRgb, lerpRgbHex } from "./phenotype.mjs";
+import * as DM from "./detmath.mjs";
+import { DET_PIXI, rasterize, GlyphCanvas } from "./raster.mjs";
 
 const COLS = 130, ROWS = 130;        // ascii grid
 const CW = 6, CH = 10;               // pixel size of one character cell
@@ -29,15 +31,25 @@ const STEM_TIME = 2.2, BLOOM_DELAY = 1.9, BLOOM_TIME = 2.6;
 const FIRST_CHANGE = BLOOM_DELAY + BLOOM_TIME + 0.6;
 const FADE_TIME = 1.2, HOLD_TIME = 1.2;
 
+// The character jitter of a still: one draw from this stream per lit cell, in
+// row order, nudging the ramp index down (j < 0.08) or up (j > 0.94). The S4
+// reader replays it to tell apart compositions whose cells are identical.
+export const asciiJitterSeed = (seed) => (seed != null && seed !== "" ? `${seed}:ascii` : "kf-still");
+export function jitterStep(idx, j) {
+  if (j < 0.08) return Math.max(0, idx - 1);
+  if (j > 0.94) return Math.min(RAMP.length - 1, idx + 1);
+  return idx;
+}
+
 // A 2D context that draws nothing (drawAscii with ctx = null).
 const NULL_CTX = { fillRect() {}, fillText() {}, set fillStyle(_) {}, set font(_) {}, set textBaseline(_) {} };
 
 /* ---------- shared math helpers (handed to every species) ---------- */
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const lerp = (a, b, t) => a + (b - a) * t;
-const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
-const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
-const easeOutBack = (t) => { const c1 = 1.4, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+const easeOutCubic = (t) => 1 - DM.pow(1 - t, 3);
+const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - DM.pow(-2 * t + 2, 2) / 2);
+const easeOutBack = (t) => { const c1 = 1.4, c3 = c1 + 1; return 1 + c3 * DM.pow(t - 1, 3) + c1 * DM.pow(t - 1, 2); };
 const deg = Math.PI / 180;
 const normAngle = (a) => ((((a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
 const mixColor = (a, b, m, shade = 1) => {
@@ -79,7 +91,7 @@ function colorTick(handle, local, rand, speed = 1) {
   if (handle._changing) {
     const raw = clamp01((effLocal - handle._changing.start) / FADE_TIME);
     paintParts(handle, easeInOut(raw));
-    handle.pulse = Math.sin(raw * Math.PI) * (handle.pulseAmt || 0);
+    handle.pulse = DM.sin(raw * Math.PI) * (handle.pulseAmt || 0);
     if (raw >= 1) { handle.pulse = 0; handle._changing = null; handle._nextChangeAt = effLocal + HOLD_TIME; }
   }
 }
@@ -122,7 +134,7 @@ export const STILL_SETTLE = BLOOM_DELAY + BLOOM_TIME + 1.5;
  * features then changes only that stem's pixels, which is what lets the S4
  * reader decide one stem at a time. Composition mode always sets it.
  */
-function createScene(PIXI, registry, renderer, { defs, seed = null, health, still = false, target = null, holder = null }) {
+function createScene(PIXI, registry, renderer, { defs, seed = null, health, still = false, target = null, holder = null, jitter: jitterOn = true }) {
   let activeDefs = defs;
   let activeSeed = seed;
   let currentHealth = clampHealth(health);
@@ -268,7 +280,7 @@ function createScene(PIXI, registry, renderer, { defs, seed = null, health, stil
     const u = 1 - t;
     const dx = 2 * u * (sh.cx - f.sx) + 2 * t * (sh.tx - sh.cx);
     const dy = 2 * u * (sh.cy - f.sy) + 2 * t * (sh.ty - sh.cy);
-    return Math.atan2(dx, -dy);
+    return DM.atan2(dx, -dy);
   };
 
   function updateScene(t) {
@@ -288,7 +300,7 @@ function createScene(PIXI, registry, renderer, { defs, seed = null, health, stil
       const rawO = easeOutBack(clamp01((local - BLOOM_DELAY) / BLOOM_TIME));
       const o = rawO * wilt.bloomCap;
       const oc = clamp01(rawO) * wilt.bloomCap;
-      const sway = Math.sin(t * 1.3 + f.swayPhase) * 0.02 * wilt.swayAmp;
+      const sway = DM.sin(t * 1.3 + f.swayPhase) * 0.02 * wilt.swayAmp;
       const sh = stemShape(f, wilt, p);
 
       // generic colour drift (species that declare a palette), then any custom
@@ -355,6 +367,8 @@ function createScene(PIXI, registry, renderer, { defs, seed = null, health, stil
   // under. PIXI keeps batch buffers for every root container it has rendered,
   // so a fresh root per still would leak about 2 MB each.
   function renderOwn() {
+    // the in-app renderer (D14): same bytes on every device
+    if (renderer && renderer.rasterize) return renderer.rasterize(scene);
     if (!rt) rt = PIXI.RenderTexture.create({ width: COLS * SS, height: ROWS * SS });
     if (holder) holder.addChild(scene);
     renderer.render({ container: holder ?? scene, target: rt, clear: true, clearColor: [0, 0, 0, 1] });
@@ -371,7 +385,7 @@ function createScene(PIXI, registry, renderer, { defs, seed = null, health, stil
     const { pixels, width: pw } = renderOwn();
     // live pages jitter the character ramp at random; stills jitter from the
     // scene seed so the same composition always gives the same PNG
-    const jitter = still ? makePrng(activeSeed != null && activeSeed !== "" ? `${activeSeed}:ascii` : "kf-still") : Math.random;
+    const jitter = !jitterOn ? null : still ? makePrng(asciiJitterSeed(activeSeed)) : Math.random;
     if (cells) cells.fill(0);
     if (!ctx) ctx = NULL_CTX;
 
@@ -381,7 +395,7 @@ function createScene(PIXI, registry, renderer, { defs, seed = null, health, stil
 
     ctx.font = `${CH}px "SF Mono", Menlo, Consolas, monospace`;
     stars.forEach((s) => {
-      const a = 0.15 + 0.35 * (0.5 + 0.5 * Math.sin(t * s.sp + s.ph));
+      const a = 0.15 + 0.35 * (0.5 + 0.5 * DM.sin(t * s.sp + s.ph));
       ctx.fillStyle = `rgba(255,255,255,${a.toFixed(2)})`;
       ctx.fillText(".", s.c * CW, s.r * CH);
     });
@@ -405,8 +419,7 @@ function createScene(PIXI, registry, renderer, { defs, seed = null, health, stil
         }
         const postLum = 0.299 * R + 0.587 * G + 0.114 * B;
         let idx = Math.round(clamp01(postLum / 215) * (RAMP.length - 1));
-        const j = jitter();
-        if (j < 0.08) idx = Math.max(0, idx - 1); else if (j > 0.94) idx = Math.min(RAMP.length - 1, idx + 1);
+        if (jitter) idx = jitterStep(idx, jitter());
         const k = 1.25;
         const cr = Math.min(255, R * k) | 0, cg = Math.min(255, G * k) | 0, cb = Math.min(255, B * k) | 0;
         if (cells) { const o = (r * COLS + c) * 4; cells[o] = cr; cells[o + 1] = cg; cells[o + 2] = cb; cells[o + 3] = idx + 1; }
@@ -495,14 +508,67 @@ export async function run(defs, registry, options = {}) {
 }
 
 /**
- * Still frames (S3): full bloom, no colour cycling, seeded character jitter,
- * nothing added to the page. One WebGL context is reused for every bouquet.
+ * Still frames: full bloom, no colour cycling, seeded character jitter.
+ * Since D14 (S4) stills are drawn by the in-app renderer (raster.mjs), not
+ * PixiJS and the browser's fonts: the same defs and seed give the same bytes
+ * in Node and in every browser, which is what lets the S4 reader prove a
+ * picture by redrawing it. Needs no DOM, no WebGL and no PIXI global.
  *   const r = await createStillRenderer(registry);
- *   const { canvas, stems } = await r.render(defs, { seed });
- *   r.destroy();
- * The canvas is W x H (780 x 1300) pixels: 130 x 130 character cells.
+ *   const { image, stems } = await r.render(defs, { seed });   // image: { width, height, data }
+ * The image is W x H (780 x 1300) RGBA pixels: 130 x 130 character cells.
  */
-export async function createStillRenderer(registry, { PIXI = globalThis.PIXI } = {}) {
+export async function createStillRenderer(registry) {
+  return createDetStillRenderer(registry);
+}
+export function createDetStillRenderer(registry) {
+  let buf = null;
+  const raster = {
+    rasterize(scene) {
+      const out = rasterize(scene, COLS * SS, ROWS * SS, buf);
+      buf = out.pixels;
+      return out;
+    },
+  };
+  function frame(defs, seed, health, t, ctx, cells, jitter = true) {
+    const sc = createScene(DET_PIXI, registry, raster, { defs, seed, health, still: true, jitter });
+    sc.buildScene();
+    const T = t ?? Math.max(0, ...defs.map((d) => d.d || 0)) + STILL_SETTLE;
+    sc.updateScene(T);
+    sc.drawAscii(ctx, T, cells);
+    const stems = sc.describe();
+    sc.destroy();
+    return stems;
+  }
+  return {
+    size: { width: W, height: H, cols: COLS, rows: ROWS, cellWidth: CW, cellHeight: CH },
+    ramp: RAMP,
+    deterministic: true,
+    render(defs, { seed = null, health = 1, t, cells = false } = {}) {
+      const g = new GlyphCanvas(W, H);
+      const grid = cells ? new Uint8ClampedArray(COLS * ROWS * 4) : null;
+      const stems = frame(defs, seed, health, t, g, grid);
+      const image = g.image();
+      return grid ? { image, stems, cells: grid } : { image, stems };
+    },
+    // The S4 reader's fast path: the cell grid only, no characters drawn.
+    // `into` (COLS * ROWS * 4 bytes) is reused when given; jitter: false
+    // leaves every ramp index as the light gave it (no character jitter).
+    cells(defs, { seed = null, health = 1, t, into, jitter = true } = {}) {
+      const grid = into ?? new Uint8ClampedArray(COLS * ROWS * 4);
+      const stems = frame(defs, seed, health, t, null, grid, jitter);
+      return { cells: grid, stems };
+    },
+    destroy() { buf = null; },
+  };
+}
+
+/**
+ * The PixiJS still path (WebGL, or a PIXI mock in tests). Not used for
+ * stalls since D14: its pixels differ by device (F15). Kept for scene-level
+ * tests (test/stego.mjs section 13 inspects the scene through a mock) and
+ * for comparing the two renderers.
+ */
+export async function createPixiStillRenderer(registry, { PIXI = globalThis.PIXI } = {}) {
   if (!PIXI) throw new Error("PIXI global not found; load the pixi.js <script> before the engine.");
   const app = new PIXI.Application();
   await app.init({ width: COLS * SS, height: ROWS * SS, background: 0x000000, antialias: false, resolution: 1, autoDensity: false });
@@ -542,3 +608,5 @@ export async function createStillRenderer(registry, { PIXI = globalThis.PIXI } =
     destroy() { holder.destroy(); target.destroy(true); app.destroy(true, { children: true }); },
   };
 }
+
+export { createScene as __createScene };

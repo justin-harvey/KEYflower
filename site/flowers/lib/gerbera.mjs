@@ -1,6 +1,7 @@
 // Gerbera daisy. Three rings of strap rays (two long, one fine inner fringe) over
 // a dark eye ringed with gold florets. No stem leaves (it rises on a bare stem).
 
+import * as DM from "./detmath.mjs";
 const PALETTE = [
   [0xef3f8f, 0xff9cc8, 0x8f1458], // hot pink
   [0xf79ab8, 0xffd8e4, 0xb84a78], // soft pink
@@ -46,7 +47,7 @@ export default {
       g.circle(0, 0, R).fill({ color: 0x2a1a10 });
       for (let i = 0; i < 34; i++) {
         const a = i * 137.5 * deg, u = lerp(0.72, 1, ((i * 7) % 34) / 34);
-        g.circle(Math.cos(a) * R * u, Math.sin(a) * R * u, R * 0.075).fill({ color: 0xf2c030 });
+        g.circle(DM.cos(a) * R * u, DM.sin(a) * R * u, R * 0.075).fill({ color: 0xf2c030 });
       }
       g.circle(0, 0, R * 0.42).fill({ color: 0x5a6a28 });
       return g;

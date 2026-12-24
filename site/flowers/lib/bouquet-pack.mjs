@@ -68,7 +68,9 @@ export const SPECIES_FACTS = Object.freeze({
 });
 
 // Largest power of two <= n (0 and 1 give 1: no bits).
-export const pow2Floor = (n) => (n < 2 ? 1 : 2 ** Math.floor(Math.log2(n)));
+// Integer log2 by doubling (D14: no Math.log2 / ** whose last bit may differ by engine).
+export const ilog2 = (n) => { let k = 0; for (let p = 2; p <= n; p *= 2) k++; return k; };
+export const pow2Floor = (n) => { let p = 1; while (p * 2 <= n) p *= 2; return p; };
 
 // The feature menu. scope: "bouquet" (once per picture of one bouquet) or
 // "stem" (once per stem). tier: expected survival (STEGO-PLAN, rule roulette);
@@ -405,7 +407,7 @@ export function minCapacity(unit) {
   if (unit.length !== 1) throw new RangeError("minCapacity takes one bouquet");
   const n = unit[0];
   if (MIN_CAP.has(n)) return MIN_CAP.get(n);
-  const lg = Math.log2;
+  const lg = (k) => { if (k & (k - 1)) throw new RangeError(`not a power of two: ${k}`); return ilog2(k); };
   const best = { robust: Infinity, social: Infinity, file: Infinity };
   for (const tp of TEMPLATES[n]) {
     const c = { robust: lg(TEMPLATES[n].length), social: lg(TEMPLATES[n].length) + lg(HEIGHT_SHAPES.length), file: lg(TEMPLATES[n].length) + lg(HEIGHT_SHAPES.length) };
@@ -428,9 +430,9 @@ export function minCapacity(unit) {
 // The widest robust carrier (bits), which bounds the spare bits the header
 // can leave unused in its last carrier.
 export const MAX_ROBUST_CARRIER_BITS = Math.max(
-  Math.log2(4),
-  ...Object.values(POOLS).filter((p) => p.length > 1).map((p) => Math.log2(p.length)),
-  ...FEATURES.filter((f) => f.tier === "robust" && f.scope === "stem").flatMap((f) => ALL_SPECIES.map(([sp]) => Math.log2(f.options(sp)))),
+  ilog2(4),
+  ...Object.values(POOLS).filter((p) => p.length > 1).map((p) => ilog2(p.length)),
+  ...FEATURES.filter((f) => f.tier === "robust" && f.scope === "stem").flatMap((f) => ALL_SPECIES.map(([sp]) => ilog2(f.options(sp)))),
 );
 
 export const PACK = Object.freeze({

@@ -5,6 +5,7 @@
 // outward. Puffs are tinted via `palette` (always yellows); `wave` drifts colour
 // across the fan. Twigs are static green threads.
 
+import * as DM from "./detmath.mjs";
 const PALETTE = [
   [0xf7c615, 0xffe85a, 0xb88a05], // golden [main, light, dark]
   [0xf8e35a, 0xfff6a8, 0xb8a02a], // lemon
@@ -30,7 +31,7 @@ export default {
       const fuzz = new PIXI.Graphics();
       for (let i = 0; i < 16; i++) {
         const a = i * 137.5 * deg;
-        fuzz.moveTo(0, 0).lineTo(Math.cos(a) * r * 1.35, Math.sin(a) * r * 1.35);
+        fuzz.moveTo(0, 0).lineTo(DM.cos(a) * r * 1.35, DM.sin(a) * r * 1.35);
       }
       fuzz.stroke({ width: 3, color: 0xffffff, alpha: 0.9 });
       addPart(fuzz, 0, shade, wave);
@@ -49,8 +50,8 @@ export default {
       const u = i / (TWIGS - 1);
       const ang = lerp(-1.0, 1.0, u);                       // fan, 0 = straight up
       const len = L * lerp(0.78, 0.52, Math.abs(u - 0.5) * 2) * rnd(0.85, 1.1); // middle longest
-      const dx = Math.sin(ang), dy = -Math.cos(ang);        // twig direction (up)
-      const px = Math.cos(ang), py = Math.sin(ang);          // perpendicular
+      const dx = DM.sin(ang), dy = -DM.cos(ang);        // twig direction (up)
+      const px = DM.cos(ang), py = DM.sin(ang);          // perpendicular
       twigLines.push({ x1: dx * len, y1: dy * len });
       const count = 4;
       for (let k = 0; k < count; k++) {

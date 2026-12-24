@@ -2,6 +2,7 @@
 // Head = two rings of needle-thin rays around a gold/rust disk. Rays are tinted
 // (colour drifts generically via `palette`); the disk keeps its own fixed colours.
 
+import * as DM from "./detmath.mjs";
 const PALETTE = [
   [0xb8a0f0, 0xe0d4ff, 0x6c52b8], // lavender [main, light, dark]
   [0x9c6cf0, 0xceb0ff, 0x4e2a9c], // violet
@@ -36,7 +37,7 @@ export default {
       g.circle(0, 0, R).fill({ color: 0xc27f12 });
       for (let i = 1; i <= 26; i++) {
         const u = Math.sqrt(i / 26), a = i * 137.5 * deg;
-        g.circle(Math.cos(a) * R * 0.92 * u, Math.sin(a) * R * 0.92 * u, R * 0.13)
+        g.circle(DM.cos(a) * R * 0.92 * u, DM.sin(a) * R * 0.92 * u, R * 0.13)
           .fill({ color: u < 0.45 ? 0xc55a20 : 0xf6c830 });
       }
       return g;

@@ -3,6 +3,7 @@
 // pale backing disc, laid out outside-in so the middle sits on top. Florets are
 // tinted via `palette`; `wave` drifts the colour across the head in one direction.
 
+import * as DM from "./detmath.mjs";
 const PALETTE = [
   [0x6f9fe8, 0xb8d4ff, 0x3a5eb0], // blue [main, light, dark]
   [0xa48fe6, 0xd8ccff, 0x6048a8], // lavender
@@ -25,7 +26,7 @@ export default {
 
     // adds one rounded petal to g, pointing along angle a
     function rotPetal(g, a, R, w, cx = 0, cy = 0) {
-      const c = Math.cos(a), s = Math.sin(a);
+      const c = DM.cos(a), s = DM.sin(a);
       const X = (x, y) => cx + x * c - y * s, Y = (x, y) => cy + x * s + y * c;
       g.moveTo(cx, cy)
         .bezierCurveTo(X(w, -R * 0.25), Y(w, -R * 0.25), X(w * 1.05, -R * 0.95), Y(w * 1.05, -R * 0.95), X(0, -R), Y(0, -R))
@@ -46,7 +47,7 @@ export default {
       const seams = new PIXI.Graphics();
       for (let k = 0; k < 4; k++) {
         const a = spin + (k + 0.5) * 90 * deg;
-        seams.moveTo(0, 0).lineTo(Math.sin(a) * s * 0.8, -Math.cos(a) * s * 0.8);
+        seams.moveTo(0, 0).lineTo(DM.sin(a) * s * 0.8, -DM.cos(a) * s * 0.8);
       }
       for (let k = 0; k < 4; k++) rotPetal(seams, spin + k * 90 * deg, s, s * 0.74);
       seams.stroke({ width: 5, color: 0xffffff, alpha: 0.9 });
@@ -64,10 +65,10 @@ export default {
     // laid out outside-in, so the middle of the dome sits on top
     for (let i = N; i >= 1; i--) {
       const u = Math.sqrt(i / N), a = i * 137.5 * deg;
-      const x = Math.cos(a) * L * 0.92 * u, y = Math.sin(a) * L * 0.92 * u;
+      const x = DM.cos(a) * L * 0.92 * u, y = DM.sin(a) * L * 0.92 * u;
       // the colour drifts across the head in one direction, with a little scatter
       const wave = clamp01(0.5 + ((x * seedX + y * seedY) / L) * 0.42 + rnd(-0.14, 0.14));
-      const fl = makeHydFloret(L * 0.2 * lerp(1, 0.72, u * u), lerp(1, 0.66, Math.pow(u, 2.4)) * rnd(0.93, 1), wave);
+      const fl = makeHydFloret(L * 0.2 * lerp(1, 0.72, u * u), lerp(1, 0.66, DM.pow(u, 2.4)) * rnd(0.93, 1), wave);
       fl.x = x; fl.y = y;
       fl.lag = u * 0.55 + rnd(0, 0.1);
       fl.scale.set(0);

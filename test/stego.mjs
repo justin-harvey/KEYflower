@@ -53,6 +53,9 @@ import { createHash } from "node:crypto";
 import { bouquetDefs, stallScenes, stallGrid, sceneSeed, drawnMismatches, FRAME, DRAWN_FEATURES } from "../site/flowers/lib/composition.mjs";
 import { createStillRenderer } from "../site/flowers/lib/engine.mjs";
 import { installPixiMock } from "./fixtures/pixi-mock.mjs";
+import { createPixiStillRenderer } from "../site/flowers/lib/engine.mjs";
+// D14: the pinned bytes of section 15's fixed bouquet (sha256 of its RGBA)
+const STILL_GOLDEN = "PENDING";
 import { STEGO_VECTORS, computeStego } from "./kat.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -742,13 +745,13 @@ console.log("\n12. Stall size rule (D13)");
   })());
 }
 
-console.log("\n13. Composition mode (engine through a PIXI mock)");
+console.log("\n13. Composition mode (the scene, through a PIXI mock)");
 {
   const registry = {};
   for (const [sp] of ALL_SPECIES) registry[sp] = (await import(`../site/flowers/lib/${sp}.mjs`)).default;
   const env = installPixiMock();
   try {
-    const r = await createStillRenderer(registry);
+    const r = await createPixiStillRenderer(registry);
     const facts = SPECIES_FACTS;
     const errs = [];
     let stems = 0, bouquets = 0;
@@ -902,19 +905,24 @@ console.log("\n14. S4 exact reader (no browser)");
     refuses({ width: g6.width - 6, height: g6.height, data: new Uint8ClampedArray((g6.width - 6) * g6.height * 4) })
     && refuses(fake(6, { gapPixel: true })) && refuses(fake(8, { skip: 7 })) && refuses(fake(9, { skip: 4 })));
 
-  // the cell grid: brightest pixel per 6 x 10 cell, dim pure grey = a star dot
+  // the cell grid: every cell read exactly from the in-app glyphs (D14)
   {
+    const { GLYPHS, STAR_GLYPH, GLYPH_W, GLYPH_H } = await import("../site/flowers/lib/raster.mjs");
     const img = { width: 780, height: 1300, data: new Uint8ClampedArray(780 * 1300 * 4) };
-    const put = (x, y, r, g, b) => { const i = (y * 780 + x) * 4; img.data.set([r, g, b, 255], i); };
-    put(2, 5, 100, 100, 100);                         // cell (0, 0): a star dot
-    put(7, 3, 120, 40, 40); put(8, 4, 200, 50, 50);   // cell (0, 1): brightest wins
-    put(13, 2, 240, 240, 240);                        // cell (0, 2): bright white flower
+    const stamp = (cx, cy, mask, r, g, b) => {
+      for (let y = 0; y < GLYPH_H; y++) for (let x = 0; x < GLYPH_W; x++) if (mask[y * GLYPH_W + x]) img.data.set([r, g, b, 255], ((cy * 10 + y) * 780 + cx * 6 + x) * 4);
+    };
+    stamp(0, 0, STAR_GLYPH, 100, 100, 100);          // cell (0, 0): a star dot
+    stamp(1, 0, GLYPHS["#"], 200, 50, 50);           // cell (0, 1): "#" in red
+    stamp(2, 0, GLYPHS["@"], 240, 240, 240);         // cell (0, 2): "@" in white
+    stamp(3, 0, GLYPHS["+"], 60, 200, 60);           // cell (0, 3): "+", then one pixel changed
+    img.data.set([61, 200, 60, 255], ((4) * 780 + 3 * 6 + 2) * 4);
     const c = tileCells(img, { x: 0, y: 0, width: 780, height: 1300 });
-    check("cell grid: a dim grey dot is an empty cell, the brightest pixel gives the colour, bright white is lit",
-      c[3] === 0 && c[7] === 1 && c[4] === 200 && c[5] === 50 && c[6] === 50 && c[11] === 1 && c[8] === 240);
+    check("cell grid: a star dot reads as empty, a character gives its ramp index and exact colour, a changed cell is marked unknown",
+      c[3] === 0 && c[7] === 10 && c[4] === 200 && c[5] === 50 && c[6] === 50 && c[11] === 12 && c[8] === 240 && c[15] === 255 && c.unknown === 1);
     const other = c.slice(); other[4] = 190;
     check("distances: zero for the same grid, colour counts on lit cells, shape counts lit against empty",
-      cellDistance(c, c) === 0 && cellDistance(c, other) === 10 && maskDistance(c, other) === 0 && maskDistance(c, new Uint8ClampedArray(c.length)) === 2);
+      cellDistance(c, c) === 0 && cellDistance(c, other) === 10 && maskDistance(c, other) === 0 && maskDistance(c, new Uint8ClampedArray(c.length)) === 3);
   }
 
   // every species a template allows in a slot is a choice the reader tries
@@ -956,8 +964,7 @@ console.log("\n14. S4 exact reader (no browser)");
   {
     const registry = {};
     for (const [sp] of ALL_SPECIES) registry[sp] = (await import(`../site/flowers/lib/${sp}.mjs`)).default;
-    const env = installPixiMock();
-    try {
+    {
       const r = await createStillRenderer(registry);
       const errs = [];
       let flips = 0;
@@ -984,10 +991,87 @@ console.log("\n14. S4 exact reader (no browser)");
       }
       check(`changing one stem's feature leaves every other stem's free detail as it was (${flips} single-feature changes)`, errs.length === 0 && flips > 200, errs.slice(0, 3).join("; "));
       r.destroy();
-    } finally {
-      env.restore();
     }
   }
+}
+
+console.log("\n15. The in-app renderer (D14): same bytes everywhere");
+{
+  const lib = join(ROOT, "site/flowers/lib");
+  const { readdirSync } = await import("node:fs");
+  const files = [...readdirSync(lib).filter((f) => f.endsWith(".mjs") && f !== "detmath.mjs").map((f) => join(lib, f)),
+    ...readdirSync(join(ROOT, "site/lib/stego")).filter((f) => f.endsWith(".mjs")).map((f) => join(ROOT, "site/lib/stego", f))];
+  const banned = /\bMath\.(sin|cos|tan|asin|acos|atan|atan2|sinh|cosh|tanh|pow|exp|expm1|log|log1p|log2|log10|cbrt|hypot)\(/;
+  const offenders = files.filter((f) => banned.test(readFileSync(f, "utf8"))).map((f) => f.slice(ROOT.length + 1));
+  check(`no drawing or envelope module calls a Math function whose last bit may differ by engine (${files.length} files)`, offenders.length === 0, offenders.join(", "));
+
+  const DM = await import("../site/flowers/lib/detmath.mjs");
+  let worst = 0;
+  for (let i = 0; i < 20000; i++) {
+    const x = (rb(1 << 20) / (1 << 20) - 0.5) * 60, y = (rb(1 << 20) / (1 << 20) - 0.5) * 60, p = rb(1 << 20) / (1 << 18);
+    worst = Math.max(worst, Math.abs(DM.sin(x) - Math.sin(x)), Math.abs(DM.cos(x) - Math.cos(x)), Math.abs(DM.atan2(y, x) - Math.atan2(y, x)),
+      Math.abs(DM.pow(p, 1.3) / Math.pow(p + 1e-300, 1.3) - 1) * (p > 1e-6), Math.abs(DM.pow(p, 3) - Math.pow(p, 3)) / (1 + p ** 3));
+  }
+  check(`detmath agrees with Math to ${worst.toExponential(1)} (sin, cos, atan2, pow)`, worst < 1e-12);
+
+  const { GLYPHS, STAR_GLYPH, GLYPH_RAMP } = await import("../site/flowers/lib/raster.mjs");
+  const { createStillRenderer: still } = await import("../site/flowers/lib/engine.mjs");
+  const masks = [...Object.values(GLYPHS), STAR_GLYPH].map((m) => m.join(""));
+  check(`our own glyphs: the 12 ramp characters (${GLYPH_RAMP}) and the star dot are all different and all visible`,
+    GLYPH_RAMP === ".,:;-~=+*#%@" && new Set(masks).size === 13 && masks.every((m) => m.includes("1")));
+
+  // a fixed bouquet: pinned bytes (changing the drawing is a decision, not an accident)
+  const registry = {};
+  for (const [sp] of ALL_SPECIES) registry[sp] = (await import(`../site/flowers/lib/${sp}.mjs`)).default;
+  const r = await still(registry);
+  const fixedValues = sampleStall(PACK_FULL, [7], ((n) => { let x = 7; return (k) => { x = (Math.imul(x, 1103515245) + 12345) >>> 0; return (x >>> 8) % k; }; })());
+  const fixed = r.render(bouquetDefs(fixedValues, [7], 0), { seed: sceneSeed(fixedValues, [7], 0), cells: true });
+  const sha = createHash("sha256").update(fixed.image.data).digest("hex");
+  const again = (await (await still(registry)).render(bouquetDefs(fixedValues, [7], 0), { seed: sceneSeed(fixedValues, [7], 0) })).image.data;
+  check(`a fixed bouquet draws the pinned bytes (${sha.slice(0, 16)}), again with a fresh renderer`,
+    sha === STILL_GOLDEN && createHash("sha256").update(again).digest("hex") === sha, `got ${sha}`);
+
+  // every cell of a drawn picture reads back exactly as the engine drew it
+  const { tileCells } = await import("../site/flowers/lib/reader.mjs");
+  let cellsSame = 0;
+  for (let t = 0; t < 12; t++) {
+    const n = t % 2 ? 7 : 5;
+    const values = sampleStall(PACK_FULL, [n], rb);
+    const out = r.render(bouquetDefs(values, [n], 0), { seed: sceneSeed(values, [n], 0), cells: true });
+    const back = tileCells(out.image, { x: 0, y: 0, width: 780, height: 1300 });
+    if (back.unknown === 0 && back.every((v, i) => v === out.cells[i])) cellsSame++;
+  }
+  check(`every cell of a drawn bouquet reads back exactly: character, ramp index and colour (${cellsSame}/12 bouquets)`, cellsSame === 12);
+
+  if (process.env.KF_STEGO_SKIP_READ) {
+    console.log("  skip end-to-end read (KF_STEGO_SKIP_READ)");
+  } else {
+    // hide, draw, read and reveal, all in Node: the browser is not needed
+    const { renderStallImage } = await import("../site/flowers/lib/stall.mjs");
+    const { readStall, revealFromRead } = await import("../site/flowers/lib/reader.mjs");
+    const keys = await newKeys(4);
+    const secret = new TextEncoder().encode("meet at the flower market");
+    let hidden = null;
+    for (let tries = 0; !hidden && tries < 20; tries++) {
+      try { hidden = await hide(keys, secret, { mode: "file" }); } catch (e) { if (e.code !== "STEGO_TOO_LONG") throw e; }
+    }
+    const t0 = Date.now();
+    const pic = (await renderStallImage(hidden.values, hidden.shape, { renderer: r })).image;
+    const read = await readStall(pic, { renderer: r });
+    const back = await revealFromRead(open, keys, read);
+    check(`a ${hidden.shape.length}-bouquet file-mode stall: drawn, read back exactly and revealed, in Node (${((Date.now() - t0) / 1000).toFixed(0)} s, ${read.renders} drawings)`,
+      read.ok && read.composition === toCompositionString(hidden.values, hidden.shape) && back.status === "ok" && new TextDecoder().decode(back.payload) === "meet at the flower market");
+    // one changed pixel: that bouquet is unread, never guessed
+    const tampered = { ...pic, data: pic.data.slice() };
+    const cell = stallGrid(hidden.shape.length).cells[0];
+    const i = ((cell.y + 700) * pic.width + cell.x + 390) * 4;
+    tampered.data[i] ^= 0x20; tampered.data[i + 3] = 255;
+    const R2 = await import("../site/flowers/lib/reader.mjs");
+    const tile = R2.tileCells(tampered, cell);
+    const one = await R2.readBouquet(r, tile, R2.tilePixels(tampered, cell), 0, { stems: [5, 7], yieldEvery: 0, maxStarts: 1 });
+    check(`one changed pixel in a bouquet: reported unread, never guessed (${one.renders} drawings)`, !one.ok);
+  }
+  r.destroy();
 }
 
 console.log(`\nstego: ${pass} passed, ${fail} failed`);
