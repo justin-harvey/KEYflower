@@ -639,6 +639,79 @@ social media case.
   83 (3, 5 or 7 stems, the composition, 7-stem and wilted frame checks). Root
   207, CNSA-only 197, site 195, setup 41, wiki 202.
 
+### S4 progress and findings (2026-12-23)
+
+- **Built:**
+  - `site/flowers/lib/reader.mjs`, the exact reader. `findStall` cuts the
+    tiles out of an untouched stall PNG from its size and its black gaps (5
+    and 6 bouquets share a size, as do 7 and 8; the gaps tell them apart).
+    `tileCells` reads every tile as 130 x 130 cells (the brightest pixel of a
+    cell is the colour its character was drawn in; a dim pure grey dot is a
+    star and reads as empty). `readBouquet` decodes one tile by analysis by
+    synthesis against the engine's own cell grid, and `readStall` does a
+    whole picture. `revealFromRead` hands the result to any envelope's
+    `open`, trying each allowed stem count for a bouquet that could not be
+    read, so the parity can still rebuild it.
+  - Engine: `createStillRenderer().cells(defs)`, the fast path that returns
+    the cell grid (colour and character per cell) without drawing any text,
+    and `render(defs, { cells: true })`. Composition mode sets a per-stem
+    `stream` (below).
+  - `site/flowers/stall.html` gained **Read a picture**: pick a PNG, see the
+    composition it proved (no key, nothing leaves the page).
+  - `test:stego` section 14 (no browser): stall finder, cell grid, guesses map
+    to exactly the pack's values, per-stem streams. `test:stego-browser`
+    section 6: hide then reveal in the browser, an ordinary stall read back,
+    refusals. `npm run test:stego-read-soak`: the 10^3-bouquet soak.
+- **How a bouquet is read.** Coarse to fine, like the envelope's levels: for
+  each stem count the stall rule allows, the height shape that best fits
+  probe flowers, then species slot by slot on shape only (every species any
+  template allows there); the stem count whose fitted species compare best
+  goes on. Then the template (the one whose pools hold the species), then
+  every per-stem feature on colour, one stem at a time. Then the **proof**:
+  the bouquet is drawn in full and must equal the tile pixel for pixel. If it
+  does not, a slower path re-checks species slot by slot, starting where the
+  picture is explained worst, each candidate fitted with its own features. A
+  bouquet that never proves is reported as unread. Nothing is ever guessed:
+  every bouquet the reader returns was redrawn and matched exactly.
+- **Finding F11: free detail had to become per stem.** In S3 every stem drew
+  its free detail (tilt size, stem bow, leaf angles, petal jitter) from one
+  scene PRNG seeded by the whole composition, so changing any feature redrew
+  every stem and no single feature could be decided on its own. Since S4 each
+  stem in composition mode has its own streams, named by its stall position,
+  stem count, height shape, slot and species (`stemStream`, label `kfg1`),
+  never by its other features or by a key. Changing one stem now changes only
+  that stem's cells (tested), which is what makes the search local even where
+  heads overlap (F8). Stars and character jitter still come from the scene
+  seed of the whole composition. **Visible change:** every stall picture
+  differs from the S3 ones. Nothing was deployed, so no live picture changes.
+- **Finding F12: features hidden behind heads are read through the stars.** A
+  leaf or stem segment fully behind a head changes no cell, so two
+  compositions can have identical cell grids. They still differ in their
+  stars and character jitter (the scene seed covers every feature), so the
+  reader keeps every tied value and lets the pixel proof choose (at most 128
+  combinations per bouquet).
+- **Finding F13: PixiJS 8 leaked about 9 MB per still.** Three causes, all
+  fixed in the engine: Graphics contexts are only freed with
+  `destroy({ context: true })`; destroyed renderables wait for a timer
+  (`renderableGC.run()` now runs after every still); and PixiJS keeps batch
+  buffers for every root container it has rendered, so stills now render
+  under one long-lived holder. A reader drawing thousands of stills ran the
+  tab out of memory before; heap now stays flat (about 50 MB after 350
+  stills).
+- **Finding F14: reading is slow on software WebGL.** In headless Chromium
+  with SwiftShader one test drawing takes about 30 to 40 ms (rasterising, not
+  JavaScript: a redraw of an already built scene still costs two thirds), and
+  a bouquet takes about 200 to 1,500 drawings: roughly 7 to 50 s per bouquet,
+  a few minutes per stall. Rendering many candidates into one big texture
+  gave no speedup and was not pixel identical, so it was dropped. A real GPU
+  should be much faster but is not measured yet; S6's portal must show
+  progress (the flower market page does).
+- **Erasures (for S5).** An unread bouquet leaves its stem count unknown, and
+  the envelope needs the shape. `revealFromRead` tries every stem count the
+  stall rule allows for up to two unread bouquets; the shape is in the MAC
+  input, so a wrong guess fails the check and cannot mislead.
+- **Soak (the done-when):** SOAK_RESULT_PLACEHOLDER
+
 ## Risks
 
 - **Robust reading may be harder than planned** (S5). The character-grid look

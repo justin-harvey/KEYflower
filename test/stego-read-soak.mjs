@@ -13,7 +13,8 @@
 // cleanly (exit 0) without playwright-core or PixiJS (CDN).
 
 import { createServer } from "node:http";
-import { readFile, existsSync, writeFileSync } from "node:fs";
+import { readFile, existsSync, writeFileSync, cpSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, extname, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
@@ -22,7 +23,10 @@ import { PACK, deriveStegoKeys, hide, open, ordinaryStall } from "../stego.mjs";
 import { revealFromRead } from "../site/flowers/lib/reader.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const SITE = join(HERE, "..", "site");
+// serve a snapshot of site/ taken at start, so edits made while a long soak
+// runs cannot mix code versions into one report
+const SITE = mkdtempSync(join(tmpdir(), "kf-soak-site-"));
+cpSync(join(HERE, "..", "site"), SITE, { recursive: true });
 const require = createRequire(import.meta.url);
 
 const arg = (name, dflt) => {
