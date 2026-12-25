@@ -1,0 +1,148 @@
+// The portal's hidden bouquet page (STEGO-PLAN.md, S6) in headless Chromium,
+// as two people use it: Alice makes a key and a picture, Bob opens both.
+//   npm run test:portal-bouquet
+// Reading a picture takes minutes. KF_STEGO_SKIP_READ=1 skips that part.
+// Skips cleanly (exit 0) if playwright-core is unavailable, like test:site.
+// Screenshots go to $KF_STEGO_PNG_DIR when it is set.
+
+import { createServer } from "node:http";
+import { readFile, readFileSync, writeFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { join, extname, dirname } from "node:path";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { nodeStegoCrypto } from "../stego.mjs";
+import { fromKeyFile, toKeyFile, newSharedKey } from "../site/lib/stego/sharedkey.mjs";
+
+const SITE = join(dirname(fileURLToPath(import.meta.url)), "..", "site");
+const require = createRequire(import.meta.url);
+const SHOTS = process.env.KF_STEGO_PNG_DIR || null;
+let pass = 0, fail = 0;
+const check = (name, ok, detail = "") => { ok ? pass++ : fail++; console.log(`  ${ok ? "ok  " : "FAIL"} ${name}${ok || !detail ? "" : ` (${detail})`}`); };
+
+console.log("1. The shared key");
+const node = nodeStegoCrypto();
+const k = await newSharedKey(node);
+const again = await fromKeyFile(node, toKeyFile(k));
+check("a key file round trips with the same code and flowers", Buffer.from(again.key).equals(Buffer.from(k.key)) && again.check === k.check && again.view === k.view);
+check("the code and the flowers do not contain key bytes", !Buffer.from(k.key).toString("hex").includes(k.view.slice(0, 8)) && /^([0-9a-z]{4}-){3}[0-9a-z]{4}$/.test(k.check));
+const refuses = async (t) => { try { await fromKeyFile(node, t); return false; } catch (e) { return /^This (is not|key file)/.test(e.message); } };
+const j = JSON.parse(toKeyFile(k));
+const flipped = { ...j, key: (j.key[0] === "0" ? "1" : "0") + j.key.slice(1) };
+check("damaged, foreign and oversized key files are refused in plain words", (await Promise.all(
+  ["", "{", "[]", "null", JSON.stringify({ ...j, kind: "x" }), JSON.stringify({ ...j, v: 2 }), JSON.stringify({ ...j, key: "abc" }), JSON.stringify(flipped), " ".repeat(5000)].map(refuses))).every(Boolean));
+
+let chromium;
+for (const p of [join(process.env.HOME, "interactive-book-club", "node_modules", "playwright-core")]) if (existsSync(p)) chromium = require(join(p, "index.js")).chromium;
+if (!chromium) { console.log(`SKIP browser checks: playwright-core not found\n\nportal-bouquet: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0); }
+let exe;
+for (const d of ["1255", "1243", "1217", "1181"]) {
+  const p = join(process.env.HOME, ".cache/ms-playwright", `chromium-${d}`, "chrome-linux64", "chrome");
+  if (existsSync(p)) { exe = p; break; }
+}
+const MIME = { ".html": "text/html; charset=utf-8", ".mjs": "text/javascript", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
+const server = createServer((req, res) => {
+  const file = join(SITE, decodeURIComponent(req.url.split("?")[0]));
+  readFile(file, (err, buf) => { res.writeHead(err ? 404 : 200, { "content-type": MIME[extname(file)] || "application/octet-stream" }); res.end(err ? "" : buf); });
+});
+await new Promise((r) => server.listen(0, r));
+const URL_ = `http://localhost:${server.address().port}/setup/hidden-bouquet.html`;
+const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
+const dir = mkdtempSync(join(tmpdir(), "kf-portal-"));
+const errors = [];
+async function person(opts = {}) {
+  const ctx = await browser.newContext({ acceptDownloads: true, ...opts });
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  await page.goto(URL_, { waitUntil: "networkidle" });
+  return page;
+}
+const text = (p, id) => p.locator(id).textContent();
+const saveAs = async (p, click, name) => { const [d] = await Promise.all([p.waitForEvent("download"), p.click(click)]); const f = join(dir, name); await d.saveAs(f); return { f, name: d.suggestedFilename() }; };
+const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true }); };
+
+try {
+  console.log("2. Alice makes a key and a picture");
+  const alice = await person();
+  await alice.fill("#text", "meet at noon");
+  check("nothing can be hidden without a key", await alice.isDisabled("#hide"));
+  await shot(alice, "start");
+  await alice.click("#make");
+  check("nor before a new key is saved", await alice.isDisabled("#hide") && /Save the key file first/.test(await text(alice, "#keystatus")));
+  const key = await saveAs(alice, "#save", "key.json");
+  check("saving the key turns hiding on", !(await alice.isDisabled("#hide")));
+  await alice.waitForSelector("#flower:not([hidden])", { timeout: 60000 });
+  await alice.fill("#text", "x".repeat(22));
+  check("a message over the room every picture has is stopped, with how much to cut", await alice.isDisabled("#hide") && /Too long by 1\b/.test(await text(alice, "#count")));
+  await alice.fill("#text", "é🌼".repeat(4));
+  check("accents and emoji are counted at their real size", /Too long by 3\b/.test(await text(alice, "#count")));
+
+  const sent = [];
+  alice.on("request", (r) => { if (!/^(blob|data):/.test(r.url())) sent.push(r.url()); });
+  await alice.fill("#text", "meet at noon 🌼");
+  await alice.click("#hide");
+  await alice.waitForSelector("#hideout:not([hidden])", { timeout: 120000 });
+  await shot(alice, "made");
+  const pic = await saveAs(alice, "#download", "stall.png");
+  check("the picture is saved under the same name as any other stall", pic.name === "flower-stall.png");
+  check("no request leaves the page while hiding", sent.length === 0, sent.join(", "));
+  const pngBytes = readFileSync(pic.f);
+  check("the file holds neither the message nor the key", !pngBytes.includes("meet at noon") && !pngBytes.includes(JSON.parse(readFileSync(key.f, "utf8")).key));
+  await alice.fill("#text", "changed");
+  check("editing the message takes the old picture away", await alice.isHidden("#hideout"));
+
+  console.log("3. Bob, on a phone");
+  const bob = await person({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const bobSent = [];
+  bob.on("request", (r) => { if (!/^(blob|data):/.test(r.url())) bobSent.push(r.url()); });
+  check("no sideways scroll on a phone", await bob.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+  writeFileSync(join(dir, "bad.json"), JSON.stringify(flipped));
+  await bob.setInputFiles("#keyfile", join(dir, "bad.json"));
+  await bob.waitForFunction(() => /damaged/.test(document.getElementById("keystatus").textContent));
+  check("a damaged key file is refused and no key is taken", await bob.isHidden("#haskey"));
+  await bob.setInputFiles("#keyfile", key.f);
+  await bob.waitForSelector("#haskey:not([hidden])");
+  check("Bob sees the same code as Alice", (await text(bob, "#check")) === (await text(alice, "#check")));
+  await bob.waitForSelector("#flower:not([hidden])", { timeout: 60000 });
+  const pixels = (p) => p.evaluate(async () => { const b = await (await fetch(document.getElementById("flower").src)).arrayBuffer(); return [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].join(); });
+  check("and the same flowers, byte for byte", (await pixels(bob)) === (await pixels(alice)));
+  await shot(bob, "phone");
+
+  writeFileSync(join(dir, "notes.png"), "not a picture");
+  await bob.setInputFiles("#pick", join(dir, "notes.png"));
+  await bob.waitForFunction(() => /not an original/.test(document.getElementById("readstatus").textContent), null, { timeout: 30000 });
+  check("a file that is not a stall picture gets a plain answer", true);
+  await bob.setInputFiles("#pick", pic.f);
+  await bob.waitForFunction(() => /Reading bouquet/.test(document.getElementById("readstatus").textContent), null, { timeout: 60000 });
+  await bob.click("#cancel");
+  check("reading can be stopped", (await text(bob, "#readstatus")) === "Stopped." && await bob.isVisible("#picklabel"));
+
+  if (process.env.KF_STEGO_SKIP_READ !== "1") {
+    console.log("4. Bob reads the picture (minutes)");
+    const t0 = Date.now();
+    const done = () => document.getElementById("cancel").hidden && document.getElementById("readstatus").textContent !== "";
+    const waitDone = () => bob.waitForFunction(done, null, { timeout: 30 * 60000 });
+    await bob.setInputFiles("#pick", pic.f);
+    await bob.waitForSelector("#cancel:not([hidden])");
+    await waitDone();
+    await bob.waitForSelector("#message:not([hidden])", { timeout: 30000 }).catch(() => {});
+    check(`Bob reads Alice's words (${Math.round((Date.now() - t0) / 1000)} s)`, (await text(bob, "#message")) === "meet at noon 🌼", await text(bob, "#readstatus"));
+    await shot(bob, "read");
+    check("no request leaves the page while reading", bobSent.filter((u) => !u.startsWith(new URL(URL_).origin)).length === 0);
+
+    writeFileSync(join(dir, "other.json"), toKeyFile(k));
+    await bob.click("#change");
+    check("dropping the key hides the message", await bob.isHidden("#message"));
+    await bob.setInputFiles("#keyfile", join(dir, "other.json"));
+    await bob.waitForFunction(() => /Nothing hidden here/.test(document.getElementById("readstatus").textContent), null, { timeout: 60000 });
+    check("another key finds nothing, without reading the picture again", await bob.isHidden("#message"));
+  }
+  check("no page or console errors", errors.length === 0, errors.join(" | "));
+} finally {
+  await browser.close();
+  server.close();
+  rmSync(dir, { recursive: true, force: true });
+}
+console.log(`\nportal-bouquet: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

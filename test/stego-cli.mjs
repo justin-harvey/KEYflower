@@ -14,7 +14,8 @@ import { PACK } from "../site/flowers/lib/bouquet-pack.mjs";
 import { ordinaryStall } from "../stego.mjs";
 import { restore } from "../keyflower.mjs";
 import { currentStorageKey } from "../storage.mjs";
-import { capacityReport, printableText } from "../stego-cli.mjs";
+import { capacityReport } from "../stego-cli.mjs";
+import { printableText } from "../site/lib/stego/text.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const PASS = "bouquet cli test";

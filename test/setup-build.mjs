@@ -77,7 +77,7 @@ console.log("1. Manifest and build");
   const titles = new Set(tasks.map((t) => t.title));
   check("portal has every task in the W6 spec", spec.every((t) => titles.has(t)), spec.filter((t) => !titles.has(t)).join(", "));
   const tools = tasks.filter((t) => t.kind === "tool").map((t) => t.file).sort();
-  check("tools are the two moved pages, served from site/setup/", JSON.stringify(tools) === '["garden.html","pair.html"]' && tools.every((f) => existsSync(join(ROOT, "site/setup", f))));
+  check("tools are the two moved pages and the hidden bouquet page, served from site/setup/", JSON.stringify(tools) === '["garden.html","hidden-bouquet.html","pair.html"]' && tools.every((f) => existsSync(join(ROOT, "site/setup", f))));
   const noLearn = guides.filter((t) => t.slug !== "index" && !/## Learn how it works\n[\s\S]*\]\(wiki:/.test(read(guideSource(t))));
   check("every guide ends with a Learn how it works section that links the wiki", noLearn.length === 0, noLearn.map((t) => t.slug).join(", "));
   const dashSrc = guides.filter((t) => EM.test(read(guideSource(t))));
@@ -85,8 +85,8 @@ console.log("1. Manifest and build");
   const dashAssets = ["site/setup.css", "site/setup.js", "site/setup/policy-builder.mjs", "setup/widgets/policy-builder.html"].filter((f) => EM.test(read(f)));
   check("no em dashes in guide sources, built pages or portal assets", !dashSrc.length && !dashOut.length && !dashAssets.length, [...dashSrc.map((t) => t.slug), ...dashOut, ...dashAssets].join(", "));
   const noindex = guides.filter((t) => t.noindex).map((t) => t.slug).sort();
-  check("module previews (Agent Gateway, Agent Wallet) stay noindex like their marketing twins",
-    JSON.stringify(noindex) === '["agent-gateway","agent-wallet"]' && noindex.every((s) => files.get(`${s}.html`).includes('<meta name="robots" content="noindex" />')));
+  check("module previews (Agent Gateway, Agent Wallet, Hidden bouquets) stay noindex",
+    JSON.stringify(noindex) === '["agent-gateway","agent-wallet","hide-a-message"]' && noindex.every((s) => files.get(`${s}.html`).includes('<meta name="robots" content="noindex" />')));
   check("every guide page carries the build-setup generator tag", [...files.values()].every((h) => h.includes('content="scripts/build-setup.mjs')));
   check("tool pages are hand-written (never touched by the build)", tools.every((f) => !read(`site/setup/${f}`).includes('content="scripts/build-setup.mjs')));
 }

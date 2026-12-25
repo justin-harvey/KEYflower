@@ -15,6 +15,7 @@ import { hide, open, deriveStegoKeys, capacityBytes, PACK } from "./stego.mjs";
 import { allStallShapes } from "./site/flowers/lib/bouquet-pack.mjs";
 import { currentStorageKey } from "./storage.mjs";
 import { suite as getSuite } from "./src/suite.mjs";
+import { printableText } from "./site/lib/stego/text.mjs";
 
 export const BOUQUET_MODES = Object.freeze(["social", "file"]);
 const KEY_BYTES = 16; // the "128-bit key" row of the capacity report
@@ -38,22 +39,6 @@ export function capacityReport(mode) {
     if (room >= KEY_BYTES) fitsKey += p;
   }
   return { mode, always, max, fitsKey };
-}
-
-/** The payload as printable text, or null if it is not safe to print. */
-export function printableText(payload) {
-  let text;
-  try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(payload); } catch { return null; }
-  // Control characters (tab and newline aside) could drive the terminal, and
-  // bidi controls could reorder what the reader sees.
-  return /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(text) ? null : text;
-}
-
-// The one place that turns a picture into a composition. S5's robust reader
-// replaces the readStall call here; everything else stays as it is.
-async function readPicture(bytes, onProgress) {
-  const { readStall } = await import("./site/flowers/lib/reader.mjs");
-  return readStall(new Uint8Array(bytes), { onProgress });
 }
 
 export async function runBouquet(sub, { opts, pos, file, loadFlower, promptHidden, die }) {
@@ -140,16 +125,16 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, promptHidde
         status("reading the picture (this can take several minutes)");
         let last = -1;
         let read;
+        const { readPicture, revealPicture, isNotAPicture } = await import("./site/lib/stego/picture.mjs");
         try {
-          read = await readPicture(picture, ({ bouquet, of }) => {
+          read = await readPicture(picture, { onProgress: ({ bouquet, of }) => {
             if (bouquet !== last) { last = bouquet; status(`bouquet ${bouquet + 1} of ${of}`); }
-          });
+          } });
         } catch (e) {
-          if (e.code === "STEGO_NO_STALL" || e.code === "STEGO_PNG") die("this is not an untouched flower-stall PNG (it may have been resized or recompressed)");
+          if (isNotAPicture(e)) die("this is not an untouched flower-stall PNG (it may have been resized or recompressed)");
           throw e;
         }
-        const { revealFromRead } = await import("./site/flowers/lib/reader.mjs");
-        attempt = (keys) => revealFromRead(open, keys, read, { mode: opts.mode ?? "auto" });
+        attempt = (keys) => revealPicture(open, keys, read, { mode: opts.mode ?? "auto" });
       }
       let result = { status: "nothing" }, keyId = null;
       for (const k of bouquetKeyring(flower)) {
