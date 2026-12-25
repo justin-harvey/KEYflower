@@ -832,9 +832,9 @@ console.log("\n11. Hidden bouquets: plan page (S0, planned module)");
     missing.filter((f) => !planned.includes(f)).length === 0, missing.join(", "));
   check("the plan's species count matches the bouquet engine (24)", /24 species/.test(plan)
     && readFileSync(join(ROOT, "site/flowers/lib/species-list.mjs"), "utf8").match(/^\s+\["[a-z-]+", "/gm).length === 24);
-  check("no planned CLI verb is claimed by kf --help yet", (() => {
+  check("kf --help lists the three bouquet commands, marked preview (D6)", (() => {
     const help = spawnSync(process.execPath, [join(ROOT, "cli.mjs"), "--help"], { encoding: "utf8", env: { PATH: process.env.PATH, KEYFLOWER_HOME: "/nonexistent" } }).stdout;
-    return help.length > 0 && !/kf bouquet (hide|reveal|capacity)/.test(help);
+    return ["hide", "reveal", "capacity"].every((v) => help.includes(`  kf bouquet ${v}`)) && /preview: hide a short secret/.test(help);
   })());
 }
 

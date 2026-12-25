@@ -16,6 +16,7 @@
 //   kf migrate [-f FILE]
 //   kf reseal <file.kf>... [-o OUT] [-f FILE]
 //   kf storage [list|rotate|prune --force] [-f FILE]
+//   kf bouquet hide|reveal|capacity ...
 //   kf live prekey [-o OUT.prekey] [--pollen OUT.json|-] [--bundle OUT.json] [--force] [-f FILE]
 //   kf live [--interval MS] [--ticks N] [--migrations N] [--repl] [--json]
 //           [--peer PEER.json --inbox DIR --outbox DIR [--prekey FILE] [--expect FPR|@alias]
@@ -796,6 +797,15 @@ ${ERC3643_USAGE}${WALLET_USAGE}  kf passwd [-f FILE]                            
   kf migrate [-f FILE]                                      upgrade a v1 flower to suite v2 (CNSA 2.0)
   kf reseal <file.kf>... [-o OUT] [-f FILE]                 re-encrypt sealed files under the current storage key
   kf storage [list|rotate|prune --force] [-f FILE]          manage the stable storage keys files are sealed under
+
+  kf bouquet hide (--text STR | --in FILE|-) [--mode social|file] [-o OUT.png] [--json] [-f FILE]
+                                                            preview: hide a short secret in a flower-stall
+                                                            picture that only your pollinated peer can read;
+                                                            prints the composition string (-o also draws it)
+  kf bouquet reveal <composition | PICTURE.png | -> [--mode social|file] [-o OUT] [--json] [-f FILE]
+                                                            read the secret back; exit 1 when nothing is hidden
+                                                            for this flower (pictures take several minutes)
+  kf bouquet capacity [--mode social|file] [--json]         show how many bytes a picture holds
 
   kf live prekey [-o OUT.prekey] [--pollen OUT.json|-] [--bundle OUT.json] [--force] [-f FILE]
                                                             mint a passphrase-sealed ML-KEM-1024 prekey for
@@ -3810,6 +3820,12 @@ async function main() {
         default:
           die(`unknown id subcommand "${sub}" (try: kf id export|inspect|sign|verify|challenge|prove|verify-proof|trust|list|untrust|revoke|rotate|verify-rotation|crl)`);
       }
+    }
+
+    case "bouquet": {
+      const { runBouquet } = await import("./stego-cli.mjs");
+      await runBouquet(pos[0], { opts, pos: pos.slice(1), file, loadFlower, promptHidden, die });
+      return;
     }
 
     case "erc3643": {
