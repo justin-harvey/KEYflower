@@ -465,8 +465,12 @@ read, and the owner can switch the tools off per agent.</li>
 <tr><td>Someone who studies the open-source roulette</td><td>Learns the menu of features, not which ones a given message used. Without the key the spin is unpredictable.</td></tr>
 <tr><td>A tampered rule pack</td><td>Refused: packs must carry a valid signature (D8).</td></tr>
 <tr><td>An agent hiding messages from its owner</td><td>Not possible through these tools: every call is logged where the owner can read it (D9).</td></tr>
+<tr><td>Someone who gets a key file or seed packet</td><td>Has the key, and reads every picture made with it. It must travel by a different route than the pictures.</td></tr>
+<tr><td>Someone who steals a flower and its passphrase</td><td>Reads every picture made with its picture keys, old ones too. Pairing again only protects new ones.</td></tr>
+<tr><td>A message meant to steer an AI agent</td><td>Revealed text is marked as information, not instructions, and invisible characters are refused. The agent's owner sees it in the log.</td></tr>
 </tbody>
 </table></div>
+<p>Look-alike results, the S6 review and the full list of limits: <code>STEGO-REVIEW.md</code>.</p>
 <p>Non-goals: pixel (LSB / DCT) steganography; hiding files; hiding that you use
 KEYflower; deniable encryption; photo-realistic flowers from an image model (it
 would need a model dependency and lose the exact-distribution property).</p>

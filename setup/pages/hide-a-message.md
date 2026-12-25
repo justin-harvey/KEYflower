@@ -8,8 +8,8 @@ to everyone else it is a picture of flowers.
 
 - **This is a preview and has not been audited.** It hides the message, not the
   fact that you use KEYflower.
-- **Short secrets only:** up to 21 bytes always fit in `file` mode, 12 in
-  `social` mode. A plain letter is one byte.
+- **Short secrets only:** up to 20 bytes in `file` mode, 11 in `social`
+  mode. A plain letter is one byte.
 - **Send the picture as a file, not a photo.** Apps shrink photos, and only
   untouched pictures can be read back for now.
 
@@ -44,7 +44,8 @@ kf bouquet capacity
 kf bouquet hide --to bob --text "meet at noon" --mode file -o stall.png
 ```
 
-The message lands in your shell history that way. `--in FILE` reads it from a
+The message lands in your shell history that way, and others on the same
+computer can see it while the command runs. `--in FILE` reads it from a
 file instead. The other side reads the picture back, which takes several
 minutes, and does not need to say who it came from:
 
@@ -93,6 +94,8 @@ kf bouquet log
 
 - **Every call is logged first.** If the log cannot be written, the agent gets
   no answer. The log is encrypted under your flower.
+- **Restart it after removing a key.** A running server keeps the keys it
+  started with.
 - **Run it out of the agent's reach.** An agent that can write to your files
   could delete the log. Put the tools on your own machine and connect the agent
   through [an encrypted tunnel](setup:connect-agents), whose

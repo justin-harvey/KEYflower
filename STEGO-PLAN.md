@@ -264,6 +264,12 @@ can be taught to many different agents:
 | Someone who studies the open-source roulette | Learns the menu of features, not which ones a given message used. Without the key the spin is unpredictable. |
 | A tampered rule pack | Refused: packs must carry a valid signature (D8). |
 | An agent hiding messages from its owner | Not possible through these tools: every call is logged where the owner can read it (D9). |
+| Someone who gets a key file or seed packet | Has the key, and reads every picture made with it. It must travel by a different route than the pictures. |
+| Someone who steals a flower and its passphrase | Reads every picture made with its picture keys, old ones too. Pairing again only protects new ones. |
+| A message meant to steer an AI agent | Revealed text is marked as information, not instructions, and invisible characters are refused. The agent's owner sees it in the log. |
+
+Look-alike results, the S6 review and the full list of limits: `STEGO-REVIEW.md`.
+
 
 Non-goals: pixel (LSB / DCT) steganography; hiding files; hiding that you use
 KEYflower; deniable encryption; photo-realistic flowers from an image model (it

@@ -150,8 +150,8 @@ to everyone else it is a picture of flowers.</p>
 <ul>
 <li><strong>This is a preview and has not been audited.</strong> It hides the message, not the
 fact that you use KEYflower.</li>
-<li><strong>Short secrets only:</strong> up to 21 bytes always fit in <code>file</code> mode, 12 in
-<code>social</code> mode. A plain letter is one byte.</li>
+<li><strong>Short secrets only:</strong> up to 20 bytes in <code>file</code> mode, 11 in <code>social</code>
+mode. A plain letter is one byte.</li>
 <li><strong>Send the picture as a file, not a photo.</strong> Apps shrink photos, and only
 untouched pictures can be read back for now.</li>
 </ul>
@@ -174,7 +174,8 @@ side and never sent, and it opens pictures only, not your files.</p>
 kf bouquet capacity
 # hide a message, and draw the picture
 kf bouquet hide --to bob --text &quot;meet at noon&quot; --mode file -o stall.png</code></pre></div>
-<p>The message lands in your shell history that way. <code>--in FILE</code> reads it from a
+<p>The message lands in your shell history that way, and others on the same
+computer can see it while the command runs. <code>--in FILE</code> reads it from a
 file instead. The other side reads the picture back, which takes several
 minutes, and does not need to say who it came from:</p>
 <div class="wiki-code" id="cmd-3"><button class="copy" type="button" data-copy-target="cmd-3">Copy</button><pre><code class="language-bash">kf bouquet reveal stall.png</code></pre></div>
@@ -208,6 +209,8 @@ kf bouquet log</code></pre></div>
 <ul>
 <li><strong>Every call is logged first.</strong> If the log cannot be written, the agent gets
 no answer. The log is encrypted under your flower.</li>
+<li><strong>Restart it after removing a key.</strong> A running server keeps the keys it
+started with.</li>
 <li><strong>Run it out of the agent's reach.</strong> An agent that can write to your files
 could delete the log. Put the tools on your own machine and connect the agent
 through <a href="connect-agents.html">an encrypted tunnel</a>, whose

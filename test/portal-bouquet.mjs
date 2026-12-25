@@ -41,9 +41,12 @@ for (const d of ["1255", "1243", "1217", "1181"]) {
   if (existsSync(p)) { exe = p; break; }
 }
 const MIME = { ".html": "text/html; charset=utf-8", ".mjs": "text/javascript", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
+// The same response headers Netlify will send (site/_headers).
+const HEADERS = {};
+{ let path = null; for (const l of readFileSync(join(SITE, "_headers"), "utf8").split("\n")) { if (/^\//.test(l)) HEADERS[path = l.trim()] = {}; else if (/^\s+\S/.test(l)) { const [n, ...v] = l.trim().split(": "); HEADERS[path][n.toLowerCase()] = v.join(": "); } } }
 const server = createServer((req, res) => {
   const file = join(SITE, decodeURIComponent(req.url.split("?")[0]));
-  readFile(file, (err, buf) => { res.writeHead(err ? 404 : 200, { "content-type": MIME[extname(file)] || "application/octet-stream" }); res.end(err ? "" : buf); });
+  readFile(file, (err, buf) => { res.writeHead(err ? 404 : 200, { "content-type": MIME[extname(file)] || "application/octet-stream", ...(HEADERS[req.url.split("?")[0]] ?? {}) }); res.end(err ? "" : buf); });
 });
 await new Promise((r) => server.listen(0, r));
 const URL_ = `http://localhost:${server.address().port}/setup/hidden-bouquet.html`;
@@ -75,10 +78,10 @@ try {
   await alice.waitForSelector("#flower:not([hidden])", { timeout: 60000 });
   const keyPic = await saveAs(alice, "#savepic", "key.png");
   check("the key also saves as a picture, named as a key", /^bouquet-key-\w{4}\.png$/.test(keyPic.name));
-  await alice.fill("#text", "x".repeat(22));
+  await alice.fill("#text", "x".repeat(21));
   check("a message over the room every picture has is stopped, with how much to cut", await alice.isDisabled("#hide") && /Too long by 1\b/.test(await text(alice, "#count")));
   await alice.fill("#text", "é🌼".repeat(4));
-  check("accents and emoji are counted at their real size", /Too long by 3\b/.test(await text(alice, "#count")));
+  check("accents and emoji are counted at their real size", /Too long by 4\b/.test(await text(alice, "#count")));
 
   const sent = [];
   alice.on("request", (r) => { if (!/^(blob|data):/.test(r.url())) sent.push(r.url()); });
@@ -88,6 +91,10 @@ try {
   await shot(alice, "made");
   const pic = await saveAs(alice, "#download", "stall.png");
   check("the picture is saved under the same name as any other stall", pic.name === "flower-stall.png");
+  const blocked = (where) => where.evaluate(() => fetch("/brand.css").then(() => "sent", () => "blocked"));
+  const seenErrors = errors.length;
+  check("the browser itself blocks sending, from the page and from its worker", (await blocked(alice)) === "blocked" && alice.workers().length > 0 && (await Promise.all(alice.workers().map(blocked))).every((r) => r === "blocked"));
+  errors.length = seenErrors; // the two blocked tries above log errors, as they should
   check("no request leaves the page while hiding", sent.length === 0, sent.join(", "));
   const pngBytes = readFileSync(pic.f);
   check("the file holds neither the message nor the key", !pngBytes.includes("meet at noon") && !pngBytes.includes(JSON.parse(readFileSync(key.f, "utf8")).key));
@@ -112,8 +119,8 @@ try {
   await bob.waitForSelector("#haskey:not([hidden])");
   check("Bob sees the same code as Alice", (await text(bob, "#check")) === (await text(alice, "#check")));
   await bob.waitForSelector("#flower:not([hidden])", { timeout: 60000 });
-  const pixels = (p) => p.evaluate(async () => { const b = await (await fetch(document.getElementById("flower").src)).arrayBuffer(); return [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].join(); });
-  check("and the same flowers, byte for byte", (await pixels(bob)) === (await pixels(alice)));
+  const pixels = (p) => p.evaluate(async () => { const i = document.getElementById("flower"), c = document.createElement("canvas"); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext("2d"); x.drawImage(i, 0, 0); const b = x.getImageData(0, 0, c.width, c.height).data; return [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].join(); });
+  check("and the same flowers, pixel for pixel", (await pixels(bob)) === (await pixels(alice)));
   await shot(bob, "phone");
 
   writeFileSync(join(dir, "notes.png"), "not a picture");

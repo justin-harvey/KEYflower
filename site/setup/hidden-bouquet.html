@@ -7,6 +7,9 @@
 <meta name="description" content="Preview: hide a short message in a picture of flowers, or read one back, right in your browser." />
 <meta name="robots" content="noindex" />
 <meta name="referrer" content="no-referrer" />
+<!-- The browser itself blocks any connection from this page (connect-src) and
+     any form (form-action). site/_headers says the same for the worker. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'" />
 <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
 <link rel="stylesheet" href="../brand.css" />
 <style>
@@ -171,17 +174,16 @@
 <script type="module">
   import { webCryptoStegoProvider } from "../lib/stego/webcrypto.mjs";
   import { newSharedKey, fromKeyFile, toKeyFile, describeKey, KEY_FILE_MAX } from "../lib/stego/sharedkey.mjs";
-  import { layout } from "../lib/stego/envelope.mjs";
+  import { safeRoom } from "../lib/stego/room.mjs";
   import { READS_SHARED_PICTURES } from "../lib/stego/picture.mjs";
-  import { PACK, allStallShapes } from "../flowers/lib/bouquet-pack.mjs";
 
   const $ = (id) => document.getElementById(id);
   const provider = webCryptoStegoProvider();
   const say = (id, msg = "", bad = false) => { $(id).textContent = msg; $(id).classList.toggle("bad", bad); };
 
-  // The room every picture has, whatever size is drawn (D13). A message this
-  // short is never refused, so nobody retries until a bigger picture turns up.
-  const ROOM = Object.fromEntries(["social", "file"].map((m) => [m, Math.min(...allStallShapes().map(({ shape }) => layout(PACK, shape, m).capacityBytes))]));
+  // One safe length for every picture size (room.mjs). A message this short is
+  // never refused, so nobody retries until a bigger picture turns up.
+  const ROOM = Object.fromEntries(["social", "file"].map((m) => [m, safeRoom(m)]));
 
   /* ---- worker: one for quick drawing, one for slow reading ---- */
   function helper() {

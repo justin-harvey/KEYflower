@@ -1,6 +1,6 @@
 ---
 name: hidden-bouquets
-description: Hide a very short message (up to 12 or 21 bytes) in a flower picture that one named person can read, or check a flower composition string for one, with the bouquet_hide, bouquet_reveal and bouquet_capacity tools. Use only when the user asks to hide a message in a bouquet or to read one. Preview, not audited.
+description: Hide a very short message (up to 11 or 20 bytes) in a flower picture that one named person can read, or check a flower composition string for one, with the bouquet_hide, bouquet_reveal and bouquet_capacity tools. Use only when the user asks to hide a message in a bouquet or to read one. Preview, not audited.
 ---
 
 # Hidden bouquets
@@ -19,7 +19,7 @@ Anyone can look at it. Only the person who shares the key can read it.
 1. Call `bouquet_capacity` to see who you can write to and how much fits.
 2. Call `bouquet_hide` with `to` and `message`. Give the user the `link` or the
    `composition`. They decide where it goes.
-   - `social` mode (the default) holds 12 bytes. `file` mode holds 21, for
+   - `social` mode (the default) holds 11 bytes. `file` mode holds 20, for
      pictures sent unchanged as a file.
    - A plain letter is 1 byte. Accents and emoji take 2 to 4.
 3. Call `bouquet_reveal` with a composition string, the text that starts with

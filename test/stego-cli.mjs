@@ -81,9 +81,16 @@ try {
   const raw = kf(["bouquet", "reveal", bc, "-f", B]);
   check("binary is never printed to the terminal", raw.status === 1 && raw.stdout === "" && /not plain text/.test(raw.stderr));
   check("--json gives it as hex", JSON.parse(kf(["bouquet", "reveal", bc, "--json", "-f", B]).stdout).hex === bin.toString("hex"));
+  const shows = (t) => printableText(Buffer.from(t)) === t;
+  check("invisible characters are not printable, emoji and other scripts are", ["ok\u{E0068}\u{E0069}", "a\u200bb", "a\u2028b", "a\u00adb", "\ufeffa", "a\u3164"].every((t) => !shows(t)) && ["👩\u200d🚀", "❤\ufe0f", "नमस्ते", "שלום", "a\tb\n"].every(shows));
+  const long = kf(["bouquet", "hide", "--text", "x".repeat(12), "-f", A]);
+  check("a message over the safe length is refused, and pointed at file mode", long.status === 1 && long.stdout === "" && /social mode safely holds 11.*--mode file/.test(long.stderr), long.stderr);
+  check("file mode takes 20 bytes and not 21", kf(["bouquet", "hide", "--text", "x".repeat(20), "--mode", "file", "-f", A]).status === 0 && /safely holds 20/.test(kf(["bouquet", "hide", "--text", "x".repeat(21), "--mode", "file", "-f", A]).stderr));
+  const large = kf(["bouquet", "hide", "--text", "x".repeat(12), "--large", "-f", A]);
+  check("--large lifts that, and says what it costs", large.status === 0 && /easier to tell/.test(large.stderr) && kf(["bouquet", "reveal", large.stdout.trim(), "-f", A]).stdout === `${"x".repeat(12)}\n`);
   check("escape and bidi controls are not printable, accents are", printableText(Buffer.from("a\u001b[2J")) === null && printableText(Buffer.from("a\u202eb")) === null && printableText(Buffer.from("café 🌼")) === "café 🌼");
   const [s, f] = ["social", "file"].map(capacityReport);
-  check(`capacity matches the plan: 12 and 21 bytes always fit (${s.always}, ${f.always}), a 128-bit key fits 85% and 100%`, s.always === 12 && f.always === 21 && Math.floor(s.fitsKey * 100) === 85 && f.fitsKey > 0.999999);
+  check(`capacity: 12 and 21 bytes fit every size (${s.always}, ${f.always}), and the safe lengths stay below that (${s.safe}, ${f.safe})`, s.always === 12 && f.always === 21 && s.safe === 11 && f.safe === 20 && f.fitsKey > 0.999999);
   check("capacity needs no flower or passphrase", kf(["bouquet", "capacity", "-f", at("none.flower")]).status === 0);
 
   console.log("5. Refusals");
@@ -91,7 +98,7 @@ try {
     ["no message", ["hide", "-f", A], /exactly one of/],
     ["both --text and --in", ["hide", "--text", "x", "--in", at("in.bin"), "-f", A], /exactly one of/],
     ["an empty message", ["hide", "--text", "", "-f", A], /empty/],
-    ["a message no picture holds", ["hide", "--text", "x".repeat(200), "-f", A], /too long/],
+    ["a message no picture holds", ["hide", "--text", "x".repeat(200), "--large", "-f", A], /too long/],
     ["a bad mode", ["hide", "--text", "x", "--mode", "best", "-f", A], /social or file/],
     ["a chosen stall size (D13)", ["hide", "--text", "x", "--stall", "9", "-f", A], /cannot be chosen/],
     ["--epoch", ["hide", "--text", "x", "--epoch", "-f", A], /not supported/],

@@ -11,13 +11,15 @@
 // newest first, so older pictures keep opening.
 //
 // The stall size is drawn without looking at the message (D13): there is no
-// flag to choose it, and a message that does not fit is refused, not redrawn.
+// flag to choose it. A message must be short enough for every size (room.mjs);
+// --large lifts that, with a warning, for whoever needs the space more.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { hide, open, deriveStegoKeys, capacityBytes, PACK } from "./stego.mjs";
 import { allStallShapes } from "./site/flowers/lib/bouquet-pack.mjs";
 import { currentStorageKey } from "./storage.mjs";
 import { suite as getSuite } from "./src/suite.mjs";
+import { safeRoom } from "./site/lib/stego/room.mjs";
 import { printableText } from "./site/lib/stego/text.mjs";
 import { newSharedKey, fromKeyFile, toKeyFile, describeKey, KEY_FILE_MAX } from "./site/lib/stego/sharedkey.mjs";
 import { nodeStegoCrypto } from "./stego.mjs";
@@ -56,7 +58,7 @@ export function chooseKey(flower, to) {
   throw new Error(`who is it for? add --to ${[...names, ...(current.shared ? [`${OWN_NAME} (the flower you pollinated with)`] : [])].join(", or --to ")}`);
 }
 
-/** What a stall drawn by the size rule holds: { mode, always, max, fitsKey }. */
+/** What a picture holds: { mode, safe, always, max, fitsKey }. safe is the limit without --large. */
 export function capacityReport(mode) {
   let always = Infinity, max = 0, fitsKey = 0;
   for (const { shape, p } of allStallShapes()) {
@@ -65,7 +67,7 @@ export function capacityReport(mode) {
     max = Math.max(max, room);
     if (room >= KEY_BYTES) fitsKey += p;
   }
-  return { mode, always, max, fitsKey };
+  return { mode, safe: safeRoom(mode), always, max, fitsKey };
 }
 
 export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower, promptHidden, die }) {
@@ -101,6 +103,7 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
       } });
     } catch (e) {
       if (isNotAPicture(e)) die("this is not an untouched flower-stall PNG (it may have been resized or recompressed)");
+      if (e.code === "STEGO_TOO_SLOW") die(e.message);
       throw e;
     }
   };
@@ -114,7 +117,7 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
       const rows = (opts.mode ? [opts.mode] : BOUQUET_MODES).map(capacityReport);
       if (opts.json) { console.log(JSON.stringify(rows)); return; }
       for (const r of rows) {
-        console.log(`${`${r.mode}:`.padEnd(8)} up to ${r.always} bytes always fit, ${r.max} at most; a 128-bit key fits ${Math.floor(r.fitsKey * 100)}% of pictures`);
+        console.log(`${`${r.mode}:`.padEnd(8)} up to ${r.safe} bytes (with --large up to ${r.max}, if the picture drawn happens to be big enough)`);
       }
       console.log("Plain English letters take 1 byte each; accents and emoji take 2 to 4.");
       return;
@@ -126,8 +129,11 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
       const mode = opts.mode ?? "social";
       const payload = new Uint8Array(opts.text != null ? Buffer.from(opts.text, "utf8") : readInput(opts.in));
       if (!payload.length) die("nothing to hide: the message is empty");
-      const { max } = capacityReport(mode);
+      const { safe, max } = capacityReport(mode);
       if (payload.length > max) die(`message too long: ${payload.length} bytes, and no ${mode} picture holds more than ${max}`);
+      if (payload.length > safe && !opts.large) {
+        die(`message too long: ${payload.length} bytes, and ${mode} mode safely holds ${safe}. Shorten it${mode === "social" && payload.length <= safeRoom("file") ? ", or use --mode file if you will send the picture as an unchanged file" : ""}. --large allows more, but makes the picture easier to tell from an ordinary one`);
+      }
       const flower = await unlock();
       let hidden, key;
       try { key = chooseKey(flower, opts.to); } catch (e) { die(e.message); }
@@ -146,6 +152,7 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
       console.log(composition);
       status(`hid ${payload.length} bytes in ${shape.length} bouquets (${mode} mode) for ${key.name}, key ${key.code}`);
       status(`viewer: ${link}`);
+      if (payload.length > safe) status("this message is over the safe length, so the picture is easier to tell from an ordinary one");
       if (opts.out) status(`picture → ${opts.out}`);
       return;
     }
@@ -306,7 +313,7 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
       try { log = openBouquetLog(flower, logFile); } catch (e) { die(e.message); }
       process.once("exit", () => log.close());
       for (const sig of ["SIGINT", "SIGTERM"]) process.once(sig, () => process.exit(0));
-      const room = Object.fromEntries(BOUQUET_MODES.map((m) => [m, capacityReport(m).always]));
+      const room = Object.fromEntries(BOUQUET_MODES.map((m) => [m, safeRoom(m)]));
       status(`bouquet tools for ${[...people.keys()].join(", ")}; every call is logged in ${logFile} (read it with: kf bouquet log)`);
       await serveBouquetStdio(createBouquetDesk({ people, room, log }));
       log.close();

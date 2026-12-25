@@ -147,6 +147,7 @@
     "test:portal-bouquet": "node test/portal-bouquet.mjs",
     "test:seedpacket": "node test/seedpacket.mjs",
     "test:bouquet-mcp": "node test/bouquet-mcp.mjs",
+    "test:stego-lookalike": "node test/stego-lookalike.mjs",
     "test:stego-cli": "node test/stego-cli.mjs",
     "test:stego-browser": "node test/stego-browser.mjs",
     "test:stego-engines": "node test/stego-engines.mjs",

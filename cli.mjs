@@ -522,7 +522,7 @@ function parse(argv) {
   const boolFlags = new Set([
     "force", "hybrid", "help", "no-reconnect", "json", "strict", "epoch", "bind", "repl", "scrub",
     "tls", "tls-request-cert", "tls-insecure",
-    "own-passphrase", "no-garden-policy", "allow-batch", "allow-expired", "prepare", "veto", "watch", "l1", "full", "interactive", "estimate-gas",
+    "own-passphrase", "no-garden-policy", "allow-batch", "allow-expired", "prepare", "veto", "watch", "l1", "full", "large", "interactive", "estimate-gas",
   ]);
   const multiFlags = new Set(["claim", "evidence", "docs"]);
   for (let i = 0; i < argv.length; i++) {
@@ -798,7 +798,7 @@ ${ERC3643_USAGE}${WALLET_USAGE}  kf passwd [-f FILE]                            
   kf reseal <file.kf>... [-o OUT] [-f FILE]                 re-encrypt sealed files under the current storage key
   kf storage [list|rotate|prune --force] [-f FILE]          manage the stable storage keys files are sealed under
 
-  kf bouquet hide (--text STR | --in FILE|-) [--to NAME] [--mode social|file] [-o OUT.png] [--json] [-f FILE]
+  kf bouquet hide (--text STR | --in FILE|-) [--to NAME] [--mode social|file] [-o OUT.png] [--large] [--json] [-f FILE]
                                                             preview: hide a short secret in a flower-stall
                                                             picture that only the person it is for can read;
                                                             prints the composition string (-o also draws it)
