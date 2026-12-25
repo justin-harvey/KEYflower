@@ -11,7 +11,11 @@
 // is the noise floor). A feature value is separable in a condition when the
 // wrong value scores worse than the truth.
 //
-//   node test/stego-separability.mjs [--stalls 8] [--out report.json]
+//   node test/stego-separability.mjs [--stalls 8] [--own-seed] [--out report.json]
+//
+// --own-seed draws every candidate with its own scene seed instead (its own
+// character jitter and stars, as the S4 ties step proves them): does a
+// feature the picture hides still show through the jitter after damage?
 //
 // Not a gate. Prints, per feature and condition, the share of wrong values
 // the truth beats and the median margin (wrong minus true, over true).
@@ -22,12 +26,13 @@ import { ordinaryStall } from "../stego.mjs";
 import { REGISTRY } from "../site/flowers/lib/registry.mjs";
 import { createStillRenderer } from "../site/flowers/lib/engine.mjs";
 import { renderStallImage, stallPng } from "../site/flowers/lib/stall.mjs";
-import { bouquetDefs, stallGrid, FRAME } from "../site/flowers/lib/composition.mjs";
+import { bouquetDefs, sceneSeed, stallGrid, FRAME } from "../site/flowers/lib/composition.mjs";
 import { FEATURES, POOLS, TEMPLATES, instancesAt } from "../site/flowers/lib/bouquet-pack.mjs";
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const STALLS = +arg("--stalls", 8);
 const OUT = arg("--out", null);
+const OWN_SEED = process.argv.includes("--own-seed");
 const SPECIES_ALTS = 3;
 
 // area weights: output pixel X covers input [(X - o) / s - c, (X + 1 - o) / s - c)
@@ -146,7 +151,7 @@ for (let k = 0; k < STALLS; k++) {
   for (const c of conds) damaged[c] = await ch.degrade(png, CONDITIONS[c]);
   for (let b = 0; b < shape.length; b++) {
     const regions = Object.fromEntries(conds.map((c) => [c, region(damaged[c], grid.cells[b])]));
-    const draw = (vals) => renderer.render(bouquetDefs(vals, shape, b), { seed: "kf-read" }).image.data;
+    const draw = (vals) => renderer.render(bouquetDefs(vals, shape, b), { seed: OWN_SEED ? sceneSeed(vals, shape, b) : "kf-read" }).image.data;
     const truthTile = draw(values);
     const dTrue = Object.fromEntries(conds.map((c) => [c, ssd(regions[c].target, simulate(truthTile, regions[c]))]));
     const insts = [0, 1, 2].flatMap((lv) => instancesAt(lv, values, shape)).filter((i) => i.id.startsWith(`b${b}.`) && !i.id.endsWith(".template"));
@@ -181,6 +186,6 @@ for (const f of Object.keys(stats).sort((a, b) => tierOf(a).localeCompare(tierOf
   console.log(`${`${f} (${tierOf(f)})`.padEnd(26)}${row.join("")}`);
 }
 console.log(`\ncells: share of wrong values the truth beats / median margin ((wrong - true) / true). ${((Date.now() - t0) / 1000).toFixed(0)} s`);
-if (OUT) writeFileSync(OUT, JSON.stringify({ when: new Date().toISOString(), stalls: STALLS, conditions: CONDITIONS, summary }, null, 1));
+if (OUT) writeFileSync(OUT, JSON.stringify({ when: new Date().toISOString(), stalls: STALLS, ownSeed: OWN_SEED, conditions: CONDITIONS, summary }, null, 1));
 await ch.close();
 renderer.destroy();

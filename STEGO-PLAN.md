@@ -807,6 +807,34 @@ social media case.
   honest refusal, never a false read. Reports in
   `/home/nah/keyflower-stego-soak/report-d14-run{1,2,3,4}.json` (local only).
 
+### S5 progress and findings (2026-12-24)
+
+- **Built: the channel and the measurement.** `test/stego-channel.mjs` puts a
+  stall PNG through headless Chromium's own resizer and JPEG codec, 11
+  conditions: lossless (control, comes back byte-identical), 75% and 50%,
+  JPEG 90/75/60, the two combined, and a phone-style screenshot (42%, page
+  margin, status bar) with and without JPEG 75. `npm run
+  test:stego-separability` draws every wrong value of every feature instance
+  (everything else true), area-resizes it onto the damaged picture's pixels,
+  blurs both a little and compares summed squared colour difference with the
+  truth drawn the same way (the reader's fixed seed, as S4 scores).
+- **Finding F21: damage is not the problem, hidden features are.** Over 8
+  stalls (64 bouquets, about 4,000 wrong values per condition), the truth
+  beats every wrong value of species, colorway, height shape, head size,
+  head tilt and leaf side in all 11 conditions, and stem curve too (rated
+  fragile). The worst 5% margins stay positive (colorway's is the thinnest,
+  +3% at 50% with JPEG 60). The misses are flat across conditions, lossless
+  included: leaf count 89 to 91% (a leaf behind a head is an exact tie),
+  blossom count 98 to 99%, leaf length 97 to 99% (margins under 1%), stem
+  width 86 to 94% (worst 5% negative: truly fragile). So a robust reader can
+  be the S4 descent run through a simulated channel; what it cannot do
+  without exact pixels is the S4 ties step, which reads hidden features off
+  the character jitter. Tiering from this: stem curve can move up to medium;
+  stem width and leaf length stay fragile; leaf count and blossom count stay
+  medium only if their hidden cases are handled (the seed-aware run below,
+  or the encoder refusing to put message bits on a feature its own picture
+  hides, re-rolling free fills until none is hidden).
+
 ## Risks
 
 - **Robust reading may be harder than planned** (S5). The character-grid look
