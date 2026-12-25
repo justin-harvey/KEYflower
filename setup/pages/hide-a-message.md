@@ -78,6 +78,26 @@ it over in person or through a different app than your messages, as a file and
 not a photo. Opening one often takes 5
 minutes and can take over 10, so use a key file when speed matters.
 
+## Let an AI agent use it
+
+`kf bouquet serve` gives an agent three tools over MCP: hide, reveal and
+capacity. You name the people it may write to and read from, and it never sees
+a key.
+
+```bash
+# start the tools for one person's key
+KEYFLOWER_PASSPHRASE="..." kf bouquet serve --with carol
+# read what the agent did, messages included
+kf bouquet log
+```
+
+- **Every call is logged first.** If the log cannot be written, the agent gets
+  no answer. The log is encrypted under your flower.
+- **Run it out of the agent's reach.** An agent that can write to your files
+  could delete the log. Put the tools on your own machine and connect the agent
+  through [an encrypted tunnel](setup:connect-agents), whose
+  [tool policy](wiki:tool-policy) can also switch single tools off.
+
 ## Check it worked
 
 The other side sees your words. Without the key, the same command says

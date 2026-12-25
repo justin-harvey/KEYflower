@@ -572,15 +572,15 @@ console.log("\n9. W4: reference pages");
   {
     const known = plainText(main(page("cli")));
     const bad = [];
-    for (const f of ["SKILL.md", "site/llms.txt"]) {
+    for (const f of ["SKILL.md", "site/llms.txt", "skills/hidden-bouquets/SKILL.md"]) {
       for (const [, cmd] of src(f).matchAll(/\bkf ([a-z][a-z0-9-]*(?: [a-z][a-z0-9-]*)?)/g)) {
         const [verb, sub] = cmd.split(" ");
         if (!known.includes(`kf ${verb}`)) bad.push(`${f}: kf ${verb}`);
-        else if (sub && !known.includes(`kf ${verb} ${sub}`) && /^(id|garden|chat|tunnel|mcp|relay|erc3643|wallet|live|storage)$/.test(verb)
+        else if (sub && !known.includes(`kf ${verb} ${sub}`) && /^(id|garden|chat|tunnel|mcp|relay|erc3643|wallet|live|storage|bouquet)$/.test(verb)
           && !new RegExp(`kf ${verb} [^\\s]*\\b${sub}\\b`).test(known) && !/^(--|-)/.test(sub)) bad.push(`${f}: kf ${cmd}`);
       }
     }
-    check("every kf command in SKILL.md and llms.txt is in the CLI reference", bad.length === 0, [...new Set(bad)].join(", "));
+    check("every kf command in the skill files and llms.txt is in the CLI reference", bad.length === 0, [...new Set(bad)].join(", "));
   }
 
   // llms.txt points machines at pages: each site link must exist, and every

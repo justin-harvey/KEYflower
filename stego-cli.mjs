@@ -2,7 +2,7 @@
 // (STEGO-PLAN.md, S6). cli.mjs loads this file only when the command is used,
 // so no other command pays for the drawing engine. Names no algorithm.
 //
-// `kf bouquet hide|reveal|capacity|key`. Which key a picture is made with:
+// `kf bouquet hide|reveal|capacity|key|serve|log`. Which key a picture is made with:
 //   - a picture key (picture-keys.mjs), one per person, from `kf pair`, a key
 //     file or `kf bouquet key new`; or
 //   - the flower's own storage key (D3), which a flower paired in person with
@@ -193,7 +193,7 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
       if (opts.out && opts.out !== "-") writePrivate(opts.out, payload, 0o600);
       if (opts.json) {
         console.log(JSON.stringify({
-          status: "ok", mode: result.mode, bytes: payload.length, from: key.name, code: key.code, repaired: result.repaired != null,
+          status: "ok", mode: result.mode, bytes: payload.length, with: key.name, code: key.code, repaired: result.repaired != null,
           ...(opts.out && opts.out !== "-" ? { out: opts.out } : { text, hex: payload.toString("hex") }),
         }));
         return;
@@ -282,7 +282,56 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
       return;
     }
 
+    // For an AI agent: an MCP server on stdio, for named people only, with
+    // every call in a log the owner can read (D9).
+    case "serve": {
+      const { createBouquetDesk, serveBouquetStdio } = await import("./agent/bouquet-mcp.mjs");
+      const { ensureLogKey, openBouquetLog } = await import("./agent/bouquet-log.mjs");
+      const wanted = [...new Set(String(opts.with ?? "").split(",").map((x) => x.trim().replace(/^@/, "")).filter(Boolean))];
+      if (!wanted.length) die("serve needs the people the agent may write to and read from: --with bob,carol");
+      // stdout is the MCP channel, so never prompt on it.
+      if (process.env.KEYFLOWER_PASSPHRASE == null) die("bouquet serve needs KEYFLOWER_PASSPHRASE (stdout carries MCP, so it cannot prompt)");
+      const flower = await unlock();
+      const people = new Map();
+      for (const w of wanted) {
+        // The flower's own key is refused: the agent could open the owner's
+        // private pictures, and so could anyone it was pollinated with.
+        if (w.toLowerCase() === OWN_NAME) die(`an agent cannot use this flower's own key; make one for it: kf bouquet key new NAME`);
+        const k = findPictureKey(flower, w) ?? die(`no picture key called "${w}" (see: kf bouquet key list)`);
+        people.set(k.name, pictureKeys(flower).filter((x) => x.name === k.name).map((x) => ({ code: x.code, key: hexBytes(x.key) })));
+      }
+      if (ensureLogKey(flower)) saveFlower(flower, file, pass);
+      const logFile = opts.log ?? `${file}.bouquet-log`;
+      let log;
+      try { log = openBouquetLog(flower, logFile); } catch (e) { die(e.message); }
+      process.once("exit", () => log.close());
+      for (const sig of ["SIGINT", "SIGTERM"]) process.once(sig, () => process.exit(0));
+      const room = Object.fromEntries(BOUQUET_MODES.map((m) => [m, capacityReport(m).always]));
+      status(`bouquet tools for ${[...people.keys()].join(", ")}; every call is logged in ${logFile} (read it with: kf bouquet log)`);
+      await serveBouquetStdio(createBouquetDesk({ people, room, log }));
+      log.close();
+      return;
+    }
+
+    case "log": {
+      const { readBouquetLog } = await import("./agent/bouquet-log.mjs");
+      const logFile = opts.log ?? `${file}.bouquet-log`;
+      const flower = await unlock();
+      let entries;
+      try { ({ entries } = readBouquetLog(flower, logFile)); } catch (e) { die(e.message); }
+      if (opts.json) { console.log(JSON.stringify(entries)); return; }
+      for (const e of entries) {
+        const what = { bouquet_hide: "hide", bouquet_reveal: "reveal", bouquet_capacity: "capacity" }[e.tool] ?? "other";
+        // JSON quoting plus the printable check: a message can never drive the terminal.
+        const shown = e.message == null ? (e.hex ? `hex ${e.hex}` : "") : printableText(Buffer.from(e.message)) == null ? "(message holds control characters; see --json)" : JSON.stringify(e.message);
+        const why = e.why ? `(${JSON.stringify(e.why).slice(1, -1)})` : "";
+        console.log([String(e.n).padStart(4), e.at.slice(0, 19).replace("T", " "), what.padEnd(8), e.result.padEnd(8), (e.person ?? "").padEnd(12), shown, why].join("  ").trimEnd());
+      }
+      status(`${entries.length} calls, unbroken from the first (${logFile})`);
+      return;
+    }
+
     default:
-      die(`unknown bouquet command "${sub ?? ""}" (try: kf bouquet hide|reveal|capacity|key)`);
+      die(`unknown bouquet command "${sub ?? ""}" (try: kf bouquet hide|reveal|capacity|key|serve|log)`);
   }
 }

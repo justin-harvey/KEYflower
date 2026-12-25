@@ -16,7 +16,7 @@
 //   kf migrate [-f FILE]
 //   kf reseal <file.kf>... [-o OUT] [-f FILE]
 //   kf storage [list|rotate|prune --force] [-f FILE]
-//   kf bouquet hide|reveal|capacity|key ...
+//   kf bouquet hide|reveal|capacity|key|serve|log ...
 //   kf live prekey [-o OUT.prekey] [--pollen OUT.json|-] [--bundle OUT.json] [--force] [-f FILE]
 //   kf live [--interval MS] [--ticks N] [--migrations N] [--repl] [--json]
 //           [--peer PEER.json --inbox DIR --outbox DIR [--prekey FILE] [--expect FPR|@alias]
@@ -814,6 +814,10 @@ ${ERC3643_USAGE}${WALLET_USAGE}  kf passwd [-f FILE]                            
   kf bouquet key export NAME -o FILE|OUT.png|- [-f FILE]    write a key file, or a seed packet: the key drawn as
                                                             flowers (secret either way: hand it over privately)
   kf bouquet key remove NAME --force [-f FILE]              forget a picture key; its pictures become unreadable
+  kf bouquet serve --with NAME[,NAME] [--log FILE] [-f FILE]
+                                                            give an AI agent bouquet tools over MCP (stdio), for
+                                                            the named people only; every call is logged
+  kf bouquet log [--log FILE] [--json] [-f FILE]            read that log: who, when and every message
 
   kf live prekey [-o OUT.prekey] [--pollen OUT.json|-] [--bundle OUT.json] [--force] [-f FILE]
                                                             mint a passphrase-sealed ML-KEM-1024 prekey for

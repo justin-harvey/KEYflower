@@ -197,6 +197,22 @@ them too. It is not protected by anything: whoever sees it has the key, so hand
 it over in person or through a different app than your messages, as a file and
 not a photo. Opening one often takes 5
 minutes and can take over 10, so use a key file when speed matters.</p>
+<h2 id="let-an-ai-agent-use-it">Let an AI agent use it<a class="anchor" href="#let-an-ai-agent-use-it" aria-label="Link to this section">#</a></h2>
+<p><code>kf bouquet serve</code> gives an agent three tools over MCP: hide, reveal and
+capacity. You name the people it may write to and read from, and it never sees
+a key.</p>
+<div class="wiki-code" id="cmd-5"><button class="copy" type="button" data-copy-target="cmd-5">Copy</button><pre><code class="language-bash"># start the tools for one person's key
+KEYFLOWER_PASSPHRASE=&quot;...&quot; kf bouquet serve --with carol
+# read what the agent did, messages included
+kf bouquet log</code></pre></div>
+<ul>
+<li><strong>Every call is logged first.</strong> If the log cannot be written, the agent gets
+no answer. The log is encrypted under your flower.</li>
+<li><strong>Run it out of the agent's reach.</strong> An agent that can write to your files
+could delete the log. Put the tools on your own machine and connect the agent
+through <a href="connect-agents.html">an encrypted tunnel</a>, whose
+<a href="../wiki/tool-policy.html">tool policy</a> can also switch single tools off.</li>
+</ul>
 <h2 id="check-it-worked">Check it worked<a class="anchor" href="#check-it-worked" aria-label="Link to this section">#</a></h2>
 <p>The other side sees your words. Without the key, the same command says
 &quot;nothing hidden here for this flower&quot; and exits with code 1. That is also the
