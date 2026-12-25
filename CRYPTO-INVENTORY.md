@@ -66,7 +66,7 @@ mode or with `KEYFLOWER_REQUIRE_CNSA2=1`, suite **v1** is **refused everywhere**
 
 ## 3. Complete Domain-Separation Registry
 
-### 3.1 Signature Domains (ML-DSA-87, Suite v2, 20 Disjoint Contexts)
+### 3.1 Signature Domains (ML-DSA-87, Suite v2, 21 Disjoint Contexts)
 
 Every ML-DSA-87 signature signs `UTF-8("<prefix>\n" + <payload>)` (or `<prefix>\n || <fixed binary fields>` for Avalanche L1 on-chain precompile auth). No prefix can
 collide with another.
@@ -93,6 +93,7 @@ collide with another.
 | `keyflower/v2/erc3643-l1-approval\n` | `approvalDigest (32B) \|\| guardian (20B) \|\| pqFp (16B)` | `agent/erc3643.mjs` | Avalanche L1 on-chain ML-DSA-87 guardian approval/veto auth (`approveByPqSig`/`approveBySigWithPq`, `contracts/AVALANCHE-L1-MLDSA87.md`) |
 | `keyflower/v2/agent-spend\n` | `canonical(body)` | `agent/wallet.mjs` | Agent Wallet spend intent document (`PAY`/`TRANSFER`/`CALL`, kind `keyflower/agent-spend/v1`, committed on-chain as `pqAttestation` in the EIP-712 `SpendIntent`, `AGENT-WALLET-PLAN.md`) |
 | `keyflower/v2/agent-spend-approval\n` | `canonical(body)` | `agent/wallet.mjs` | Agent Wallet owner decision (`APPROVE`/`DENY` on one over-limit proposal by intent id, kind `keyflower/agent-spend-approval/v1`; cited on-chain as `pqApprovalAttestation` in the EIP-712 `SpendDecision` and the `ProposalDecided` event; `kf wallet approve|deny|review`, `AGENT-WALLET-PLAN.md` M4). Its own domain on purpose, not the ERC-3643 guardian-approval one. Since F4 it can also be cited through the scoped decision co-signer's EIP-712 `SpendCoSignerDecision(address account,bytes32 intentId,bool approve,bytes32 pqApprovalAttestation,uint64 coSignerSerial)` (secp256k1 ECDSA, EVM interop only) |
+| `keyflower/v2/stego-pack\n` | `canonical(body)` | `pack-signature.mjs` | Hidden bouquets rule pack (D8), kind `keyflower/stego-pack-signature/v1`; `body` = version, kind, suite, pack id and the SHA-384 digest of the canonical pack description; signed with the release key |
 
 ### 3.2 HKDF Info & Salt Domains
 
@@ -126,6 +127,11 @@ as the HKDF `info` parameter (`s.domain` = `keyflower/v2` or `keyflower/v1`;
 | `<domain>/stego/v1/cells/<set>/<i>` | 4 B check value | region bits / 8 | `site/lib/stego/envelope.mjs` | Hidden bouquets: keystream masking bouquet `i`'s data and parity cells |
 | `<domain>/stego/v1/wheel/header/<set>/<count>/<i>` | empty | 1024 B | `site/lib/stego/envelope.mjs` | Hidden bouquets: header wheel of bouquet `i` (known before reading, from the key and epoch) |
 | `<domain>/stego/v1/wheel/body/<set>/<count>/<i>` | 4 B check value | 1024 B | `site/lib/stego/envelope.mjs` | Hidden bouquets: body wheel of bouquet `i` (per message, from the check value) |
+| `<domain>/picture/pair/key` | empty | 32 B | `picture-keys.mjs` | Hidden bouquets: picture key both ends of `kf pair` derive from the handshake's shared root |
+| `<domain>/stego/portal/v1/check` | empty | 16 B | `site/lib/stego/sharedkey.mjs` | Hidden bouquets: a picture key's public check code |
+| `<domain>/stego/portal/v1/view` | empty | 16 B | `site/lib/stego/sharedkey.mjs` | Hidden bouquets: a picture key's public view tag |
+| `<domain>/stego/portal/v1/flower` | empty | 4096 B | `site/setup/hidden-bouquet-worker.mjs` | Hidden bouquets: drawing stream of the key's flower, from the view tag |
+| `<domain>/stego/seed/v1/check` | empty | 4 B | `site/flowers/lib/seedpacket.mjs` | Hidden bouquets: a seed packet's check value |
 
 *(SHA-384 digest domain prefixes in `handshake.mjs`: `<domain>/online-handshake/transcript\n` for handshake transcript hashing, and `<domain>/relay-room\n` for deterministic opaque `--room auto` derivation via `deriveRelayRoom()`.)*
 

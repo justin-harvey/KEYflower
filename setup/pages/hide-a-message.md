@@ -107,6 +107,19 @@ The other side sees your words. Without the key, the same command says
 "nothing hidden here for this flower" and exits with code 1. That is also the
 normal answer for an ordinary picture.
 
+## Check the flower rules
+
+The rules that say which flowers can carry a message are signed by the project,
+so nobody can hand you a version that makes hidden pictures easy to spot.
+
+```bash
+kf bouquet pack verify
+```
+
+It prints `signed` for a release. A preview build says `draft, not signed yet`.
+If finished rules are unsigned or changed, `kf bouquet` refuses to hide or read
+anything.
+
 ## Learn how it works
 
 - [Hidden bouquets](wiki:hidden-bouquets): how the flowers carry the message,

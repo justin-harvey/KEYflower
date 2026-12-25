@@ -16,7 +16,7 @@
 //   kf migrate [-f FILE]
 //   kf reseal <file.kf>... [-o OUT] [-f FILE]
 //   kf storage [list|rotate|prune --force] [-f FILE]
-//   kf bouquet hide|reveal|capacity|key|serve|log ...
+//   kf bouquet hide|reveal|capacity|key|serve|log|pack ...
 //   kf live prekey [-o OUT.prekey] [--pollen OUT.json|-] [--bundle OUT.json] [--force] [-f FILE]
 //   kf live [--interval MS] [--ticks N] [--migrations N] [--repl] [--json]
 //           [--peer PEER.json --inbox DIR --outbox DIR [--prekey FILE] [--expect FPR|@alias]
@@ -818,6 +818,9 @@ ${ERC3643_USAGE}${WALLET_USAGE}  kf passwd [-f FILE]                            
                                                             give an AI agent bouquet tools over MCP (stdio), for
                                                             the named people only; every call is logged
   kf bouquet log [--log FILE] [--json] [-f FILE]            read that log: who, when and every message
+  kf bouquet pack verify [--pub FILE] [--json]              check the flower rules against the project's signature
+  kf bouquet pack sign --key PRIVATE.key [--pub FILE] [-o FILE]
+                                                            maintainers: sign finished rules with the release key
 
   kf live prekey [-o OUT.prekey] [--pollen OUT.json|-] [--bundle OUT.json] [--force] [-f FILE]
                                                             mint a passphrase-sealed ML-KEM-1024 prekey for

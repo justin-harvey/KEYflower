@@ -220,6 +220,13 @@ through <a href="connect-agents.html">an encrypted tunnel</a>, whose
 <p>The other side sees your words. Without the key, the same command says
 &quot;nothing hidden here for this flower&quot; and exits with code 1. That is also the
 normal answer for an ordinary picture.</p>
+<h2 id="check-the-flower-rules">Check the flower rules<a class="anchor" href="#check-the-flower-rules" aria-label="Link to this section">#</a></h2>
+<p>The rules that say which flowers can carry a message are signed by the project,
+so nobody can hand you a version that makes hidden pictures easy to spot.</p>
+<div class="wiki-code" id="cmd-6"><button class="copy" type="button" data-copy-target="cmd-6">Copy</button><pre><code class="language-bash">kf bouquet pack verify</code></pre></div>
+<p>It prints <code>signed</code> for a release. A preview build says <code>draft, not signed yet</code>.
+If finished rules are unsigned or changed, <code>kf bouquet</code> refuses to hide or read
+anything.</p>
 <h2 id="learn-how-it-works">Learn how it works<a class="anchor" href="#learn-how-it-works" aria-label="Link to this section">#</a></h2>
 <ul>
 <li><a href="../wiki/hidden-bouquets.html">Hidden bouquets</a>: how the flowers carry the message,

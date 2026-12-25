@@ -2,7 +2,7 @@
 // (STEGO-PLAN.md, S6). cli.mjs loads this file only when the command is used,
 // so no other command pays for the drawing engine. Names no algorithm.
 //
-// `kf bouquet hide|reveal|capacity|key|serve|log`. Which key a picture is made with:
+// `kf bouquet hide|reveal|capacity|key|serve|log|pack`. Which key a picture is made with:
 //   - a picture key (picture-keys.mjs), one per person, from `kf pair`, a key
 //     file or `kf bouquet key new`; or
 //   - the flower's own storage key (D3), which a flower paired in person with
@@ -19,6 +19,7 @@ import { hide, open, deriveStegoKeys, capacityBytes, PACK } from "./stego.mjs";
 import { allStallShapes } from "./site/flowers/lib/bouquet-pack.mjs";
 import { currentStorageKey } from "./storage.mjs";
 import { suite as getSuite } from "./src/suite.mjs";
+import { PACK_SIGNATURE_FILE, RELEASE_KEY_FILE, checkShippedPack, requireUsablePack, signPack } from "./pack-signature.mjs";
 import { safeRoom } from "./site/lib/stego/room.mjs";
 import { printableText } from "./site/lib/stego/text.mjs";
 import { newSharedKey, fromKeyFile, toKeyFile, describeKey, KEY_FILE_MAX } from "./site/lib/stego/sharedkey.mjs";
@@ -111,6 +112,9 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
     const { renderStallImage, stallPng } = await import("./site/flowers/lib/stall.mjs");
     return Buffer.from(await stallPng((await renderStallImage(values, shape)).image));
   };
+
+  // Hide, read or hand out nothing with rules that fail their signature (D8).
+  if (["hide", "reveal", "serve"].includes(sub) || (sub === "key" && ["import", "export"].includes(pos[0]))) { try { requireUsablePack(); } catch (e) { die(e.message); } }
 
   switch (sub) {
     case "capacity": {
@@ -338,7 +342,40 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
       return;
     }
 
+    case "pack": {
+      const [verb, ...rest] = pos;
+      if (rest.length) die(`too many arguments: ${rest.join(" ")}`);
+      const pubFile = opts.pub ? { pubFile: opts.pub } : {};
+      if (verb === "verify") {
+        let r;
+        try { r = checkShippedPack({ ...pubFile, ...(opts.sig ? { signatureFile: opts.sig } : {}) }); } catch (e) { die(e.message); }
+        if (opts.json) console.log(JSON.stringify(r));
+        else {
+          console.log({ signed: "signed", draft: "draft, not signed yet", unsigned: "NOT SIGNED", bad: "BAD SIGNATURE" }[r.status]);
+          status(`pack ${r.pack}`);
+          status(`rules ${r.digest}`);
+          if (r.reason) status(r.reason);
+          if (r.status === "signed") status(`signed by ${r.signer}`);
+        }
+        if (r.status !== "signed") process.exitCode = 1;
+        return;
+      }
+      if (verb === "sign") { // for the maintainer, with the release key
+        if (!opts.key) die("sign needs the release key: kf bouquet pack sign --key PRIVATE.key");
+        const json = (f) => { try { return JSON.parse(readInput(f).toString("utf8")); } catch { return die(`${f} is not a key file`); } };
+        const out = opts.out ?? PACK_SIGNATURE_FILE;
+        let signed;
+        try { signed = signPack({ key: json(opts.key), pub: json(opts.pub ?? RELEASE_KEY_FILE) }); } catch (e) { die(e.message); }
+        writePrivate(out, `${JSON.stringify(signed, null, 2)}\n`, 0o644);
+        status(`signed ${signed.pack}, rules ${signed.digest}`);
+        status(`signature → ${out}. Commit it, then check it with: kf bouquet pack verify`);
+        return;
+      }
+      die(`unknown pack command "${verb ?? ""}" (try: kf bouquet pack verify|sign)`);
+      return;
+    }
+
     default:
-      die(`unknown bouquet command "${sub ?? ""}" (try: kf bouquet hide|reveal|capacity|key|serve|log)`);
+      die(`unknown bouquet command "${sub ?? ""}" (try: kf bouquet hide|reveal|capacity|key|serve|log|pack)`);
   }
 }
