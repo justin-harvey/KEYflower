@@ -612,14 +612,32 @@ export async function readBouquetRobust(renderer, img, reg, b, { stems = STEM_CO
   // the same guess is scored many times over a search: cache by its signature
   const sig = (g) => `${g.n}|${g.h}|${g.species.join(",")}|${JSON.stringify(g.feats)}`;
   const memo = new Map();
+  // the last few cell grids (jitter off), for score.cellChanges
+  const recent = new Map();
+  const gridOf = async (g) => {
+    const k = sig(g);
+    if (recent.has(k)) return recent.get(k);
+    const cells = await cellsOf(g);
+    recent.set(k, cells);
+    if (recent.size > 64) recent.delete(recent.keys().next().value);
+    return cells;
+  };
   const score = async (g, metric = "full") => {
     const key = `${metric}|${sig(g)}`;
     if (memo.has(key)) return memo.get(key);
-    const cells = await cellsOf(g);
+    const cells = await gridOf(g);
     const d = metric === "mask" ? maskDist(cells) : targetDistance(T, fitted(cells));
     if (memo.size > 50000) memo.clear();
     memo.set(key, d);
     return d;
+  };
+  // how many cells two guesses draw differently (a near tie by size: a leaf
+  // that shows in a cell or two can score worse than none, F29)
+  score.cellChanges = async (h, c) => {
+    const a = await gridOf(h), z = await gridOf(c);
+    let n = 0;
+    for (let i = 0; i < a.length; i += 4) if (a[i] !== z[i] || a[i + 1] !== z[i + 1] || a[i + 2] !== z[i + 2] || a[i + 3] !== z[i + 3]) n++;
+    return n;
   };
   score.slotsByResidual = async (g) => {
     const defs = guessDefs(b, g);

@@ -461,7 +461,13 @@ async function proves(renderer, b, g, values, pixels) {
 // once and kept as a patch to the shared cell grid, so its combinations get
 // the same jitter-replay filter as exact ones (finding F28); at most
 // MAX_ROBUST_PROOFS combinations per call that pass it are drawn and proved.
-const TIE_EPS = 0.002, MAX_ROBUST_PROOFS = 64, MAX_NEAR_PICKS = 2, ROBUST_TIE_BUDGET = 20000;
+// FREE_TIE_CHECKS per call never draw on the budget (F30: an exhausted
+// budget once skipped a one-change truth found by the first check)
+const TIE_EPS = 0.002, MAX_ROBUST_PROOFS = 64, MAX_NEAR_PICKS = 2, ROBUST_TIE_BUDGET = 20000, FREE_TIE_CHECKS = 128;
+// a near tie by size (F29): a change of at most NEAR_CELLS cells whose
+// distance moves by at most NEAR_REL_MAX (a one-cell leaf tip the score
+// model gets slightly wrong)
+const NEAR_CELLS = 3, NEAR_REL_MAX = 0.02;
 // robust, before the deep pass: the features a picture can hide (F21: a leaf
 // or blossom behind a head, a thin stem's width or a leaf's length lost in
 // the characters); the deep pass looks at every feature.
@@ -664,6 +670,7 @@ function createDecoder(start, score, proof, onStage = () => {}, { robust = false
           const cd = await score(c);
           if (cd === h0) out.push({ s, id: f.id, v });
           else if (eps && Math.abs(cd - h0) <= eps) out.push({ s, id: f.id, v, near: true });
+          else if (eps && score.cellChanges && Math.abs(cd - h0) <= h0 * NEAR_REL_MAX && (await score.cellChanges(h, c)) <= NEAR_CELLS) out.push({ s, id: f.id, v, near: true });
         }
       }
     }
@@ -678,7 +685,7 @@ function createDecoder(start, score, proof, onStage = () => {}, { robust = false
   // and ROBUST_TIE_BUDGET per decoder; near values patched onto the grid
   let tieBudget = ROBUST_TIE_BUDGET;
   const tryTieCombosRobust = async (tied, { nearOnly = false } = {}) => {
-    if (globalThis.process?.env?.KF_TIE_DEBUG) console.error(`[ties] T=${tied.length} exactVals=${tied.reduce((x, t) => x + t.values.length - t.near.size, 0)} nearVals=${tied.reduce((x, t) => x + t.near.size, 0)} nearOnly=${nearOnly} budget=${tieBudget} deep=${deepTies} lc=${g.feats.map((f) => f["leaf-count"]).join("")}`);
+    if (globalThis.process?.env?.KF_TIE_DEBUG) console.error(`[ties] T=${tied.length} exactVals=${tied.reduce((x, t) => x + t.values.length - t.near.size, 0)} nearVals=${tied.reduce((x, t) => x + t.near.size, 0)} nearOnly=${nearOnly} budget=${tieBudget} deep=${deepTies} dist=${Math.round(await score(g))} lc=${g.feats.map((f) => f["leaf-count"]).join("")} | ${tied.map((t) => `${t.s}:${t.id}=${t.values.map((v) => (t.near.has(v) ? "~" : "") + v).join("/")}`).join(" ")}`);
     const base = await proof.baseCells(g);
     const exactOf = tied.map((t) => t.values.filter((v) => !t.near.has(v)));
     const nearOpts = [];
@@ -689,10 +696,11 @@ function createDecoder(start, score, proof, onStage = () => {}, { robust = false
       c.feats[t.s][t.id] = v;
       patch.set(`${ti}:${v}`, await proof.patchOf(base, c));
     }
-    let proved = 0, out = null, stop = false;
+    let proved = 0, out = null, stop = false, free = FREE_TIE_CHECKS;
     // one check: near picks `picks` plus exact choices `ex` ([ti, v] pairs)
     const check = async (picks, ex) => {
-      if (tieBudget-- <= 0) { stop = true; return false; }
+      if (free > 0) free--;
+      else if (tieBudget-- <= 0) { stop = true; return false; }
       const c = clone(g), patches = [];
       for (const { ti, v } of picks) { const t = tied[ti]; c.feats[t.s][t.id] = v; patches.push(patch.get(`${ti}:${v}`)); }
       for (const [ti, v] of ex) { const t = tied[ti]; c.feats[t.s][t.id] = v; }

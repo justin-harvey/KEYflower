@@ -1002,6 +1002,34 @@ social media case.
   renders, 88 s), the near-tie bouquet 1,539 renders (was 12,883 under
   F27), 50% + JPEG 75 at 3,039 / 880 / 8,872, two screenshot stalls 12 of
   12 exact at median 1,194 renders, mean 22 s a bouquet (4 processes).
+- **Robust soak run 2 (F28 code): the gate holds on this run.** 44 stalls
+  (4 per condition, 30 social, 14 ordinary), 321 bouquets: 319 exact
+  (99.4%), 0 wrong, 2 unread (50%, and 50% + JPEG 75; both rebuilt by the
+  parity); 30 of 30 hidden stalls opened, 0 false reveals; accepted ratios
+  p50 0.48, p99 0.82, max 0.84 (bar 0.92); renders per bouquet p50 1,411,
+  p90 5,146, max 105,170; 92 minutes on 7 workers. Per condition every one
+  of the 11 is 100% but those two. 44 stalls cannot show 99.9% of stalls;
+  that needs a soak in the thousands. Report `s5/robust-soak-run2.{json,log}`.
+- **Finding F29: a near tie can be small, not close.** The gate's unread
+  bouquet (`test:stego-robust` section 4, JPEG 75 screenshot) was one
+  feature from the truth: periwinkle's leaf count. The leaf shows in one
+  cell, and the expected-ink model scores that cell 0.30% worse lit than
+  empty, just outside the 0.2% near-tie window, so the tie search never
+  offered it and the reader gave up after 112,662 renders (51 minutes). A
+  change of at most 3 cells whose distance moves by at most 2% is now a
+  near tie too (counted from a cache of the last 64 cell grids, no extra
+  render). That bouquet reads in 909 renders (33 s); the earlier test
+  bouquets read as before.
+- **Finding F30: the tie budget must not starve the cheapest checks.**
+  Soak 2's other two misses: one was a leaf showing in 2 cells, 0.6% worse
+  (F29 reads it: 470 renders, 5 s); the other was the truth minus one exact
+  tie (a hidden leaf), the first combination the tie search tries. Tie
+  debugging showed the search had reached that guess, with the fix in its
+  tie list, but the decoder's 20,000-check budget was already spent on
+  earlier failed settles, so no check ran. Each call now gets 128 checks
+  that do not draw on the budget. That bouquet reads in 4,314 renders (55
+  s; it was a 99,963-render miss). Every miss seen so far (soak 1's, soak
+  2's two, the gate's) now reads exactly.
 - **Next:** the robust soak for the go/no-go (social >= 99% bouquets exact,
   >= 99.9% stalls with parity, zero false reveals) over the 11 conditions,
   parallel workers; meanwhile speed (where the ~7,500 renders go: zeroMoves
