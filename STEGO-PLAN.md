@@ -958,6 +958,50 @@ social media case.
   render cost 250 s on one bouquet, the jitter replay took it to 62 s; near
   ties at 512 combinations wasted ~500 renders a bouquet, 48 keeps the one
   bouquet that needed them.
+- **Finding F27: most tie work never decides; it moved to a deep pass.**
+  With stage labels per tie phase, three bouquets (50% + JPEG 75) were all
+  proven by the plain exact-tie step of a later settle; the F20 closure and
+  the near ties had spent 50 to 70% of their renders and proved nothing. So
+  in the robust reader the closure, the near ties and the cross-stem pairs
+  now run only in a deep pass (`deepTies`), after every start has failed
+  (the same starts again; the score cache makes the shared part free), and
+  the normal pass looks for exact ties only among the features a picture
+  can hide (blossom count, leaf count, side and length, stem width). Same
+  reads, fewer renders: 6,944 / 2,213 / 20,163 renders became 3,016 / 868 /
+  8,676; two screenshot stalls (12 bouquets) went from median 3,389 (worst
+  17,209) to 1,254 (worst 12,686), 12 of 12 exact. The one bouquet that
+  needed a near tie (lossless, b2 of the first test stall) now reads in the
+  deep pass at 12,883 renders instead of 4,856: rare cases pay, common ones
+  gain. S4 is unchanged (its decoder keeps every step).
+- **Robust soak run 1 (pre-F27 search; stopped at 20 of 40 stalls when
+  the machine ran out of memory: 10 browsers, 10 workers and a gate at
+  once on 31 GB).** 148 bouquets: 147 exact, 0 wrong, 1 unread (lossless,
+  rebuilt by the parity); 14 of 14 hidden stalls opened, 0 false reveals
+  (wrong key on every stall, 6 ordinary stalls, wrong payloads); accepted
+  ratios p50 0.45, p99 0.79, max 0.82 against the 0.92 bar. Which step
+  proved each bouquet: near ties 13, the F20 closure 2; the closure took
+  55% of all renders. So F27 went too far for near ties; F28 below.
+  Report `s5/robust-soak-run1.{json,log}`.
+- **Finding F28: near ties are cheap once patched, and the order of tie
+  combinations matters.** The soak's one miss: the truth was the guess plus
+  two exact ties (hidden leaves) plus one near tie (a leaf showing in one
+  cell: 0.4 of 95,037 in distance). A near tie changes a few cells, so it
+  was proved by a render, capped at 48, and the 3-change combination never
+  came up. Now each near value is drawn once and kept as a patch to the
+  shared cell grid, so near combinations get the same jitter-replay filter
+  as exact ones; the filter reuses the base guess's JPEG clip correction
+  (scored against a looser 0.97, the proof refits and keeps 0.92). Tie
+  combinations come in tiers: exact ties only, then one near value, then
+  two, each near pick combined with the other features' exact ties, fewest
+  changes first; 1,024 checks per tier, 20,000 per decoder, 64 proofs per
+  call. Near ties are back in the normal pass (F27 had moved them to the
+  deep pass); the closure and cross pairs stay deep. Also fixed: the
+  per-call cap never reached the robust decoder (`searchBouquet` dropped
+  `maxTieCombos`), so it was S4's 2^20, which made one screenshot bouquet
+  take 1,008 s on 2,687 renders. Result: the soak miss reads (5,460
+  renders, 88 s), the near-tie bouquet 1,539 renders (was 12,883 under
+  F27), 50% + JPEG 75 at 3,039 / 880 / 8,872, two screenshot stalls 12 of
+  12 exact at median 1,194 renders, mean 22 s a bouquet (4 processes).
 - **Next:** the robust soak for the go/no-go (social >= 99% bouquets exact,
   >= 99.9% stalls with parity, zero false reveals) over the 11 conditions,
   parallel workers; meanwhile speed (where the ~7,500 renders go: zeroMoves

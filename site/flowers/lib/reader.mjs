@@ -369,7 +369,7 @@ export function makeTicker({ onRender, yieldEvery = 8 } = {}) {
  * proof.baseCells(g), proof.jitterMatches(g, base). robust: distances never
  * reach 0 (see createDecoder).
  */
-export async function searchBouquet(score, proof, b, t, { stems = STEM_COUNTS, maxStarts = 3, heightRetry = true, robust = false } = {}) {
+export async function searchBouquet(score, proof, b, t, { stems = STEM_COUNTS, maxStarts = 3, heightRetry = true, robust = false, maxTieCombos = MAX_TIE_COMBOS } = {}) {
   const onStage = (name) => { t.stage = name; };
   const out = (o) => ({ ...o, renders: t.renders, tries, stages: t.stages });
   const tries = [];
@@ -387,7 +387,7 @@ export async function searchBouquet(score, proof, b, t, { stems = STEM_COUNTS, m
       const pd = await score(g, "mask");
       if (!best || pd < best.d) best = { g, d: pd };
     }
-    const dec = createDecoder(best.g, score, proof, onStage, { robust });
+    const dec = createDecoder(best.g, score, proof, onStage, { robust, deepTies: !robust, maxTieCombos });
     starts.push({ dec, d: await dec.shapeStage(1) });
   }
   starts.sort((x, y) => x.d - y.d);
@@ -401,6 +401,16 @@ export async function searchBouquet(score, proof, b, t, { stems = STEM_COUNTS, m
     const got = await run(dec);
     if (got) return got;
   }
+  // robust: the same starts again with the deep tie search (F20 closure and
+  // near ties); the score is cached, so the descent up to where it differs
+  // costs no renders
+  if (robust) {
+    for (const { dec } of starts.slice(0, maxStarts)) {
+      t.stage = "deep";
+      const got = await run(createDecoder(dec.start, score, proof, onStage, { robust, deepTies: true, maxTieCombos }));
+      if (got) return got;
+    }
+  }
   // e. fallback (only when every start failed, so it costs nothing on a
   // bouquet that reads): the probe species can pick a wrong height shape
   // that the descent never leaves (finding F17), so start again from every
@@ -411,7 +421,7 @@ export async function searchBouquet(score, proof, b, t, { stems = STEM_COUNTS, m
       const species = dec.start.species;
       for (let h = 0; h < HEIGHT_SHAPES.length; h++) {
         if (h === dec.start.h || tries.some((t) => t.n === n && t.h === h)) continue;
-        const d2 = createDecoder({ n, h, species, feats: freshFeats(species) }, score, proof, onStage, { robust });
+        const d2 = createDecoder({ n, h, species, feats: freshFeats(species) }, score, proof, onStage, { robust, deepTies: true, maxTieCombos });
         t.stage = "retry";
         const got = await run(d2);
         if (got) return got;
@@ -445,12 +455,18 @@ async function proves(renderer, b, g, values, pixels) {
 // to the end, and the hidden features are looked for whenever the proof
 // fails, among the changes that leave the distance exactly as it is (a
 // hidden leaf changes no cell, so nothing at all) instead of those that keep
-// it at 0. Near ties count too (within TIE_EPS of the distance: after JPEG
-// a fine feature's true value can score a hair worse than a wrong one); a
-// combination with a near tie changes the cells, so it gets the full proof
-// (a render), at most MAX_NEAR_COMBOS of them.
-const TIE_EPS = 0.002, MAX_NEAR_COMBOS = 48;
-function createDecoder(start, score, proof, onStage = () => {}, { robust = false, maxTieCombos = MAX_TIE_COMBOS } = {}) {
+// it at 0. Near ties count too (within TIE_EPS of the distance: a leaf that
+// shows in one cell, or after JPEG a fine feature whose true value scores a
+// hair worse than a wrong one). A near tie changes a few cells: each is drawn
+// once and kept as a patch to the shared cell grid, so its combinations get
+// the same jitter-replay filter as exact ones (finding F28); at most
+// MAX_ROBUST_PROOFS combinations per call that pass it are drawn and proved.
+const TIE_EPS = 0.002, MAX_ROBUST_PROOFS = 64, MAX_NEAR_PICKS = 2, ROBUST_TIE_BUDGET = 20000;
+// robust, before the deep pass: the features a picture can hide (F21: a leaf
+// or blossom behind a head, a thin stem's width or a leaf's length lost in
+// the characters); the deep pass looks at every feature.
+const HIDEABLE = STEM_FEATURES.filter((f) => ["blossom-count", "leaf-count", "leaf-side", "leaf-length", "stem-width"].includes(f.id));
+function createDecoder(start, score, proof, onStage = () => {}, { robust = false, deepTies = true, maxTieCombos = MAX_TIE_COMBOS } = {}) {
   const explained = (x) => !robust && x === 0;
   let g = clone(start);
   // d is the current guess's distance under metric dm ("mask" or "full");
@@ -637,8 +653,9 @@ function createDecoder(start, score, proof, onStage = () => {}, { robust = false
   const zeroMoves = async (h, near = false) => {
     const out = [];
     const h0 = robust ? await score(h) : 0, eps = robust && near ? h0 * TIE_EPS : 0;
+    const feats = robust && !deepTies && !near ? HIDEABLE : STEM_FEATURES;
     for (let s = 0; s < h.n; s++) {
-      for (const f of STEM_FEATURES) {
+      for (const f of feats) {
         const k = optionsOf(f.id, h.species[s]);
         for (let v = 0; v < k; v++) {
           if (v === h.feats[s][f.id]) continue;
@@ -654,31 +671,91 @@ function createDecoder(start, score, proof, onStage = () => {}, { robust = false
   };
   // every combination of the tied values, filtered on the character jitter,
   // then proved
+  // robust: combinations in tiers by how many near values they use (0, 1,
+  // up to MAX_NEAR_PICKS): each near pick (or none) is combined with the
+  // exact ties of the other features, fewest changes first, at most
+  // maxTieCombos filter checks per tier (a near pick gets an equal share)
+  // and ROBUST_TIE_BUDGET per decoder; near values patched onto the grid
+  let tieBudget = ROBUST_TIE_BUDGET;
+  const tryTieCombosRobust = async (tied, { nearOnly = false } = {}) => {
+    if (globalThis.process?.env?.KF_TIE_DEBUG) console.error(`[ties] T=${tied.length} exactVals=${tied.reduce((x, t) => x + t.values.length - t.near.size, 0)} nearVals=${tied.reduce((x, t) => x + t.near.size, 0)} nearOnly=${nearOnly} budget=${tieBudget} deep=${deepTies} lc=${g.feats.map((f) => f["leaf-count"]).join("")}`);
+    const base = await proof.baseCells(g);
+    const exactOf = tied.map((t) => t.values.filter((v) => !t.near.has(v)));
+    const nearOpts = [];
+    tied.forEach((t, ti) => { for (const v of t.near) nearOpts.push({ ti, v }); });
+    const patch = new Map();
+    for (const { ti, v } of nearOpts) {
+      const t = tied[ti], c = clone(g);
+      c.feats[t.s][t.id] = v;
+      patch.set(`${ti}:${v}`, await proof.patchOf(base, c));
+    }
+    let proved = 0, out = null, stop = false;
+    // one check: near picks `picks` plus exact choices `ex` ([ti, v] pairs)
+    const check = async (picks, ex) => {
+      if (tieBudget-- <= 0) { stop = true; return false; }
+      const c = clone(g), patches = [];
+      for (const { ti, v } of picks) { const t = tied[ti]; c.feats[t.s][t.id] = v; patches.push(patch.get(`${ti}:${v}`)); }
+      for (const [ti, v] of ex) { const t = tied[ti]; c.feats[t.s][t.id] = v; }
+      if (!proof.jitterMatches(c, base, patches)) return false;
+      if (proved++ >= MAX_ROBUST_PROOFS) { stop = true; return false; }
+      const v = await proof(c);
+      if (v) { g = c; out = v; return true; }
+      return false;
+    };
+    // the exact choices over features `feats`, fewest changes first, at most `cap` checks
+    const exactCombos = async (picks, feats, cap) => {
+      let left = cap;
+      const usable = feats.filter((ti) => exactOf[ti].length);
+      const rec = async (k, from, ex) => {
+        if (ex.length === k) {
+          if (left-- <= 0) return true;
+          if ((await check(picks, ex)) || stop) return true;
+          if (left % 512 === 0) await new Promise((r) => setTimeout(r, 0));
+          return false;
+        }
+        for (let i = from; i < usable.length; i++) {
+          for (const v of exactOf[usable[i]]) if (await rec(k, i + 1, [...ex, [usable[i], v]])) return true;
+        }
+        return false;
+      };
+      for (let k = picks.length ? 0 : 1; k <= usable.length; k++) if (await rec(k, 0, [])) return;
+    };
+    const all = tied.map((_, ti) => ti);
+    for (let m = nearOnly ? 1 : 0; m <= Math.min(MAX_NEAR_PICKS, nearOpts.length) && !out && !stop; m++) {
+      if (m === 0) { await exactCombos([], all, maxTieCombos); continue; }
+      // the near picks of this tier (m of them, on different features)
+      const sets = [];
+      const pickRec = (from, cur) => {
+        if (cur.length === m) { sets.push(cur); return; }
+        for (let i = from; i < nearOpts.length; i++) if (!cur.some((p) => p.ti === nearOpts[i].ti)) pickRec(i + 1, [...cur, nearOpts[i]]);
+      };
+      pickRec(0, []);
+      const share = Math.max(8, Math.floor(maxTieCombos / Math.max(1, sets.length)));
+      for (const picks of sets) {
+        if (out || stop) break;
+        await exactCombos(picks, all.filter((ti) => !picks.some((p) => p.ti === ti)), share);
+      }
+    }
+    return out;
+  };
   const tryTieCombos = async (tied, { nearOnly = false } = {}) => {
+    if (robust) return tryTieCombosRobust(tied, { nearOnly });
     let combos = 1;
     for (const t of tied) combos *= t.values.length + 1;
     if (combos > maxTieCombos) return null;
     const base = await proof.baseCells(g);
-    let nearLeft = MAX_NEAR_COMBOS;
-    // robust: fewest changes first (the proof costs a render there)
-    let codes = null;
-    if (robust) {
-      const changes = (code) => { let n = 0; for (const t of tied) { if (code % (t.values.length + 1)) n++; code = Math.floor(code / (t.values.length + 1)); } return n; };
-      codes = Array.from({ length: combos }, (_, i) => i).map((i) => [changes(i), i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[1]);
-    }
-    for (let ci = 0; ci < combos; ci++) {
-      const code = codes ? codes[ci] : ci;
+    for (let code = 0; code < combos; code++) {
       const c = clone(g);
-      let x = code, near = false;
+      let x = code;
       for (const t of tied) {
         const pick = x % (t.values.length + 1);
         x = Math.floor(x / (t.values.length + 1));
-        if (pick) { c.feats[t.s][t.id] = t.values[pick - 1]; if (t.near?.has(t.values[pick - 1])) near = true; }
+        if (pick) c.feats[t.s][t.id] = t.values[pick - 1];
       }
-      if (near) { if (nearLeft-- <= 0) continue; } else if (nearOnly || !proof.jitterMatches(c, base)) continue;
+      if (!proof.jitterMatches(c, base)) continue;
       const v = await proof(c);
       if (v) { g = c; return v; }
-      if (ci % 4096 === 4095) await new Promise((r) => setTimeout(r, 0));
+      if (code % 4096 === 4095) await new Promise((r) => setTimeout(r, 0));
     }
     return null;
   };
@@ -770,14 +847,16 @@ function createDecoder(start, score, proof, onStage = () => {}, { robust = false
           if (vv) return vv;
         }
       }
-      while (!explained(d) && (await crossPairs())) {
+      while (!explained(d) && (!robust || deepTies) && (await crossPairs())) {
         const vv = await featurePasses(1);
         if (vv) return vv;
       }
     }
     if (!robust && d !== 0) return null;
     onStage("ties");
-    return resolveTies();
+    // robust: the F20 closure only on the deep pass (findings F27, F28: it
+    // costs most of the renders and rarely decides; near ties often do)
+    return resolveTies(robust ? { closure: deepTies, near: true } : {});
   };
 
   const finish = async () => {

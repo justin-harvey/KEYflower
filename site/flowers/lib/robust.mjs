@@ -552,11 +552,13 @@ const MASK_LO = 3, MASK_HI = 10;
 // which the picture does not show. The envelope's check value and MAC are
 // still the final word (D12).
 export const PROOF_RATIO = 0.92;
+// the tie filter's bar (cheaper, approximate scoring; wrong values sit near 1)
+const FILTER_RATIO = 0.97;
 
-// Tie combinations tried per bouquet. Each is a jitter replay onto the
-// shared cell grid plus a scoring (~3 ms); only those that pass get the
-// proof's real render.
-const ROBUST_TIE_COMBOS = 4096;
+// Tie combinations tried per call, fewest changes first. Each is a jitter
+// replay onto the shared cell grid (near ties patched in) plus a scoring
+// (~3 ms); only those that pass get the proof's real render.
+const ROBUST_TIE_COMBOS = 1024;
 
 function cellBox(def, k) {
   return {
@@ -648,17 +650,39 @@ export async function readBouquetRobust(renderer, img, reg, b, { stems = STEM_CO
   // without drawing; a combination that passes still goes to the proof.
   proof.baseCells = async (g) => {
     const cells = (await cellsOf(g)).slice();
-    return { cells, dF: await score(g), own: new Uint8ClampedArray(cells.length) };
+    // the clip correction a * (clipped - plain) of g's own-seed prediction,
+    // reused for every combination (the jitter barely moves it); the real
+    // proof refits it
+    const shape = [];
+    shape[b] = g.n;
+    const own0 = g.t === undefined ? cells : await cellsOf(g, sceneSeed(guessValues(b, g), shape, b), true);
+    const P0 = predictMeans(own0, leak, null, null, GLYPH_COVER), P1 = clipMeans(own0, leak, null, GLYPH_COVER);
+    const a = fitClip(O, P0, P1);
+    const corr = new Float32Array(P0.length);
+    if (a) for (let i = 0; i < P0.length; i++) corr[i] = a * (P1[i] - P0[i]);
+    return { cells, dF: await score(g), own: new Uint8ClampedArray(cells.length), corr: a ? corr : null, pred: new Float32Array(P0.length) };
   };
-  proof.jitterMatches = (c, base) => {
+  // a near tie's cells against the shared grid, as [byte index, r, g, b, a, ...]
+  proof.patchOf = async (base, c) => {
+    const cells = await cellsOf(c), src = base.cells, out = [];
+    for (let i = 0; i < src.length; i += 4) {
+      if (cells[i] !== src[i] || cells[i + 1] !== src[i + 1] || cells[i + 2] !== src[i + 2] || cells[i + 3] !== src[i + 3]) out.push(i, cells[i], cells[i + 1], cells[i + 2], cells[i + 3]);
+    }
+    return out;
+  };
+  proof.jitterMatches = (c, base, patches = []) => {
     if (c.t === undefined) return false;
     const shape = [];
     shape[b] = c.n;
     const rnd = makePrng(asciiJitterSeed(sceneSeed(guessValues(b, c), shape, b)));
-    const src = base.cells, own = base.own;
-    own.set(src);
-    for (let i = 3; i < own.length; i += 4) if (src[i]) own[i] = jitterStep(src[i] - 1, rnd()) + 1;
-    return targetDistance(T, fitted(own, true)) / base.dF < ratio;
+    const own = base.own;
+    own.set(base.cells);
+    for (const p of patches) for (let k = 0; k < p.length; k += 5) { const i = p[k]; own[i] = p[k + 1]; own[i + 1] = p[k + 2]; own[i + 2] = p[k + 3]; own[i + 3] = p[k + 4]; }
+    for (let i = 3; i < own.length; i += 4) if (own[i]) own[i] = jitterStep(own[i] - 1, rnd()) + 1;
+    const P = predictMeans(own, leak, base.pred, null, GLYPH_COVER);
+    if (base.corr) for (let i = 0; i < P.length; i++) P[i] += base.corr[i];
+    // a looser bar than the proof's (the correction is approximate)
+    return targetDistance(T, P) / base.dF < Math.max(FILTER_RATIO, ratio);
   };
   const res = await searchBouquet(score, proof, b, t, { stems, maxStarts, heightRetry, robust: true, maxTieCombos });
   return { ...res, ratio: best, proofs };
