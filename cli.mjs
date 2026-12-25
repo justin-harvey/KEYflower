@@ -808,8 +808,11 @@ ${ERC3643_USAGE}${WALLET_USAGE}  kf passwd [-f FILE]                            
   kf bouquet capacity [--mode social|file] [--json]         show how many bytes a picture holds
   kf bouquet key [list] [--json] [-f FILE]                  list your picture keys (kf pair makes one per peer)
   kf bouquet key new NAME [--json] [-f FILE]                make a picture key to share with someone
-  kf bouquet key import FILE --name NAME [--json] [-f FILE] add a key file, also one saved by the browser page
-  kf bouquet key export NAME -o FILE|- [-f FILE]            write a key file (secret: hand it over privately)
+  kf bouquet key import FILE|PICTURE.png --name NAME [--json] [-f FILE]
+                                                            add a key file or seed packet, also one saved by
+                                                            the browser page
+  kf bouquet key export NAME -o FILE|OUT.png|- [-f FILE]    write a key file, or a seed packet: the key drawn as
+                                                            flowers (secret either way: hand it over privately)
   kf bouquet key remove NAME --force [-f FILE]              forget a picture key; its pictures become unreadable
 
   kf live prekey [-o OUT.prekey] [--pollen OUT.json|-] [--bundle OUT.json] [--force] [-f FILE]

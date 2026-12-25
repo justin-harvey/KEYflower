@@ -7,6 +7,8 @@
 //        { id, op: "hide", key, text, mode }   a picture carrying the message
 //        { id, op: "read", bytes }             read a picture (needs no key)
 //        { id, op: "reveal", key }             try a key on the last picture read
+//        { id, op: "drawkey", key }            a key as a picture (seed packet)
+//        { id, op: "readkey", bytes }          the key in a seed packet
 //   out  { id, type: "progress" | "done" | "error", ... }
 
 import { createEnvelope } from "../lib/stego/envelope.mjs";
@@ -18,6 +20,7 @@ import { printableText } from "../lib/stego/text.mjs";
 import { readPicture, revealPicture, isNotAPicture } from "../lib/stego/picture.mjs";
 import { PACK } from "../flowers/lib/bouquet-pack.mjs";
 import { renderStallImage, stallPng } from "../flowers/lib/stall.mjs";
+import { toSeedPacket, fromSeedPacket } from "../flowers/lib/seedpacket.mjs";
 
 const provider = webCryptoStegoProvider();
 const envelope = createEnvelope({ pack: PACK, crypto: provider });
@@ -39,6 +42,22 @@ const ops = {
     return { png: await draw(values, shape), bouquets: shape.length };
   },
 
+  async drawkey({ key }) {
+    const { shape, values } = await toSeedPacket(provider, key);
+    return { png: await draw(values, shape) };
+  },
+
+  async readkey({ bytes }, progress) {
+    try {
+      const read = await readPicture(bytes, { onProgress: ({ bouquet, of }) => progress({ bouquet, of }) });
+      const key = await fromSeedPacket(provider, read);
+      return key ? { status: "ok", key } : { status: "no-key" };
+    } catch (e) {
+      if (isNotAPicture(e)) return { status: "not-a-picture" };
+      throw e;
+    }
+  },
+
   async read({ bytes }, progress) {
     lastRead = null;
     try {
@@ -53,7 +72,7 @@ const ops = {
   async reveal({ key }) {
     if (!lastRead) throw new Error("no picture has been read");
     const res = await revealPicture(envelope.open, await envelope.deriveKeys(key), lastRead);
-    if (res.status !== "ok") return { status: res.status };
+    if (res.status !== "ok") return { status: (await fromSeedPacket(provider, lastRead)) ? "seed-packet" : res.status };
     const text = printableText(res.payload);
     return text == null ? { status: "not-text", bytes: res.payload.length } : { status: "ok", text };
   },

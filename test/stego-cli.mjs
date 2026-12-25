@@ -17,6 +17,8 @@ import { currentStorageKey } from "../storage.mjs";
 import { capacityReport } from "../stego-cli.mjs";
 import { printableText } from "../site/lib/stego/text.mjs";
 import { fromKeyFile } from "../site/lib/stego/sharedkey.mjs";
+import { toSeedPacket } from "../site/flowers/lib/seedpacket.mjs";
+import { nodeStegoCrypto } from "../stego.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const PASS = "bouquet cli test";
@@ -162,6 +164,11 @@ try {
   check("listing keys never prints one", !JSON.stringify(listed).includes(Buffer.from(page.key).toString("hex")));
   const fromPage = await web.hide(await web.deriveKeys(page.key), new TextEncoder().encode("from page"), { mode: "file" });
   check("kf reads what the page hid with that key", as("finn", ["bouquet", "reveal", PACK.toCompositionString(fromPage.values, fromPage.shape)]).stdout === "from page\n");
+  asOk("finn", ["bouquet", "key", "export", "gina", "-o", at("gina.png")]);
+  check("a key exports as a picture too, 0600", readFileSync(at("gina.png")).subarray(1, 4).toString() === "PNG" && (statSync(at("gina.png")).mode & 0o777) === 0o600);
+  const packet = await toSeedPacket(nodeStegoCrypto(), page.key);
+  const mixed = as("finn", ["bouquet", "reveal", PACK.toCompositionString(packet.values, packet.shape)]);
+  check("revealing a key picture explains itself and prints no key", mixed.status === 1 && mixed.stdout === "" && /is a key, not a message/.test(mixed.stderr));
   asOk("eve", ["bouquet", "key", "import", at("gina.json"), "--name", "finn"]);
   check("another flower imports it and reads the same picture", as("eve", ["bouquet", "reveal", PACK.toCompositionString(fromPage.values, fromPage.shape)]).stdout === "from page\n");
   asOk("eve", ["bouquet", "key", "import", at("gina.json"), "--name", "gina"]);
@@ -188,6 +195,9 @@ try {
   check(`-o draws a PNG (${j.bouquets} bouquets, ${(png.length / 1e6).toFixed(1)} MB)`, png.subarray(1, 4).toString() === "PNG" && png.length > 1e5);
   check("the viewer link carries the composition in the #fragment only", j.link === `flowers/stall.html#c=${encodeURIComponent(j.composition)}`);
   if (process.argv.includes("--picture")) {
+    const s0 = Date.now();
+    const im = as("eve", ["bouquet", "key", "import", at("gina.png"), "--name", "gina"]);
+    check(`a key picture imports as the same key (${Math.round((Date.now() - s0) / 1000)} s)`, im.status === 0 && im.stdout.trim() === page.check, im.stderr);
     const t = Date.now();
     const r = kf(["bouquet", "reveal", at("s.png"), "-f", B]);
     check(`the peer's secret comes back from the PNG (${Math.round((Date.now() - t) / 1000)} s)`, r.status === 0 && r.stdout === "in a picture\n", r.stderr);

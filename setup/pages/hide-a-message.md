@@ -16,8 +16,8 @@ to everyone else it is a picture of flowers.
 ## In the browser
 
 Nothing to install. Open the [Hidden bouquet](setup:hidden-bouquet) page, make
-a key, and give the key file to the other person in person or through a
-different app than the one you use for pictures. Never send the key next to the
+a key, and give it to the other person in person or through a different app than
+the one you use for messages. It saves as a small file or as a picture. Never send the key next to the
 picture: anyone who has both can read the message.
 
 ## With the kf command
@@ -66,9 +66,17 @@ kf bouquet key new carol
 kf bouquet key export carol -o carol-key.json
 # or add a key file saved by the page
 kf bouquet key import bouquet-key.json --name carol
+# the same key as a picture of flowers: a seed packet
+kf bouquet key export carol -o carol-key.png
 # see your keys
 kf bouquet key list
 ```
+
+A **seed packet** is the key drawn as seven bouquets. The page makes and opens
+them too. It is not protected by anything: whoever sees it has the key, so hand
+it over in person or through a different app than your messages, as a file and
+not a photo. Opening one often takes 5
+minutes and can take over 10, so use a key file when speed matters.
 
 ## Check it worked
 

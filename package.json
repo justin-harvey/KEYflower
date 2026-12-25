@@ -144,6 +144,7 @@
     "test:wiki": "node test/wiki-build.mjs",
     "test:stego": "node test/stego.mjs",
     "test:portal-bouquet": "node test/portal-bouquet.mjs",
+    "test:seedpacket": "node test/seedpacket.mjs",
     "test:stego-cli": "node test/stego-cli.mjs",
     "test:stego-browser": "node test/stego-browser.mjs",
     "test:stego-engines": "node test/stego-engines.mjs",

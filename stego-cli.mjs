@@ -19,8 +19,9 @@ import { allStallShapes } from "./site/flowers/lib/bouquet-pack.mjs";
 import { currentStorageKey } from "./storage.mjs";
 import { suite as getSuite } from "./src/suite.mjs";
 import { printableText } from "./site/lib/stego/text.mjs";
-import { newSharedKey, fromKeyFile, toKeyFile, KEY_FILE_MAX } from "./site/lib/stego/sharedkey.mjs";
+import { newSharedKey, fromKeyFile, toKeyFile, describeKey, KEY_FILE_MAX } from "./site/lib/stego/sharedkey.mjs";
 import { nodeStegoCrypto } from "./stego.mjs";
+import { toSeedPacket, fromSeedPacket } from "./site/flowers/lib/seedpacket.mjs";
 import { OWN_NAME, addPictureKey, findPictureKey, pictureKeyName, pictureKeys, removePictureKey } from "./picture-keys.mjs";
 
 export const BOUQUET_MODES = Object.freeze(["social", "file"]);
@@ -88,6 +89,26 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
     return flower;
   };
 
+  const isPicture = (buf) => buf.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE);
+  // PNG bytes to what the reader saw, with progress on stderr.
+  const readPng = async (buf) => {
+    const { readPicture, isNotAPicture } = await import("./site/lib/stego/picture.mjs");
+    status("reading the picture (this can take several minutes)");
+    let last = -1;
+    try {
+      return await readPicture(buf, { onProgress: ({ bouquet, of }) => {
+        if (bouquet !== last) { last = bouquet; status(`bouquet ${bouquet + 1} of ${of}`); }
+      } });
+    } catch (e) {
+      if (isNotAPicture(e)) die("this is not an untouched flower-stall PNG (it may have been resized or recompressed)");
+      throw e;
+    }
+  };
+  const drawPng = async ({ values, shape }) => {
+    const { renderStallImage, stallPng } = await import("./site/flowers/lib/stall.mjs");
+    return Buffer.from(await stallPng((await renderStallImage(values, shape)).image));
+  };
+
   switch (sub) {
     case "capacity": {
       const rows = (opts.mode ? [opts.mode] : BOUQUET_MODES).map(capacityReport);
@@ -116,9 +137,7 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
       const composition = PACK.toCompositionString(values, shape);
       const link = `flowers/stall.html#c=${encodeURIComponent(composition)}`;
       if (opts.out) {
-        const { renderStallImage, stallPng } = await import("./site/flowers/lib/stall.mjs");
-        const { image } = await renderStallImage(values, shape);
-        writePrivate(opts.out, Buffer.from(await stallPng(image)), 0o644); // a picture made to be shared
+        writePrivate(opts.out, await drawPng({ values, shape }), 0o644); // a picture made to be shared
       }
       if (opts.json) {
         console.log(JSON.stringify({ composition, link, mode, bouquets: shape.length, bytes: payload.length, to: key.name, code: key.code, ...(opts.out ? { png: opts.out } : {}) }));
@@ -142,7 +161,7 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
       if (src.trimStart().startsWith("kfb1;")) observed = parseText(src);
       else {
         const buf = readInput(src);
-        if (buf.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) picture = buf;
+        if (isPicture(buf)) picture = buf;
         else if (buf.subarray(0, 64).toString("latin1").trimStart().startsWith("kfb1;")) observed = parseText(buf.toString("utf8"));
         else die("not a PNG picture or a kfb1 composition string");
       }
@@ -150,19 +169,9 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
       let attempt;
       if (observed) attempt = (keys) => open(keys, observed.shape, observed.values, { mode: opts.mode ?? "auto" });
       else {
-        status("reading the picture (this can take several minutes)");
-        let last = -1;
-        let read;
-        const { readPicture, revealPicture, isNotAPicture } = await import("./site/lib/stego/picture.mjs");
-        try {
-          read = await readPicture(picture, { onProgress: ({ bouquet, of }) => {
-            if (bouquet !== last) { last = bouquet; status(`bouquet ${bouquet + 1} of ${of}`); }
-          } });
-        } catch (e) {
-          if (isNotAPicture(e)) die("this is not an untouched flower-stall PNG (it may have been resized or recompressed)");
-          throw e;
-        }
-        attempt = (keys) => revealPicture(open, keys, read, { mode: opts.mode ?? "auto" });
+        const { revealPicture } = await import("./site/lib/stego/picture.mjs");
+        observed = await readPng(picture);
+        attempt = (keys) => revealPicture(open, keys, observed, { mode: opts.mode ?? "auto" });
       }
       let result = { status: "nothing" }, key = null;
       for (const k of bouquetKeyring(flower)) {
@@ -171,7 +180,9 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
         if (r.status === "damaged") result = r;
       }
       if (result.status !== "ok") {
-        if (opts.json) console.log(JSON.stringify({ status: result.status }));
+        const isKey = (await fromSeedPacket(nodeStegoCrypto(), observed)) != null;
+        if (opts.json) console.log(JSON.stringify({ status: isKey ? "seed-packet" : result.status }));
+        else if (isKey) status("this picture is a key, not a message. Add it with: kf bouquet key import PICTURE.png --name NAME");
         else if (result.status === "damaged") status("too much of this picture could not be read, so nothing is guessed");
         else status("nothing hidden here for this flower");
         process.exitCode = 1;
@@ -221,10 +232,16 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
           if (importing) {
             if (!what) die("import needs a key file: kf bouquet key import FILE --name NAME");
             const buf = readInput(what);
-            if (buf.length > KEY_FILE_MAX) die("This is not a KEYflower bouquet key file.");
-            try { made = await fromKeyFile(nodeStegoCrypto(), buf.toString("utf8")); } catch (e) { die(e.message); }
+            if (isPicture(buf)) {
+              await unlock(); // a wrong passphrase should not cost minutes of reading
+              const key = await fromSeedPacket(nodeStegoCrypto(), await readPng(buf));
+              if (!key) die("there is no key in this picture (it may be a message: kf bouquet reveal)");
+              made = await describeKey(nodeStegoCrypto(), key);
+            } else if (buf.length > KEY_FILE_MAX) die("This is not a KEYflower bouquet key file.");
+            else try { made = await fromKeyFile(nodeStegoCrypto(), buf.toString("utf8")); } catch (e) { die(e.message); }
           } else made = await newSharedKey(nodeStegoCrypto());
-          const flower = await unlock();
+          // After a long read, take the flower as it is on disk now.
+          const flower = pass == null ? await unlock() : loadFlower(file, pass);
           const k = await addPictureKey(flower, { key: made.key, name, from: importing ? "file" : "made" });
           saveFlower(flower, file, pass);
           if (opts.json) { console.log(JSON.stringify({ name: k.name, code: k.code, isNew: k.isNew })); return; }
@@ -236,7 +253,8 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
         case "export": {
           if (!what || !opts.out) die("export needs a key and a file: kf bouquet key export NAME -o FILE");
           const k = pick(await unlock());
-          const text = toKeyFile({ key: hexBytes(k.key), check: k.code });
+          const drawn = /\.png$/i.test(opts.out); // a seed packet: the key as a picture
+          const text = drawn ? await drawPng(await toSeedPacket(nodeStegoCrypto(), hexBytes(k.key))) : toKeyFile({ key: hexBytes(k.key), check: k.code });
           if (opts.out === "-") process.stdout.write(text);
           else {
             // Never through an existing file: it could keep looser permissions.
@@ -244,7 +262,8 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
             catch (e) { die(e.code === "EEXIST" ? `${opts.out} already exists; pick another name` : `cannot write ${opts.out}: ${e.code || e.message}`); }
           }
           status(`key "${k.name}" (${k.code})${opts.out === "-" ? "" : ` → ${opts.out}`}`);
-          status("anyone with this file can read those pictures. Hand it over in person or through a different app, then delete it");
+          status(`anyone with this ${drawn ? "picture" : "file"} can read those messages. Hand it over in person or through a different app, then delete it`);
+          if (drawn) status("send it as a file, not as a photo: apps shrink photos, and a shrunk picture may not open");
           return;
         }
         case "remove": {

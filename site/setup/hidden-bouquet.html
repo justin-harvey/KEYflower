@@ -91,11 +91,12 @@
   <section class="step plate" aria-labelledby="h-key">
     <h2 id="h-key">Your shared key</h2>
     <div id="nokey">
-      <p>You and the other person need the same key. One of you makes it, then gives the key file to the other.</p>
+      <p>You and the other person need the same key. One of you makes it, then gives it to the other as a file or as a picture of flowers.</p>
       <div class="row">
         <button class="kf-btn primary" id="make" type="button">Make a new key</button>
-        <input class="file" id="keyfile" type="file" accept=".json,application/json" />
-        <label class="kf-btn" for="keyfile">Open a key file</label>
+        <input class="file" id="keyfile" type="file" accept=".json,application/json,image/png" />
+        <label class="kf-btn" for="keyfile" id="keylabel">Open a key file or key picture</label>
+        <button class="kf-btn" id="keycancel" type="button" hidden>Stop reading</button>
       </div>
     </div>
     <div id="haskey" hidden>
@@ -109,11 +110,13 @@
       </div>
       <div class="row">
         <button class="kf-btn primary" id="save" type="button">Save the key file</button>
+        <button class="kf-btn" id="savepic" type="button">Save the key as a picture</button>
         <button class="kf-btn" id="change" type="button">Use a different key</button>
       </div>
-      <p class="note" id="keynote">Give the key file to the other person in person or through a different app than the one you use for pictures. Anyone who has both can read your messages. This page forgets the key when you close it.</p>
+      <p class="note" id="keynote">Give the key to the other person in person or through a different app than the one you use for messages. Anyone who has the key can read them. A key picture looks like any other, so don't post it by mistake, and send it as a file, not a photo. This page forgets the key when you close it.</p>
     </div>
     <p class="status" id="keystatus" role="status"></p>
+    <progress id="keybar" max="1" value="0" hidden aria-label="Key reading progress"></progress>
   </section>
 
   <section class="step plate" aria-labelledby="h-hide">
@@ -167,7 +170,7 @@
 
 <script type="module">
   import { webCryptoStegoProvider } from "../lib/stego/webcrypto.mjs";
-  import { newSharedKey, fromKeyFile, toKeyFile, KEY_FILE_MAX } from "../lib/stego/sharedkey.mjs";
+  import { newSharedKey, fromKeyFile, toKeyFile, describeKey, KEY_FILE_MAX } from "../lib/stego/sharedkey.mjs";
   import { layout } from "../lib/stego/envelope.mjs";
   import { READS_SHARED_PICTURES } from "../lib/stego/picture.mjs";
   import { PACK, allStallShapes } from "../flowers/lib/bouquet-pack.mjs";
@@ -205,7 +208,7 @@
       stop() { w?.terminate(); w = null; waiting.clear(); },
     };
   }
-  const drawer = helper(), reader = helper();
+  const drawer = helper(), reader = helper(), keyReader = helper();
   const pngUrl = (png) => URL.createObjectURL(new Blob([png], { type: "image/png" }));
   function setImage(img, png) {
     if (img.src) URL.revokeObjectURL(img.src);
@@ -214,8 +217,7 @@
   }
 
   /* ---- the key ---- */
-  // Every way of getting a key ends in useKey(): the key file below now, the
-  // seed packet later.
+  // Every way of getting a key ends in useKey(): the key file, or a key picture (seed packet).
   let shared = null;   // { key, check, view }
   let saved = false;   // a new key must be saved before it is used
   let pictureRead = false;
@@ -223,7 +225,7 @@
   async function useKey(k, { isSaved }) {
     shared = k;
     saved = isSaved;
-    say("keystatus", saved ? "" : "Save the key file first. Without it, nobody can read your messages, including you.");
+    say("keystatus", saved ? "" : "Save the key first. Without it, nobody can read your messages, including you.");
     $("nokey").hidden = true;
     $("haskey").hidden = false;
     $("check").textContent = k.check;
@@ -242,27 +244,78 @@
     } catch (e) { say("keystatus", `The flowers could not be drawn: ${e.message}. The code still works.`, true); }
   }
 
+  let keyReading = 0;   // counts up, so a stopped read can never report back
+  function setKeyReading(on) {
+    for (const id of ["keybar", "keycancel"]) $(id).hidden = !on;
+    $("keybar").removeAttribute("value");
+    $("keylabel").hidden = on;
+    $("make").hidden = on;
+    $("keyfile").disabled = on;
+  }
+  async function openKeyPicture(file) {
+    const turn = ++keyReading;
+    setKeyReading(true);
+    say("keystatus", "Reading the key picture. This often takes 5 minutes and can take over 10, so keep this page open.");
+    try {
+      const r = await keyReader.run("readkey", { bytes: await file.arrayBuffer() }, ({ bouquet, of }) => {
+        if (keyReading !== turn) return;
+        say("keystatus", `Reading the key picture, bouquet ${bouquet + 1} of ${of}. Keep this page open.`);
+        $("keybar").max = of;
+        $("keybar").value = bouquet;
+      });
+      if (keyReading !== turn) return;
+      setKeyReading(false);
+      if (r.status === "ok") await useKey(await describeKey(provider, r.key), { isSaved: true });
+      else if (r.status === "no-key") say("keystatus", "There is no key in this picture. If it is a message, open it under Read a picture.", true);
+      else say("keystatus", "This is not an original KEYflower flower picture. If an app shrank it, ask for it again as a file.", true);
+    } catch (e) {
+      if (keyReading !== turn) return;
+      setKeyReading(false);
+      say("keystatus", `The key picture could not be read: ${e.message}`, true);
+    }
+  }
+  $("keycancel").addEventListener("click", () => {
+    keyReading++;
+    keyReader.stop();
+    setKeyReading(false);
+    say("keystatus", "Stopped.");
+  });
+  const isPng = async (f) => { const b = new Uint8Array(await f.slice(0, 4).arrayBuffer()); return b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47; };
+
   $("make").addEventListener("click", async () => useKey(await newSharedKey(provider), { isSaved: false }));
   $("keyfile").addEventListener("change", async (ev) => {
     const f = ev.target.files[0];
+    ev.target.value = "";
     if (!f) return;
     try {
+      if (await isPng(f)) { await openKeyPicture(f); return; }
       if (f.size > KEY_FILE_MAX) throw new Error("This is not a KEYflower bouquet key file.");
       const k = await fromKeyFile(provider, await f.text());
       await useKey(k, { isSaved: true });
     } catch (e) { say("keystatus", e.message, true); }
-    ev.target.value = "";
   });
-  $("save").addEventListener("click", () => {
+  // Named as a key either way, so it is hard to send as a message by mistake.
+  function saveKey(blob, ext) {
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([toKeyFile(shared)], { type: "application/json" }));
-    a.download = `bouquet-key-${shared.check.slice(0, 4)}.json`;
+    a.href = URL.createObjectURL(blob);
+    a.download = `bouquet-key-${shared.check.slice(0, 4)}.${ext}`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     saved = true;
     $("save").classList.remove("primary");
     say("keystatus");
     refresh();
+  }
+  $("save").addEventListener("click", () => saveKey(new Blob([toKeyFile(shared)], { type: "application/json" }), "json"));
+  $("savepic").addEventListener("click", async () => {
+    const k = shared;
+    $("savepic").disabled = true;
+    say("keystatus", "Drawing the key...");
+    try {
+      const { png } = await drawer.run("drawkey", { key: k.key });
+      if (shared === k) saveKey(new Blob([png], { type: "image/png" }), "png");
+    } catch (e) { if (shared === k) say("keystatus", `The key picture could not be made: ${e.message}`, true); }
+    $("savepic").disabled = false;
   });
   $("change").addEventListener("click", () => {
     if (!saved && !confirm("This key has not been saved. Forget it?")) return;
@@ -338,6 +391,7 @@
       const r = await reader.run("reveal", { key: k.key });
       if (shared !== k || reading !== turn) return;
       if (r.status === "ok") { say("readstatus", "The hidden message:"); showMessage(r.text); }
+      else if (r.status === "seed-packet") say("readstatus", "This picture is a key, not a message. Open it under Your shared key.", true);
       else if (r.status === "damaged") say("readstatus", "Too much of this picture could not be read. Ask for the original file.", true);
       else if (r.status === "not-text") say("readstatus", `This picture holds ${r.bytes} bytes that are not text, so they are not shown.`, true);
       else say("readstatus", "Nothing hidden here for this key. Most flower pictures are just flowers.");

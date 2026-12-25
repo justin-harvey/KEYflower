@@ -69,10 +69,12 @@ try {
   check("nothing can be hidden without a key", await alice.isDisabled("#hide"));
   await shot(alice, "start");
   await alice.click("#make");
-  check("nor before a new key is saved", await alice.isDisabled("#hide") && /Save the key file first/.test(await text(alice, "#keystatus")));
+  check("nor before a new key is saved", await alice.isDisabled("#hide") && /Save the key first/.test(await text(alice, "#keystatus")));
   const key = await saveAs(alice, "#save", "key.json");
   check("saving the key turns hiding on", !(await alice.isDisabled("#hide")));
   await alice.waitForSelector("#flower:not([hidden])", { timeout: 60000 });
+  const keyPic = await saveAs(alice, "#savepic", "key.png");
+  check("the key also saves as a picture, named as a key", /^bouquet-key-\w{4}\.png$/.test(keyPic.name));
   await alice.fill("#text", "x".repeat(22));
   check("a message over the room every picture has is stopped, with how much to cut", await alice.isDisabled("#hide") && /Too long by 1\b/.test(await text(alice, "#count")));
   await alice.fill("#text", "é🌼".repeat(4));
@@ -101,6 +103,11 @@ try {
   await bob.setInputFiles("#keyfile", join(dir, "bad.json"));
   await bob.waitForFunction(() => /damaged/.test(document.getElementById("keystatus").textContent));
   check("a damaged key file is refused and no key is taken", await bob.isHidden("#haskey"));
+  await bob.setInputFiles("#keyfile", keyPic.f);
+  await bob.waitForFunction(() => /bouquet 1 of 7/.test(document.getElementById("keystatus").textContent), null, { timeout: 60000 });
+  await shot(bob, "keyread");
+  await bob.click("#keycancel");
+  check("reading a key picture can be stopped", (await text(bob, "#keystatus")) === "Stopped." && await bob.isVisible("#make"));
   await bob.setInputFiles("#keyfile", key.f);
   await bob.waitForSelector("#haskey:not([hidden])");
   check("Bob sees the same code as Alice", (await text(bob, "#check")) === (await text(alice, "#check")));
@@ -130,6 +137,14 @@ try {
     check(`Bob reads Alice's words (${Math.round((Date.now() - t0) / 1000)} s)`, (await text(bob, "#message")) === "meet at noon 🌼", await text(bob, "#readstatus"));
     await shot(bob, "read");
     check("no request leaves the page while reading", bobSent.filter((u) => !u.startsWith(new URL(URL_).origin)).length === 0);
+
+    console.log("5. Carol opens the key from its picture (minutes)");
+    const carol = await person();
+    const t1 = Date.now();
+    await carol.setInputFiles("#keyfile", keyPic.f);
+    await carol.waitForSelector("#haskey:not([hidden])", { timeout: 30 * 60000 });
+    check(`Carol gets Alice's key (${Math.round((Date.now() - t1) / 1000)} s)`, (await text(carol, "#check")) === (await text(alice, "#check")));
+    check("and can hide with it at once", await (async () => { await carol.fill("#text", "hi"); return !(await carol.isDisabled("#hide")); })());
 
     writeFileSync(join(dir, "other.json"), toKeyFile(k));
     await bob.click("#change");
