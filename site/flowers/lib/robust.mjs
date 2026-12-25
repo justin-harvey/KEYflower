@@ -4,7 +4,7 @@
 // screenshotted (shown smaller, on a page margin, under a status bar). The S4
 // reader needs exact pixels; this one works on what is left.
 //
-// Step 1 (this file so far): registerStall finds the stall in the damaged
+// Step 1: registerStall finds the stall in the damaged
 // picture. The stall is a black rectangle (composition.mjs stallGrid: fixed
 // 48 px margin and gaps around fixed-size tiles), so:
 //   a. coarse: grow a rectangle out from the picture's centre until each side
@@ -18,6 +18,11 @@
 // The result maps stall coordinates to picture pixels:
 //   X = offsetX + x * scaleX,  Y = offsetY + y * scaleY.
 //
+// Step 2: the cell-means score (tileMeans, predictMeans, clipMeans, ...).
+// Steps 3 to 5: readBouquetRobust / readStallRobust, the S4 search
+// (reader.mjs searchBouquet) on that score, proved by the own-seed ratio
+// (PROOF_RATIO); the envelope's check value and MAC stay the final word.
+//
 // Known limits (step 1): the stall must contain the picture's centre and be
 // whole (not cropped), and the page around a screenshot must be light (or
 // absent). A dark page is indistinguishable from the stall's own black frame
@@ -26,6 +31,11 @@
 import { stallGrid, FRAME } from "./composition.mjs";
 import { STALL_RULE } from "./bouquet-pack.mjs";
 import { GLYPHS, GLYPH_RAMP, GLYPH_W, GLYPH_H } from "./raster.mjs";
+import { sceneSeed } from "./composition.mjs";
+import { STEM_COUNTS, toCompositionString } from "./bouquet-pack.mjs";
+import { searchBouquet, makeTicker, guessDefs, guessValues, toImageData } from "./reader.mjs";
+import { asciiJitterSeed, jitterStep } from "./engine.mjs";
+import { makePrng } from "./phenotype.mjs";
 
 // A page pixel: light and grey (a phone's page background, white or near it).
 const isLight = (d, i) => {
@@ -522,4 +532,159 @@ export function modelMeans(cells, leak, a, { into = null, exact = false } = {}) 
   const P1 = clipMeans(cells, leak, null, cover);
   for (let i = 0; i < P0.length; i++) P0[i] += a * (P1[i] - P0[i]);
   return P0;
+}
+
+/* ---------------- step 3: the robust reader ---------------- */
+
+// The shape-only score ("mask") for the structure stage, where the probe
+// species' colours are wrong: per cell, is it lit? On the damaged picture a
+// soft answer from the cell's brightness (a lit cell can be as dim as 1 to 3
+// of 255, an empty one next to a lit one picks up 5 to 20 under JPEG and
+// resizing), on the candidate its lit cells with the resize's leak.
+const MASK_LO = 3, MASK_HI = 10;
+
+// The proof (step 4): a guess is taken when its own scene seed (its own
+// character jitter, exact ink) explains the picture clearly better than the
+// reader's fixed seed: r = d(own seed) / d(fixed seed) below PROOF_RATIO.
+// Measured over 2 stalls x 11 conditions (ratio-run1): the truth's r is at
+// most 0.83 (75% resize), every one of 1,922 single wrong values' at least
+// 0.999. A wrong feature changes the scene seed, so every cell's jitter,
+// which the picture does not show. The envelope's check value and MAC are
+// still the final word (D12).
+export const PROOF_RATIO = 0.92;
+
+// Tie combinations tried per bouquet. Each is a jitter replay onto the
+// shared cell grid plus a scoring (~3 ms); only those that pass get the
+// proof's real render.
+const ROBUST_TIE_COMBOS = 4096;
+
+function cellBox(def, k) {
+  return {
+    c0: Math.max(0, Math.floor((def.x - def.L * k) / CW)), c1: Math.min(COLS - 1, Math.ceil((def.x + def.L * k) / CW)),
+    r0: Math.max(0, Math.floor((def.y - def.L * k) / CH)), r1: Math.min(ROWS - 1, Math.ceil((def.y + def.L * k) / CH)),
+  };
+}
+
+function leakBlur1(m, lx, ly) {
+  if (!lx && !ly) return m;
+  const t = new Float32Array(CELLS), cx = 1 - 2 * lx, cy = 1 - 2 * ly;
+  for (let r = 0; r < ROWS; r++) for (let c = 0, p = r * COLS; c < COLS; c++, p++) t[p] = cx * m[p] + lx * ((c > 0 ? m[p - 1] : 0) + (c < COLS - 1 ? m[p + 1] : 0));
+  for (let r = 0; r < ROWS; r++) for (let c = 0, p = r * COLS; c < COLS; c++, p++) m[p] = cy * t[p] + ly * ((r > 0 ? t[p - COLS] : 0) + (r < ROWS - 1 ? t[p + COLS] : 0));
+  return m;
+}
+
+/**
+ * Read one bouquet of a registered, damaged stall picture (S5).
+ *   renderer: createStillRenderer(...)
+ *   img, reg: the picture and registerStall(img)
+ *   b:        the bouquet's index in its stall
+ * Returns readBouquet's { ok, n, values, string, renders, tries, stages }
+ * plus ratio (the proof ratio of the accepted guess, or the lowest seen).
+ */
+export async function readBouquetRobust(renderer, img, reg, b, { stems = STEM_COUNTS, onRender, yieldEvery = 8, maxStarts = 3, heightRetry = true, ratio = PROOF_RATIO, maxTieCombos = ROBUST_TIE_COMBOS } = {}) {
+  const O = tileMeans(img, reg, b), T = prepareTarget(O), leak = leakOf(reg);
+  const tm = new Float32Array(CELLS);
+  for (let p = 0; p < CELLS; p++) tm[p] = Math.min(1, Math.max(0, (T.y[p] - MASK_LO) / (MASK_HI - MASK_LO)));
+  const t = makeTicker({ onRender, yieldEvery });
+  const cellsOf = async (g, seed = "kf-read", jitter = false) => {
+    const { cells } = renderer.cells(guessDefs(b, g), { seed, jitter });
+    await t.tick();
+    return cells;
+  };
+  // the prediction with the clip weight fitted to this candidate
+  const fitted = (cells, exact = false) => {
+    const cover = exact ? GLYPH_COVER : JITTER_COVER;
+    const P0 = predictMeans(cells, leak, null, null, cover), P1 = clipMeans(cells, leak, null, cover);
+    const a = fitClip(O, P0, P1);
+    if (a) for (let i = 0; i < P0.length; i++) P0[i] += a * (P1[i] - P0[i]);
+    return P0;
+  };
+  const maskDist = (cells) => {
+    const m = new Float32Array(CELLS);
+    for (let p = 0; p < CELLS; p++) m[p] = cells[p * 4 + 3] ? 1 : 0;
+    leakBlur1(m, leak.lx, leak.ly);
+    let s = 0;
+    for (let p = 0; p < CELLS; p++) { const d = m[p] - tm[p]; s += d * d; }
+    return s;
+  };
+  // the same guess is scored many times over a search: cache by its signature
+  const sig = (g) => `${g.n}|${g.h}|${g.species.join(",")}|${JSON.stringify(g.feats)}`;
+  const memo = new Map();
+  const score = async (g, metric = "full") => {
+    const key = `${metric}|${sig(g)}`;
+    if (memo.has(key)) return memo.get(key);
+    const cells = await cellsOf(g);
+    const d = metric === "mask" ? maskDist(cells) : targetDistance(T, fitted(cells));
+    if (memo.size > 50000) memo.clear();
+    memo.set(key, d);
+    return d;
+  };
+  score.slotsByResidual = async (g) => {
+    const defs = guessDefs(b, g);
+    const P = fitted(await cellsOf(g));
+    return defs.map((def, s) => ({ s, r: targetDistance(T, P, cellBox(def, 1.2)) })).sort((x, y) => y.r - x.r).map((x) => x.s);
+  };
+  score.head = async (g, s) => {
+    const defs = guessDefs(b, g);
+    return targetDistance(T, fitted(await cellsOf(g)), cellBox(defs[s], 1.0));
+  };
+  let best = Infinity, proofs = 0;
+  const proof = async (g) => {
+    if (g.t === undefined) return null;
+    const values = guessValues(b, g);
+    const shape = [];
+    shape[b] = g.n;
+    const own = await cellsOf(g, sceneSeed(values, shape, b), true);
+    const dO = targetDistance(T, fitted(own, true));
+    const r = dO / (await score(g));
+    proofs++;
+    if (r < best) best = r;
+    return r < ratio ? values : null;
+  };
+  // Tie combinations (createDecoder's tryTieCombos): a hidden feature changes
+  // no cell, so every combination shares g's cell grid (jitter off) and
+  // differs only in its scene seed, so its character jitter. The jitter is
+  // replayed onto the shared grid (as S4 does) and the ratio taken on that,
+  // without drawing; a combination that passes still goes to the proof.
+  proof.baseCells = async (g) => {
+    const cells = (await cellsOf(g)).slice();
+    return { cells, dF: await score(g), own: new Uint8ClampedArray(cells.length) };
+  };
+  proof.jitterMatches = (c, base) => {
+    if (c.t === undefined) return false;
+    const shape = [];
+    shape[b] = c.n;
+    const rnd = makePrng(asciiJitterSeed(sceneSeed(guessValues(b, c), shape, b)));
+    const src = base.cells, own = base.own;
+    own.set(src);
+    for (let i = 3; i < own.length; i += 4) if (src[i]) own[i] = jitterStep(src[i] - 1, rnd()) + 1;
+    return targetDistance(T, fitted(own, true)) / base.dF < ratio;
+  };
+  const res = await searchBouquet(score, proof, b, t, { stems, maxStarts, heightRetry, robust: true, maxTieCombos });
+  return { ...res, ratio: best, proofs };
+}
+
+/**
+ * Read a damaged flower-stall picture (S5): register it, then read every
+ * bouquet robustly. Same result shape as readStall; a bouquet whose proof
+ * fails is left out (an erasure for the envelope's parity), never guessed.
+ */
+export async function readStallRobust(src, { renderer, onProgress, stems, counts = null, ...opts } = {}) {
+  const t0 = performance.now();
+  const img = await toImageData(src);
+  const reg = registerStall(img, { counts });
+  const stemCounts = stems ?? (reg.count >= 2 ? STALL_RULE.stems : STEM_COUNTS);
+  const shape = [], values = new Map(), bouquets = [];
+  let renders = 0;
+  for (let b = 0; b < reg.count; b++) {
+    const res = await readBouquetRobust(renderer, img, reg, b, {
+      stems: stemCounts, onRender: (k) => onProgress?.({ bouquet: b, of: reg.count, renders: renders + k }), ...opts,
+    });
+    renders += res.renders;
+    bouquets.push({ ok: res.ok, n: res.n ?? null, string: res.string ?? null, renders: res.renders, ratio: res.ratio, tries: res.tries });
+    shape[b] = res.n ?? null;
+    if (res.ok) for (const [k, v] of res.values) values.set(k, v);
+  }
+  const ok = bouquets.every((x) => x.ok);
+  return { ok, shape, values, bouquets, renders, reg, ms: Math.round(performance.now() - t0), composition: ok ? toCompositionString(values, shape) : null };
 }

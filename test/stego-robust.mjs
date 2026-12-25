@@ -21,6 +21,14 @@
 // proof signal). The JPEG clip weight is fitted on the truth here; the
 // reader fits it on its own first guess.
 //
+// Steps 3 to 5, the robust reader end to end: a social-mode secret is hidden,
+// drawn, sent through the channel (--read-conds, default the JPEG 75
+// screenshot), read with readStallRobust (the S4 descent on the cell-means
+// score, own-seed ratio proof) and revealed with the envelope (check value
+// and MAC: the final word; an unread bouquet is an erasure for the parity).
+// The wrong key must reveal nothing. About 5 minutes per condition.
+// --read-conds none skips it.
+//
 // SKIPs (exit 0) when no browser is found.
 
 import { openChannel, CONDITIONS } from "./stego-channel.mjs";
@@ -33,12 +41,18 @@ import { registerSentStall, tileMeans, prepareTarget, targetDistance, leakOf, pr
 import { bouquetDefs, sceneSeed } from "../site/flowers/lib/composition.mjs";
 import { instancesAt } from "../site/flowers/lib/bouquet-pack.mjs";
 import { variants, featureOf } from "./stego-variants.mjs";
+import { hide, open, deriveStegoKeys } from "../stego.mjs";
+import { readStallRobust } from "../site/flowers/lib/robust.mjs";
+import { revealFromRead } from "../site/flowers/lib/reader.mjs";
+import { STALL_RULE } from "../site/flowers/lib/bouquet-pack.mjs";
+import { createHash } from "node:crypto";
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const STALLS = Math.max(4, +arg("--stalls", 8));
 const SCORE_STALLS = +arg("--score-stalls", 2);
 const VISIBLE = new Set(["species", "colorway", "height-shape", "head-size", "head-tilt", "leaf-side", "stem-curve"]);
 const MAX_ERR = 0.25;
+const READ_CONDS = arg("--read-conds", "shotj75") === "none" ? [] : arg("--read-conds", "shotj75").split(",");
 
 const EXTRA = {
   shotWhite: { scale: 0.37, shot: true, pad: 13, bar: 61, page: "#ffffff" },
@@ -178,6 +192,30 @@ console.log(`\n3. Cell-means score: ${SCORE_STALLS} fixed stalls x ${Object.keys
     tally.search.wins === tally.search.n, `smallest margin ${(100 * tally.search.min).toFixed(2)}%`);
   check(`proof signal (own seed, exact ink): truth beats every wrong value of every feature (${tally.proof.wins}/${tally.proof.n})`,
     tally.proof.wins === tally.proof.n, `smallest margin ${(100 * tally.proof.min).toFixed(1)}%`);
+}
+
+console.log(`\n4. Robust read end to end: ${READ_CONDS.join(", ") || "skipped"}`);
+for (const c of READ_CONDS) {
+  // fixed keys and draws, so a failure reproduces
+  const ikm = new Uint8Array(createHash("sha256").update(`kf-s5-read-${c}`).digest());
+  const keys = await deriveStegoKeys(ikm, { epoch: 5 });
+  let n = 0;
+  const randomBelow = (k) => { n = (n * 1103515245 + 12345 + 0x9e37) >>> 0; return n % k; };
+  const secret = new TextEncoder().encode("rose garden");
+  const hidden = await hide(keys, secret, { mode: "social", randomBelow });
+  const png = await stallPng((await renderStallImage(hidden.values, hidden.shape, { renderer })).image);
+  const d = await ch.degrade(png, CONDITIONS[c]);
+  const t1 = Date.now();
+  const read = await readStallRobust(d, { renderer, counts: STALL_RULE.bouquets, yieldEvery: 0 });
+  const back = await revealFromRead(open, keys, read);
+  const got = back.status === "ok" ? new TextDecoder().decode(back.payload) : back.status;
+  const wrong = read.bouquets.filter((x, b) => x.ok && [...hidden.values].some(([k, v]) => k.startsWith(`b${b}.`) && read.values.get(k) !== v)).length;
+  console.log(`    ${c}: ${read.bouquets.filter((x) => x.ok).length}/${hidden.shape.length} bouquets read, ${wrong} wrong, ratios ${read.bouquets.map((x) => x.ratio.toFixed(2)).join(" ")}, ${read.renders} drawings, ${((Date.now() - t1) / 1000).toFixed(0)} s`);
+  check(`${c}: a ${hidden.shape.length}-bouquet social-mode stall read and revealed`, got === "rose garden", got);
+  check(`${c}: no bouquet read wrong`, wrong === 0, `${wrong}`);
+  const other = await deriveStegoKeys(new Uint8Array(createHash("sha256").update("not the key").digest()), { epoch: 5 });
+  const none = await revealFromRead(open, other, read);
+  check(`${c}: the wrong key reveals nothing`, none.status !== "ok", none.status);
 }
 
 console.log(`\nstego-robust: ${pass} passed, ${fail} failed (${((Date.now() - t0) / 1000).toFixed(0)} s)`);

@@ -287,15 +287,8 @@ const clone = (g) => ({ ...g, species: g.species.slice(), feats: g.feats.map((f)
 export async function readBouquet(renderer, target, pixels, b, { stems = STEM_COUNTS, onRender, yieldEvery = 8, maxStarts = 3, heightRetry = true } = {}) {
   // a cell no glyph explains: the tile was changed and can never be proven
   if (target.unknown) return { ok: false, changed: target.unknown, renders: 0, tries: [], stages: {} };
-  let renders = 0;
-  const stages = {};
-  let stage = "structure";
-  const tick = async () => {
-    renders++;
-    stages[stage] = (stages[stage] || 0) + 1;
-    onRender?.(renders);
-    if (yieldEvery && renders % yieldEvery === 0) await new Promise((r) => setTimeout(r, 0));
-  };
+  const t = makeTicker({ onRender, yieldEvery });
+  const tick = t.tick;
   const score = async (g, metric = "full") => {
     const { cells } = renderer.cells(guessDefs(b, g), { seed: "kf-read" });
     await tick();
@@ -354,6 +347,32 @@ export async function readBouquet(renderer, target, pixels, b, { stems = STEM_CO
     for (let i = 0; i < CELLS * 4; i++) if (cells[i] !== target[i]) return false;
     return true;
   };
+  return searchBouquet(score, proof, b, t, { stems, maxStarts, heightRetry });
+}
+
+// Counts renders (per stage) and yields to the page now and then.
+export function makeTicker({ onRender, yieldEvery = 8 } = {}) {
+  const t = { renders: 0, stages: {}, stage: "structure" };
+  t.tick = async () => {
+    t.renders++;
+    t.stages[t.stage] = (t.stages[t.stage] || 0) + 1;
+    onRender?.(t.renders);
+    if (yieldEvery && t.renders % yieldEvery === 0) await new Promise((r) => setTimeout(r, 0));
+  };
+  return t;
+}
+
+/**
+ * The search shared by the exact (S4) and robust (S5) readers, on any score
+ * and proof with readBouquet's interface: score(g, "mask" | "full"),
+ * score.slotsByResidual(g), score.head(g, s); proof(g) -> values or null,
+ * proof.baseCells(g), proof.jitterMatches(g, base). robust: distances never
+ * reach 0 (see createDecoder).
+ */
+export async function searchBouquet(score, proof, b, t, { stems = STEM_COUNTS, maxStarts = 3, heightRetry = true, robust = false } = {}) {
+  const onStage = (name) => { t.stage = name; };
+  const out = (o) => ({ ...o, renders: t.renders, tries, stages: t.stages });
+  const tries = [];
 
   // a. structure: for every stem count, the height shape that fits probe
   // species best, then species fitted on shape; the stem count whose fitted
@@ -368,16 +387,15 @@ export async function readBouquet(renderer, target, pixels, b, { stems = STEM_CO
       const pd = await score(g, "mask");
       if (!best || pd < best.d) best = { g, d: pd };
     }
-    const dec = createDecoder(best.g, score, proof, (name) => { stage = name; });
+    const dec = createDecoder(best.g, score, proof, onStage, { robust });
     starts.push({ dec, d: await dec.shapeStage(1) });
   }
   starts.sort((x, y) => x.d - y.d);
 
-  const tries = [];
   const run = async (dec) => {
     const res = await dec.finish();
     tries.push({ n: res.g.n, h: res.g.h, d: res.d, ok: !!res.values, guess: res.g.t === undefined ? null : bouquetCompositionString(guessValues(b, res.g), b, res.g.n) });
-    return res.values ? { ok: true, n: res.g.n, values: res.values, string: bouquetCompositionString(res.values, b, res.g.n), renders, tries, stages } : null;
+    return res.values ? out({ ok: true, n: res.g.n, values: res.values, string: bouquetCompositionString(res.values, b, res.g.n), at: t.stage, start: tries.length }) : null;
   };
   for (const { dec } of starts.slice(0, maxStarts)) {
     const got = await run(dec);
@@ -393,17 +411,17 @@ export async function readBouquet(renderer, target, pixels, b, { stems = STEM_CO
       const species = dec.start.species;
       for (let h = 0; h < HEIGHT_SHAPES.length; h++) {
         if (h === dec.start.h || tries.some((t) => t.n === n && t.h === h)) continue;
-        const d2 = createDecoder({ n, h, species, feats: freshFeats(species) }, score, proof, (name) => { stage = name; });
-        stage = "retry";
+        const d2 = createDecoder({ n, h, species, feats: freshFeats(species) }, score, proof, onStage, { robust });
+        t.stage = "retry";
         const got = await run(d2);
         if (got) return got;
       }
     }
   }
-  return { ok: false, renders, tries, stages };
+  return out({ ok: false });
 }
 
-function bouquetCompositionString(values, b, n) {
+export function bouquetCompositionString(values, b, n) {
   const shape = [];
   shape[b] = n;
   return bouquetString(values, shape, b);
@@ -421,7 +439,19 @@ async function proves(renderer, b, g, values, pixels) {
 // If the proof fails, species are checked again with each candidate given
 // its own best colorway and head (a colorway can make a wrong species look
 // right), then the features again, then the proof again.
-function createDecoder(start, score, proof, onStage = () => {}) {
+//
+// robust (S5): the distance of the truth is never 0 (resizing, JPEG), so
+// "every cell explained" never holds: the steps that wait for distance 0 run
+// to the end, and the hidden features are looked for whenever the proof
+// fails, among the changes that leave the distance exactly as it is (a
+// hidden leaf changes no cell, so nothing at all) instead of those that keep
+// it at 0. Near ties count too (within TIE_EPS of the distance: after JPEG
+// a fine feature's true value can score a hair worse than a wrong one); a
+// combination with a near tie changes the cells, so it gets the full proof
+// (a render), at most MAX_NEAR_COMBOS of them.
+const TIE_EPS = 0.002, MAX_NEAR_COMBOS = 48;
+function createDecoder(start, score, proof, onStage = () => {}, { robust = false, maxTieCombos = MAX_TIE_COMBOS } = {}) {
+  const explained = (x) => !robust && x === 0;
   let g = clone(start);
   // d is the current guess's distance under metric dm ("mask" or "full");
   // base(metric) gives it under the metric a step needs
@@ -555,7 +585,7 @@ function createDecoder(start, score, proof, onStage = () => {}) {
     const sizes = ids.map((id) => optionsOf(id, g.species[s]));
     const total = sizes.reduce((x, y) => x * y, 1);
     let bestD = await base("full"), best = null;
-    for (let code = 0; code < total && bestD > 0; code++) {
+    for (let code = 0; code < total && !explained(bestD); code++) {
       const c = clone(g);
       let x = code, same = true;
       ids.forEach((id, i) => { const v = x % sizes[i]; x = Math.floor(x / sizes[i]); if (v !== g.feats[s][id]) same = false; c.feats[s][id] = v; });
@@ -574,10 +604,10 @@ function createDecoder(start, score, proof, onStage = () => {}) {
   const crossPairs = async () => {
     let bestD = await base("full"), best = null;
     for (const id of JOINT_FEATURES) {
-      for (let s1 = 0; s1 < g.n && bestD > 0; s1++) {
+      for (let s1 = 0; s1 < g.n && !explained(bestD); s1++) {
         const k1 = optionsOf(id, g.species[s1]);
         if (k1 < 2) continue;
-        for (let s2 = s1 + 1; s2 < g.n && bestD > 0; s2++) {
+        for (let s2 = s1 + 1; s2 < g.n && !explained(bestD); s2++) {
           const k2 = optionsOf(id, g.species[s2]);
           if (k2 < 2) continue;
           for (let v1 = 0; v1 < k1; v1++) {
@@ -604,8 +634,9 @@ function createDecoder(start, score, proof, onStage = () => {}) {
   // still changes the scene seed, so the stars and the character jitter, and
   // only the true combination reproduces them (finding F12). Below: the
   // single changes from h that keep every cell explained (distance 0)
-  const zeroMoves = async (h) => {
+  const zeroMoves = async (h, near = false) => {
     const out = [];
+    const h0 = robust ? await score(h) : 0, eps = robust && near ? h0 * TIE_EPS : 0;
     for (let s = 0; s < h.n; s++) {
       for (const f of STEM_FEATURES) {
         const k = optionsOf(f.id, h.species[s]);
@@ -613,7 +644,9 @@ function createDecoder(start, score, proof, onStage = () => {}) {
           if (v === h.feats[s][f.id]) continue;
           const c = clone(h);
           c.feats[s][f.id] = v;
-          if ((await score(c)) === 0) out.push({ s, id: f.id, v });
+          const cd = await score(c);
+          if (cd === h0) out.push({ s, id: f.id, v });
+          else if (eps && Math.abs(cd - h0) <= eps) out.push({ s, id: f.id, v, near: true });
         }
       }
     }
@@ -621,44 +654,59 @@ function createDecoder(start, score, proof, onStage = () => {}) {
   };
   // every combination of the tied values, filtered on the character jitter,
   // then proved
-  const tryTieCombos = async (tied) => {
+  const tryTieCombos = async (tied, { nearOnly = false } = {}) => {
     let combos = 1;
     for (const t of tied) combos *= t.values.length + 1;
-    if (combos > MAX_TIE_COMBOS) return null;
+    if (combos > maxTieCombos) return null;
     const base = await proof.baseCells(g);
-    for (let code = 0; code < combos; code++) {
+    let nearLeft = MAX_NEAR_COMBOS;
+    // robust: fewest changes first (the proof costs a render there)
+    let codes = null;
+    if (robust) {
+      const changes = (code) => { let n = 0; for (const t of tied) { if (code % (t.values.length + 1)) n++; code = Math.floor(code / (t.values.length + 1)); } return n; };
+      codes = Array.from({ length: combos }, (_, i) => i).map((i) => [changes(i), i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[1]);
+    }
+    for (let ci = 0; ci < combos; ci++) {
+      const code = codes ? codes[ci] : ci;
       const c = clone(g);
-      let x = code;
+      let x = code, near = false;
       for (const t of tied) {
         const pick = x % (t.values.length + 1);
         x = Math.floor(x / (t.values.length + 1));
-        if (pick) c.feats[t.s][t.id] = t.values[pick - 1];
+        if (pick) { c.feats[t.s][t.id] = t.values[pick - 1]; if (t.near?.has(t.values[pick - 1])) near = true; }
       }
-      if (!proof.jitterMatches(c, base)) continue;
+      if (near) { if (nearLeft-- <= 0) continue; } else if (nearOnly || !proof.jitterMatches(c, base)) continue;
       const v = await proof(c);
       if (v) { g = c; return v; }
-      if (code % 4096 === 4095) await new Promise((r) => setTimeout(r, 0));
+      if (ci % 4096 === 4095) await new Promise((r) => setTimeout(r, 0));
     }
     return null;
   };
   const tiedList = (moves) => {
     const by = new Map();
-    for (const { s, id, v } of moves) {
+    for (const { s, id, v, near } of moves) {
       const key = `${s}:${id}`;
-      if (!by.has(key)) by.set(key, { s, id, values: [] });
-      if (!by.get(key).values.includes(v)) by.get(key).values.push(v);
+      if (!by.has(key)) by.set(key, { s, id, values: [], near: new Set() });
+      const t = by.get(key);
+      if (!t.values.includes(v)) t.values.push(v);
+      if (near) t.near.add(v);
     }
     return [...by.values()];
   };
-  const resolveTies = async () => {
-    const first = await zeroMoves(g);
-    const v = await tryTieCombos(tiedList(first));
+  const resolveTies = async ({ closure = true, near = true } = {}) => {
+    const first = await zeroMoves(g, near);
+    const exact = first.filter((m) => !m.near);
+    const hasNear = exact.length < first.length;
+    const v = await tryTieCombos(tiedList(exact));
     if (v) return v;
+    // near ties last (each of their combinations costs a render)
+    const nearTies = async () => (hasNear ? tryTieCombos(tiedList(first), { nearOnly: true }) : null);
+    if (!closure) return nearTies();
     // F20: ties can depend on each other. A leaf hidden by a head hides its
     // length too, so the length only ties once the count has moved. The tie
     // set is closed over the distance-0 plateau: from each point reached by
     // one more tied change, the changes that tie there join the set.
-    const moves = first.filter((m) => m.v !== g.feats[m.s][m.id]);
+    const moves = exact.filter((m) => m.v !== g.feats[m.s][m.id]);
     const seenMove = new Set(moves.map((m) => `${m.s}:${m.id}:${m.v}`));
     const seenPoint = new Set([""]);
     const queue = moves.map((m) => [m]);
@@ -679,7 +727,7 @@ function createDecoder(start, score, proof, onStage = () => {}) {
         queue.push([...path, m]);
       }
     }
-    return grew ? tryTieCombos(tiedList(moves)) : null;
+    return (grew ? await tryTieCombos(tiedList(moves)) : null) ?? nearTies();
   };
 
   // From a templated guess: the proof; else joint changes per stem where the
@@ -688,10 +736,18 @@ function createDecoder(start, score, proof, onStage = () => {}) {
   const settle = async () => {
     const v = await proof(g);
     if (v) return v;
+    // robust: no distance 0 to say the cells are all explained, so the
+    // single-step hidden features are tried first (cheap), then the joint
+    // steps, then the hidden features in full
+    if (robust) {
+      onStage("ties");
+      const vt = await resolveTies({ closure: false, near: false });
+      if (vt) return vt;
+    }
     onStage("joint");
-    if ((await base("full")) > 0) {
-      for (const s of await score.slotsByResidual(g)) { if (d === 0) break; await stemJoint(s); }
-      if (d > 0) {
+    if (!explained(await base("full"))) {
+      for (const s of await score.slotsByResidual(g)) { if (explained(d)) break; await stemJoint(s); }
+      if (!explained(d)) {
         const vv = await featurePasses(1);
         if (vv) return vv;
       }
@@ -699,22 +755,22 @@ function createDecoder(start, score, proof, onStage = () => {}) {
       // with fewer blossoms looks like neither alone), so the head features
       // of each unexplained stem are tried jointly too, then the stem's own
       // joint features again
-      if (d > 0) {
+      if (!explained(d)) {
         for (const s of await score.slotsByResidual(g)) {
-          if (d === 0) break;
+          if (explained(d)) break;
           if (await stemJoint(s, HEAD_FEATURES)) await stemJoint(s);
         }
-        if (d > 0) {
+        if (!explained(d)) {
           const vv = await featurePasses(1);
           if (vv) return vv;
         }
       }
-      while (d > 0 && (await crossPairs())) {
+      while (!explained(d) && (await crossPairs())) {
         const vv = await featurePasses(1);
         if (vv) return vv;
       }
     }
-    if (d !== 0) return null;
+    if (!robust && d !== 0) return null;
     onStage("ties");
     return resolveTies();
   };
@@ -813,7 +869,7 @@ function createDecoder(start, score, proof, onStage = () => {}) {
     for (let sweep = 0; sweep < 2; sweep++) {
       let moved = false;
       for (const s of await score.slotsByResidual(g)) {
-        if ((await base("full")) === 0) break;
+        if (explained(await base("full"))) break;
         const best = await bestHead(s);
         const same = best.sp === g.species[s] && Object.keys(best.feats).every((k) => best.feats[k] === g.feats[s][k]);
         if (same) {
@@ -919,6 +975,7 @@ export async function revealFromRead(open, keys, read, { stems = STALL_RULE.stem
 
 // For tests and diagnostics.
 export const __internals = { guessDefs, guessValues, freshFeats, createDecoder, SLOT_CHOICES, cellDistance };
+export { guessDefs, guessValues };
 
 // For tests: the features the reader decides per stem, in order.
 export const READ_ORDER = Object.freeze(FEATURE_ORDER.slice());

@@ -909,13 +909,58 @@ social media case.
   size is +550% and up). Gate: 11,946 of 11,946, thinnest +34%. So step 4
   can enumerate ties (leaf count, blossom count, the near-tie stem width
   and leaf length) against own-seed distance with a wide margin.
-- **Next (step 3):** the S4 descent (`createDecoder`) on a score object
-  built from these parts (same interface as `readBouquet`'s: `score(g,
-  metric)`, `score.slotsByResidual`, `score.head`), the clip weight fitted
-  on the structure guess, then step 4 (own-seed ratio proof and tie
-  enumeration; measure the ratio's truth-against-wrong distribution before
-  fixing a threshold) and step 5 (envelope check value and MAC, erasures to
-  parity), then the robust soak for the go/no-go.
+- **Finding F25: the proof ratio is a clean truth detector.** For a guess,
+  r = (distance drawn with its own scene seed, exact ink) / (distance with
+  the reader's fixed seed, expected ink), each with its own fitted clip
+  weight. Over 2 stalls x 11 conditions (`tools/ratio.mjs`, report
+  `s5/ratio-run1`): the truth's r is at most 0.83 (75% resize; 0.004 on an
+  untouched picture, 0.30 to 0.45 under JPEG at full size), every one of
+  1,922 single wrong values (every feature, hidden ones included) at least
+  0.999. A wrong value changes the scene seed, so the jitter of every lit
+  cell, and own-seed exact ink then explains the picture no better than the
+  expectation. `PROOF_RATIO` = 0.92, between the two; the robust soak will
+  say whether it holds.
+- **Built (steps 3 to 5): the robust reader.** `readBouquetRobust` /
+  `readStallRobust` in `robust.mjs` run the S4 search (`readBouquet`'s
+  start, retry and fallback logic, moved into a shared `searchBouquet` in
+  `reader.mjs`; S4 behaviour unchanged, `test:stego` 113/113) on a robust
+  score object: "full" = the cell-means distance with the clip weight fitted
+  per candidate (no stale weight as the guess moves); "mask" = shape only
+  for the probe species, the candidate's lit cells blurred by the resize
+  leak against a soft lit mask of the picture (brightness 3 to 10 of 255
+  ramps from empty to lit: a lit cell can be as dim as 1, an empty one next
+  to a lit one picks up 5 to 20 under JPEG); head and residual boxes as S4.
+  The proof is the F25 ratio. `createDecoder` got a `robust` mode: the
+  steps that wait for distance 0 run to the end; when the proof fails the
+  exact ties (changes that leave the distance exactly as it is: a hidden
+  feature changes no cell) are tried at once, then the joint steps, then the
+  F20 tie closure, then near ties (within 0.2%: after JPEG a fine feature's
+  true value can score a hair worse than a wrong one). Exact-tie
+  combinations share one cell grid, so each is a jitter replay onto it plus
+  a scoring (~3 ms, no render; what S4's `jitterMatches` does), fewest
+  changes first; only those that pass are rendered and proved. A
+  combination with a near tie changes cells, so it costs a render, at most
+  48 per call. Step 5 needed no new code: `open()` already decodes only the
+  levels of its mode and takes any one bouquet as an erasure, and
+  `revealFromRead` takes `readStallRobust`'s result as it takes
+  `readStall`'s.
+- **Finding F26: the robust reader reads, damage or not; speed is the
+  issue.** One 8-bouquet stall under lossless, 75%, 50% + JPEG 75, JPEG 60
+  and the JPEG 75 screenshot: 40 of 40 bouquets exact, none wrong, ratios
+  0.001 to 0.003 lossless and 0.35 to 0.84 damaged. Cost does not depend on
+  the damage: the same bouquet takes about the same renders in every
+  condition (p50 ~7,500 renders, the worst ~30,000 on a bouquet that needs
+  its second start; ~10 ms per render, ~2 to 3 min a bouquet on a loaded
+  machine). Time went to the tie stage: proving every tie combination by
+  render cost 250 s on one bouquet, the jitter replay took it to 62 s; near
+  ties at 512 combinations wasted ~500 renders a bouquet, 48 keeps the one
+  bouquet that needed them.
+- **Next:** the robust soak for the go/no-go (social >= 99% bouquets exact,
+  >= 99.9% stalls with parity, zero false reveals) over the 11 conditions,
+  parallel workers; meanwhile speed (where the ~7,500 renders go: zeroMoves
+  per settle, the slow path, second starts). `test:stego-robust` section 4
+  is the end-to-end gate (hide social, JPEG 75 screenshot, robust read,
+  reveal; wrong key reveals nothing).
 
 ## Risks
 
