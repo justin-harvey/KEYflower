@@ -26,10 +26,37 @@ function crc32(bytes, start = 0, end = bytes.length) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-async function zlib(bytes, how) {
-  const stream = new Blob([bytes]).stream().pipeThrough(how === "in" ? new CompressionStream("deflate") : new DecompressionStream("deflate"));
+async function deflate(bytes) {
+  const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
+
+// A PNG is somebody else's file. Its header says exactly how many bytes the
+// pixels take, so unpacking stops there: a few kilobytes that would unpack to
+// gigabytes cost no more than an honest picture of that size.
+async function inflate(bytes, size) {
+  const out = new Uint8Array(size);
+  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate")).getReader();
+  let at = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (at + value.length > size) throw pngError("PNG holds more data than its size allows");
+      out.set(value, at);
+      at += value.length;
+    }
+  } catch (e) {
+    reader.cancel().catch(() => {});
+    throw e?.code === "STEGO_PNG" ? e : pngError("PNG image data is damaged");
+  }
+  if (at < size) throw pngError("PNG image data is short");
+  return out;
+}
+
+// Four times the largest stall (9 bouquets, about 10 million pixels), and
+// enough for a phone screenshot or a scaled copy.
+export const MAX_PNG_PIXELS = 40_000_000;
 
 function paeth(a, b, c) {
   const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
@@ -63,7 +90,7 @@ export async function encodePng({ width, height, data }) {
     raw.set(best, y * (stride + 1) + 1);
     [prev, line] = [line, prev];
   }
-  const idat = await zlib(raw, "in");
+  const idat = await deflate(raw);
   const chunks = [];
   const chunk = (type, body) => {
     const out = new Uint8Array(12 + body.length);
@@ -109,6 +136,7 @@ export async function decodePng(input) {
     if (off + 12 + len > bytes.length) throw pngError("truncated PNG");
     if (crc32(bytes, off + 4, off + 8 + len) !== dv.getUint32(off + 8 + len)) throw pngError(`bad checksum in ${kind}`);
     if (kind === "IHDR") {
+      if (len !== 13 || off !== 8) throw pngError("bad PNG header");
       const h = new DataView(body.buffer, body.byteOffset, body.byteLength);
       width = h.getUint32(0); height = h.getUint32(4); depth = body[8]; type = body[9]; interlace = body[12];
     } else if (kind === "PLTE") palette = body.slice();
@@ -122,11 +150,11 @@ export async function decodePng(input) {
   if (depth !== 8) throw pngError("only 8-bit PNGs are supported");
   if (interlace) throw pngError("interlaced PNGs are not supported");
   if (type === 3 && !palette) throw pngError("palette PNG without a palette");
+  if (width * height > MAX_PNG_PIXELS) throw pngError("the picture is too large");
   const joined = new Uint8Array(idat.reduce((s, c) => s + c.length, 0));
   { let o = 0; for (const c of idat) { joined.set(c, o); o += c.length; } }
-  const raw = await zlib(joined, "out");
   const bpp = channels, stride = width * bpp;
-  if (raw.length < (stride + 1) * height) throw pngError("PNG image data is short");
+  const raw = await inflate(joined, (stride + 1) * height);
   const data = new Uint8ClampedArray(width * height * 4);
   let prev = new Uint8Array(stride), line = new Uint8Array(stride);
   for (let y = 0; y < height; y++) {
