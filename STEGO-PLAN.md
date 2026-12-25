@@ -1030,6 +1030,17 @@ social media case.
   that do not draw on the budget. That bouquet reads in 4,314 renders (55
   s; it was a 99,963-render miss). Every miss seen so far (soak 1's, soak
   2's two, the gate's) now reads exactly.
+- **Finding F31: a visible feature can still be misjudged; one change
+  away is cheap to check.** Soak 3's first miss (50% + JPEG 75) was the
+  truth with one rose's colorway read as the neighbouring one (12 cells,
+  the score 0.2% in favour of the wrong colour: the F23 class). The proof
+  refused it (ratio 1.00), so nothing was read wrong, but no tie search
+  offers a visible change. Now, when a start fails, every single change of
+  its final guess (each per-stem feature value, each height shape) is drawn
+  once, patched onto the guess's grid and put through the own-seed jitter
+  filter; only those that pass are proved. That bouquet reads at the first
+  start's one-away scan, 37 renders into it (5,287 in all; it was a
+  44,984-render miss).
 - **Next:** the robust soak for the go/no-go (social >= 99% bouquets exact,
   >= 99.9% stalls with parity, zero false reveals) over the 11 conditions,
   parallel workers; meanwhile speed (where the ~7,500 renders go: zeroMoves

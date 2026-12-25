@@ -394,6 +394,11 @@ export async function searchBouquet(score, proof, b, t, { stems = STEM_COUNTS, m
 
   const run = async (dec) => {
     const res = await dec.finish();
+    if (robust && !res.values) {
+      t.stage = "one-away";
+      const v = await dec.oneAway();
+      if (v) res.values = v;
+    }
     tries.push({ n: res.g.n, h: res.g.h, d: res.d, ok: !!res.values, guess: res.g.t === undefined ? null : bouquetCompositionString(guessValues(b, res.g), b, res.g.n) });
     return res.values ? out({ ok: true, n: res.g.n, values: res.values, string: bouquetCompositionString(res.values, b, res.g.n), at: t.stage, start: tries.length }) : null;
   };
@@ -992,7 +997,42 @@ function createDecoder(start, score, proof, onStage = () => {}, { robust = false
     return { g, d, values };
   };
 
-  return { shapeStage, finish, start: clone(start) };
+  // robust (F31): every single change of the current guess (each per-stem
+  // feature value, each height shape), its cells drawn once and patched
+  // onto the guess's grid, filtered by the own-seed jitter replay; those that
+  // pass are proved. Catches a visible feature the score misjudged (a
+  // colorway under JPEG) at one render per change.
+  const oneAway = async () => {
+    if (!proof.patchOf || g.t === undefined) return null;
+    const base = await proof.baseCells(g);
+    const tryC = async (c) => {
+      const p = await proof.patchOf(base, c);
+      if (!proof.jitterMatches(c, base, [p])) return null;
+      const v = await proof(c);
+      if (v) g = c;
+      return v;
+    };
+    for (let s = 0; s < g.n; s++) {
+      for (const f of STEM_FEATURES) {
+        const k = optionsOf(f.id, g.species[s]);
+        for (let v = 0; v < k; v++) {
+          if (v === g.feats[s][f.id]) continue;
+          const c = clone(g);
+          c.feats[s][f.id] = v;
+          const got = await tryC(c);
+          if (got) return got;
+        }
+      }
+    }
+    for (let h = 0; h < HEIGHT_SHAPES.length; h++) {
+      if (h === g.h) continue;
+      const got = await tryC({ ...clone(g), h });
+      if (got) return got;
+    }
+    return null;
+  };
+
+  return { shapeStage, finish, oneAway, start: clone(start) };
 }
 
 /* ---------------- a whole stall ---------------- */
