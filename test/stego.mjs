@@ -28,6 +28,12 @@
 //      (sizes, black gaps, 7 against 8 bouquets, refusals), the cell grid
 //      (star dots read as empty), the reader's guesses map to exactly the
 //      pack's values, and per-stem streams keep a stem's free detail its own.
+//  15. The in-app renderer (D14): same bytes everywhere.
+//  16. S5 without a browser (robust.mjs): registration (count, scale, offset
+//      to a quarter pixel) in area-resized and screenshot-like pictures, and
+//      the cell-means score (exact on an untouched picture, no leak, no JPEG
+//      clip weight, the clip model desaturates); the real-channel matrix is
+//      test:stego-robust.
 
 import { readFileSync } from "node:fs";
 import { webcrypto } from "node:crypto";
@@ -48,7 +54,7 @@ import {
 import { suite as getSuite, hkdf } from "../src/suite.mjs";
 import { createEnvelope, layout, budgets, bitsToBytes, randomBelowFrom, TAG_BITS } from "../site/lib/stego/envelope.mjs";
 import { webCryptoStegoProvider } from "../site/lib/stego/webcrypto.mjs";
-import { envelope, deriveStegoKeys, seal, hide, open } from "../stego.mjs";
+import { envelope, deriveStegoKeys, seal, hide, open, ordinaryStall } from "../stego.mjs";
 import { createHash } from "node:crypto";
 import { bouquetDefs, stallScenes, stallGrid, sceneSeed, drawnMismatches, FRAME, DRAWN_FEATURES } from "../site/flowers/lib/composition.mjs";
 import { createStillRenderer } from "../site/flowers/lib/engine.mjs";
@@ -1010,7 +1016,7 @@ console.log("\n15. The in-app renderer (D14): same bytes everywhere");
   for (let i = 0; i < 20000; i++) {
     const x = (rb(1 << 16) / (1 << 16) - 0.5) * 60, y = (rb(1 << 16) / (1 << 16) - 0.5) * 60, p = rb(1 << 16) / (1 << 14); // rb is 16-bit: n above 65536 never returns
     worst = Math.max(worst, Math.abs(DM.sin(x) - Math.sin(x)), Math.abs(DM.cos(x) - Math.cos(x)), Math.abs(DM.atan2(y, x) - Math.atan2(y, x)),
-      Math.abs(DM.pow(p, 1.3) / Math.pow(p + 1e-300, 1.3) - 1) * (p > 1e-6), Math.abs(DM.pow(p, 3) - Math.pow(p, 3)) / (1 + p ** 3));
+      p > 1e-6 ? Math.abs(DM.pow(p, 1.3) / Math.pow(p, 1.3) - 1) : 0 /* p = 0 would be 0 / 0 */, Math.abs(DM.pow(p, 3) - Math.pow(p, 3)) / (1 + p ** 3));
   }
   check(`detmath agrees with Math to ${worst.toExponential(1)} (sin, cos, atan2, pow)`, worst < 1e-12);
 
@@ -1070,6 +1076,80 @@ console.log("\n15. The in-app renderer (D14): same bytes everywhere");
     const tile = R2.tileCells(tampered, cell);
     const one = await R2.readBouquet(r, tile, R2.tilePixels(tampered, cell), 0, { stems: [5, 7], yieldEvery: 0, maxStarts: 1 });
     check(`one changed pixel in a bouquet: reported unread, never guessed (${one.renders} drawings)`, !one.ok);
+  }
+  r.destroy();
+}
+
+console.log("\n16. S5 registration and cell-means score (no browser)");
+{
+  const { registerSentStall, resizeOnto } = await import("../site/flowers/lib/robust.mjs");
+  const { renderStallImage } = await import("../site/flowers/lib/stall.mjs");
+  const reg16 = {};
+  for (const [sp] of ALL_SPECIES) reg16[sp] = (await import(`../site/flowers/lib/${sp}.mjs`)).default;
+  const r = await createStillRenderer(reg16);
+  // a 7- and an 8-bouquet stall: the two sizes that share one layout
+  const picks = {};
+  for (let i = 0; i < 200 && !(picks[7] && picks[8]); i++) {
+    const st = await ordinaryStall(null);
+    if ((st.shape.length === 7 || st.shape.length === 8) && !picks[st.shape.length]) picks[st.shape.length] = st;
+  }
+  const cases = [
+    { name: "75% resize", sx: 0.75 },
+    { name: "41.3% on a light page under a dark bar", sx: 0.413, pad: 29, bar: 77 },
+    { name: "57.1% on a white page, uneven scale", sx: 0.571, sy: 0.5713, pad: 41, bar: 0, page: [255, 255, 255] },
+  ];
+  for (const n of [7, 8]) {
+    const st = picks[n];
+    const img = (await renderStallImage(st.values, st.shape, { renderer: r })).image;
+    for (const c of cases) {
+      const sx = c.sx, sy = c.sy ?? c.sx, pad = c.pad ?? 0, bar = c.bar ?? 0;
+      const w = Math.round(img.width * sx), h = Math.round(img.height * sy);
+      const pic = resizeOnto(img, { sx: w / img.width, sy: h / img.height, ox: pad, oy: bar + pad, outW: w + 2 * pad, outH: h + 2 * pad + bar, bg: c.page ?? (pad ? [242, 242, 244] : [0, 0, 0]) });
+      for (let y = 0; y < bar; y++) pic.data.fill(17, y * pic.width * 4, (y + 1) * pic.width * 4);   // the status bar
+      for (let y = 0; y < bar; y++) for (let x = 0; x < pic.width; x++) pic.data[(y * pic.width + x) * 4 + 3] = 255;
+      let reg = null, err = Infinity;
+      try { reg = registerSentStall(pic); } catch (e) { reg = { error: e.message }; }
+      if (reg.count) {
+        err = Math.max(Math.abs(reg.offsetX - pad) + Math.abs(reg.scaleX - w / img.width) * img.width,
+          Math.abs(reg.offsetY - bar - pad) + Math.abs(reg.scaleY - h / img.height) * img.height);
+      }
+      check(`${n} bouquets, ${c.name}: count and placement within 0.25 px`, reg.count === n && err <= 0.25, reg.error ?? `count ${reg.count}, err ${err.toFixed(3)} px`);
+    }
+  }
+  let code = null;
+  try { registerSentStall({ width: 1000, height: 817, data: new Uint8ClampedArray(1000 * 817 * 4).fill(255) }); } catch (e) { code = e.code; }
+  check("a blank page is refused (STEGO_NO_STALL)", code === "STEGO_NO_STALL");
+
+  // step 2, the cell-means score
+  const RB = await import("../site/flowers/lib/robust.mjs");
+  const st = picks[8];
+  const img = (await renderStallImage(st.values, st.shape, { renderer: r })).image;
+  const reg = registerSentStall(img);
+  const leak = RB.leakOf(reg);
+  let worst = 0, worstClip = 0;
+  for (let b = 0; b < 3; b++) {
+    const O = RB.tileMeans(img, reg, b);
+    const own = r.cells(bouquetDefs(st.values, st.shape, b), { seed: sceneSeed(st.values, st.shape, b) }).cells;
+    const P = RB.modelMeans(own, leak, 0, { exact: true });
+    for (let i = 0; i < P.length; i++) worst = Math.max(worst, Math.abs(P[i] - O[i]));
+    const plain = r.cells(bouquetDefs(st.values, st.shape, b), { seed: "kf-read", jitter: false }).cells;
+    worstClip = Math.max(worstClip, RB.fitClip(O, RB.predictMeans(plain, leak), RB.clipMeans(plain, leak)));
+  }
+  check(`untouched picture: no leak, and the true cells with their own jitter predict every cell mean to the star dots (worst ${worst.toFixed(2)} <= 2.2)`,
+    leak.lx === 0 && leak.ly === 0 && worst <= 2.2);
+  check(`untouched picture: the fitted JPEG clip weight is ~0 (${worstClip.toFixed(3)})`, worstClip < 0.05);
+  check("ink coverage: 12 ramp characters, all lit, and the jitter expectation stays inside each neighbour pair",
+    RB.GLYPH_COVER.length === 12 && RB.GLYPH_COVER.every((c) => c > 0 && c < 1) &&
+    RB.JITTER_COVER.every((c, i) => c >= Math.min(...RB.GLYPH_COVER.slice(Math.max(0, i - 1), i + 2)) - 1e-12 && c <= Math.max(...RB.GLYPH_COVER.slice(Math.max(0, i - 1), i + 2)) + 1e-12));
+  {
+    // a pure-colour cell under the clip model: full ink gives the colour back; partial ink desaturates (never more saturated)
+    const cells = new Uint8ClampedArray(RB.CELLS * 4);
+    const set = (p, rgb, idx) => { cells.set([...rgb, idx], p * 4); };
+    for (let p = 0; p < RB.CELLS; p++) set(p, [230, 200, 20], 12);   // '@' everywhere, mimosa-like yellow
+    const plain = RB.predictMeans(cells), clipped = RB.clipMeans(cells);
+    const mid = (65 * RB.COLS + 65) * 3;
+    check(`clip model: yellow's blue channel rises under JPEG clipping (${plain[mid + 2].toFixed(1)} -> ${clipped[mid + 2].toFixed(1)}), brightness close`,
+      clipped[mid + 2] > plain[mid + 2] + 5 && Math.abs((clipped[mid] + clipped[mid + 1]) - (plain[mid] + plain[mid + 1])) < 0.25 * (plain[mid] + plain[mid + 1]));
   }
   r.destroy();
 }

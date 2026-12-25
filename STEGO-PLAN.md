@@ -1,6 +1,6 @@
 # KEYflower Hidden Bouquets: semantic steganography (milestone plan)
 
-_Status (2026-12-24): S0 to S4 done (rule pack, slot grammar, roulette core, envelope, D13 stall size rule, composition-mode renderer with still frames, flower-stall grid and PNG export, ordinary "flower market" stalls, and the D1 switch of live bouquets onto the grammar). S4 (the exact reader, on our own deterministic renderer, D14) done: 1,003 of 1,003 bouquets read back exactly in the final soak. S6 portal tool next. Nothing is usable as a tool yet._
+_Status (2026-12-24): S0 to S4 done (rule pack, slot grammar, roulette core, envelope, D13 stall size rule, composition-mode renderer with still frames, flower-stall grid and PNG export, ordinary "flower market" stalls, and the D1 switch of live bouquets onto the grammar). S4 (the exact reader, on our own deterministic renderer, D14) done: 1,003 of 1,003 bouquets read back exactly in the final soak. S5 (the robust reader) in progress and the priority: registration and the cell-means score built and gated (F23, F24); the descent on that score is next. Nothing is usable as a tool yet._
 
 ## The idea in one line
 
@@ -305,7 +305,7 @@ the first estimate of 10 to 15.
 | S2 | Envelope: keys, SIV framing, roulette seeding, sets with a parity bouquet, Node and browser implementations with shared test vectors, `CRYPTO-INVENTORY.md` labels | 1 to 2 sessions | Done (parity as column parity with two check-value copies, F6) |
 | S3 | Renderer: engine composition mode for every inventory feature, still frames, flower-stall layout, PNG export | 2 to 3 sessions | Done (with the D13 size rule, ordinary stalls and the D1 switch, in one session) |
 | S4 | Exact reader for untouched PNGs, end to end hide then reveal, both sharing modes | 1 to 2 sessions | Done (on the D14 deterministic renderer; four soaks, findings F11 to F20) |
-| S5 | Robust reader for screenshots, resizes and JPEG, measured per feature tier, with a go/no-go gate | 3 to 5 sessions | Planned |
+| S5 | Robust reader for screenshots, resizes and JPEG, measured per feature tier, with a go/no-go gate | 3 to 5 sessions | In progress (channel, separability, registration and the cell-means score built; F21 to F24) |
 | S6 | CLI, portal guide and tool, MCP tools with owner-visible logging, signed pack format, agent skill bundle | 2 to 3 sessions | Planned |
 | S7 | Steganalysis and hardening, fuzzing, threat model review, wiki page goes live | 1 to 2 sessions | Planned |
 
@@ -858,6 +858,64 @@ social media case.
   check value and MAC stay the final word (D12): a stall opens only if they
   verify, so a wrong read reveals nothing. Per-bouquet confidence is the
   ratio; a bouquet that fails it is an erasure for the parity bouquet.
+- **Built (step 1): registration.** `registerStall` / `registerSentStall`
+  in `site/flowers/lib/robust.mjs`. The stall is a black rectangle with a
+  fixed 48 px frame: a rectangle grown out from the picture's centre stops
+  at the page around a screenshot (a mostly light line) or at the picture's
+  edge; each side's sub-pixel position is the integral of the light-to-black
+  step across it (any resampler or JPEG keeps a step's integral); the bouquet
+  counts whose grid has the rectangle's aspect ratio are told apart (7
+  against 8) by where the content sits, since every bouquet stands on its
+  tile's centre line. Real channel (`npm run test:stego-robust`): 128 of 128
+  pictures (8 stalls of 6 to 9 bouquets, the 11 conditions plus 5 extra
+  screenshots: other margins, bar heights, a white page, 28% to 90% scale)
+  registered with the right count, worst error 0.065 px anywhere on the
+  stall; a black picture, a grey page, noise, an empty stall-shaped box and
+  a cropped stall are refused. Limits: the stall must contain the picture's
+  centre and be whole, and the page around it must be light or absent (a
+  dark page needs content-based registration, not built).
+- **Finding F23: the cell-means score beats drawing pixels, once JPEG's
+  colour clipping is modelled.** Step 2 (`tileMeans`, `predictMeans`,
+  `clipMeans`, `fitClip`, `modelMeans`, `prepareTarget`, `targetDistance`):
+  per character cell the damaged picture's mean colour, integrated with
+  exact area weights at the registered scale, against the candidate's cell
+  grid (`renderer.cells`, jitter off) times each character's expected ink
+  under the jitter, plus a small neighbour leak for the resize. On an
+  untouched picture the model is exact (to the star dots, 2.1 of 255). A
+  candidate costs one cell render (~9 ms) and ~1 ms per scoring, against
+  ~4 min per stall for the pixel harness. Separability (`npm run
+  test:stego-separability -- --score cells`, 6 fixed stalls, `--tag f23`):
+  stem width 99 to 100% (pixel score: 86 to 94%), leaf length and blossom
+  count about 100%, leaf count ~86% (hidden leaves: exact ties, as before).
+  One real miss class: colorway under JPEG at full size (97 to 99%, the
+  wrong value up to 30% better), every case mimosa yellow read as the paler
+  colorway. Cause: JPEG keeps brightness per pixel but colour blurred, so
+  the glyph's colour spreads onto the black pixels around it and the
+  decoder clips the channels that go below zero; yellow's blue mean rises
+  from 11 to 36. `clipMeans` predicts that (brightness per pixel, the
+  cell's colour mixed 70/30 with its neighbours', clipped, averaged) and
+  the score mixes it in by a weight fitted per picture: 0.00 without JPEG,
+  0.47 to 0.81 with it (a JPEG detector for free). With it colorway is
+  100% in every condition and species margins under JPEG triple. Colour is
+  also compared after a 3 x 3 cell blur (brightness per cell): a small gain.
+  Gate (`test:stego-robust` section 3, 2 fixed stalls x 11 conditions): the
+  truth beats all 8,767 wrong values of the shown features (species,
+  colorway, height shape, head size and tilt, leaf side, stem curve),
+  thinnest margin 0.13%.
+- **Finding F24: the own-seed proof signal holds on cell means.** Drawn
+  with each candidate's own scene seed and exact ink, the truth beats every
+  wrong value of every feature in all 11 conditions: the minimum margin
+  (not the worst 5%) is at least +29% (75% resizes are the hardest; full
+  size is +550% and up). Gate: 11,946 of 11,946, thinnest +34%. So step 4
+  can enumerate ties (leaf count, blossom count, the near-tie stem width
+  and leaf length) against own-seed distance with a wide margin.
+- **Next (step 3):** the S4 descent (`createDecoder`) on a score object
+  built from these parts (same interface as `readBouquet`'s: `score(g,
+  metric)`, `score.slotsByResidual`, `score.head`), the clip weight fitted
+  on the structure guess, then step 4 (own-seed ratio proof and tie
+  enumeration; measure the ratio's truth-against-wrong distribution before
+  fixing a threshold) and step 5 (envelope check value and MAC, erasures to
+  parity), then the robust soak for the go/no-go.
 
 ## Risks
 

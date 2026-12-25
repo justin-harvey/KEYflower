@@ -219,7 +219,7 @@ follows below.</p>
 </div>
 <div class="wiki-source" data-source="STEGO-PLAN.md">
 <h2 id="keyflower-hidden-bouquets-semantic-steganography-milestone-plan">KEYflower Hidden Bouquets: semantic steganography (milestone plan)<a class="anchor" href="#keyflower-hidden-bouquets-semantic-steganography-milestone-plan" aria-label="Link to this section">#</a></h2>
-<p><em>Status (2026-12-24): S0 to S4 done (rule pack, slot grammar, roulette core, envelope, D13 stall size rule, composition-mode renderer with still frames, flower-stall grid and PNG export, ordinary &quot;flower market&quot; stalls, and the D1 switch of live bouquets onto the grammar). S4 (the exact reader, on our own deterministic renderer, D14) done: 1,003 of 1,003 bouquets read back exactly in the final soak. S6 portal tool next. Nothing is usable as a tool yet.</em></p>
+<p><em>Status (2026-12-24): S0 to S4 done (rule pack, slot grammar, roulette core, envelope, D13 stall size rule, composition-mode renderer with still frames, flower-stall grid and PNG export, ordinary &quot;flower market&quot; stalls, and the D1 switch of live bouquets onto the grammar). S4 (the exact reader, on our own deterministic renderer, D14) done: 1,003 of 1,003 bouquets read back exactly in the final soak. S5 (the robust reader) in progress and the priority: registration and the cell-means score built and gated (F23, F24); the descent on that score is next. Nothing is usable as a tool yet.</em></p>
 <h3 id="the-idea-in-one-line">The idea in one line<a class="anchor" href="#the-idea-in-one-line" aria-label="Link to this section">#</a></h3>
 <p>Hide a short secret in <strong>what a bouquet picture shows and how it is arranged</strong>
 (which flowers, in which order, in which colors, at which heights), never in
@@ -505,7 +505,7 @@ the first estimate of 10 to 15.</p>
 <tr><td>S2</td><td>Envelope: keys, SIV framing, roulette seeding, sets with a parity bouquet, Node and browser implementations with shared test vectors, <code>CRYPTO-INVENTORY.md</code> labels</td><td>1 to 2 sessions</td><td>Done (parity as column parity with two check-value copies, F6)</td></tr>
 <tr><td>S3</td><td>Renderer: engine composition mode for every inventory feature, still frames, flower-stall layout, PNG export</td><td>2 to 3 sessions</td><td>Done (with the D13 size rule, ordinary stalls and the D1 switch, in one session)</td></tr>
 <tr><td>S4</td><td>Exact reader for untouched PNGs, end to end hide then reveal, both sharing modes</td><td>1 to 2 sessions</td><td>Done (on the D14 deterministic renderer; four soaks, findings F11 to F20)</td></tr>
-<tr><td>S5</td><td>Robust reader for screenshots, resizes and JPEG, measured per feature tier, with a go/no-go gate</td><td>3 to 5 sessions</td><td>Planned</td></tr>
+<tr><td>S5</td><td>Robust reader for screenshots, resizes and JPEG, measured per feature tier, with a go/no-go gate</td><td>3 to 5 sessions</td><td>In progress (channel, separability, registration and the cell-means score built; F21 to F24)</td></tr>
 <tr><td>S6</td><td>CLI, portal guide and tool, MCP tools with owner-visible logging, signed pack format, agent skill bundle</td><td>2 to 3 sessions</td><td>Planned</td></tr>
 <tr><td>S7</td><td>Steganalysis and hardening, fuzzing, threat model review, wiki page goes live</td><td>1 to 2 sessions</td><td>Planned</td></tr>
 </tbody>
@@ -1069,6 +1069,64 @@ same ratio, as S4 enumerates them against exact pixels. (5) The envelope's
 check value and MAC stay the final word (D12): a stall opens only if they
 verify, so a wrong read reveals nothing. Per-bouquet confidence is the
 ratio; a bouquet that fails it is an erasure for the parity bouquet.</li>
+<li><strong>Built (step 1): registration.</strong> <code>registerStall</code> / <code>registerSentStall</code>
+in <code>site/flowers/lib/robust.mjs</code>. The stall is a black rectangle with a
+fixed 48 px frame: a rectangle grown out from the picture's centre stops
+at the page around a screenshot (a mostly light line) or at the picture's
+edge; each side's sub-pixel position is the integral of the light-to-black
+step across it (any resampler or JPEG keeps a step's integral); the bouquet
+counts whose grid has the rectangle's aspect ratio are told apart (7
+against 8) by where the content sits, since every bouquet stands on its
+tile's centre line. Real channel (<code>npm run test:stego-robust</code>): 128 of 128
+pictures (8 stalls of 6 to 9 bouquets, the 11 conditions plus 5 extra
+screenshots: other margins, bar heights, a white page, 28% to 90% scale)
+registered with the right count, worst error 0.065 px anywhere on the
+stall; a black picture, a grey page, noise, an empty stall-shaped box and
+a cropped stall are refused. Limits: the stall must contain the picture's
+centre and be whole, and the page around it must be light or absent (a
+dark page needs content-based registration, not built).</li>
+<li><strong>Finding F23: the cell-means score beats drawing pixels, once JPEG's
+colour clipping is modelled.</strong> Step 2 (<code>tileMeans</code>, <code>predictMeans</code>,
+<code>clipMeans</code>, <code>fitClip</code>, <code>modelMeans</code>, <code>prepareTarget</code>, <code>targetDistance</code>):
+per character cell the damaged picture's mean colour, integrated with
+exact area weights at the registered scale, against the candidate's cell
+grid (<code>renderer.cells</code>, jitter off) times each character's expected ink
+under the jitter, plus a small neighbour leak for the resize. On an
+untouched picture the model is exact (to the star dots, 2.1 of 255). A
+candidate costs one cell render (~9 ms) and ~1 ms per scoring, against
+~4 min per stall for the pixel harness. Separability (<code>npm run
+test:stego-separability -- --score cells</code>, 6 fixed stalls, <code>--tag f23</code>):
+stem width 99 to 100% (pixel score: 86 to 94%), leaf length and blossom
+count about 100%, leaf count ~86% (hidden leaves: exact ties, as before).
+One real miss class: colorway under JPEG at full size (97 to 99%, the
+wrong value up to 30% better), every case mimosa yellow read as the paler
+colorway. Cause: JPEG keeps brightness per pixel but colour blurred, so
+the glyph's colour spreads onto the black pixels around it and the
+decoder clips the channels that go below zero; yellow's blue mean rises
+from 11 to 36. <code>clipMeans</code> predicts that (brightness per pixel, the
+cell's colour mixed 70/30 with its neighbours', clipped, averaged) and
+the score mixes it in by a weight fitted per picture: 0.00 without JPEG,
+0.47 to 0.81 with it (a JPEG detector for free). With it colorway is
+100% in every condition and species margins under JPEG triple. Colour is
+also compared after a 3 x 3 cell blur (brightness per cell): a small gain.
+Gate (<code>test:stego-robust</code> section 3, 2 fixed stalls x 11 conditions): the
+truth beats all 8,767 wrong values of the shown features (species,
+colorway, height shape, head size and tilt, leaf side, stem curve),
+thinnest margin 0.13%.</li>
+<li><strong>Finding F24: the own-seed proof signal holds on cell means.</strong> Drawn
+with each candidate's own scene seed and exact ink, the truth beats every
+wrong value of every feature in all 11 conditions: the minimum margin
+(not the worst 5%) is at least +29% (75% resizes are the hardest; full
+size is +550% and up). Gate: 11,946 of 11,946, thinnest +34%. So step 4
+can enumerate ties (leaf count, blossom count, the near-tie stem width
+and leaf length) against own-seed distance with a wide margin.</li>
+<li><strong>Next (step 3):</strong> the S4 descent (<code>createDecoder</code>) on a score object
+built from these parts (same interface as <code>readBouquet</code>'s: <code>score(g,
+metric)</code>, <code>score.slotsByResidual</code>, <code>score.head</code>), the clip weight fitted
+on the structure guess, then step 4 (own-seed ratio proof and tie
+enumeration; measure the ratio's truth-against-wrong distribution before
+fixing a threshold) and step 5 (envelope check value and MAC, erasures to
+parity), then the robust soak for the go/no-go.</li>
 </ul>
 <h3 id="risks">Risks<a class="anchor" href="#risks" aria-label="Link to this section">#</a></h3>
 <ul>

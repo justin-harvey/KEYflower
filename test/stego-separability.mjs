@@ -17,6 +17,11 @@
 // character jitter and stars, as the S4 ties step proves them): does a
 // feature the picture hides still show through the jitter after damage?
 //
+// --score cells uses the S5 reader's cheap score instead (robust.mjs, step 2):
+// the stall registered by registerSentStall, the damaged picture's cell
+// means against each candidate's cell grid times expected glyph ink. No
+// pixel is drawn, so it runs far faster.
+//
 // Not a gate. Prints, per feature and condition, the share of wrong values
 // the truth beats and the median margin (wrong minus true, over true).
 
@@ -27,13 +32,18 @@ import { REGISTRY } from "../site/flowers/lib/registry.mjs";
 import { createStillRenderer } from "../site/flowers/lib/engine.mjs";
 import { renderStallImage, stallPng } from "../site/flowers/lib/stall.mjs";
 import { bouquetDefs, sceneSeed, stallGrid, FRAME } from "../site/flowers/lib/composition.mjs";
-import { FEATURES, POOLS, TEMPLATES, instancesAt } from "../site/flowers/lib/bouquet-pack.mjs";
+import { FEATURES, instancesAt } from "../site/flowers/lib/bouquet-pack.mjs";
+import { variants as variantsOf, featureOf } from "./stego-variants.mjs";
+import { registerSentStall, tileMeans, predictMeans, meansDistance, leakOf, prepareTarget, targetDistance, clipMeans, fitClip, modelMeans, GLYPH_COVER, CELLS } from "../site/flowers/lib/robust.mjs";
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const STALLS = +arg("--stalls", 8);
 const OUT = arg("--out", null);
 const OWN_SEED = process.argv.includes("--own-seed");
-const SPECIES_ALTS = 3;
+const SCORE = arg("--score", "pixels");
+// fixed stalls: --tag <hex> gives view tags <hex><k as 4 hex>, so runs compare
+const TAG = arg("--tag", null);
+const tagOf = (k) => `${TAG}${k.toString(16).padStart(4, "0")}`.padStart(16, "0");
 
 // area weights: output pixel X covers input [(X - o) / s - c, (X + 1 - o) / s - c)
 function weights(outStart, outLen, o, s, c, inLen) {
@@ -105,32 +115,6 @@ function region(img, cell) {
 
 const ssd = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) { const d = a[i] - b[i]; s += d * d; } return s; };
 
-// the wrong values of one instance, as value maps (everything else true)
-function variants(values, shape, b, inst, rnd) {
-  const out = [];
-  const cur = values.get(inst.id);
-  const m = /^b\d+\.species@(\d+)$/.exec(inst.id);
-  let alts = [];
-  for (let v = 0; v < inst.options; v++) if (v !== cur) alts.push(v);
-  if (m) alts = alts.sort(() => rnd() - 0.5).slice(0, SPECIES_ALTS);
-  for (const v of alts) {
-    const nv = new Map(values);
-    nv.set(inst.id, v);
-    if (m) {
-      // the slot's stem features, refitted to the new species
-      const s = +m[1], pool = TEMPLATES[shape[b]][values.get(`b${b}.template`)][s], sp = POOLS[pool][v];
-      for (const f of FEATURES) {
-        if (f.scope !== "stem") continue;
-        const k = `b${b}.${f.id}@${s}`, n = f.options(sp);
-        if (n < 2) nv.delete(k); else if (!nv.has(k) || nv.get(k) >= n) nv.set(k, 0);
-      }
-    }
-    out.push(nv);
-  }
-  return out;
-}
-
-const featureOf = (id) => id.replace(/^b\d+\./, "").replace(/@\d+$/, "");
 
 const ch = await openChannel();
 if (!ch) { console.log("SKIP: no browser (playwright-core / chromium not found)"); process.exit(0); }
@@ -142,13 +126,51 @@ const rnd = () => { seedState = (seedState * 1664525 + 1013904223) >>> 0; return
 const t0 = Date.now();
 
 for (let k = 0; k < STALLS; k++) {
-  const st = await ordinaryStall(null);
+  const st = await ordinaryStall(TAG ? tagOf(k) : null);
   const { values, shape } = st;
   const img = (await renderStallImage(values, shape, { renderer })).image;
   const png = await stallPng(img);
   const grid = stallGrid(shape.length);
   const damaged = {};
   for (const c of conds) damaged[c] = await ch.degrade(png, CONDITIONS[c]);
+  if (SCORE === "cells") {
+    const regs = Object.fromEntries(conds.map((c) => [c, registerSentStall(damaged[c])]));
+    const leaks = Object.fromEntries(conds.map((c) => [c, leakOf(regs[c])]));
+    for (let b = 0; b < shape.length; b++) {
+      const obs = Object.fromEntries(conds.map((c) => [c, tileMeans(damaged[c], regs[c], b)]));
+      // own seed: the candidate's own jitter, exact ink; else jitter off, expected ink
+      const grid = (vals) => renderer.cells(bouquetDefs(vals, shape, b), OWN_SEED ? { seed: sceneSeed(vals, shape, b) } : { seed: "kf-read", jitter: false }).cells;
+      const YCC = process.env.KF_SCORE_RGB !== "1";
+      const tgt = Object.fromEntries(conds.map((c) => [c, prepareTarget(obs[c])]));
+      const CLIP = process.env.KF_NO_CLIP !== "1";
+      const truth = grid(values);
+      const cover = OWN_SEED ? GLYPH_COVER : undefined;
+      // the clip weight, fitted on the truth (the reader fits it on its first guess)
+      const alpha = Object.fromEntries(conds.map((c) => [c, CLIP ? fitClip(obs[c], predictMeans(truth, leaks[c], null, null, cover), clipMeans(truth, leaks[c], null, cover)) : 0]));
+      if (b === 0 && CLIP) console.error(`  clip weight: ${conds.map((c) => `${c} ${alpha[c].toFixed(2)}`).join(", ")}`);
+      const dist = (cells, c) => {
+        const P = modelMeans(cells, leaks[c], alpha[c], { exact: OWN_SEED });
+        return YCC ? targetDistance(tgt[c], P) : meansDistance(obs[c], P);
+      };
+      const dTrue = Object.fromEntries(conds.map((c) => [c, dist(truth, c)]));
+      const insts = [0, 1, 2].flatMap((lv) => instancesAt(lv, values, shape)).filter((i) => i.id.startsWith(`b${b}.`) && !i.id.endsWith(".template"));
+      for (const inst of insts) {
+        const f = featureOf(inst.id);
+        for (const nv of variantsOf(values, shape, b, inst, rnd)) {
+          const cells = grid(nv);
+          for (const c of conds) {
+            const dAlt = dist(cells, c);
+            const s = ((stats[f] ??= {})[c] ??= { n: 0, wins: 0, margins: [] });
+            s.n++;
+            if (dAlt > dTrue[c]) s.wins++;
+            s.margins.push((dAlt - dTrue[c]) / Math.max(1, dTrue[c]));
+          }
+        }
+      }
+    }
+    console.error(`stall ${k + 1}/${STALLS} (${shape.length} bouquets) ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+    continue;
+  }
   for (let b = 0; b < shape.length; b++) {
     const regions = Object.fromEntries(conds.map((c) => [c, region(damaged[c], grid.cells[b])]));
     const draw = (vals) => renderer.render(bouquetDefs(vals, shape, b), { seed: OWN_SEED ? sceneSeed(vals, shape, b) : "kf-read" }).image.data;
@@ -157,7 +179,7 @@ for (let k = 0; k < STALLS; k++) {
     const insts = [0, 1, 2].flatMap((lv) => instancesAt(lv, values, shape)).filter((i) => i.id.startsWith(`b${b}.`) && !i.id.endsWith(".template"));
     for (const inst of insts) {
       const f = featureOf(inst.id);
-      for (const nv of variants(values, shape, b, inst, rnd)) {
+      for (const nv of variantsOf(values, shape, b, inst, rnd)) {
         const tile = draw(nv);
         for (const c of conds) {
           const dAlt = ssd(regions[c].target, simulate(tile, regions[c]));
@@ -179,13 +201,13 @@ console.log(`\nfeature (tier)            ${conds.map((c) => c.padStart(13)).join
 for (const f of Object.keys(stats).sort((a, b) => tierOf(a).localeCompare(tierOf(b)) || a.localeCompare(b))) {
   const row = conds.map((c) => {
     const s = stats[f][c];
-    const r = { n: s.n, beat: s.wins / s.n, medianMargin: quantile(s.margins, 0.5), p5Margin: quantile(s.margins, 0.05) };
+    const r = { n: s.n, beat: s.wins / s.n, medianMargin: quantile(s.margins, 0.5), p5Margin: quantile(s.margins, 0.05), p1Margin: quantile(s.margins, 0.01), minMargin: quantile(s.margins, 0) };
     (summary[f] ??= { tier: tierOf(f) })[c] = r;
     return `${(100 * r.beat).toFixed(1)}%/${r.medianMargin.toFixed(2)}`.padStart(13);
   });
   console.log(`${`${f} (${tierOf(f)})`.padEnd(26)}${row.join("")}`);
 }
 console.log(`\ncells: share of wrong values the truth beats / median margin ((wrong - true) / true). ${((Date.now() - t0) / 1000).toFixed(0)} s`);
-if (OUT) writeFileSync(OUT, JSON.stringify({ when: new Date().toISOString(), stalls: STALLS, ownSeed: OWN_SEED, conditions: CONDITIONS, summary }, null, 1));
+if (OUT) writeFileSync(OUT, JSON.stringify({ when: new Date().toISOString(), stalls: STALLS, ownSeed: OWN_SEED, score: SCORE, conditions: CONDITIONS, summary }, null, 1));
 await ch.close();
 renderer.destroy();

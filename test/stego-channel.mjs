@@ -1,7 +1,8 @@
 // Hidden bouquets (STEGO-PLAN.md) S5: the sharing channel, simulated in a
 // real browser. A stall PNG goes into headless Chromium and comes back as
 // what a person would get after sharing it: resized, JPEG-compressed, or
-// screenshotted with margins and a status bar. The browser's own image code
+// screenshotted with margins and a status bar (cond.pad / cond.bar / cond.page
+// vary the screenshot's margin, bar height and page colour). The browser's own image code
 // does the damage (its resampler, its JPEG encoder and decoder), so the S5
 // reader is measured against the real thing, not our model of it.
 //
@@ -51,15 +52,15 @@ function findChromium() {
 }
 
 // runs in the page: decode, place, resize, JPEG, back to lossless PNG
-async function pageDegrade({ b64, scale, jpeg, shot }) {
+async function pageDegrade({ b64, scale, jpeg, shot, pad: padIn, bar: barIn, page }) {
   const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
   const bmp = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
   const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
-  const pad = shot ? 36 : 0, bar = shot ? 88 : 0;
+  const pad = shot ? (padIn ?? 36) : 0, bar = shot ? (barIn ?? 88) : 0;
   const c = new OffscreenCanvas(w + pad * 2, h + pad * 2 + bar);
   const ctx = c.getContext("2d");
   if (shot) {
-    ctx.fillStyle = "#f2f2f4"; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillStyle = page ?? "#f2f2f4"; ctx.fillRect(0, 0, c.width, c.height);
     ctx.fillStyle = "#111"; ctx.fillRect(0, 0, c.width, bar);
     ctx.fillStyle = "#fff"; ctx.font = "34px sans-serif"; ctx.fillText("9:41", 24, 58);
     ctx.fillRect(c.width - 110, 30, 70, 30);
@@ -92,7 +93,7 @@ export async function openChannel() {
   return {
     async degrade(png, cond) {
       const b64 = Buffer.from(png).toString("base64");
-      const r = await page.evaluate(pageDegrade, { b64, scale: cond.scale, jpeg: cond.jpeg ?? 0, shot: !!cond.shot });
+      const r = await page.evaluate(pageDegrade, { b64, scale: cond.scale, jpeg: cond.jpeg ?? 0, shot: !!cond.shot, pad: cond.pad, bar: cond.bar, page: cond.page });
       const img = await decodePng(new Uint8Array(Buffer.from(r.png, "base64")));
       return { width: img.width, height: img.height, data: img.data, scaleX: r.scaleX, scaleY: r.scaleY, offsetX: r.offsetX, offsetY: r.offsetY };
     },
