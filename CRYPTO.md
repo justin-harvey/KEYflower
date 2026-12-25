@@ -391,6 +391,7 @@ explicit `--epoch` root-sealed files.
 | Rotation | `kf storage rotate` makes a new current key; the old one is retired but kept, so its files open until `kf reseal` moves them; `kf storage prune --force` then deletes it |
 | Cryptoperiod | Default 365 days (NIST SP 800-57's term); `kf info` reports age and flags an expired key |
 | Pollination | Both flowers derive the same storage key and id from the shared root (`storage/pair/id`, `storage/pair/key`), so files either seals open on both, even after either grows |
+| Picture key (`kf pair`) | Both sides derive a 256-bit key from the online handshake's shared root: HKDF-SHA384(root, info = `picture/pair/key`), kept in the same keyring under `pictures`. Used only for hidden bouquets (preview, not audited). It is not a storage key, so pairing online shares no files |
 | Epoch-bound files | `kf encrypt --epoch` seals under the ratcheting root (version 2 header without `keyId`, authenticated AAD) so `kf grow` permanently locks out disposable task/tenant artifacts |
 
 **Trade-off, stated plainly.** Storage-keyed files lose forward secrecy against

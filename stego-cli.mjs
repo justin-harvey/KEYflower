@@ -1,11 +1,14 @@
-// `kf bouquet hide|reveal|capacity`: CLI wiring for Hidden bouquets
+// `kf bouquet`: CLI wiring for Hidden bouquets
 // (STEGO-PLAN.md, S6). cli.mjs loads this file only when the command is used,
 // so no other command pays for the drawing engine. Names no algorithm.
 //
-// The key is the flower's storage key (D3). After `kf pollinate` both sides
-// hold the same one, so whatever one side hides the other can reveal. Reveal
-// tries every storage key on the ring, current first, so a rotated key still
-// opens older pictures until it is pruned.
+// `kf bouquet hide|reveal|capacity|key`. Which key a picture is made with:
+//   - a picture key (picture-keys.mjs), one per person, from `kf pair`, a key
+//     file or `kf bouquet key new`; or
+//   - the flower's own storage key (D3), which a flower paired in person with
+//     `kf pollinate` also holds. `--to flower` names it.
+// Reveal needs no choice: it tries every picture key, then every storage key,
+// newest first, so older pictures keep opening.
 //
 // The stall size is drawn without looking at the message (D13): there is no
 // flag to choose it, and a message that does not fit is refused, not redrawn.
@@ -16,6 +19,9 @@ import { allStallShapes } from "./site/flowers/lib/bouquet-pack.mjs";
 import { currentStorageKey } from "./storage.mjs";
 import { suite as getSuite } from "./src/suite.mjs";
 import { printableText } from "./site/lib/stego/text.mjs";
+import { newSharedKey, fromKeyFile, toKeyFile, KEY_FILE_MAX } from "./site/lib/stego/sharedkey.mjs";
+import { nodeStegoCrypto } from "./stego.mjs";
+import { OWN_NAME, addPictureKey, findPictureKey, pictureKeyName, pictureKeys, removePictureKey } from "./picture-keys.mjs";
 
 export const BOUQUET_MODES = Object.freeze(["social", "file"]);
 const KEY_BYTES = 16; // the "128-bit key" row of the capacity report
@@ -23,10 +29,30 @@ const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0
 
 const hexBytes = (hex) => new Uint8Array(Buffer.from(hex, "hex"));
 
-/** Storage keys to try, current first, then retired ones, newest first. */
+const own = (k) => ({ name: OWN_NAME, code: k.id, key: k.key });
+
+/** Every key to try on a picture, likeliest first: { name, code, key }. */
 export function bouquetKeyring(flower) {
   const current = currentStorageKey(flower);
-  return [current, ...flower.storage.keys.filter((k) => k.id !== current.id).reverse()];
+  return [...pictureKeys(flower), own(current), ...flower.storage.keys.filter((k) => k.id !== current.id).reverse().map(own)];
+}
+
+/**
+ * The key to hide with. Without `to` there must be only one sensible answer;
+ * guessing could make a picture for the wrong person.
+ */
+export function chooseKey(flower, to) {
+  const current = currentStorageKey(flower);
+  if (to != null) {
+    if (String(to).toLowerCase() === OWN_NAME) return own(current);
+    const k = findPictureKey(flower, to);
+    if (!k) throw new Error(`no picture key called "${to}" (see: kf bouquet key list)`);
+    return k;
+  }
+  const names = [...new Set(pictureKeys(flower).map((k) => k.name))];
+  if (!names.length) return own(current);
+  if (names.length === 1 && !current.shared) return pictureKeys(flower)[0];
+  throw new Error(`who is it for? add --to ${[...names, ...(current.shared ? [`${OWN_NAME} (the flower you pollinated with)`] : [])].join(", or --to ")}`);
 }
 
 /** What a stall drawn by the size rule holds: { mode, always, max, fitsKey }. */
@@ -41,7 +67,7 @@ export function capacityReport(mode) {
   return { mode, always, max, fitsKey };
 }
 
-export async function runBouquet(sub, { opts, pos, file, loadFlower, promptHidden, die }) {
+export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower, promptHidden, die }) {
   const status = (msg) => process.stderr.write(`🌼 ${msg}\n`); // stdout carries only the result
   const readInput = (src) => {
     try { return readFileSync(src === "-" ? 0 : src); }
@@ -52,10 +78,12 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, promptHidde
   };
   if (opts.mode != null && !BOUQUET_MODES.includes(opts.mode)) die("--mode must be social or file");
   // Refuse flags that look plausible but would silently do nothing.
-  if (opts.epoch) die("kf bouquet always uses the storage key; --epoch is not supported");
+  if (opts.epoch) die("kf bouquet never uses the epoch key; --epoch is not supported");
   if (opts.stall != null) die("the stall size is drawn at random and cannot be chosen (a chosen size would give hidden pictures away)");
+  let pass = null;
   const unlock = async () => {
-    const flower = loadFlower(file, await promptHidden("Passphrase: "));
+    pass = await promptHidden("Passphrase: ");
+    const flower = loadFlower(file, pass);
     if (!getSuite(flower.suite).cnsa2) die("hidden bouquets need a CNSA 2.0 flower (kf migrate first)");
     return flower;
   };
@@ -80,8 +108,8 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, promptHidde
       const { max } = capacityReport(mode);
       if (payload.length > max) die(`message too long: ${payload.length} bytes, and no ${mode} picture holds more than ${max}`);
       const flower = await unlock();
-      const key = currentStorageKey(flower);
-      let hidden;
+      let hidden, key;
+      try { key = chooseKey(flower, opts.to); } catch (e) { die(e.message); }
       try { hidden = await hide(await deriveStegoKeys(hexBytes(key.key)), payload, { mode }); }
       catch (e) { die(e.message); }
       const { shape, values } = hidden;
@@ -93,11 +121,11 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, promptHidde
         writePrivate(opts.out, Buffer.from(await stallPng(image)), 0o644); // a picture made to be shared
       }
       if (opts.json) {
-        console.log(JSON.stringify({ composition, link, mode, bouquets: shape.length, bytes: payload.length, storageKey: key.id, ...(opts.out ? { png: opts.out } : {}) }));
+        console.log(JSON.stringify({ composition, link, mode, bouquets: shape.length, bytes: payload.length, to: key.name, code: key.code, ...(opts.out ? { png: opts.out } : {}) }));
         return;
       }
       console.log(composition);
-      status(`hid ${payload.length} bytes in ${shape.length} bouquets (${mode} mode, storage key ${key.id})`);
+      status(`hid ${payload.length} bytes in ${shape.length} bouquets (${mode} mode) for ${key.name}, key ${key.code}`);
       status(`viewer: ${link}`);
       if (opts.out) status(`picture → ${opts.out}`);
       return;
@@ -136,10 +164,10 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, promptHidde
         }
         attempt = (keys) => revealPicture(open, keys, read, { mode: opts.mode ?? "auto" });
       }
-      let result = { status: "nothing" }, keyId = null;
+      let result = { status: "nothing" }, key = null;
       for (const k of bouquetKeyring(flower)) {
         const r = await attempt(await deriveStegoKeys(hexBytes(k.key)));
-        if (r.status === "ok") { result = r; keyId = k.id; break; }
+        if (r.status === "ok") { result = r; key = k; break; }
         if (r.status === "damaged") result = r;
       }
       if (result.status !== "ok") {
@@ -154,7 +182,7 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, promptHidde
       if (opts.out && opts.out !== "-") writePrivate(opts.out, payload, 0o600);
       if (opts.json) {
         console.log(JSON.stringify({
-          status: "ok", mode: result.mode, bytes: payload.length, storageKey: keyId, repaired: result.repaired != null,
+          status: "ok", mode: result.mode, bytes: payload.length, from: key.name, code: key.code, repaired: result.repaired != null,
           ...(opts.out && opts.out !== "-" ? { out: opts.out } : { text, hex: payload.toString("hex") }),
         }));
         return;
@@ -164,11 +192,78 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, promptHidde
         if (text == null) die(`found ${payload.length} bytes that are not plain text; use -o FILE to save them, or --json for hex`);
         console.log(text);
       }
-      status(`revealed ${payload.length} bytes (${result.mode} mode, storage key ${keyId}${result.repaired != null ? ", one bouquet rebuilt from parity" : ""})${opts.out && opts.out !== "-" ? ` → ${opts.out}` : ""}`);
+      status(`revealed ${payload.length} bytes (${result.mode} mode) with ${key.name}, key ${key.code}${result.repaired != null ? ", one bouquet rebuilt from parity" : ""}${opts.out && opts.out !== "-" ? ` → ${opts.out}` : ""}`);
+      return;
+    }
+
+    case "key": {
+      const [verb, what, ...rest] = pos;
+      if (rest.length) die(`too many arguments: ${rest.join(" ")}`);
+      const day = (t) => new Date(t).toISOString().slice(0, 10);
+      const origin = { pair: "kf pair", file: "key file", made: "made here" };
+      const named = (name) => { try { return pictureKeyName(name); } catch (e) { return die(e.message); } };
+      const pick = (flower) => findPictureKey(flower, what) ?? die(`no picture key called "${what}" (see: kf bouquet key list)`);
+      switch (verb) {
+        case undefined:
+        case "list": {
+          const all = pictureKeys(await unlock());
+          if (opts.json) { console.log(JSON.stringify(all.map(({ name, code, from, peer, created }) => ({ name, code, from, peer, created })))); return; }
+          if (!all.length) { status("no picture keys yet (kf pair makes one, or: kf bouquet key new NAME)"); return; }
+          for (const k of all) console.log(`${k.name.padEnd(16)}  ${k.code}  ${day(k.created)}  ${origin[k.from] ?? k.from}`);
+          return;
+        }
+        case "new":
+        case "import": {
+          // Check the input before asking for the passphrase.
+          const importing = verb === "import";
+          const name = named(importing ? opts.name : what);
+          let made;
+          if (importing) {
+            if (!what) die("import needs a key file: kf bouquet key import FILE --name NAME");
+            const buf = readInput(what);
+            if (buf.length > KEY_FILE_MAX) die("This is not a KEYflower bouquet key file.");
+            try { made = await fromKeyFile(nodeStegoCrypto(), buf.toString("utf8")); } catch (e) { die(e.message); }
+          } else made = await newSharedKey(nodeStegoCrypto());
+          const flower = await unlock();
+          const k = await addPictureKey(flower, { key: made.key, name, from: importing ? "file" : "made" });
+          saveFlower(flower, file, pass);
+          if (opts.json) { console.log(JSON.stringify({ name: k.name, code: k.code, isNew: k.isNew })); return; }
+          console.log(k.code);
+          status(k.isNew ? `picture key "${k.name}" saved in ${file}` : `you already had this key; it is now called "${k.name}"`);
+          status(importing ? "the other person should see the same code" : `share it with: kf bouquet key export ${k.name} -o KEYFILE`);
+          return;
+        }
+        case "export": {
+          if (!what || !opts.out) die("export needs a key and a file: kf bouquet key export NAME -o FILE");
+          const k = pick(await unlock());
+          const text = toKeyFile({ key: hexBytes(k.key), check: k.code });
+          if (opts.out === "-") process.stdout.write(text);
+          else {
+            // Never through an existing file: it could keep looser permissions.
+            try { writeFileSync(opts.out, text, { mode: 0o600, flag: "wx" }); }
+            catch (e) { die(e.code === "EEXIST" ? `${opts.out} already exists; pick another name` : `cannot write ${opts.out}: ${e.code || e.message}`); }
+          }
+          status(`key "${k.name}" (${k.code})${opts.out === "-" ? "" : ` → ${opts.out}`}`);
+          status("anyone with this file can read those pictures. Hand it over in person or through a different app, then delete it");
+          return;
+        }
+        case "remove": {
+          if (!what) die("remove needs a key: kf bouquet key remove NAME --force");
+          const flower = await unlock();
+          const k = pick(flower);
+          if (!opts.force) die(`this forgets key "${k.name}" (${k.code}) for good, and its pictures can no longer be read; add --force to do it`);
+          removePictureKey(flower, k.code);
+          saveFlower(flower, file, pass);
+          status(`forgot key "${k.name}" (${k.code})`);
+          return;
+        }
+        default:
+          die(`unknown key command "${verb}" (try: kf bouquet key list|new|import|export|remove)`);
+      }
       return;
     }
 
     default:
-      die(`unknown bouquet command "${sub ?? ""}" (try: kf bouquet hide|reveal|capacity)`);
+      die(`unknown bouquet command "${sub ?? ""}" (try: kf bouquet hide|reveal|capacity|key)`);
   }
 }

@@ -20,32 +20,59 @@ a key, and give the key file to the other person in person or through a
 different app than the one you use for pictures. Never send the key next to the
 picture: anyone who has both can read the message.
 
-The page and the commands below use different keys, so read a picture where its
-key lives.
-
 ## With the kf command
 
-[Pair your two flowers](setup:pair-devices) first. They share a storage key
-after that, and nothing else needs to be sent.
+First get a key you both hold. **Pairing online** is the usual way: each of you
+pins the other's public ID card, then you pair through a relay that only sees
+ciphertext. [Connect two agents](setup:connect-agents) covers the cards and the
+relay.
+
+```bash
+# both sides run this at the same time, one as responder, one as initiator
+kf pair --relay wss://relay.example.com --room auto --role initiator --expect @bob
+```
+
+Both of you see the same picture key code. The key itself is worked out on each
+side and never sent, and it opens pictures only, not your files.
+
+Then hide a message:
 
 ```bash
 # how much fits
 kf bouquet capacity
 # hide a message, and draw the picture
-kf bouquet hide --text "meet at noon" --mode file -o stall.png
+kf bouquet hide --to bob --text "meet at noon" --mode file -o stall.png
 ```
 
 The message lands in your shell history that way. `--in FILE` reads it from a
 file instead. The other side reads the picture back, which takes several
-minutes:
+minutes, and does not need to say who it came from:
 
 ```bash
 kf bouquet reveal stall.png
 ```
 
+If you [paired in person](setup:pair-devices) with `kf pollinate` instead, add
+`--to flower`.
+
+## Between the page and the command
+
+Both use the same key files and show the same code, so one of you can use the
+page and the other the command:
+
+```bash
+# make a key for someone who uses the page
+kf bouquet key new carol
+kf bouquet key export carol -o carol-key.json
+# or add a key file saved by the page
+kf bouquet key import bouquet-key.json --name carol
+# see your keys
+kf bouquet key list
+```
+
 ## Check it worked
 
-The other side sees your words. With any other flower, the same command says
+The other side sees your words. Without the key, the same command says
 "nothing hidden here for this flower" and exits with code 1. That is also the
 normal answer for an ordinary picture.
 

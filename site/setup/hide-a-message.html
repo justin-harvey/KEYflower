@@ -139,7 +139,7 @@
         <p class="lede">Preview: put a short secret inside a picture of flowers that only the other person can read.</p>
         <p class="setup-meta">
         <span><b>Time</b> 5 minutes</span>
-        <span><b>Do first</b> <a href="pair-devices.html">Pair two devices</a></span>
+        <span><b>Do first</b> <a href="first-key.html">Plant your first key</a></span>
         </p>
       </header>
       <article class="wiki-doc setup-doc">
@@ -160,21 +160,38 @@ untouched pictures can be read back for now.</li>
 a key, and give the key file to the other person in person or through a
 different app than the one you use for pictures. Never send the key next to the
 picture: anyone who has both can read the message.</p>
-<p>The page and the commands below use different keys, so read a picture where its
-key lives.</p>
 <h2 id="with-the-kf-command">With the kf command<a class="anchor" href="#with-the-kf-command" aria-label="Link to this section">#</a></h2>
-<p><a href="pair-devices.html">Pair your two flowers</a> first. They share a storage key
-after that, and nothing else needs to be sent.</p>
-<div class="wiki-code" id="cmd-1"><button class="copy" type="button" data-copy-target="cmd-1">Copy</button><pre><code class="language-bash"># how much fits
+<p>First get a key you both hold. <strong>Pairing online</strong> is the usual way: each of you
+pins the other's public ID card, then you pair through a relay that only sees
+ciphertext. <a href="connect-agents.html">Connect two agents</a> covers the cards and the
+relay.</p>
+<div class="wiki-code" id="cmd-1"><button class="copy" type="button" data-copy-target="cmd-1">Copy</button><pre><code class="language-bash"># both sides run this at the same time, one as responder, one as initiator
+kf pair --relay wss://relay.example.com --room auto --role initiator --expect @bob</code></pre></div>
+<p>Both of you see the same picture key code. The key itself is worked out on each
+side and never sent, and it opens pictures only, not your files.</p>
+<p>Then hide a message:</p>
+<div class="wiki-code" id="cmd-2"><button class="copy" type="button" data-copy-target="cmd-2">Copy</button><pre><code class="language-bash"># how much fits
 kf bouquet capacity
 # hide a message, and draw the picture
-kf bouquet hide --text &quot;meet at noon&quot; --mode file -o stall.png</code></pre></div>
+kf bouquet hide --to bob --text &quot;meet at noon&quot; --mode file -o stall.png</code></pre></div>
 <p>The message lands in your shell history that way. <code>--in FILE</code> reads it from a
 file instead. The other side reads the picture back, which takes several
-minutes:</p>
-<div class="wiki-code" id="cmd-2"><button class="copy" type="button" data-copy-target="cmd-2">Copy</button><pre><code class="language-bash">kf bouquet reveal stall.png</code></pre></div>
+minutes, and does not need to say who it came from:</p>
+<div class="wiki-code" id="cmd-3"><button class="copy" type="button" data-copy-target="cmd-3">Copy</button><pre><code class="language-bash">kf bouquet reveal stall.png</code></pre></div>
+<p>If you <a href="pair-devices.html">paired in person</a> with <code>kf pollinate</code> instead, add
+<code>--to flower</code>.</p>
+<h2 id="between-the-page-and-the-command">Between the page and the command<a class="anchor" href="#between-the-page-and-the-command" aria-label="Link to this section">#</a></h2>
+<p>Both use the same key files and show the same code, so one of you can use the
+page and the other the command:</p>
+<div class="wiki-code" id="cmd-4"><button class="copy" type="button" data-copy-target="cmd-4">Copy</button><pre><code class="language-bash"># make a key for someone who uses the page
+kf bouquet key new carol
+kf bouquet key export carol -o carol-key.json
+# or add a key file saved by the page
+kf bouquet key import bouquet-key.json --name carol
+# see your keys
+kf bouquet key list</code></pre></div>
 <h2 id="check-it-worked">Check it worked<a class="anchor" href="#check-it-worked" aria-label="Link to this section">#</a></h2>
-<p>The other side sees your words. With any other flower, the same command says
+<p>The other side sees your words. Without the key, the same command says
 &quot;nothing hidden here for this flower&quot; and exits with code 1. That is also the
 normal answer for an ordinary picture.</p>
 <h2 id="learn-how-it-works">Learn how it works<a class="anchor" href="#learn-how-it-works" aria-label="Link to this section">#</a></h2>

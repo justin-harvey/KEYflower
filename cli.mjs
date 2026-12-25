@@ -16,7 +16,7 @@
 //   kf migrate [-f FILE]
 //   kf reseal <file.kf>... [-o OUT] [-f FILE]
 //   kf storage [list|rotate|prune --force] [-f FILE]
-//   kf bouquet hide|reveal|capacity ...
+//   kf bouquet hide|reveal|capacity|key ...
 //   kf live prekey [-o OUT.prekey] [--pollen OUT.json|-] [--bundle OUT.json] [--force] [-f FILE]
 //   kf live [--interval MS] [--ticks N] [--migrations N] [--repl] [--json]
 //           [--peer PEER.json --inbox DIR --outbox DIR [--prekey FILE] [--expect FPR|@alias]
@@ -798,14 +798,19 @@ ${ERC3643_USAGE}${WALLET_USAGE}  kf passwd [-f FILE]                            
   kf reseal <file.kf>... [-o OUT] [-f FILE]                 re-encrypt sealed files under the current storage key
   kf storage [list|rotate|prune --force] [-f FILE]          manage the stable storage keys files are sealed under
 
-  kf bouquet hide (--text STR | --in FILE|-) [--mode social|file] [-o OUT.png] [--json] [-f FILE]
+  kf bouquet hide (--text STR | --in FILE|-) [--to NAME] [--mode social|file] [-o OUT.png] [--json] [-f FILE]
                                                             preview: hide a short secret in a flower-stall
-                                                            picture that only your pollinated peer can read;
+                                                            picture that only the person it is for can read;
                                                             prints the composition string (-o also draws it)
   kf bouquet reveal <composition | PICTURE.png | -> [--mode social|file] [-o OUT] [--json] [-f FILE]
                                                             read the secret back; exit 1 when nothing is hidden
                                                             for this flower (pictures take several minutes)
   kf bouquet capacity [--mode social|file] [--json]         show how many bytes a picture holds
+  kf bouquet key [list] [--json] [-f FILE]                  list your picture keys (kf pair makes one per peer)
+  kf bouquet key new NAME [--json] [-f FILE]                make a picture key to share with someone
+  kf bouquet key import FILE --name NAME [--json] [-f FILE] add a key file, also one saved by the browser page
+  kf bouquet key export NAME -o FILE|- [-f FILE]            write a key file (secret: hand it over privately)
+  kf bouquet key remove NAME --force [-f FILE]              forget a picture key; its pictures become unreadable
 
   kf live prekey [-o OUT.prekey] [--pollen OUT.json|-] [--bundle OUT.json] [--force] [-f FILE]
                                                             mint a passphrase-sealed ML-KEM-1024 prekey for
@@ -908,6 +913,7 @@ ${ERC3643_USAGE}${WALLET_USAGE}  kf passwd [-f FILE]                            
         [--force] [--json]                                  pair two online agents via an authenticated ML-KEM-1024
                                                             handshake over a blind relay (never sends secret pollen);
                                                             saves a 0600 kf2sess: ratchet session ready for tunnel/mcp
+                                                            and a picture key for kf bouquet
 
   kf relay serve [--listen <host:port>] [--max-rooms N] [--max-peers N] [--max-conns-per-ip N]
         [--max-frame BYTES] [--idle-ms MS] [--auth-token STR] [--json]
@@ -2294,6 +2300,23 @@ async function main() {
       if (existsSync(ckptPath)) {
         try { unlinkSync(ckptPath); } catch {}
       }
+      // A key for hidden bouquets only (picture-keys.mjs), derived on both
+      // sides and never sent. The flower is read again first: the handshake can
+      // wait minutes for the peer, and another command may have saved it since.
+      // The session is already safe, so a problem here warns instead of failing.
+      let picture = null;
+      try {
+        const { addPictureKey, pictureKeyName, picturePairKey } = await import("./picture-keys.mjs");
+        // Named after the alias you pinned, else the start of the fingerprint.
+        let alias = result.peerFingerprint.replace(/[^0-9a-z]/gi, "").slice(0, 8);
+        if (/^@/.test(opts.expect)) { try { alias = pictureKeyName(opts.expect); } catch { /* keep the fingerprint */ } }
+        const fresh = restore(readFileSync(file, "utf8").trim(), pass);
+        picture = await addPictureKey(fresh, { key: picturePairKey(fresh.suite, result.sharedRoot), name: alias, from: "pair", peer: result.peerFingerprint });
+        writeAtomic(file, backup(fresh, pass), 0o600);
+      } catch (e) {
+        picture = null;
+        process.stderr.write(`🌼 paired, but the picture key could not be saved (${e?.message || e}); pair again with --force to use kf bouquet with this peer\n`);
+      }
       result.sharedRoot.fill(0);
 
       if (opts.json) {
@@ -2306,9 +2329,11 @@ async function main() {
           peerFingerprint: result.peerFingerprint,
           hybrid: result.hybrid,
           transcriptHash: result.transcriptHash,
+          pictureKey: picture ? { name: picture.name, code: picture.code } : null,
         }));
       } else {
         ok(`paired online (${role}${result.hybrid ? ", hybrid ML-KEM-1024 + X25519" : ", ML-KEM-1024"}) with ${result.peerFingerprint} in room "${result.room}" → ${sessionFile} (0600)`);
+        if (picture) ok(`picture key "${picture.name}" ready, code ${picture.code}: kf bouquet hide --to ${picture.name}`);
       }
       return;
     }
@@ -3824,7 +3849,7 @@ async function main() {
 
     case "bouquet": {
       const { runBouquet } = await import("./stego-cli.mjs");
-      await runBouquet(pos[0], { opts, pos: pos.slice(1), file, loadFlower, promptHidden, die });
+      await runBouquet(pos[0], { opts, pos: pos.slice(1), file, loadFlower, saveFlower, promptHidden, die });
       return;
     }
 

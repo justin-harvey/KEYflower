@@ -70,7 +70,7 @@
           "title": "Hide a message in a bouquet",
           "summary": "Preview: put a short secret inside a picture of flowers that only the other person can read.",
           "time": "5 minutes",
-          "needs": ["pair-devices"],
+          "needs": ["first-key"],
           "noindex": true
         }
       ]

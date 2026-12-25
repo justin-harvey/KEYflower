@@ -1,15 +1,16 @@
-// Hidden bouquets (STEGO-PLAN.md), S6: the portal's shared key.
+// Hidden bouquets (STEGO-PLAN.md), S6: the shared picture key.
 //
 // 32 random bytes that two people both hold, made in the page. The envelope
 // treats it exactly like a flower pair's storage key (envelope.deriveKeys).
-// However the key arrives (a key file today, the browser handshake or a seed
-// packet later), the page only ever deals with one of these.
+// However the key arrives (a key file today, a seed packet later), the page
+// only ever deals with one of these. The kf command reads and writes the same
+// key file and shows the same code (picture-keys.mjs).
 //
 //   check  4 groups of 4 letters or digits both people can read aloud
 //   view   a public view tag: the single flower that stands for this key
 // Both are HKDF outputs under their own labels, so showing them says nothing
 // about the key. They are for telling keys apart, not for proving who sent
-// one: that needs the handshake's own spoken code.
+// one: `kf pair` does that, by pinning the other side's identity.
 
 const KIND = "keyflower-bouquet-key";
 const VERSION = 1;
@@ -39,7 +40,7 @@ export async function fromKeyFile(provider, text) {
   let o = null;
   if (typeof text === "string" && text.length <= KEY_FILE_MAX) { try { o = JSON.parse(text); } catch { /* below */ } }
   if (!o || o.kind !== KIND) throw new Error("This is not a KEYflower bouquet key file.");
-  if (o.v !== VERSION) throw new Error("This key file was made by a newer version of this page.");
+  if (o.v !== VERSION) throw new Error("This key file was made by a newer version of KEYflower.");
   if (typeof o.key !== "string" || !/^[0-9a-f]{64}$/.test(o.key)) throw new Error("This key file is damaged.");
   const out = await describeKey(provider, Uint8Array.from(o.key.match(/../g), (h) => parseInt(h, 16)));
   if (o.check !== out.check) throw new Error("This key file is damaged.");

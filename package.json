@@ -82,6 +82,7 @@
     "migration.mjs",
     "ratchet.mjs",
     "session.mjs",
+    "picture-keys.mjs",
     "stego-cli.mjs",
     "stego.mjs",
     "storage.mjs",

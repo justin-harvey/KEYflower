@@ -544,6 +544,7 @@ explicit <code>--epoch</code> root-sealed files.</p>
 <tr><td>Rotation</td><td><code>kf storage rotate</code> makes a new current key; the old one is retired but kept, so its files open until <code>kf reseal</code> moves them; <code>kf storage prune --force</code> then deletes it</td></tr>
 <tr><td>Cryptoperiod</td><td>Default 365 days (NIST SP 800-57's term); <code>kf info</code> reports age and flags an expired key</td></tr>
 <tr><td>Pollination</td><td>Both flowers derive the same storage key and id from the shared root (<code>storage/pair/id</code>, <code>storage/pair/key</code>), so files either seals open on both, even after either grows</td></tr>
+<tr><td>Picture key (<code>kf pair</code>)</td><td>Both sides derive a 256-bit key from the online handshake's shared root: HKDF-SHA384(root, info = <code>picture/pair/key</code>), kept in the same keyring under <code>pictures</code>. Used only for hidden bouquets (preview, not audited). It is not a storage key, so pairing online shares no files</td></tr>
 <tr><td>Epoch-bound files</td><td><code>kf encrypt --epoch</code> seals under the ratcheting root (version 2 header without <code>keyId</code>, authenticated AAD) so <code>kf grow</code> permanently locks out disposable task/tenant artifacts</td></tr>
 </tbody>
 </table></div>

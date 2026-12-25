@@ -73,6 +73,11 @@ flower is bound to the computer's TPM 2.0 chip. Details:
 [Keys & files](keys-and-files.md), [Key health](key-health.md) and
 [Hardware binding](hardware-binding.md).
 
+**Picture keys** (preview) sit in the same keyring but never lock a file. You
+hold one per person you share [hidden bouquets](hidden-bouquets.md) with, made
+by `kf pair` or a key file. Whoever has one can read the pictures made with it,
+and nothing else of yours.
+
 ## Role 4: Session ratchet (the self-healing wire)
 
 A post-quantum double ratchet for live two-way traffic: `kf chat`, `kf tunnel`,
