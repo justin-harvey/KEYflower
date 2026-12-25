@@ -947,7 +947,10 @@ social media case.
 - **Finding F26: the robust reader reads, damage or not; speed is the
   issue.** One 8-bouquet stall under lossless, 75%, 50% + JPEG 75, JPEG 60
   and the JPEG 75 screenshot: 40 of 40 bouquets exact, none wrong, ratios
-  0.001 to 0.003 lossless and 0.35 to 0.84 damaged. Cost does not depend on
+  0.001 to 0.003 lossless and 0.35 to 0.84 damaged. Two more stalls (12
+  bouquets) under the other six conditions (50%, JPEG 90 and 75, 75% + JPEG
+  75, 50% + JPEG 60, plain screenshot): 72 of 72 exact. So 112 of 112
+  bouquets over all 11 conditions, none wrong. Cost does not depend on
   the damage: the same bouquet takes about the same renders in every
   condition (p50 ~7,500 renders, the worst ~30,000 on a bouquet that needs
   its second start; ~10 ms per render, ~2 to 3 min a bouquet on a loaded

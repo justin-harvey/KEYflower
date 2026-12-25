@@ -681,7 +681,7 @@ export async function readStallRobust(src, { renderer, onProgress, stems, counts
       stems: stemCounts, onRender: (k) => onProgress?.({ bouquet: b, of: reg.count, renders: renders + k }), ...opts,
     });
     renders += res.renders;
-    bouquets.push({ ok: res.ok, n: res.n ?? null, string: res.string ?? null, renders: res.renders, ratio: res.ratio, tries: res.tries });
+    bouquets.push({ ok: res.ok, n: res.n ?? null, string: res.string ?? null, renders: res.renders, ratio: res.ratio, at: res.at ?? null, start: res.start ?? null, stages: res.stages, tries: res.tries });
     shape[b] = res.n ?? null;
     if (res.ok) for (const [k, v] of res.values) values.set(k, v);
   }

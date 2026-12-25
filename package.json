@@ -145,6 +145,7 @@
     "test:stego-separability": "node test/stego-separability.mjs",
     "test:stego-robust": "node test/stego-robust.mjs",
     "test:stego-read-soak": "node test/stego-read-soak.mjs",
+    "test:stego-robust-soak": "node test/stego-robust-soak.mjs",
     "wiki:build": "node scripts/build-wiki.mjs",
     "wiki:check": "node scripts/build-wiki.mjs --check",
     "setup:build": "node scripts/build-setup.mjs",

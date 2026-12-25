@@ -700,8 +700,13 @@ function createDecoder(start, score, proof, onStage = () => {}, { robust = false
     const v = await tryTieCombos(tiedList(exact));
     if (v) return v;
     // near ties last (each of their combinations costs a render)
-    const nearTies = async () => (hasNear ? tryTieCombos(tiedList(first), { nearOnly: true }) : null);
+    const nearTies = async () => {
+      if (!hasNear) return null;
+      if (robust) onStage("ties-near");
+      return tryTieCombos(tiedList(first), { nearOnly: true });
+    };
     if (!closure) return nearTies();
+    if (robust) onStage("ties-closure");
     // F20: ties can depend on each other. A leaf hidden by a head hides its
     // length too, so the length only ties once the count has moved. The tie
     // set is closed over the distance-0 plateau: from each point reached by
@@ -740,7 +745,7 @@ function createDecoder(start, score, proof, onStage = () => {}, { robust = false
     // single-step hidden features are tried first (cheap), then the joint
     // steps, then the hidden features in full
     if (robust) {
-      onStage("ties");
+      onStage("ties-early");
       const vt = await resolveTies({ closure: false, near: false });
       if (vt) return vt;
     }
