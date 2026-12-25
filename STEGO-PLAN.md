@@ -1041,6 +1041,19 @@ social media case.
   filter; only those that pass are proved. That bouquet reads at the first
   start's one-away scan, 37 renders into it (5,287 in all; it was a
   44,984-render miss).
+- **Robust soak run 3 (F30 code): the gate holds again.** 88 stalls (8 per
+  condition), 672 bouquets: 668 exact (99.4%), 0 wrong, 4 unread; 59 of 59
+  hidden stalls opened (2 rebuilt by the parity), 0 false reveals; accepted
+  ratios p50 0.48, p99 0.81, max 0.83; renders p50 1,478, p90 5,045; 167
+  minutes on 7 workers. The 4 misses: two single colorway misreads under
+  JPEG (the F31 class), one bouquet with a species misread (rose as peony)
+  plus two fine features, one with three features off. Across soaks 1 to 3:
+  1,141 bouquets, 1,134 exact, 0 wrong, 103 of 103 hidden stalls opened, 0
+  false reveals. Report `s5/robust-soak-run3.{json,log}`. Re-read with the
+  F31 code: both colorway misses read (one-away scan, ~5,300 renders, ~85
+  s each); the two three-feature misses (stall 35 b4 at 50%, stall 41 b5 at
+  50% + JPEG 60, the rose read as peony) still miss after 54,000 to 74,000
+  renders, never wrong. They are the next diagnosis targets.
 - **Next:** the robust soak for the go/no-go (social >= 99% bouquets exact,
   >= 99.9% stalls with parity, zero false reveals) over the 11 conditions,
   parallel workers; meanwhile speed (where the ~7,500 renders go: zeroMoves
