@@ -834,6 +834,30 @@ social media case.
   medium only if their hidden cases are handled (the seed-aware run below,
   or the encoder refusing to put message bits on a feature its own picture
   hides, re-rolling free fills until none is hidden).
+- **Finding F22: the character jitter survives sharing.** The same 8-stall
+  measurement with every candidate drawn with its own scene seed
+  (`--own-seed`; its own jitter and stars, as the S4 ties step proves them):
+  the truth beats every wrong value of every feature, fragile and hidden ones
+  included, in all 11 conditions, by at least +52% in the worst 5% (JPEG 75
+  screenshot, stem width) and by far more elsewhere. A wrong value changes
+  the scene seed, so the jitter of every lit cell, and that still shows after
+  JPEG and a 42% screenshot. It is a check, not a guide: one wrong feature
+  looks as wrong as all of them, so it cannot steer a search.
+- **S5 reader design, from F21 and F22.** (1) Find the stall in the damaged
+  picture: scale and offset from the black frame and the fixed `stallGrid`
+  layout (a screenshot adds a margin and a status bar). (2) Score candidates
+  on cell means: each character cell's average colour, taken from the damaged
+  picture with exact area weights at the found scale, against the candidate's
+  cell grid (`renderer.cells`, the S4 fast path) times each glyph's known ink
+  coverage. Means survive resizing and mostly JPEG, and cost no full draw.
+  (3) The S4 descent on that score with the reader's fixed seed. (4) The
+  proof becomes a ratio: drawn with its own seed, the true composition
+  explains the picture much better than with the fixed seed; a wrong one does
+  not (both seeds wrong). Ties (hidden features) are enumerated against the
+  same ratio, as S4 enumerates them against exact pixels. (5) The envelope's
+  check value and MAC stay the final word (D12): a stall opens only if they
+  verify, so a wrong read reveals nothing. Per-bouquet confidence is the
+  ratio; a bouquet that fails it is an erasure for the parity bouquet.
 
 ## Risks
 
