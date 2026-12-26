@@ -16,7 +16,7 @@
 
 import { makePrng, clampHealth, wiltingMetrics, applyWiltRgb, lerpRgbHex } from "./phenotype.mjs";
 import * as DM from "./detmath.mjs";
-import { DET_PIXI, rasterize, GlyphCanvas } from "./raster.mjs";
+import { DET_PIXI, rasterize, recordShapes, paintLists, GlyphCanvas } from "./raster.mjs";
 
 const COLS = 130, ROWS = 130;        // ascii grid
 const CW = 6, CH = 10;               // pixel size of one character cell
@@ -134,7 +134,7 @@ export const STILL_SETTLE = BLOOM_DELAY + BLOOM_TIME + 1.5;
  * features then changes only that stem's pixels, which is what lets the S4
  * reader decide one stem at a time. Composition mode always sets it.
  */
-function createScene(PIXI, registry, renderer, { defs, seed = null, health, still = false, target = null, holder = null, jitter: jitterOn = true }) {
+function createScene(PIXI, registry, renderer, { defs, seed = null, health, still = false, target = null, holder = null, jitter: jitterOn = true, firstIndex = 0 }) {
   let activeDefs = defs;
   let activeSeed = seed;
   let currentHealth = clampHealth(health);
@@ -175,7 +175,8 @@ function createScene(PIXI, registry, renderer, { defs, seed = null, health, stil
 
     // draw back-to-front: heads higher up (smaller y) sit behind
     const sorted = [...activeDefs].sort((a, b) => a.y - b.y);
-    sorted.forEach((def, idx) => {
+    sorted.forEach((def, i) => {
+      const idx = i + firstIndex;   // a stem drawn on its own keeps its place in the order
       const species = registry[def.species];
       if (!species) throw new Error(`unknown species: ${def.species}`);
 
@@ -349,7 +350,7 @@ function createScene(PIXI, registry, renderer, { defs, seed = null, health, stil
     });
   }
 
-  let stars = [];
+  let stars = null;     // drawn from their own PRNG, on first use
   function buildStars() {
     const starRand = makePrng(activeSeed != null && activeSeed !== "" ? `${activeSeed}:stars` : null);
     const srnd = (a, b) => a + starRand() * (b - a);
@@ -357,8 +358,6 @@ function createScene(PIXI, registry, renderer, { defs, seed = null, health, stil
       c: Math.floor(srnd(0, COLS)), r: Math.floor(srnd(0, ROWS)), ph: srnd(0, 6.28), sp: srnd(0.8, 2.4),
     }));
   }
-  buildStars();
-
   function readPixels() {
     const res = renderer.extract.pixels({ target: rt });
     return res && res.pixels ? res : { pixels: res, width: rt.width, height: rt.height };
@@ -394,7 +393,8 @@ function createScene(PIXI, registry, renderer, { defs, seed = null, health, stil
     ctx.fillRect(0, 0, W, H);
 
     ctx.font = `${CH}px "SF Mono", Menlo, Consolas, monospace`;
-    stars.forEach((s) => {
+    if (!stars && ctx !== NULL_CTX) buildStars();
+    if (ctx !== NULL_CTX) stars.forEach((s) => {
       const a = 0.15 + 0.35 * (0.5 + 0.5 * DM.sin(t * s.sp + s.ph));
       ctx.fillStyle = `rgba(255,255,255,${a.toFixed(2)})`;
       ctx.fillText(".", s.c * CW, s.r * CH);
@@ -441,6 +441,8 @@ function createScene(PIXI, registry, renderer, { defs, seed = null, health, stil
     setDefs(nextDefs) { if (Array.isArray(nextDefs) && nextDefs.length > 0) activeDefs = nextDefs; },
     setSeed(nextSeed) { activeSeed = nextSeed; buildStars(); },
     describe: () => flowers.map((f) => ({ ...f.applied })),
+    layers: () => [stemLayer, leafLayer, flowerLayer],
+    scene, world,
     destroy() {
       // context: true frees every Graphics' own context; without it PIXI keeps
       // them all (about 9 MB per bouquet, which the S4 reader's thousands of
@@ -520,22 +522,62 @@ export async function run(defs, registry, options = {}) {
 export async function createStillRenderer(registry) {
   return createDetStillRenderer(registry);
 }
+// How many recorded pixels a renderer keeps (4 bytes each): about 1,000
+// flowers, 24 MB at most.
+const KEEP_PIXELS = 6e6;
+
 export function createDetStillRenderer(registry) {
   let buf = null;
+  let lists = null;      // recorded shapes to paint, in place of a scene
   const raster = {
     rasterize(scene) {
-      const out = rasterize(scene, COLS * SS, ROWS * SS, buf);
+      const out = lists ? paintLists(lists, COLS * SS, ROWS * SS, buf) : rasterize(scene, COLS * SS, ROWS * SS, buf);
       buf = out.pixels;
       return out;
     },
   };
-  function frame(defs, seed, health, t, ctx, cells, jitter = true) {
-    const sc = createScene(DET_PIXI, registry, raster, { defs, seed, health, still: true, jitter });
+
+  // Each stem as it was last drawn. A composition stem draws its free detail
+  // from its own streams, so its shapes are a function of its def alone, and a
+  // reader trying one change after another redraws one flower, not all seven.
+  const kept = new Map();
+  let keptPixels = 0;
+  function stemShapes(def, idx, seed, health, T) {
+    const key = JSON.stringify([def, idx, health, T, def.colorway === undefined ? seed : null]);
+    let e = kept.get(key);
+    if (e) { kept.delete(key); kept.set(key, e); return e; }
+    const sc = createScene(DET_PIXI, registry, raster, { defs: [def], seed, health, still: true, firstIndex: idx });
     sc.buildScene();
-    const T = t ?? Math.max(0, ...defs.map((d) => d.d || 0)) + STILL_SETTLE;
     sc.updateScene(T);
-    sc.drawAscii(ctx, T, cells);
-    const stems = sc.describe();
+    const all = sc.layers();
+    const layers = all.map((only) => {
+      for (const l of all) l.visible = l === only;
+      return recordShapes(sc.scene, COLS * SS, ROWS * SS);
+    });
+    e = { layers, stem: sc.describe()[0], size: layers.reduce((n, l) => n + l.size, 0) };
+    sc.destroy();
+    kept.set(key, e);
+    keptPixels += e.size;
+    for (const [k, old] of kept) { if (keptPixels <= KEEP_PIXELS || old === e) break; kept.delete(k); keptPixels -= old.size; }
+    return e;
+  }
+
+  function frame(defs, seed, health, t, ctx, cells, jitter = true) {
+    const T = t ?? Math.max(0, ...defs.map((d) => d.d || 0)) + STILL_SETTLE;
+    const own = defs.every((d) => typeof d.stream === "string" && d.stream !== "");
+    const sc = createScene(DET_PIXI, registry, raster, { defs, seed, health, still: true, jitter });
+    let stems;
+    if (own) {
+      // back to front, all stems, then all leaves, then all heads (buildScene)
+      const drawn = [...defs].sort((a, b) => a.y - b.y).map((d, i) => stemShapes(d, i, seed, health, T));
+      lists = [0, 1, 2].flatMap((l) => drawn.map((e) => e.layers[l]));
+      stems = drawn.map((e) => ({ ...e.stem }));
+    } else {
+      sc.buildScene();
+      sc.updateScene(T);
+      stems = sc.describe();
+    }
+    try { sc.drawAscii(ctx, T, cells); } finally { lists = null; }
     sc.destroy();
     return stems;
   }
@@ -558,7 +600,7 @@ export function createDetStillRenderer(registry) {
       const stems = frame(defs, seed, health, t, null, grid, jitter);
       return { cells: grid, stems };
     },
-    destroy() { buf = null; },
+    destroy() { buf = null; kept.clear(); keptPixels = 0; },
   };
 }
 

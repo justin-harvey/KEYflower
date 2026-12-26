@@ -184,54 +184,102 @@ export const DET_PIXI = Object.freeze({ Container, Graphics });
 
 /* ---------------- rasterising ---------------- */
 
-// Fill polygons (non-zero winding) at pixel centres: every covered pixel
-// index not yet stamped with `st` in `mark` is stamped and pushed to `hits`
-// (inlined, no callback per pixel: the reader draws thousands of stills).
-// `rings` are flat [x0, y0, x1, y1, ...] lists in pixel space, each
-// implicitly closed.
-function scanRings(rings, W, H, mark, st, hits) {
-  let minY = Infinity, maxY = -Infinity;
-  for (const r of rings) for (let i = 1; i < r.length; i += 2) { if (r[i] < minY) minY = r[i]; if (r[i] > maxY) maxY = r[i]; }
-  const y0 = Math.max(0, Math.ceil(minY - 0.5)), y1 = Math.min(H - 1, Math.ceil(maxY - 0.5) - 1);
-  const xs = [];
-  for (let y = y0; y <= y1; y++) {
-    const yc = y + 0.5;
-    xs.length = 0;
-    for (const r of rings) {
-      const n = r.length;
-      for (let i = 0; i < n; i += 2) {
-        const ax = r[i], ay = r[i + 1];
-        const j = i + 2 < n ? i + 2 : 0;
-        const bx = r[j], by = r[j + 1];
-        let dir = 0;
-        if (ay <= yc && yc < by) dir = 1; else if (by <= yc && yc < ay) dir = -1;
-        if (!dir) continue;
-        xs.push(ax + ((yc - ay) * (bx - ax)) / (by - ay), dir);
+// Filling (non-zero winding) at pixel centres. The reader draws thousands of
+// stills, so each edge is walked over the rows it crosses, once, and the
+// crossings are kept per row in flat arrays: nothing is allocated per shape.
+// Every crossing is computed by the same expression in the same order as a
+// row by row scan would, so the pixels are the same to the bit.
+let ROOM = 16;                           // crossings per row before growing
+let binX = new Float64Array(0), binD = new Int8Array(0), binN = new Int32Array(0);
+let rowLo = 0, rowHi = -1;               // rows holding crossings
+let mark = new Int32Array(0), stamp = 0; // pixels already in the current stroke
+let hits = new Uint32Array(1024), hitN = 0;
+let ringBuf = new Float64Array(256);
+
+function prepare(W, H) {
+  if (binN.length < H) { binN = new Int32Array(H); binX = new Float64Array(H * ROOM); binD = new Int8Array(H * ROOM); }
+  if (mark.length < W * H) { mark = new Int32Array(W * H); stamp = 0; }
+  if (stamp > 2e9) { mark.fill(0); stamp = 0; }
+  if (hits.length < W * H) hits = new Uint32Array(W * H);
+}
+function growBins() {
+  const H = binN.length, x = new Float64Array(H * ROOM * 2), d = new Int8Array(H * ROOM * 2);
+  for (let y = 0; y < H; y++) for (let k = 0; k < binN[y]; k++) { x[y * ROOM * 2 + k] = binX[y * ROOM + k]; d[y * ROOM * 2 + k] = binD[y * ROOM + k]; }
+  ROOM *= 2; binX = x; binD = d;
+}
+
+// Add one ring (n numbers [x0, y0, x1, y1, ...], implicitly closed) under the
+// matrix M to the crossings.
+function addRing(p, n, M, H) {
+  if (ringBuf.length < n) ringBuf = new Float64Array(n * 2);
+  const q = ringBuf, m0 = M[0], m1 = M[1], m2 = M[2], m3 = M[3], m4 = M[4], m5 = M[5];
+  for (let i = 0; i < n; i += 2) {
+    q[i] = m0 * p[i] + m2 * p[i + 1] + m4;
+    q[i + 1] = m1 * p[i] + m3 * p[i + 1] + m5;
+  }
+  let ax = q[n - 2], ay = q[n - 1];
+  for (let i = 0; i < n; i += 2) {
+    const bx = q[i], by = q[i + 1];
+    if (ay !== by) {
+      const up = ay < by, lo = up ? ay : by, hi = up ? by : ay;
+      // the rows y with lo <= y + 0.5 < hi
+      let y = Math.ceil(lo - 0.5), e = Math.ceil(hi - 0.5);
+      if (y < 0) y = 0;
+      if (e > H) e = H;
+      if (y < e) {
+        if (y < rowLo) rowLo = y;
+        if (e - 1 > rowHi) rowHi = e - 1;
+        const dx = bx - ax, dy = by - ay, dir = up ? 1 : -1;
+        for (; y < e; y++) {
+          const k = binN[y];
+          if (k === ROOM) growBins();
+          binX[y * ROOM + k] = ax + ((y + 0.5 - ay) * dx) / dy;
+          binD[y * ROOM + k] = dir;
+          binN[y] = k + 1;
+        }
       }
     }
-    if (!xs.length) continue;
-    // sort crossing pairs by x (insertion sort: few crossings, exact order)
-    const m = xs.length / 2;
+    ax = bx; ay = by;
+  }
+}
+
+// Turn the crossings into covered pixels, appended to `hits`, and clear them.
+// st > 0: skip pixels already stamped with it (the pieces of one stroke).
+function takeRows(W, st) {
+  for (let y = rowLo; y <= rowHi; y++) {
+    const m = binN[y];
+    if (!m) continue;
+    binN[y] = 0;
+    const o = y * ROOM, row = y * W;
+    if (m === 2) {
+      if (binD[o] === binD[o + 1]) continue;
+      const u = binX[o], v = binX[o + 1];
+      span(u < v ? u : v, u < v ? v : u, row, W, st);
+      continue;
+    }
+    // sort the crossings by x (insertion sort: few crossings, exact order)
     for (let i = 1; i < m; i++) {
-      const vx = xs[2 * i], vd = xs[2 * i + 1];
+      const vx = binX[o + i], vd = binD[o + i];
       let k = i - 1;
-      while (k >= 0 && (xs[2 * k] > vx || (xs[2 * k] === vx && xs[2 * k + 1] > vd))) {
-        xs[2 * k + 2] = xs[2 * k]; xs[2 * k + 3] = xs[2 * k + 1]; k--;
-      }
-      xs[2 * k + 2] = vx; xs[2 * k + 3] = vd;
+      while (k >= 0 && (binX[o + k] > vx || (binX[o + k] === vx && binD[o + k] > vd))) { binX[o + k + 1] = binX[o + k]; binD[o + k + 1] = binD[o + k]; k--; }
+      binX[o + k + 1] = vx; binD[o + k + 1] = vd;
     }
     let wind = 0, start = 0;
     for (let i = 0; i < m; i++) {
       const was = wind;
-      wind += xs[2 * i + 1];
-      if (was === 0 && wind !== 0) start = xs[2 * i];
-      else if (was !== 0 && wind === 0) {
-        const a = Math.max(0, Math.ceil(start - 0.5)), b = Math.min(W, Math.ceil(xs[2 * i] - 0.5));
-        const row = y * W;
-        for (let x = row + a, e = row + b; x < e; x++) if (mark[x] !== st) { mark[x] = st; hits.push(x); }
-      }
+      wind += binD[o + i];
+      if (was === 0 && wind !== 0) start = binX[o + i];
+      else if (was !== 0 && wind === 0) span(start, binX[o + i], row, W, st);
     }
   }
+  rowLo = Infinity; rowHi = -1;
+}
+function span(from, to, row, W, st) {
+  let a = Math.ceil(from - 0.5), b = Math.ceil(to - 0.5);
+  if (a < 0) a = 0;
+  if (b > W) b = W;
+  if (st) { for (let x = row + a, e = row + b; x < e; x++) if (mark[x] !== st) { mark[x] = st; hits[hitN++] = x; } }
+  else for (let x = row + a, e = row + b; x < e; x++) hits[hitN++] = x;
 }
 
 // Stroke outline pieces (in local space): one quad per segment, a round
@@ -267,49 +315,26 @@ function strokePieces(ring, width, cap) {
   return out;
 }
 
-/**
- * Draw a scene into an RGBA float buffer (w x h, cleared to black).
- * Returns { pixels, width, height }, the shape engine.mjs's ASCII pass reads.
- */
-export function rasterize(root, w, h, into = null) {
-  const px = into && into.length === w * h * 4 ? into : new Float64Array(w * h * 4);
-  px.fill(0);
-  const mark = new Int32Array(w * h);
-  let stamp = 0;
-  const hits = [];
+const mulTint = (a, b) => {
+  if (b === 0xffffff) return a;
+  if (a === 0xffffff) return b;
+  const ch = (s) => Math.round((((a >> s) & 255) * ((b >> s) & 255)) / 255);
+  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+};
 
-  const paint = (rings, M, color, alpha, tint) => {
-    if (!rings.length) return;
-    const world = rings.map((r) => {
-      const out = new Array(r.length);
-      for (let i = 0; i < r.length; i += 2) {
-        out[i] = M[0] * r[i] + M[2] * r[i + 1] + M[4];
-        out[i + 1] = M[1] * r[i] + M[3] * r[i + 1] + M[5];
-      }
-      return out;
-    });
-    stamp++; hits.length = 0;
-    scanRings(world, w, h, mark, stamp, hits);
-    return hits;
+// Walk a scene in drawing order and hand every painted shape to
+// paint(hits, count, R, G, B, alpha): the pixels it covers, each once, and its
+// colour. `hits` is reused by the next shape.
+function walkScene(root, w, h, paint) {
+  prepare(w, h);
+  rowLo = Infinity; rowHi = -1;
+  const send = (color, alpha, tint) => {
+    if (!hitN) return;
+    paint(hits, hitN,
+      (((color >> 16) & 255) * ((tint >> 16) & 255)) / 255,
+      (((color >> 8) & 255) * ((tint >> 8) & 255)) / 255,
+      ((color & 255) * (tint & 255)) / 255, alpha);
   };
-  const blend = (list, color, alpha, tint) => {
-    const R = (((color >> 16) & 255) * ((tint >> 16) & 255)) / 255;
-    const G = (((color >> 8) & 255) * ((tint >> 8) & 255)) / 255;
-    const B = ((color & 255) * (tint & 255)) / 255;
-    const k = 1 - alpha;
-    for (const i of list) {
-      const o = i * 4;
-      if (alpha >= 1) { px[o] = R; px[o + 1] = G; px[o + 2] = B; }
-      else { px[o] = R * alpha + px[o] * k; px[o + 1] = G * alpha + px[o + 1] * k; px[o + 2] = B * alpha + px[o + 2] * k; }
-    }
-  };
-  const mulTint = (a, b) => {
-    if (b === 0xffffff) return a;
-    if (a === 0xffffff) return b;
-    const ch = (s) => Math.round((((a >> s) & 255) * ((b >> s) & 255)) / 255);
-    return (ch(16) << 16) | (ch(8) << 8) | ch(0);
-  };
-
   const walk = (node, P, alpha, tint) => {
     if (!node.visible) return;
     const a = alpha * node.alpha;
@@ -328,31 +353,58 @@ export function rasterize(root, w, h, into = null) {
       for (const op of node.ops) {
         const oa = a * op.alpha;
         if (oa <= 0) continue;
+        hitN = 0;
         if (op.kind === "fill") {
-          const list = paint(op.rings.map((rg) => rg.pts), M);
-          if (list) blend(list, op.color, oa, t);
+          for (const rg of op.rings) addRing(rg.pts, rg.pts.length, M, h);
+          takeRows(w, 0);
         } else {
-          const pieces = [];
-          for (const rg of op.rings) for (const q of strokePieces(rg, op.width, op.cap)) pieces.push(q);
-          if (!pieces.length) continue;
           // the pieces of one stroke are one shape: mark each pixel once
-          stamp++; hits.length = 0;
-          const st = stamp;
-          for (const q of pieces) {
-            const wq = new Array(q.length);
-            for (let i = 0; i < q.length; i += 2) {
-              wq[i] = M[0] * q[i] + M[2] * q[i + 1] + M[4];
-              wq[i + 1] = M[1] * q[i] + M[3] * q[i + 1] + M[5];
-            }
-            scanRings([wq], w, h, mark, st, hits);
-          }
-          blend(hits, op.color, oa, t);
+          stamp++;
+          for (const rg of op.rings) for (const q of strokePieces(rg, op.width, op.cap)) { addRing(q, q.length, M, h); takeRows(w, stamp); }
         }
+        send(op.color, oa, t);
       }
     }
     for (const ch of node.children) walk(ch, M, a, t);
   };
   walk(root, [1, 0, 0, 1, 0, 0], 1, 0xffffff);
+}
+
+function blend(px, list, n, R, G, B, alpha) {
+  if (alpha >= 1) {
+    for (let j = 0; j < n; j++) { const o = list[j] * 4; px[o] = R; px[o + 1] = G; px[o + 2] = B; }
+    return;
+  }
+  const k = 1 - alpha, r = R * alpha, g = G * alpha, b = B * alpha;
+  for (let j = 0; j < n; j++) { const o = list[j] * 4; px[o] = r + px[o] * k; px[o + 1] = g + px[o + 1] * k; px[o + 2] = b + px[o + 2] * k; }
+}
+const canvasOf = (w, h, into) => {
+  const px = into && into.length === w * h * 4 ? into : new Float64Array(w * h * 4);
+  px.fill(0);
+  return px;
+};
+
+/**
+ * Draw a scene into an RGBA float buffer (w x h, cleared to black).
+ * Returns { pixels, width, height }, the shape engine.mjs's ASCII pass reads.
+ */
+export function rasterize(root, w, h, into = null) {
+  const px = canvasOf(w, h, into);
+  walkScene(root, w, h, (list, n, R, G, B, alpha) => blend(px, list, n, R, G, B, alpha));
+  return { pixels: px, width: w, height: h };
+}
+
+/** The shapes of a scene as a list that paintLists can draw again and again. */
+export function recordShapes(root, w, h) {
+  const shapes = [];
+  let size = 0;
+  walkScene(root, w, h, (list, n, R, G, B, alpha) => { shapes.push({ at: list.slice(0, n), R, G, B, alpha }); size += n; });
+  return { shapes, size };
+}
+/** Draw recorded lists in order: the same bytes as rasterize() on their scenes. */
+export function paintLists(lists, w, h, into = null) {
+  const px = canvasOf(w, h, into);
+  for (const { shapes } of lists) for (const s of shapes) blend(px, s.at, s.at.length, s.R, s.G, s.B, s.alpha);
   return { pixels: px, width: w, height: h };
 }
 
