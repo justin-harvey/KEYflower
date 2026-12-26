@@ -1269,6 +1269,34 @@ bouquets, every hidden stall opened, and no false reveals. The bar of 99.9% of
 stalls needs a soak in the thousands on the final reader (F31), which has not
 been run. It moves to S7.</li>
 </ul>
+<h4 id="reader-speed-2026-12-26">Reader speed (2026-12-26)<a class="anchor" href="#reader-speed-2026-12-26" aria-label="Link to this section">#</a></h4>
+<p>Reading was 100% drawing guesses, 7 to 9 ms each, one bouquet after another.
+Four changes, none of which moves a byte of any picture or any read result:</p>
+<ul>
+<li><strong>Remembered stems.</strong> Since S4 every stem draws its free detail from its own
+streams, so its shapes depend on its own settings alone. The still renderer
+keeps them (12 MB) and a guess that changes one flower redraws one flower.</li>
+<li><strong>Rasteriser and scoring.</strong> Edges are walked over the rows they cross, and
+the robust score has no per-guess arrays. Same expressions, same order.</li>
+<li><strong>Several bouquets at once.</strong> <code>site/lib/stego/reader-pool.mjs</code>, at most 4
+helpers of about 150 MB each. Where helpers cannot start, one by one as before.</li>
+<li><strong>Stopping early.</strong> With all but one bouquet read, the reader tries to open
+the picture. If it opens, the last one (often by far the slowest) is left.
+All 3,610 messages tried opened with any one bouquet missing.</li>
+</ul>
+<p>Measured on two cores, the same pictures before and after:</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Picture</th><th>Before</th><th>After</th></tr></thead>
+<tbody>
+<tr><td>Original PNG, 6 bouquets, read in full</td><td>45 s</td><td>7 s</td></tr>
+<tr><td>Half-size copy, read in full</td><td>64 s</td><td>16 s</td></tr>
+<tr><td>Half-size JPEG, 8 bouquets, opened with its key</td><td>156 s</td><td>26 s</td></tr>
+<tr><td>Half-size JPEG, 6 bouquets, opened with its key</td><td>138 s</td><td>21 s</td></tr>
+</tbody>
+</table></div>
+<p><code>npm run test:stego-pool</code> pins the drawings to fingerprints made with the old
+renderer and checks that every way of reading gives the same answer. Phones
+have not been measured.</p>
 <h4 id="s6-decisions">S6 decisions<a class="anchor" href="#s6-decisions" aria-label="Link to this section">#</a></h4>
 <ul>
 <li><strong>Sharing a key.</strong> <code>kf pair</code> is the default: both sides work out a key used

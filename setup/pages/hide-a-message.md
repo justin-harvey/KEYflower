@@ -51,8 +51,8 @@ kf bouquet hide --to bob --text "see you 6pm" -o stall.png
 
 The message lands in your shell history that way, and others on the same
 computer can see it while the command runs. `--in FILE` reads it from a
-file instead. The other side reads the picture back, which takes several
-minutes, and does not need to say who it came from:
+file instead. The other side reads the picture back, which can take a
+few minutes, and does not need to say who it came from:
 
 ```bash
 kf bouquet reveal stall.png
@@ -80,8 +80,8 @@ kf bouquet key list
 
 A **seed packet** is the key drawn as seven bouquets. The page makes and opens
 them too. It is not protected by anything: whoever sees it has the key, so hand
-it over in person or through a different app than your messages. Opening one often takes 5
-minutes and can take over 10, so use a key file when speed matters.
+it over in person or through a different app than your messages. Opening one can
+take a few minutes, so use a key file when speed matters.
 
 ## Let an AI agent use it
 

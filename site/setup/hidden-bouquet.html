@@ -143,7 +143,7 @@
 
   <section class="step plate drop" id="drop" aria-labelledby="h-read">
     <h2 id="h-read">Read a picture</h2>
-    <p id="readintro">Choose a flower picture someone sent you, or drop it here. Screenshots and shrunk copies work too, as long as the whole picture is there. Reading takes several minutes, longer on a phone, so keep this page open.</p>
+    <p id="readintro">Choose a flower picture someone sent you, or drop it here. Screenshots and shrunk copies work too, as long as the whole picture is there. Reading can take a few minutes, longer on a phone, so keep this page open.</p>
     <div class="row">
       <input class="file" id="pick" type="file" accept="image/png,image/jpeg,image/webp" />
       <label class="kf-btn grow" for="pick" id="picklabel">Choose a picture</label>
@@ -257,7 +257,7 @@
   async function openKeyPicture(file) {
     const turn = ++keyReading;
     setKeyReading(true);
-    say("keystatus", "Reading the key picture. This often takes 5 minutes and can take over 10, so keep this page open.");
+    say("keystatus", "Reading the key picture. This can take a few minutes, so keep this page open.");
     try {
       const r = await keyReader.run("readkey", { bytes: await file.arrayBuffer() }, ({ bouquet, of }) => {
         if (keyReading !== turn) return;
@@ -408,7 +408,7 @@
     setReading(true);
     say("readstatus", "Opening the picture...");
     try {
-      const r = await reader.run("read", { bytes: await file.arrayBuffer() }, ({ bouquet, of }) => {
+      const r = await reader.run("read", { bytes: await file.arrayBuffer(), key: shared?.key }, ({ bouquet, of }) => {
         if (reading !== turn) return;
         say("readstatus", `Reading bouquet ${bouquet + 1} of ${of}...`);
         $("bar").max = of;

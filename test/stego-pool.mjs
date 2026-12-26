@@ -75,7 +75,21 @@ const same = (a, b) => JSON.stringify([a.ok, a.reader, a.shape, a.composition, a
   }
 }
 
-console.log("3. When something goes wrong");
+console.log("3. Stopping when the message is out");
+{
+  const opens = async (k, read) => (await revealPicture(open, k, read)).status === "ok";
+  for (const [name, pool] of [["one by one", undefined], ["several at once", nodeReaderPool({ size: 2 })]]) {
+    let asked = 0;
+    const read = await readPicture(png, { pool, enough: (r) => { asked++; return opens(keys, r); } });
+    const res = await revealPicture(open, keys, read);
+    check(`${name}: the last bouquet is left unread and the message still opens`, asked === 1 && read.bouquets.filter((b) => b.skipped).length === 1 && read.bouquets.filter((b) => b.ok).length === 5 && res.status === "ok" && new TextDecoder().decode(res.payload) === "at dusk", JSON.stringify([asked, res.status, read.bouquets]));
+  }
+  const other = await deriveStegoKeys(new Uint8Array(32).fill(12));
+  const read = await readPicture(png, { pool: nodeReaderPool({ size: 2 }), enough: (r) => opens(other, r) });
+  check("a key that opens nothing: the whole picture is read", read.ok && read.bouquets.length === 6);
+}
+
+console.log("4. When something goes wrong");
 {
   const mirrored = { ...image, data: new Uint8ClampedArray(image.data.length) };
   for (let y = 0; y < image.height; y++) for (let x = 0; x < image.width; x++) for (let c = 0; c < 4; c++) mirrored.data[(y * image.width + x) * 4 + c] = image.data[(y * image.width + image.width - 1 - x) * 4 + c];

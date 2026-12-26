@@ -804,7 +804,7 @@ ${ERC3643_USAGE}${WALLET_USAGE}  kf passwd [-f FILE]                            
                                                             prints the composition string (-o also draws it)
   kf bouquet reveal <composition | PICTURE.png | -> [--mode social|file] [-o OUT] [--json] [-f FILE]
                                                             read the secret back; exit 1 when nothing is hidden
-                                                            for this flower (pictures take several minutes)
+                                                            for this flower (pictures can take a few minutes)
   kf bouquet capacity [--mode social|file] [--json]         show how many bytes a picture holds
   kf bouquet key [list] [--json] [-f FILE]                  list your picture keys (kf pair makes one per peer)
   kf bouquet key new NAME [--json] [-f FILE]                make a picture key to share with someone

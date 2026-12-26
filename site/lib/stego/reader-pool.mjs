@@ -22,8 +22,9 @@ export const readersFor = (cores) => Math.min(MAX_READERS, cores > 2 ? cores - 1
 export function createReaderPool({ size, spawn }) {
   return {
     size,
-    /** results[b] for every bouquet read; stops early past maxUnread unread ones. */
-    read({ count, maxUnread, maxRenders, report, ...job }) {
+    /** results[b] for every bouquet read; stops early past maxUnread unread ones,
+     *  or with one bouquet still open when enough(results) says so. */
+    read({ count, maxUnread, maxRenders, report, enough, ...job }) {
       const results = new Array(count), drawn = new Array(count).fill(0), helpers = [];
       let next = 0, finished = 0, unread = 0;
       return new Promise((resolve, reject) => {
@@ -35,7 +36,10 @@ export function createReaderPool({ size, spawn }) {
           results[m.b] = m.res; drawn[m.b] = m.res.renders; finished++;
           if (!m.res.ok) unread++;
           if (finished === count || unread > maxUnread) resolve(results);
-          else { tell(); give(h); }
+          else {
+            tell(); give(h);
+            if (enough && !unread && finished === count - 1) Promise.resolve(enough(results.slice())).then((yes) => { if (yes) resolve(results.slice()); }, reject);
+          }
         };
         const onFailure = () => reject(Object.assign(new Error("a reading helper stopped"), { code: "STEGO_POOL" }));
         try {

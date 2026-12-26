@@ -682,11 +682,11 @@ export async function readBouquetRobust(renderer, img, reg, b, { stems = STEM_CO
  * bouquet robustly. Same result shape as readStall; a bouquet whose proof
  * fails is left out (an erasure for the envelope's parity), never guessed.
  */
-export async function readStallRobust(src, { renderer, onProgress, stems, counts = null, maxUnread = Infinity, maxRenders = Infinity, pool, ...opts } = {}) {
+export async function readStallRobust(src, { renderer, onProgress, stems, counts = null, maxUnread = Infinity, maxRenders = Infinity, pool, enough, ...opts } = {}) {
   const t0 = performance.now();
   const img = await toImageData(src);
   const stall = robustStall(img, { renderer, stems, counts, ...opts });
-  const read = await readBouquets(stall, { pool, job: { kind: "robust", img, stems, counts, opts }, onProgress, maxUnread, maxRenders });
+  const read = await readBouquets(stall, { pool, job: { kind: "robust", img, stems, counts, opts }, onProgress, maxUnread, maxRenders, enough });
   return { ...read, reg: stall.reg, ms: Math.round(performance.now() - t0) };
 }
 

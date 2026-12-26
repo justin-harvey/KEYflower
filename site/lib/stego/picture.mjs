@@ -49,6 +49,7 @@ async function browserPixels(bytes) {
 /**
  * Picture bytes to { ok, shape, values, bouquets, reader, ... }. Needs no key.
  * `pool` (reader-pool.mjs) reads several bouquets at once, same result;
+ * `enough(read)` may end the reading one bouquet early (reader.mjs).
  * `helpers` says how many read this one (0: one bouquet after another).
  */
 export async function readPicture(input, { pool, ...opts } = {}) {
@@ -58,9 +59,9 @@ export async function readPicture(input, { pool, ...opts } = {}) {
   }
   return readWith(input, opts);
 }
-async function readWith(input, { onProgress, maxDrawings, pool }) {
+async function readWith(input, { onProgress, maxDrawings, pool, enough }) {
   const bytes = new Uint8Array(input);
-  const limits = (kind) => ({ pool, onProgress, maxUnread: MAX_UNREAD, maxRenders: maxDrawings ?? MAX_DRAWINGS[kind] });
+  const limits = (kind) => ({ pool, enough, onProgress, maxUnread: MAX_UNREAD, maxRenders: maxDrawings ?? MAX_DRAWINGS[kind] });
   const tooSlow = (read) => {
     if (unreadIn(read) > MAX_UNREAD && read.bouquets.some((b) => b.gaveUp)) throw coded("STEGO_TOO_SLOW", "this picture takes too long to read; it may have been altered");
   };

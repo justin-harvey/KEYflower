@@ -5,7 +5,7 @@
 //
 //   in   { id, op: "flower", view }            the single flower of a key
 //        { id, op: "hide", key, text, mode }   a picture carrying the message
-//        { id, op: "read", bytes }             read a picture (needs no key)
+//        { id, op: "read", bytes, key? }       read a picture; with a key it stops as soon as that opens it
 //        { id, op: "reveal", key }             try a key on the last picture read
 //        { id, op: "drawkey", key }            a key as a picture (seed packet)
 //        { id, op: "readkey", bytes }          the key in a seed packet
@@ -66,7 +66,7 @@ const ops = {
 
   async readkey({ bytes }, progress) {
     try {
-      const read = await readPicture(bytes, { pool, onProgress: ({ bouquet, of }) => progress({ bouquet, of }) });
+      const read = await readPicture(bytes, { pool, enough: async (r) => (await fromSeedPacket(provider, r)) != null, onProgress: ({ bouquet, of }) => progress({ bouquet, of }) });
       const key = await fromSeedPacket(provider, read);
       return key ? { status: "ok", key } : { status: "no-key" };
     } catch (e) {
@@ -75,10 +75,12 @@ const ops = {
     }
   },
 
-  async read({ bytes }, progress) {
+  async read({ bytes, key }, progress) {
     lastRead = null;
+    const keys = key ? await envelope.deriveKeys(key) : null;
+    const enough = async (read) => (keys != null && (await revealPicture(envelope.open, keys, read)).status === "ok") || (await fromSeedPacket(provider, read)) != null;
     try {
-      lastRead = await readPicture(bytes, { pool, onProgress: ({ bouquet, of }) => progress({ bouquet, of }) });
+      lastRead = await readPicture(bytes, { pool, enough, onProgress: ({ bouquet, of }) => progress({ bouquet, of }) });
     } catch (e) {
       if (isNotAPicture(e)) return { status: "not-a-picture" };
       throw e;

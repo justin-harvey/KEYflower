@@ -62,7 +62,8 @@ answers and anything revealed that nobody hid. What it led to:
 bouquets from real, damaged pictures, two were as far off after 3,200 drawings
 as a doctored picture is, and one of them then read correctly. A cutoff would
 refuse genuine pictures. So a doctored picture can still keep the reader busy
-for a long time, up to about an hour on a slow machine. The page can be closed
+for a long time: at most 150,000 drawings per reader. A mirrored picture took 4
+minutes to give up on with two cores; a phone will take longer. The page can be closed
 and the command stopped at any point.
 
 ## Limits that stay

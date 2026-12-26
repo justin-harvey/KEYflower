@@ -1067,14 +1067,14 @@ export async function withinDrawings(max, onRender, read) {
  * rest are marked { ok: false, skipped: true }. With `maxRenders`, a bouquet
  * that takes more drawings is unread, marked { gaveUp: true }.
  */
-export async function readStall(src, { renderer, registry = REGISTRY, onProgress, stems, maxUnread = Infinity, maxRenders = Infinity, pool } = {}) {
+export async function readStall(src, { renderer, registry = REGISTRY, onProgress, stems, maxUnread = Infinity, maxRenders = Infinity, pool, enough } = {}) {
   const t0 = performance.now();
   const img = await toImageData(src);
   const own = !renderer && !pool;
   const r = renderer ?? (pool ? null : await createStillRenderer(registry));
   try {
     const stall = exactStall(img, { renderer: r, stems });
-    const read = await readBouquets(stall, { pool, job: { kind: "exact", img, stems }, onProgress, maxUnread, maxRenders });
+    const read = await readBouquets(stall, { pool, job: { kind: "exact", img, stems }, onProgress, maxUnread, maxRenders, enough });
     return { ...read, ms: Math.round(performance.now() - t0) };
   } finally {
     if (own) r.destroy();
@@ -1098,11 +1098,16 @@ export function exactStall(img, { renderer, stems } = {}) {
  * after another or, with `pool` (site/lib/stego/reader-pool.mjs), several at
  * once. No bouquet depends on another, so both give the same answer. Progress
  * counts bouquets finished: { bouquet, of, renders }.
+ *
+ * `enough(read)`, if given, is asked once when all but one bouquet are read:
+ * true ends the reading there, with that bouquet marked skipped. One missing
+ * bouquet is rebuilt from the others, and the last is often by far the slowest.
  */
-export async function readBouquets({ count, read }, { pool, job, onProgress, maxUnread, maxRenders }) {
+export async function readBouquets({ count, read }, { pool, job, onProgress, maxUnread, maxRenders, enough }) {
   const report = (bouquet, renders) => onProgress?.({ bouquet, of: count, renders });
+  const stop = enough && count > 1 ? (results) => enough(putTogether(count, results)) : null;
   let results = [];
-  if (pool) results = await pool.read({ ...job, count, maxUnread, maxRenders, report });
+  if (pool) results = await pool.read({ ...job, count, maxUnread, maxRenders, report, enough: stop });
   else {
     let renders = 0, unread = 0;
     for (let b = 0; b < count && unread <= maxUnread; b++) {
@@ -1110,8 +1115,13 @@ export async function readBouquets({ count, read }, { pool, job, onProgress, max
       renders += res.renders;
       results.push(res);
       if (!res.ok) unread++;
+      if (stop && b === count - 2 && !unread && (await stop(results))) break;
     }
   }
+  return putTogether(count, results);
+}
+
+function putTogether(count, results) {
   const shape = [], values = new Map(), bouquets = [];
   let renders = 0;
   for (let b = 0; b < count; b++) {
