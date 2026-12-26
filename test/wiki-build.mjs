@@ -319,7 +319,7 @@ console.log("\n7. W2: concepts pages");
   const reg = readFileSync(join(ROOT, "ID-DESIGN.md"), "utf8").split("## 3.")[1].split("\n---")[0];
   const shipped = [...reg.matchAll(/^\| [^\n]*`(?:\$\{s\.domain\}|keyflower)\/[^`]+\\n`[^\n]*$/gm)].filter((m) => !/unreleased/.test(m[0])).length;
   const arch = files.get("architecture.html");
-  check(`architecture page domain count matches ID-DESIGN.md (${shipped} shipped)`, shipped === 14 && arch.includes(`<strong>${shipped}</strong> domains`));
+  check(`architecture page domain count matches ID-DESIGN.md (${shipped} shipped)`, shipped === 21 && arch.includes(`<strong>${shipped}</strong> domains`));
   check("architecture page names all four planes", ["01 Bootstrap", "02 Keystore", "03 Channels", "04 Identity"].every((t) => arch.includes(t)));
   check("gardens page covers ring, star, mesh and none", ["ring", "star", "mesh", "none"].every((t) => files.get("gardens.html").includes(`<code>${t}</code>`)));
   const home = files.get("index.html");
@@ -623,7 +623,7 @@ console.log("\n9. W4: reference pages");
     check("releases page's verify script exists", !!JSON.parse(src("package.json")).scripts["release:verify"]);
     const domains = (src("CRYPTO-INVENTORY.md").split("### 3.1")[1].split("### 3.2")[0].match(/^\| `keyflower\/[^`]+\\n` \|/gm) || []).length;
     check(`releases page and CRYPTO-INVENTORY agree on ${domains} signing domains`,
-      rel.includes(`(${domains} on main`) && src("CRYPTO-INVENTORY.md").includes(`${domains} Disjoint Contexts`));
+      rel.includes(`${domains} in all`) && src("CRYPTO-INVENTORY.md").includes(`${domains} Disjoint Contexts`));
     const cmp = plainText(main(page("comparisons")));
     check("comparisons page is honest about kf pollinate without --expect", cmp.includes("Offline kf pollinate without --expect still works")
       && src("cli.mjs").includes('if (!opts.expect) die("pair requires --expect'));
@@ -800,8 +800,8 @@ console.log("\n11. Hidden bouquets: plan page (S0, planned module)");
   const plan = src("STEGO-PLAN.md");
   check("hidden-bouquets is a noindex page in Modules (preview)",
     entry?.section === "Modules (preview)" && entry.noindex && html.includes('<meta name="robots" content="noindex" />'));
-  check("the page says up front that it is a preview, not audited, and not in the npm package",
-    ["Preview, not audited", "not in the released npm"].every((t) => (src("wiki/pages/hidden-bouquets.md").split("\n").slice(0, 6).join(" ")).includes(t)));
+  check("the page says up front that it is a preview, not audited, and which npm release has it",
+    ["Preview, not audited", "in the npm package since 0.4.0"].every((t) => (src("wiki/pages/hidden-bouquets.md").split("\n").slice(0, 6).join(" ")).includes(t)));
   const rows = [...plan.matchAll(/^\| (S\d) \| [^|]+\| ([^|]+)\| ([^|]+)\|$/gm)];
   check(`STEGO-PLAN milestone table lists S0 to S7 with an effort each (${rows.length})`,
     rows.map((r) => r[1]).join(",") === "S0,S1,S2,S3,S4,S5,S6,S7" && rows.every((r) => /session/.test(r[2])));

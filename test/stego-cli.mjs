@@ -85,6 +85,10 @@ try {
   check("invisible characters are not printable, emoji and other scripts are", ["ok\u{E0068}\u{E0069}", "a\u200bb", "a\u2028b", "a\u00adb", "\ufeffa", "a\u3164"].every((t) => !shows(t)) && ["👩\u200d🚀", "❤\ufe0f", "नमस्ते", "שלום", "a\tb\n"].every(shows));
   const long = kf(["bouquet", "hide", "--text", "x".repeat(12), "-f", A]);
   check("a message over the safe length is refused, and pointed at file mode", long.status === 1 && long.stdout === "" && /social mode safely holds 11.*--mode file/.test(long.stderr), long.stderr);
+  const helps = { bouquet: /kf bouquet hide[^]*kf bouquet pack/, wallet: /kf wallet serve/, erc3643: /kf erc3643 prepare/, pair: /--room/, encrypt: /--epoch/, id: /kf id sign/ };
+  const noHelp = Object.entries(helps).filter(([c, want]) => (["bouquet", "wallet", "erc3643"].includes(c) ? ["--help", "help"] : ["--help"]).some((h) => { const r = kf([c, h]); return r.status !== 0 || !want.test(r.stdout) || r.stdout.split("\n").some((l) => /^ {2,}kf /.test(l) && !l.includes(`kf ${c}`)); })).map(([c]) => c);
+  check("kf COMMAND --help shows that command and no other", noHelp.length === 0, noHelp.join(", "));
+  check("kf --version prints the package version", kf(["--version"]).stdout.trim() === JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version);
   check("file mode takes 20 bytes and not 21", kf(["bouquet", "hide", "--text", "x".repeat(20), "--mode", "file", "-f", A]).status === 0 && /safely holds 20/.test(kf(["bouquet", "hide", "--text", "x".repeat(21), "--mode", "file", "-f", A]).stderr));
   const large = kf(["bouquet", "hide", "--text", "x".repeat(12), "--large", "-f", A]);
   check("--large lifts that, and says what it costs", large.status === 0 && /easier to tell/.test(large.stderr) && kf(["bouquet", "reveal", large.stdout.trim(), "-f", A]).stdout === `${"x".repeat(12)}\n`);

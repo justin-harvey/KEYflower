@@ -2,7 +2,8 @@
 
 | Version | Date | Where | Status |
 |---|---|---|---|
-| `0.3.1` | 2026-12-06 | [GitHub release](https://github.com/justin-harvey/KEYflower/releases/tag/v0.3.1), [npm](https://www.npmjs.com/package/keyflower) (`latest`) | Current release |
+| `0.4.0` | December 2026 | [GitHub release](https://github.com/justin-harvey/KEYflower/releases/tag/v0.4.0), [npm](https://www.npmjs.com/package/keyflower) (`latest`) | Current release |
+| `0.3.1` | 2026-12-06 | [GitHub release](https://github.com/justin-harvey/KEYflower/releases/tag/v0.3.1), [npm](https://www.npmjs.com/package/keyflower/v/0.3.1) | Superseded by 0.4.0 |
 | `0.3.0` | 2026-12-06 | npm only (git tag `v0.3.0`, no GitHub release) | Superseded by 0.3.1 the same day |
 | `0.2.0` | 2026-12-06 | [GitHub release](https://github.com/justin-harvey/KEYflower/releases/tag/v0.2.0) | Pre-release |
 | `0.1.0` | 2026-12-06 | [GitHub release](https://github.com/justin-harvey/KEYflower/releases/tag/v0.1.0) | Pre-release, first tagged version |
@@ -13,37 +14,37 @@ independent cryptographic audit, a run on a real FIPS 140-3 host, and an
 operational key-hygiene review) are still open. See
 [Security model & limits](security-model.md).
 
-## On `main`, not yet released
+## Release notes
 
-A lot has landed since 0.3.1. None of it is on npm yet.
+### 0.4.0: agents that act, and messages in flowers
 
-- **Agent Wallet** (milestones M0 to M7): an AI agent spends from your ERC-4337 /
-  ERC-7579 smart account within limits you set, with ML-DSA-87 signed spend
-  intents, owner approvals over the tunnel (`kf wallet review`), a
+Everything marked preview is **unaudited**. The on-chain parts have only run on
+the Avalanche Fuji testnet: do not use them with real funds.
+
+- **Hidden bouquets** (preview): a very short message, up to 11 or 20 bytes,
+  hidden in what a flower picture shows. `kf bouquet` with `hide`, `reveal`,
+  `key`, `serve` and `pack`, picture keys made by `kf pair`, key files and key
+  pictures, a [setup page](setup:hidden-bouquet) that does it all in the browser,
+  and logged tools for AI agents. It hides the message, not the use of KEYflower.
+  See [Hidden bouquets](hidden-bouquets.md).
+- **Agent Wallet** (preview, milestones M0 to M7): an AI agent spends from your
+  ERC-4337 / ERC-7579 smart account within limits you set, with ML-DSA-87 signed
+  spend intents, owner approvals over the tunnel (`kf wallet review`), a
   post-quantum attestation audit (`kf wallet audit`) and a relayer
-  (`kf wallet relay`). Piloted on the Avalanche Fuji testnet; unaudited.
-- **ERC-3643 Agent Gateway** (roadmap items 1 to 5): agents request actions on
-  permissioned tokens through dual-signed intents (`kf erc3643`), with
+  (`kf wallet relay`). See [Agent Wallet](agent-wallet.md).
+- **ERC-3643 Agent Gateway** (preview, roadmap items 1 to 5): agents request
+  actions on permissioned tokens through dual-signed intents (`kf erc3643`), with
   post-quantum guardian approvals, Safe multisig support, an event indexer and
   audit store, and an Avalanche L1 precompile that verifies ML-DSA-87 on-chain.
-  Unaudited.
-- **Two more package entry points:** `keyflower/hwkey` and
-  `keyflower/tunnel/lifecycle`, plus the `keyflower/agent/*` modules for the two
-  features above. See [Library API](library-api.md).
-- **Hidden bouquets** (preview, unaudited): a very short message, up to 11 or 20
-  bytes, hidden in what a flower picture shows. `kf bouquet` with `hide`,
-  `reveal`, `key`, `serve` and `pack`, picture keys made by `kf pair`, key files
-  and key pictures, a [setup page](setup:hidden-bouquet) that does it all in the
-  browser, and logged tools for AI agents. It hides the message, not the use of
-  KEYflower. See [Hidden bouquets](hidden-bouquets.md).
-- **The site:** the landing page split into agents, identity and files pages,
-  and this wiki.
+  See [Agent Gateway](agent-gateway.md).
+- **Library:** 30 import paths, up from 19. New: `keyflower/hwkey`,
+  `keyflower/tunnel/lifecycle` and nine `keyflower/agent/*` modules. See
+  [Library API](library-api.md).
+- **Signing domains:** seven more, all for the preview modules, 21 in all.
+- **The site:** agents, identity and files pages, this wiki, and step-by-step
+  setup guides.
 
-Both on-chain features and one preview feature add new ML-DSA-87 signing domains
-(21 on `main`). The
-site says 14, which is the count in 0.3.1, and will change when they ship.
-
-## Release notes
+Files, keys and pollen made with 0.3.1 work unchanged.
 
 ### 0.3.1
 
@@ -110,21 +111,21 @@ Its fingerprint is:
 To check a download, with a clone of the repo:
 
 ```bash
-npm run release:verify -- keyflower-0.3.1.tgz
+npm run release:verify -- keyflower-0.4.0.tgz
 ```
 
 Or with nothing but Node 24, using the verifier inside the tarball:
 
 ```bash
-tar -xzf keyflower-0.3.1.tgz
-node package/scripts/release.mjs verify keyflower-0.3.1.tgz \
-  --pub package/keys/release.pub --sig keyflower-0.3.1.tgz.sig
+tar -xzf keyflower-0.4.0.tgz
+node package/scripts/release.mjs verify keyflower-0.4.0.tgz \
+  --pub package/keys/release.pub --sig keyflower-0.4.0.tgz.sig
 ```
 
 Both print `OK: … is signed by 680a 0f7f …`. The second form checks the tarball
 against a key that came inside the same tarball, so it only means something if
 you compare the printed fingerprint with the one above (or in the GitHub
-release notes, or the repo). The npm tarball for 0.3.1 is byte-for-byte the
+release notes, or the repo). The npm tarball for 0.4.0 is byte-for-byte the
 signed GitHub asset (same SHA-1 as the registry's `shasum`), so the check covers
 `npm install` too. The tooling is in [`scripts/release.mjs`](../../scripts/release.mjs).
 

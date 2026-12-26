@@ -16,7 +16,7 @@ closed and signed off.**
 | 1 | Independent cryptographic audit (`ratchet.mjs`, `handshake.mjs`, M1/M3/M5 framing, ID1–ID5, relay) | External auditor | **Open** | Any production or regulated claim |
 | 2 | FIPS 140-3 OpenSSL provider validation (`npm run test:fips`) | Ops / FIPS host owner | **Open** | FIPS / CNSA 2.0 compliance claim |
 | 3 | Operational review: at-rest key, wrapping-key, relay & host hygiene | Security engineering / Ops | **Open** | Production deployment |
-| 4 | Signed release artifact publication | Project maintainer | **Closed (`v0.1.0`, `v0.2.0`, `v0.3.1` signed & published; live on npm)** | Public distribution |
+| 4 | Signed release artifact publication | Project maintainer | **Closed (`v0.1.0`, `v0.2.0`, `v0.3.1`, `v0.4.0` signed & published; live on npm)** | Public distribution |
 
 ---
 
@@ -152,9 +152,9 @@ mitigate the following boundaries:
 
 The project ML-DSA-87 release signing keypair (`keys/release.pub` committed,
 fingerprint `680a 0f7f 69bb 4eed e915 0897 aa83 d085`; private seed stored offline outside
-the repository) signed **`v0.1.0`**, **`v0.2.0`**, and **`v0.3.1`**, published as GitHub
+the repository) signed **`v0.1.0`**, **`v0.2.0`**, **`v0.3.1`**, and **`v0.4.0`**, published as GitHub
 Releases with each `keyflower-<version>.tgz` and `keyflower-<version>.tgz.sig` attached
-(and `keyflower@0.3.1` published live on npm). Repeat for every future tag:
+(and `keyflower@0.4.0` published live on npm). Repeat for every future tag:
 1. Build release tarball (`npm pack`).
 2. Sign with `npm run release:sign -- <tarball> --key <offline-release.key>`.
 3. Verify independently with `npm run release:verify -- <tarball>` against

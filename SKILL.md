@@ -125,7 +125,7 @@ kf garden retire acme --scrub --emit-revocation acme.revoke.json --dir ./ops-gar
 
 ## Programmatic ESM Exports (Node 24+)
 
-The npm release `keyflower@0.3.1` has 19 subpath exports; `keyflower/hwkey` and `keyflower/tunnel/lifecycle` are on `main` and ship in the next release.
+The npm release `keyflower@0.4.0` has 30 subpath exports. The `keyflower/agent/*` ones are unaudited previews.
 
 ```js
 import { plant, encrypt, decrypt, identityFingerprint } from "keyflower";

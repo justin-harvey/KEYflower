@@ -8,10 +8,8 @@ to everyone else it is a picture of flowers.
 
 - **This is a preview and has not been audited.** It hides the message, not the
   fact that you use KEYflower.
-- **The commands are not in the npm package yet.** The web page works for
-  everyone. Until the next release, run the commands from a copy of the
-  [repository](https://github.com/justin-harvey/keyflower), with
-  `node cli.mjs` in place of `kf`.
+- **The commands need KEYflower 0.4.0 or newer** (`npm install -g keyflower`).
+  The web page needs nothing installed.
 - **Short secrets only:** up to 20 bytes in `file` mode, 11 in `social`
   mode. A plain letter is one byte.
 - **Post `social` pictures anywhere.** They survive shrinking, JPEG and

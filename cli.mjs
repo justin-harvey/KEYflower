@@ -716,6 +716,8 @@ function openOrInitTunnel({
 
 const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a flower
 
+  kf help                                                   show every command (kf COMMAND --help shows one)
+  kf version                                                print the installed version (also kf --version)
   kf plant [--label NAME] [--grow N] [--bind] [--provider tpm2|mock] [--recovery FILE] [-f FILE] [--force]
                                                             plant & press a new flower (--bind locks to device hardware)
   kf info  [-f FILE]                                        show label, generation, identity, storage & binding
@@ -1346,14 +1348,35 @@ async function runNetClientCmd({
   }
 }
 
+// The part of the usage text about one command: from each line that starts with
+// it to the next command or blank line.
+function commandHelp(cmd) {
+  const out = [];
+  let on = false;
+  for (const line of USAGE.split("\n")) {
+    const m = /^ {2,}kf (\S+)/.exec(line);
+    if (m) on = m[1] === cmd; else if (!line.trim()) on = false;
+    if (on) out.push(line);
+  }
+  return out.length ? out.join("\n") : null;
+}
+
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const { opts, pos, extra } = parse(rest);
   const file = opts.file || DEFAULT_FILE;
 
+  if (cmd !== undefined && (opts.help || (pos[0] === "help" && ["bouquet", "erc3643", "wallet"].includes(cmd)))) {
+    const lines = commandHelp(cmd);
+    if (lines) { console.log(`${lines}\n\nEvery command: kf help`); return; }
+  }
+
   switch (cmd) {
     case undefined: case "help": case "-h": case "--help":
       console.log(USAGE); return;
+
+    case "version": case "--version":
+      console.log(JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version); return;
 
     case "plant": {
       if (existsSync(file) && !opts.force) die(`${file} already exists (use --force to replace)`);

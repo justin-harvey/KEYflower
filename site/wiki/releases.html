@@ -42,7 +42,7 @@
         <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
         <a href="https://www.npmjs.com/package/keyflower">npm</a>
       </div>
-      <span class="kf-stamp">v0.3.1 · <b>Open source</b></span>
+      <span class="kf-stamp">v0.4.0 · <b>Open source</b></span>
     </div>
   </nav>
 
@@ -178,7 +178,6 @@
       <article class="wiki-doc">
 <nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
   <li><a href="#versions-at-a-glance">Versions at a glance</a></li>
-  <li><a href="#on-main-not-yet-released">On main, not yet released</a></li>
   <li><a href="#release-notes">Release notes</a></li>
   <li><a href="#how-releases-are-signed">How releases are signed</a></li>
   <li><a href="#where-next">Where next</a></li>
@@ -188,7 +187,8 @@
 <div class="wiki-table"><table>
 <thead><tr><th>Version</th><th>Date</th><th>Where</th><th>Status</th></tr></thead>
 <tbody>
-<tr><td><code>0.3.1</code></td><td>2026-12-06</td><td><a href="https://github.com/justin-harvey/KEYflower/releases/tag/v0.3.1" rel="noopener">GitHub release</a>, <a href="https://www.npmjs.com/package/keyflower" rel="noopener">npm</a> (<code>latest</code>)</td><td>Current release</td></tr>
+<tr><td><code>0.4.0</code></td><td>December 2026</td><td><a href="https://github.com/justin-harvey/KEYflower/releases/tag/v0.4.0" rel="noopener">GitHub release</a>, <a href="https://www.npmjs.com/package/keyflower" rel="noopener">npm</a> (<code>latest</code>)</td><td>Current release</td></tr>
+<tr><td><code>0.3.1</code></td><td>2026-12-06</td><td><a href="https://github.com/justin-harvey/KEYflower/releases/tag/v0.3.1" rel="noopener">GitHub release</a>, <a href="https://www.npmjs.com/package/keyflower/v/0.3.1" rel="noopener">npm</a></td><td>Superseded by 0.4.0</td></tr>
 <tr><td><code>0.3.0</code></td><td>2026-12-06</td><td>npm only (git tag <code>v0.3.0</code>, no GitHub release)</td><td>Superseded by 0.3.1 the same day</td></tr>
 <tr><td><code>0.2.0</code></td><td>2026-12-06</td><td><a href="https://github.com/justin-harvey/KEYflower/releases/tag/v0.2.0" rel="noopener">GitHub release</a></td><td>Pre-release</td></tr>
 <tr><td><code>0.1.0</code></td><td>2026-12-06</td><td><a href="https://github.com/justin-harvey/KEYflower/releases/tag/v0.1.0" rel="noopener">GitHub release</a></td><td>Pre-release, first tagged version</td></tr>
@@ -199,35 +199,35 @@
 independent cryptographic audit, a run on a real FIPS 140-3 host, and an
 operational key-hygiene review) are still open. See
 <a href="security-model.html">Security model &amp; limits</a>.</p>
-<h2 id="on-main-not-yet-released">On <code>main</code>, not yet released<a class="anchor" href="#on-main-not-yet-released" aria-label="Link to this section">#</a></h2>
-<p>A lot has landed since 0.3.1. None of it is on npm yet.</p>
+<h2 id="release-notes">Release notes<a class="anchor" href="#release-notes" aria-label="Link to this section">#</a></h2>
+<h3 id="040-agents-that-act-and-messages-in-flowers">0.4.0: agents that act, and messages in flowers<a class="anchor" href="#040-agents-that-act-and-messages-in-flowers" aria-label="Link to this section">#</a></h3>
+<p>Everything marked preview is <strong>unaudited</strong>. The on-chain parts have only run on
+the Avalanche Fuji testnet: do not use them with real funds.</p>
 <ul>
-<li><strong>Agent Wallet</strong> (milestones M0 to M7): an AI agent spends from your ERC-4337 /
-ERC-7579 smart account within limits you set, with ML-DSA-87 signed spend
-intents, owner approvals over the tunnel (<code>kf wallet review</code>), a
+<li><strong>Hidden bouquets</strong> (preview): a very short message, up to 11 or 20 bytes,
+hidden in what a flower picture shows. <code>kf bouquet</code> with <code>hide</code>, <code>reveal</code>,
+<code>key</code>, <code>serve</code> and <code>pack</code>, picture keys made by <code>kf pair</code>, key files and key
+pictures, a <a href="setup:hidden-bouquet">setup page</a> that does it all in the browser,
+and logged tools for AI agents. It hides the message, not the use of KEYflower.
+See <a href="hidden-bouquets.html">Hidden bouquets</a>.</li>
+<li><strong>Agent Wallet</strong> (preview, milestones M0 to M7): an AI agent spends from your
+ERC-4337 / ERC-7579 smart account within limits you set, with ML-DSA-87 signed
+spend intents, owner approvals over the tunnel (<code>kf wallet review</code>), a
 post-quantum attestation audit (<code>kf wallet audit</code>) and a relayer
-(<code>kf wallet relay</code>). Piloted on the Avalanche Fuji testnet; unaudited.</li>
-<li><strong>ERC-3643 Agent Gateway</strong> (roadmap items 1 to 5): agents request actions on
-permissioned tokens through dual-signed intents (<code>kf erc3643</code>), with
+(<code>kf wallet relay</code>). See <a href="agent-wallet.html">Agent Wallet</a>.</li>
+<li><strong>ERC-3643 Agent Gateway</strong> (preview, roadmap items 1 to 5): agents request
+actions on permissioned tokens through dual-signed intents (<code>kf erc3643</code>), with
 post-quantum guardian approvals, Safe multisig support, an event indexer and
 audit store, and an Avalanche L1 precompile that verifies ML-DSA-87 on-chain.
-Unaudited.</li>
-<li><strong>Two more package entry points:</strong> <code>keyflower/hwkey</code> and
-<code>keyflower/tunnel/lifecycle</code>, plus the <code>keyflower/agent/*</code> modules for the two
-features above. See <a href="library-api.html">Library API</a>.</li>
-<li><strong>Hidden bouquets</strong> (preview, unaudited): a very short message, up to 11 or 20
-bytes, hidden in what a flower picture shows. <code>kf bouquet</code> with <code>hide</code>,
-<code>reveal</code>, <code>key</code>, <code>serve</code> and <code>pack</code>, picture keys made by <code>kf pair</code>, key files
-and key pictures, a <a href="setup:hidden-bouquet">setup page</a> that does it all in the
-browser, and logged tools for AI agents. It hides the message, not the use of
-KEYflower. See <a href="hidden-bouquets.html">Hidden bouquets</a>.</li>
-<li><strong>The site:</strong> the landing page split into agents, identity and files pages,
-and this wiki.</li>
+See <a href="agent-gateway.html">Agent Gateway</a>.</li>
+<li><strong>Library:</strong> 30 import paths, up from 19. New: <code>keyflower/hwkey</code>,
+<code>keyflower/tunnel/lifecycle</code> and nine <code>keyflower/agent/*</code> modules. See
+<a href="library-api.html">Library API</a>.</li>
+<li><strong>Signing domains:</strong> seven more, all for the preview modules, 21 in all.</li>
+<li><strong>The site:</strong> agents, identity and files pages, this wiki, and step-by-step
+setup guides.</li>
 </ul>
-<p>Both on-chain features and one preview feature add new ML-DSA-87 signing domains
-(21 on <code>main</code>). The
-site says 14, which is the count in 0.3.1, and will change when they ship.</p>
-<h2 id="release-notes">Release notes<a class="anchor" href="#release-notes" aria-label="Link to this section">#</a></h2>
+<p>Files, keys and pollen made with 0.3.1 work unchanged.</p>
 <h3 id="031">0.3.1<a class="anchor" href="#031" aria-label="Link to this section">#</a></h3>
 <p>Same code as 0.3.0, with the npm <code>bin</code> entries normalized so <code>kf</code> and
 <code>keyflower</code> both install as commands.</p>
@@ -283,15 +283,15 @@ only the public key is in the repo, at <a href="https://github.com/justin-harvey
 Its fingerprint is:</p>
 <div class="wiki-code" id="code-1"><button class="copy" type="button" data-copy-target="code-1">Copy</button><pre><code class="language-text">680a 0f7f 69bb 4eed e915 0897 aa83 d085</code></pre></div>
 <p>To check a download, with a clone of the repo:</p>
-<div class="wiki-code" id="code-2"><button class="copy" type="button" data-copy-target="code-2">Copy</button><pre><code class="language-bash">npm run release:verify -- keyflower-0.3.1.tgz</code></pre></div>
+<div class="wiki-code" id="code-2"><button class="copy" type="button" data-copy-target="code-2">Copy</button><pre><code class="language-bash">npm run release:verify -- keyflower-0.4.0.tgz</code></pre></div>
 <p>Or with nothing but Node 24, using the verifier inside the tarball:</p>
-<div class="wiki-code" id="code-3"><button class="copy" type="button" data-copy-target="code-3">Copy</button><pre><code class="language-bash">tar -xzf keyflower-0.3.1.tgz
-node package/scripts/release.mjs verify keyflower-0.3.1.tgz \
-  --pub package/keys/release.pub --sig keyflower-0.3.1.tgz.sig</code></pre></div>
+<div class="wiki-code" id="code-3"><button class="copy" type="button" data-copy-target="code-3">Copy</button><pre><code class="language-bash">tar -xzf keyflower-0.4.0.tgz
+node package/scripts/release.mjs verify keyflower-0.4.0.tgz \
+  --pub package/keys/release.pub --sig keyflower-0.4.0.tgz.sig</code></pre></div>
 <p>Both print <code>OK: … is signed by 680a 0f7f …</code>. The second form checks the tarball
 against a key that came inside the same tarball, so it only means something if
 you compare the printed fingerprint with the one above (or in the GitHub
-release notes, or the repo). The npm tarball for 0.3.1 is byte-for-byte the
+release notes, or the repo). The npm tarball for 0.4.0 is byte-for-byte the
 signed GitHub asset (same SHA-1 as the registry's <code>shasum</code>), so the check covers
 <code>npm install</code> too. The tooling is in <a href="https://github.com/justin-harvey/KEYflower/blob/main/scripts/release.mjs" rel="noopener"><code>scripts/release.mjs</code></a>.</p>
 <h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
@@ -314,7 +314,7 @@ signed GitHub asset (same SHA-1 as the registry's <code>shasum</code>), so the c
 
   <footer class="kf-foot">
     <div class="foot-inner">
-      <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · Open source (MIT) · private files, identity and AI agents</span>
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.4.0 · Open source (MIT) · private files, identity and AI agents</span>
       <span>·</span>
       <a href="../agents.html">Agents</a>
       <a href="../identity.html">Identity</a>
