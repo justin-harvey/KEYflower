@@ -19,10 +19,16 @@ import { readStallRobust } from "../../flowers/lib/robust.mjs";
 export const READS_SHARED_PICTURES = true; // resized, recompressed, screenshots
 
 // A picture can be doctored so that no drawing ever matches it, and a reader
-// would then try for hours. Past this many drawings for one bouquet it gives
-// up. Slowest honest ones seen: about 12,500 (exact), and 116,000 (robust, for
-// a bouquet it then rightly left unread).
-export const MAX_DRAWINGS = Object.freeze({ exact: 60_000, robust: 150_000 });
+// would then try for hours. Past this many drawings a bouquet counts as
+// unread. Most take 1,500; the slowest ones read so far took about 45,000
+// (exact) and 57,000 (robust).
+export const MAX_DRAWINGS = Object.freeze({ exact: 60_000, robust: 75_000 });
+
+// Parity rebuilds one lost bouquet, in a message and in a seed packet alike.
+// Two unread bouquets mean nothing can open, so reading stops there instead of
+// spending its whole allowance on every bouquet of a doctored picture.
+export const MAX_UNREAD = 1;
+const unreadIn = (read) => read.bouquets.filter((b) => !b.ok).length;
 
 const coded = (code, msg) => Object.assign(new Error(msg), { code });
 const isPng = (b) => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
@@ -40,36 +46,32 @@ async function browserPixels(bytes) {
   } finally { bmp.close(); }
 }
 
-function guard(onProgress, max) {
-  let bouquet = -1, before = 0, seen = 0;
-  return (p) => {
-    if (p.bouquet !== bouquet) { bouquet = p.bouquet; before = seen; }
-    seen = p.renders ?? seen;
-    if (seen - before > max) throw coded("STEGO_TOO_SLOW", "this picture takes too long to read; it may have been altered");
-    onProgress?.(p);
-  };
-}
-
 /** Picture bytes to { ok, shape, values, bouquets, reader, ... }. Needs no key. */
 export async function readPicture(input, { onProgress, maxDrawings } = {}) {
   const bytes = new Uint8Array(input);
-  const limit = (kind) => guard(onProgress, maxDrawings ?? MAX_DRAWINGS[kind]);
+  const limits = (kind) => ({ onProgress, maxUnread: MAX_UNREAD, maxRenders: maxDrawings ?? MAX_DRAWINGS[kind] });
+  const tooSlow = (read) => {
+    if (unreadIn(read) > MAX_UNREAD && read.bouquets.some((b) => b.gaveUp)) throw coded("STEGO_TOO_SLOW", "this picture takes too long to read; it may have been altered");
+  };
   let own = null;
   if (isPng(bytes)) {
     try { own = await decodePng(bytes); } catch (e) { if (e.code !== "STEGO_PNG") throw e; }
   }
   if (own) {
     try {
-      const read = await readStall(own, { onProgress: limit("exact") });
-      // the right size but not one bouquet proven: a full-size JPEG saved as PNG
-      if (read.bouquets.some((b) => b.ok)) return { ...read, reader: "exact" };
+      const read = await readStall(own, limits("exact"));
+      tooSlow(read);
+      // Right size but too much unread: a full-size JPEG saved as PNG, or a
+      // picture someone drew on. The robust reader may still read it.
+      if (unreadIn(read) <= MAX_UNREAD) return { ...read, reader: "exact" };
     } catch (e) { if (e.code !== "STEGO_NO_STALL") throw e; }
   }
   const img = (await browserPixels(bytes)) ?? own;
   if (!img) throw coded("STEGO_FORMAT", isPng(bytes) ? "this PNG cannot be opened" : "this is not a picture this version can open; the kf command reads PNG, and the web page also reads JPEG and WebP");
   const renderer = await createStillRenderer(REGISTRY);
   try {
-    const read = await readStallRobust(img, { renderer, counts: STALL_RULE.bouquets, onProgress: limit("robust") });
+    const read = await readStallRobust(img, { renderer, counts: STALL_RULE.bouquets, ...limits("robust") });
+    tooSlow(read);
     return { ...read, reader: "robust" };
   } finally { renderer.destroy(); }
 }

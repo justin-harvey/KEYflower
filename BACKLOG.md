@@ -1,14 +1,15 @@
 # 🌼 KEYflower — Backlog & Handoff
 
-_Last updated: 2026-12-25, late (S5 robust reader built and soaked: 1,134/1,141 bouquets exact, 0 wrong, 0 false reveals over 3 soaks on local `stego/s5`; DEPLOY HOLD until stego is complete, per Justin)_
+_Last updated: 2026-12-26 (S0 to S6 deployed; S7 hardening in review)_
 
 ## ▶ NEXT SESSION PICKUP
 
-- **▶ START HERE (2026-12-25, night): S6 is merged onto the deployed S5 on branch `s6-merge`; NOT deployed.** Built in a separate session from the S4 backup, then rebased onto `main` @ `de95cdb`. S6 = `kf bouquet hide/reveal/capacity/key/serve/log/pack`, picture keys from `kf pair`, seed packets, the portal page `setup/hidden-bouquet.html`, agent tools with a sealed owner log, signed rule packs (D8). Plus the S7 look-alike suite and a security review: `STEGO-REVIEW.md`.
+- **▶ START HERE (2026-12-26): S6 is on `main` @ `1d1b142` (PR #8, merged with Justin's yes) and deployed; S7 hardening is on branch `s7-hardening`, NOT merged.** Built in a separate session from the S4 backup, then rebased onto `main` @ `de95cdb`. S6 = `kf bouquet hide/reveal/capacity/key/serve/log/pack`, picture keys from `kf pair`, seed packets, the portal page `setup/hidden-bouquet.html`, agent tools with a sealed owner log, signed rule packs (D8). Plus the S7 look-alike suite and a security review: `STEGO-REVIEW.md`.
   - **Reader:** `site/lib/stego/picture.mjs` is the one place pictures are read: exact reader first, S5 robust reader when that finds nothing. Command = PNG only; page = PNG, JPEG, WebP.
   - **S5 = GO (Justin, 2026-12-25), two misses accepted.** Key model settled: see "S6 decisions" in STEGO-PLAN.
   - **New gates:** `test:stego-cli`, `test:seedpacket`, `test:portal-bouquet`, `test:bouquet-mcp`, `test:pack-signature`, `test:stego-lookalike`.
-  - **NEXT, in order:** (1) Justin approves the S6 deploy. (2) Finish the rules: steps at the top of `pack-signature.mjs` (drop "-draft" from PACK_ID, refresh three vectors in `test/kat.mjs`), then Justin signs with the release key himself. (3) Long soak on the final reader (99.9% of stalls needs thousands). (4) Reader speed, for example several bouquets at once.
+  - **S7 so far (branch `s7-hardening`):** `test:stego-fuzz`; reading stops at the second unread bouquet; the drawing limit counts per bouquet; the robust reader takes over an edited original; composition strings have one spelling. A distance-based early give-up was measured and dropped (it would refuse genuine pictures). CI ran out of memory once because the test mock kept every scene: fixed on `s6-merge`.
+  - **NEXT, in order:** (1) Justin merges S7 (merging to `main` deploys). (2) Finish the rules: steps at the top of `pack-signature.mjs` (drop "-draft" from PACK_ID, refresh three vectors in `test/kat.mjs`), then Justin signs with the release key himself. (3) Long soak on the final reader (99.9% of stalls needs thousands). (4) Reader speed, for example several bouquets at once.
 
 - **DEPLOYED 2026-12-25 (Justin: "push all 59 commits to main"): the deploy hold is LIFTED for S0 to S5.** `main` @ `819700c` pushed (S0 to S5 + soak tooling + W6 to W8 wiki/portal + wallet follow-ups); every gate green first (setup 41, wiki 202, site 195, root 207, CNSA-only 197, stego 113, wallet-desk 178, contracts all green; the L1 suite crashed once on a ganache nonce error and passed 49/49 on rerun, watch for the flake). GOTCHA: the head commit carried `[skip netlify]`, so Netlify skipped the build; this commit (no tag) triggers it. S6/S7 ship in a later deploy.
 

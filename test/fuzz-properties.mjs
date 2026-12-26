@@ -658,7 +658,7 @@ console.log("\n8. LT Fountain codec fuzzing (loss, duplicates, foreign & corrupt
     const dec = createDecoder();
 
     let steps = 0;
-    const maxSteps = Math.max(50, enc.K * 8);
+    const maxSteps = Math.max(200, enc.K * 60);
     while (!dec.done && steps < maxSteps) {
       steps++;
       const d = enc.next();

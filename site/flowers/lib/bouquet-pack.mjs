@@ -359,7 +359,7 @@ export function parseCompositionString(str) {
       const seen = new Set();
       for (const c of codes) {
         const cm = c.match(/^([a-z]+)(\d+)$/);
-        const id = cm && BY_CODE[cm[1]];
+        const id = cm && Object.hasOwn(BY_CODE, cm[1]) && BY_CODE[cm[1]];
         if (!id || seen.has(id)) throw new Error(`bouquet ${b} slot ${s}: bad feature ${c}`);
         seen.add(id);
         const k = FEATURES.find((f) => f.id === id).options(sp);
@@ -369,6 +369,8 @@ export function parseCompositionString(str) {
     });
   });
   checkShape(shape);
+  // one spelling per stall: no reordered features, no leading zeros
+  if (toCompositionString(values, shape) !== str.trim()) throw new Error("composition string is not in its standard spelling");
   return { shape, values };
 }
 
