@@ -5,6 +5,9 @@
 // geometry and determinism without a browser. test/stego.mjs uses this one
 // for the S3 composition-mode checks.
 //
+// Only the last scene is kept. Keeping every scene held about 3 GB by the end
+// of test/stego.mjs, which is what ran a CI machine out of memory.
+//
 //   const env = installPixiMock();
 //   try { ... engine calls ... } finally { env.restore(); }
 
@@ -54,7 +57,6 @@ export function installPixiMock() {
   }
 
   let lastRoot = null;
-  const roots = [];
   const PIXI = {
     Container: MockContainer,
     Graphics: MockGraphics,
@@ -73,7 +75,7 @@ export function installPixiMock() {
             // holder -> [scene]; scene -> [world]; world -> [stems, leaves, heads]
             const one = container.children.length === 1 ? container.children[0] : null;
             const scene = one && one.children.length === 1 && one.children[0].children?.length === 3 ? one : container;
-            lastRoot = scene; roots.push(scene);
+            lastRoot = scene;
           },
           extract: { pixels: () => ({ pixels, width: 260, height: 260 }) },
         };
