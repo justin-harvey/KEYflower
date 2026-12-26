@@ -33,7 +33,7 @@ import { STALL_RULE } from "./bouquet-pack.mjs";
 import { GLYPHS, GLYPH_RAMP, GLYPH_W, GLYPH_H } from "./raster.mjs";
 import { sceneSeed } from "./composition.mjs";
 import { STEM_COUNTS, toCompositionString } from "./bouquet-pack.mjs";
-import { searchBouquet, skippedBouquet, withinDrawings, makeTicker, guessDefs, guessValues, toImageData } from "./reader.mjs";
+import { searchBouquet, readBouquets, makeTicker, guessDefs, guessValues, toImageData } from "./reader.mjs";
 import { asciiJitterSeed, jitterStep } from "./engine.mjs";
 import { makePrng } from "./phenotype.mjs";
 
@@ -682,22 +682,17 @@ export async function readBouquetRobust(renderer, img, reg, b, { stems = STEM_CO
  * bouquet robustly. Same result shape as readStall; a bouquet whose proof
  * fails is left out (an erasure for the envelope's parity), never guessed.
  */
-export async function readStallRobust(src, { renderer, onProgress, stems, counts = null, maxUnread = Infinity, maxRenders = Infinity, ...opts } = {}) {
+export async function readStallRobust(src, { renderer, onProgress, stems, counts = null, maxUnread = Infinity, maxRenders = Infinity, pool, ...opts } = {}) {
   const t0 = performance.now();
   const img = await toImageData(src);
+  const stall = robustStall(img, { renderer, stems, counts, ...opts });
+  const read = await readBouquets(stall, { pool, job: { kind: "robust", img, stems, counts, opts }, onProgress, maxUnread, maxRenders });
+  return { ...read, reg: stall.reg, ms: Math.round(performance.now() - t0) };
+}
+
+/** A picture's bouquets for the robust reader: { count, reg, read(b, onRender) }. */
+export function robustStall(img, { renderer, stems, counts = null, ...opts } = {}) {
   const reg = registerStall(img, { counts });
   const stemCounts = stems ?? (reg.count >= 2 ? STALL_RULE.stems : STEM_COUNTS);
-  const shape = [], values = new Map(), bouquets = [];
-  let renders = 0, unread = 0;
-  for (let b = 0; b < reg.count; b++) {
-    if (unread > maxUnread) { shape[b] = null; bouquets.push(skippedBouquet()); continue; }
-    const res = await withinDrawings(maxRenders, (k) => onProgress?.({ bouquet: b, of: reg.count, renders: renders + k }),
-      (onRender) => readBouquetRobust(renderer, img, reg, b, { stems: stemCounts, onRender, ...opts }));
-    renders += res.renders;
-    bouquets.push({ ok: res.ok, n: res.n ?? null, string: res.string ?? null, renders: res.renders, ratio: res.ratio, at: res.at ?? null, start: res.start ?? null, stages: res.stages, tries: res.tries, ...(res.gaveUp && { gaveUp: true }) });
-    shape[b] = res.n ?? null;
-    if (res.ok) for (const [k, v] of res.values) values.set(k, v); else unread++;
-  }
-  const ok = bouquets.every((x) => x.ok);
-  return { ok, shape, values, bouquets, renders, reg, ms: Math.round(performance.now() - t0), composition: ok ? toCompositionString(values, shape) : null };
+  return { count: reg.count, reg, read: (b, onRender) => readBouquetRobust(renderer, img, reg, b, { stems: stemCounts, onRender, ...opts }) };
 }

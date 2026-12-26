@@ -522,9 +522,9 @@ export async function run(defs, registry, options = {}) {
 export async function createStillRenderer(registry) {
   return createDetStillRenderer(registry);
 }
-// How many recorded pixels a renderer keeps (4 bytes each): about 1,000
-// flowers, 24 MB at most.
-const KEEP_PIXELS = 6e6;
+// How many recorded pixels a renderer keeps (4 bytes each): 12 MB, some
+// hundreds of flowers. Keeping more makes reading no faster.
+const KEEP_PIXELS = 3e6;
 
 export function createDetStillRenderer(registry) {
   let buf = null;

@@ -46,10 +46,21 @@ async function browserPixels(bytes) {
   } finally { bmp.close(); }
 }
 
-/** Picture bytes to { ok, shape, values, bouquets, reader, ... }. Needs no key. */
-export async function readPicture(input, { onProgress, maxDrawings } = {}) {
+/**
+ * Picture bytes to { ok, shape, values, bouquets, reader, ... }. Needs no key.
+ * `pool` (reader-pool.mjs) reads several bouquets at once, same result;
+ * `helpers` says how many read this one (0: one bouquet after another).
+ */
+export async function readPicture(input, { pool, ...opts } = {}) {
+  if (pool) {
+    // helpers that cannot start, or run out of memory: read without them
+    try { return await readWith(input, { ...opts, pool }); } catch (e) { if (e.code !== "STEGO_POOL") throw e; }
+  }
+  return readWith(input, opts);
+}
+async function readWith(input, { onProgress, maxDrawings, pool }) {
   const bytes = new Uint8Array(input);
-  const limits = (kind) => ({ onProgress, maxUnread: MAX_UNREAD, maxRenders: maxDrawings ?? MAX_DRAWINGS[kind] });
+  const limits = (kind) => ({ pool, onProgress, maxUnread: MAX_UNREAD, maxRenders: maxDrawings ?? MAX_DRAWINGS[kind] });
   const tooSlow = (read) => {
     if (unreadIn(read) > MAX_UNREAD && read.bouquets.some((b) => b.gaveUp)) throw coded("STEGO_TOO_SLOW", "this picture takes too long to read; it may have been altered");
   };
@@ -63,17 +74,17 @@ export async function readPicture(input, { onProgress, maxDrawings } = {}) {
       tooSlow(read);
       // Right size but too much unread: a full-size JPEG saved as PNG, or a
       // picture someone drew on. The robust reader may still read it.
-      if (unreadIn(read) <= MAX_UNREAD) return { ...read, reader: "exact" };
+      if (unreadIn(read) <= MAX_UNREAD) return { ...read, reader: "exact", helpers: pool?.size ?? 0 };
     } catch (e) { if (e.code !== "STEGO_NO_STALL") throw e; }
   }
   const img = (await browserPixels(bytes)) ?? own;
   if (!img) throw coded("STEGO_FORMAT", isPng(bytes) ? "this PNG cannot be opened" : "this is not a picture this version can open; the kf command reads PNG, and the web page also reads JPEG and WebP");
-  const renderer = await createStillRenderer(REGISTRY);
+  const renderer = pool ? null : await createStillRenderer(REGISTRY);
   try {
     const read = await readStallRobust(img, { renderer, counts: STALL_RULE.bouquets, ...limits("robust") });
     tooSlow(read);
-    return { ...read, reader: "robust" };
-  } finally { renderer.destroy(); }
+    return { ...read, reader: "robust", helpers: pool?.size ?? 0 };
+  } finally { renderer?.destroy(); }
 }
 
 /** Try one key on a read picture: { status: "ok" | "nothing" | "damaged", ... }. */

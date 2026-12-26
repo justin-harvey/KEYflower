@@ -8,7 +8,7 @@
 import { createServer } from "node:http";
 import { readFile, readFileSync, writeFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { join, extname, dirname } from "node:path";
-import { tmpdir } from "node:os";
+import { cpus, tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { nodeStegoCrypto } from "../stego.mjs";
@@ -56,6 +56,12 @@ const errors = [];
 async function person(opts = {}) {
   const ctx = await browser.newContext({ acceptDownloads: true, ...opts });
   const page = await ctx.newPage();
+  // what the page's workers answer, to see how a picture was read
+  await page.addInitScript(() => {
+    window.answers = [];
+    const Plain = window.Worker;
+    window.Worker = class extends Plain { constructor(...a) { super(...a); this.addEventListener("message", ({ data }) => { if (data.type !== "progress") window.answers.push({ status: data.status, helpers: data.helpers }); }); } };
+  });
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   await page.goto(URL_, { waitUntil: "networkidle" });
@@ -159,6 +165,9 @@ try {
     await bob.waitForSelector("#message:not([hidden])", { timeout: 30000 }).catch(() => {});
     check(`Bob reads Alice's words (${Math.round((Date.now() - t0) / 1000)} s)`, (await text(bob, "#message")) === "meet at noon 🌼", await text(bob, "#readstatus"));
     await shot(bob, "read");
+    const helped = await bob.evaluate(() => window.answers.filter((a) => a.status === "read").map((a) => a.helpers));
+    check(`several bouquets were read at once, under the page's own security rules (${helped} helpers)`, cpus().length < 2 ? helped[0] === 0 : helped[0] >= 2, helped);
+    check("every helper is barred from sending anything", /connect-src 'none'/.test(HEADERS["/setup/hidden-bouquet-reader.mjs"]?.["content-security-policy"]));
     check("no request leaves the page while reading", bobSent.filter((u) => !u.startsWith(new URL(URL_).origin)).length === 0);
 
     const t2 = Date.now();

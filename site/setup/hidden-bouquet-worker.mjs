@@ -18,6 +18,7 @@ import { randomBelowFrom } from "../lib/stego/envelope.mjs";
 import { tagBytes } from "../lib/stego/ordinary.mjs";
 import { printableText } from "../lib/stego/text.mjs";
 import { readPicture, revealPicture, isNotAPicture } from "../lib/stego/picture.mjs";
+import { createReaderPool, readersFor } from "../lib/stego/reader-pool.mjs";
 import { PACK } from "../flowers/lib/bouquet-pack.mjs";
 import { renderStallImage, stallPng } from "../flowers/lib/stall.mjs";
 import { toSeedPacket, fromSeedPacket } from "../flowers/lib/seedpacket.mjs";
@@ -25,6 +26,22 @@ import { toSeedPacket, fromSeedPacket } from "../flowers/lib/seedpacket.mjs";
 const provider = webCryptoStegoProvider();
 const envelope = createEnvelope({ pack: PACK, crypto: provider });
 let lastRead = null;
+
+// Helpers for reading several bouquets at once, about 150 MB each: two on a
+// phone with little memory, three where the browser does not say. Where a worker cannot start workers of its own, pictures are read
+// one bouquet after another.
+const readers = Math.min(readersFor(navigator.hardwareConcurrency || 1), navigator.deviceMemory === undefined ? 3 : navigator.deviceMemory <= 4 ? 2 : Infinity);
+const pool = typeof Worker !== "function" || readers < 2 ? undefined : createReaderPool({
+  size: readers,
+  spawn() {
+    const w = new Worker(new URL("./hidden-bouquet-reader.mjs", import.meta.url), { type: "module" });
+    return {
+      post: (m) => w.postMessage(m),
+      listen(onMessage, onFailure) { w.onmessage = ({ data }) => onMessage(data); w.onerror = (e) => { e.preventDefault(); onFailure(); }; },
+      stop: () => w.terminate(),
+    };
+  },
+});
 
 const draw = async (values, shape) => stallPng((await renderStallImage(values, shape)).image);
 
@@ -49,7 +66,7 @@ const ops = {
 
   async readkey({ bytes }, progress) {
     try {
-      const read = await readPicture(bytes, { onProgress: ({ bouquet, of }) => progress({ bouquet, of }) });
+      const read = await readPicture(bytes, { pool, onProgress: ({ bouquet, of }) => progress({ bouquet, of }) });
       const key = await fromSeedPacket(provider, read);
       return key ? { status: "ok", key } : { status: "no-key" };
     } catch (e) {
@@ -61,12 +78,12 @@ const ops = {
   async read({ bytes }, progress) {
     lastRead = null;
     try {
-      lastRead = await readPicture(bytes, { onProgress: ({ bouquet, of }) => progress({ bouquet, of }) });
+      lastRead = await readPicture(bytes, { pool, onProgress: ({ bouquet, of }) => progress({ bouquet, of }) });
     } catch (e) {
       if (isNotAPicture(e)) return { status: "not-a-picture" };
       throw e;
     }
-    return { status: "read" };
+    return { status: "read", helpers: lastRead.helpers };
   },
 
   async reveal({ key }) {

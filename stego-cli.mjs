@@ -96,10 +96,11 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
   // PNG bytes to what the reader saw, with progress on stderr.
   const readPng = async (buf) => {
     const { readPicture, isNotAPicture } = await import("./site/lib/stego/picture.mjs");
+    const { nodeReaderPool } = await import("./stego-read-worker.mjs");
     status("reading the picture (this can take several minutes)");
     let last = -1;
     try {
-      return await readPicture(buf, { onProgress: ({ bouquet, of }) => {
+      return await readPicture(buf, { pool: nodeReaderPool(), onProgress: ({ bouquet, of }) => {
         if (bouquet !== last) { last = bouquet; status(`bouquet ${bouquet + 1} of ${of}`); }
       } });
     } catch (e) {
