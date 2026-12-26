@@ -4,6 +4,8 @@ _Last updated: 2026-12-26 (S0 to S7 hardening deployed; S7 sign-off open)_
 
 ## ▶ NEXT SESSION PICKUP
 
+**What is still open is in [`OPEN-ITEMS.md`](OPEN-ITEMS.md)** (checked against the code 2026-12-26). This file is the history.
+
 - **▶ START HERE (2026-12-26): S6 (PR #8) and S7 hardening (PR #9) and reader speed are on `main`, merged with Justin's yes, and deployed. S7 is not finished: see NEXT.** Built in a separate session from the S4 backup, then rebased onto `main` @ `de95cdb`. S6 = `kf bouquet hide/reveal/capacity/key/serve/log/pack`, picture keys from `kf pair`, seed packets, the portal page `setup/hidden-bouquet.html`, agent tools with a sealed owner log, signed rule packs (D8). Plus the S7 look-alike suite and a security review: `STEGO-REVIEW.md`.
   - **Reader:** `site/lib/stego/picture.mjs` is the one place pictures are read: exact reader first, S5 robust reader when that finds nothing. Command = PNG only; page = PNG, JPEG, WebP.
   - **S5 = GO (Justin, 2026-12-25), two misses accepted.** Key model settled: see "S6 decisions" in STEGO-PLAN.
@@ -11,7 +13,7 @@ _Last updated: 2026-12-26 (S0 to S7 hardening deployed; S7 sign-off open)_
   - **S7 so far (merged):** `test:stego-fuzz`; reading stops at the second unread bouquet; the drawing limit counts per bouquet; the robust reader takes over an edited original; composition strings have one spelling. A distance-based early give-up was measured and dropped (it would refuse genuine pictures). CI ran out of memory once because the test mock kept every scene: fixed on `s6-merge`.
   - **Rule pack v1 is finished** (branch `stego-final`): `PACK_ID` has no "-draft", vectors refreshed and cross-checked in Python, all gates green in a copy signed with a throwaway key. `kf bouquet` refuses unsigned finished rules, so the branch must not reach `main` before `site/flowers/lib/bouquet-pack.sig.json` is on it. CI on the branch is red until then.
   - **Slow reads (F32):** the robust search scouts every height and stem count cheaply before it goes deep. Slowest read on 44 pictures: 92,432 drawings before, 14,613 after.
-  - **NEXT, in order:** (1) Justin signs: `node cli.mjs bouquet pack sign --key RELEASE_PRIVATE.key` on `stego-final`, commit the `.sig.json`, push; CI goes green; merge (one deploy). (2) He reads "Limits that stay" in `STEGO-REVIEW.md`. (3) Long soak on his machine, 7 workers or fewer: `npm run test:stego-robust-soak -- --stalls 3000 --workers 7 --out FILE.json`. (4) Time a read on a real phone. (5) npm release 0.4.0: ready on branch `release-0.4.0` (on top of `stego-final`), steps in `RELEASING.md`. It merges after npm has 0.4.0, since the site then says so. `test:stego-browser` runs offline with `KF_PIXI` set to the npm copy of PixiJS.
+  - **NEXT, in order:** (1) Justin signs: `node cli.mjs bouquet pack sign --key RELEASE_PRIVATE.key` on `release-0.4.0`, commit the `.sig.json`, push; CI goes green. PR #12 (`release-0.4.0`) replaced PR #11, so sign there. (2) He reads "Limits that stay" in `STEGO-REVIEW.md`. (3) Long soak on his machine, 7 workers or fewer: `npm run test:stego-robust-soak -- --stalls 3000 --workers 7 --out FILE.json`. (4) Time a read on a real phone. (5) npm release 0.4.0: ready on branch `release-0.4.0` (on top of `stego-final`), steps in `RELEASING.md`. It merges after npm has 0.4.0, since the site then says so. `test:stego-browser` runs offline with `KF_PIXI` set to the npm copy of PixiJS.
   - **Reader speed (merged and deployed 2026-12-26 with Justin's yes):** 5 to 7 times faster on two cores, same bytes. Remembered stems, faster rasteriser and scoring, up to 4 helpers (`reader-pool.mjs`, `stego-read-worker.mjs`), stops early when the message opens. Gate: `test:stego-pool`. See "Reader speed" in STEGO-PLAN. The long soak should run on this version.
 
 - **DEPLOYED 2026-12-25 (Justin: "push all 59 commits to main"): the deploy hold is LIFTED for S0 to S5.** `main` @ `819700c` pushed (S0 to S5 + soak tooling + W6 to W8 wiki/portal + wallet follow-ups); every gate green first (setup 41, wiki 202, site 195, root 207, CNSA-only 197, stego 113, wallet-desk 178, contracts all green; the L1 suite crashed once on a ganache nonce error and passed 49/49 on rerun, watch for the flake). GOTCHA: the head commit carried `[skip netlify]`, so Netlify skipped the build; this commit (no tag) triggers it. S6/S7 ship in a later deploy.
@@ -274,10 +276,10 @@ no em dashes, preview/noindex until S7.
 - [x] **S1: Generic core + bouquet pack.** DONE 2026-12-23 (`3f6810f` inventory + roulette core, `fe8ca7a` slot grammar + stall encoder/decoder; `test:stego` 49). D1 live switch moved to S3.
 - [x] **S2: Envelope.** DONE 2026-12-23 (`fb7b8b0`; F6 column parity + two check-value copies, F7 random pad, F5 decided as D13).
 - [x] **S3: Composition renderer.** DONE 2026-12-23 on `stego/s3` (D13 size rule, composition mode, stills, stall grid, PNG, flower market view, D1 switch; `test:stego` 87, `test:stego-browser` 16, `test:l5` 83).
-- [ ] **S4: Exact reader** (1 to 2 sessions; IN PROGRESS on local `stego/s4`). Reader built and safe (never guesses), recall not yet at the done-when; next = exact cell extraction, per-stem checks, soak. Details in START HERE.
-- [ ] **S5: Robust reader, go/no-go** (2 to 4 sessions). JPEG 90/75/60, 75%/50% downscale, screenshots; ship lossless-only on no-go.
-- [ ] **S6: CLI, portal, MCP** (1 to 2 sessions). `kf bouquet hide|reveal|capacity`, `setup/hidden-bouquet.html`, `bouquet_hide`/`bouquet_reveal`.
-- [ ] **S7: Steganalysis + hardening** (1 to 2 sessions). Distinguishers at chance, reader fuzzing, page goes live.
+- [x] **S4: Exact reader.** DONE 2026-12-24. Original note: Reader built and safe (never guesses), recall not yet at the done-when; next = exact cell extraction, per-stem checks, soak. Details in START HERE.
+- [x] **S5: Robust reader, go/no-go.** GO 2026-12-25. Original note: JPEG 90/75/60, 75%/50% downscale, screenshots; ship lossless-only on no-go.
+- [x] **S6: CLI, portal, MCP.** DONE 2026-12-26 (PR #8; rules finished in the 0.4.0 branch). Original note: `kf bouquet hide|reveal|capacity`, `setup/hidden-bouquet.html`, `bouquet_hide`/`bouquet_reveal`.
+- [ ] **S7: Steganalysis + hardening.** Built (PR #9); Justin's review of the limits and the long soak are open. Original note: Distinguishers at chance, reader fuzzing, page goes live.
 
 ## 📚 Wiki + setup portal milestones (planned 2026-12-21)
 

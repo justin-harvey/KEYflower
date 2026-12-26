@@ -4,7 +4,7 @@
 |---|---|---|---|
 | `0.4.0` | December 2026 | [GitHub release](https://github.com/justin-harvey/KEYflower/releases/tag/v0.4.0), [npm](https://www.npmjs.com/package/keyflower) (`latest`) | Current release |
 | `0.3.1` | 2026-12-06 | [GitHub release](https://github.com/justin-harvey/KEYflower/releases/tag/v0.3.1), [npm](https://www.npmjs.com/package/keyflower/v/0.3.1) | Superseded by 0.4.0 |
-| `0.3.0` | 2026-12-06 | npm only (git tag `v0.3.0`, no GitHub release) | Superseded by 0.3.1 the same day |
+| `0.3.0` | 2026-12-06 | npm only (no GitHub tag or release) | Superseded by 0.3.1 the same day |
 | `0.2.0` | 2026-12-06 | [GitHub release](https://github.com/justin-harvey/KEYflower/releases/tag/v0.2.0) | Pre-release |
 | `0.1.0` | 2026-12-06 | [GitHub release](https://github.com/justin-harvey/KEYflower/releases/tag/v0.1.0) | Pre-release, first tagged version |
 
