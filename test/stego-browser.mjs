@@ -77,6 +77,10 @@ const browser = await chromium.launch({
   env: { ...process.env, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME || "/tmp/kf-pw-xdg-cfg", XDG_CACHE_HOME: process.env.XDG_CACHE_HOME || "/tmp/kf-pw-xdg-cache" },
 });
 
+// The live view loads PixiJS from a CDN. Where that is not reachable, point
+// KF_PIXI at the same file from the npm package (pixi.js@8.6.6 dist/pixi.min.js).
+const PIXI_FILE = process.env.KF_PIXI || null;
+
 async function drawStall(hash, name) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const errors = [];
@@ -149,6 +153,7 @@ try {
   console.log("\n5. Live bouquets follow the grammar (D1)");
   for (const vt of [randomBytes(16).toString("hex"), randomBytes(16).toString("hex")]) {
     const page = await browser.newPage({ viewport: { width: 800, height: 900 } });
+    if (PIXI_FILE) await page.route(/cdn\.jsdelivr\.net\/npm\/pixi\.js@8\.6\.6\/dist\/pixi\.min\.js$/, (r) => r.fulfill({ path: PIXI_FILE, contentType: "text/javascript" }));
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });

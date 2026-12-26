@@ -20,9 +20,9 @@ export const READS_SHARED_PICTURES = true; // resized, recompressed, screenshots
 
 // A picture can be doctored so that no drawing ever matches it, and a reader
 // would then try for hours. Past this many drawings a bouquet counts as
-// unread. Most take 1,500; the slowest ones read so far took about 45,000
-// (exact) and 57,000 (robust).
-export const MAX_DRAWINGS = Object.freeze({ exact: 60_000, robust: 75_000 });
+// unread. Most take 1,500. The slowest the exact reader read took about 45,000;
+// the robust one gives up by itself at about 95,000.
+export const MAX_DRAWINGS = Object.freeze({ exact: 60_000, robust: 100_000 });
 
 // Parity rebuilds one lost bouquet, in a message and in a seed packet alike.
 // Two unread bouquets mean nothing can open, so reading stops there instead of
