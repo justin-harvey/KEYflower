@@ -84,7 +84,7 @@ console.log("0. SDP-over-QR codec (pure Node)");
   check("oversized SDP falls back to fountain QR mode", bigEnc.mode === "fountain" && bigEnc.K >= 2, `mode=${bigEnc.mode} K=${bigEnc.K} gz=${bigEnc.gzBytes}`);
   const bigDec = createSdpQrDecoder();
   let steps = 0, done = false;
-  while (!done && steps < bigEnc.K * 6) {
+  while (!done && steps < bigEnc.K * 40) {
     const res = bigDec.push(bigEnc.nextFrame());
     done = !!res.done;
     steps++;

@@ -17,6 +17,11 @@ function ok(cond, msg) {
   else { fail++; console.error("  ✗ " + msg); }
 }
 
+// How many times K a random stream may take before a test calls it stuck. Of
+// 80,000 streams every one finished: the median took 1.4 K, 1 in 2,000 took over
+// 5 K (which failed CI twice), the worst 8.5 K. Efficiency is test/fountain.mjs.
+const LIMIT = 40;
+
 // A realistic ~23 KB grain: real JSON shape so gzip behaves like the real thing.
 function makeGrain(seed = 1) {
   let a = seed >>> 0;
@@ -43,14 +48,14 @@ console.log("qr-fountain skin");
     n++;
     ok(last.ok, "frame accepted");
     if (last.done) break;
-    if (n > src.K * 5) break; // safety
+    if (n > src.K * LIMIT) break; // safety
   }
   ok(last.done, "clean stream reassembles");
   ok((await reasm.result()) === json, "clean round-trip is byte-identical JSON");
   // Overhead is probabilistic; at the shipping K≈30 the robust-soliton variance is
   // wide, so this is a loose catastrophe ceiling, not a tight bound (the codec test
   // checks efficiency at larger K). Decoding itself always succeeds.
-  ok(n < src.K * 5, `overhead sane (${n} frames for K=${src.K}, ~${(n / src.K).toFixed(2)}x)`);
+  ok(n < src.K * LIMIT, `overhead sane (${n} frames for K=${src.K}, ~${(n / src.K).toFixed(2)}x)`);
   console.log(`  grain ${(new Blob([json]).size / 1024).toFixed(1)} KB → gzip ${(src.gzBytes / 1024).toFixed(1)} KB, K=${src.K}, decoded in ${n} frames`);
 }
 
@@ -62,7 +67,7 @@ console.log("qr-fountain skin");
   const src = await encodeGrainFountain(json);
   const reasm = createFountainReassembler();
   let i = 0, done = false;
-  for (let guard = 0; guard < src.K * 10 && !done; guard++, i++) {
+  for (let guard = 0; guard < src.K * LIMIT && !done; guard++, i++) {
     const frame = src.nextFrame();
     if (i % 3 === 2) continue;               // permanently drop 1 in 3
     done = reasm.push(frame).done;
@@ -91,7 +96,7 @@ console.log("qr-fountain skin");
     }
   };
   let done = false, guard = 0;
-  while (!done && guard++ < src.K * 10) {
+  while (!done && guard++ < src.K * LIMIT) {
     if (queue.length === 0) refill();
     done = reasm.push(queue.shift()).done;
   }
@@ -108,8 +113,7 @@ console.log("qr-fountain skin");
   const stray = reasm.push(b.nextFrame());
   ok(stray.ok === false, "foreign-grain frame rejected (mismatched stream)");
   let done = false;
-  // a random stream needs about 1.4 K frames, and 1 in 2,000 needs over 5 K
-  for (let g = 0; g < a.K * 20 && !done; g++) done = reasm.push(a.nextFrame()).done;
+  for (let g = 0; g < a.K * LIMIT && !done; g++) done = reasm.push(a.nextFrame()).done;
   ok(done && (await reasm.result()) === makeGrain(4), "real stream unaffected by the stray frame");
 }
 

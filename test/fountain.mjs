@@ -67,11 +67,11 @@ console.log("fountain codec");
   ok(allMatch, "clean round-trip is byte-identical");
   ok(meanOverhead < 1.7, `mean overhead reasonable (${meanOverhead.toFixed(2)}x across ${seeds.length} seeds, K=${K})`);
 
-  // Also exercise default random startSeed with a tail-safe ceiling (5x K)
+  // Also exercise default random startSeed with a tail-safe ceiling (40x K; 1 stream in 2,000 needs over 5x)
   const randEnc = createEncoder(payload, { blockSize: 200 });
   const randDec = createDecoder();
   let rn = 0;
-  while (!randDec.done && rn < randEnc.K * 5) {
+  while (!randDec.done && rn < randEnc.K * 40) {
     randDec.push(randEnc.next());
     rn++;
   }

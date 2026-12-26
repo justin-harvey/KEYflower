@@ -22,6 +22,11 @@ function ok(cond, msg) {
   else { fail++; console.error("  ✗ " + msg); }
 }
 
+// How many times K a random stream may take before a test calls it stuck. Of
+// 80,000 streams every one finished: the median took 1.4 K, 1 in 2,000 took over
+// 5 K (which failed CI twice), the worst 8.5 K. Efficiency is test/fountain.mjs.
+const LIMIT = 40;
+
 // A realistic ~23 KB grain: real JSON shape so gzip behaves like the real thing.
 function makeGrain(seed = 1) {
   let a = seed >>> 0;
@@ -58,12 +63,12 @@ console.log("audio-transport skin (GGwave)");
     n++;
     ok(last.ok, "packet accepted");
     if (last.done) break;
-    if (n > src.K * 5) break; // safety
+    if (n > src.K * LIMIT) break; // safety
   }
   ok(last.done, "clean stream reassembles");
   ok((await reasm.result()) === json, "clean round-trip is byte-identical JSON");
   // Overhead is probabilistic; loose catastrophe ceiling, not a tight bound.
-  ok(n < src.K * 5, `overhead sane (${n} packets for K=${src.K}, ~${(n / src.K).toFixed(2)}x)`);
+  ok(n < src.K * LIMIT, `overhead sane (${n} packets for K=${src.K}, ~${(n / src.K).toFixed(2)}x)`);
   console.log(`  grain ${(new Blob([json]).size / 1024).toFixed(1)} KB → gzip ${(src.gzBytes / 1024).toFixed(1)} KB, blockSize=${src.blockSize}, K=${src.K}, decoded in ${n} packets`);
 }
 
@@ -74,7 +79,7 @@ console.log("audio-transport skin (GGwave)");
   const src = await encodeGrainAudio(json);
   const reasm = createAudioReassembler();
   let i = 0, done = false;
-  for (let guard = 0; guard < src.K * 10 && !done; guard++, i++) {
+  for (let guard = 0; guard < src.K * LIMIT && !done; guard++, i++) {
     const pkt = src.nextPacket();
     if (i % 3 === 2) continue;               // permanently drop 1 in 3 bursts
     done = reasm.push(pkt).done;
@@ -102,7 +107,7 @@ console.log("audio-transport skin (GGwave)");
     }
   };
   let done = false, guard = 0;
-  while (!done && guard++ < src.K * 10) {
+  while (!done && guard++ < src.K * LIMIT) {
     if (queue.length === 0) refill();
     done = reasm.push(queue.shift()).done;
   }
@@ -119,7 +124,7 @@ console.log("audio-transport skin (GGwave)");
   const stray = reasm.push(b.nextPacket());
   ok(stray.ok === false, "foreign-grain burst rejected (mismatched stream)");
   let done = false;
-  for (let g = 0; g < a.K * 5 && !done; g++) done = reasm.push(a.nextPacket()).done;
+  for (let g = 0; g < a.K * LIMIT && !done; g++) done = reasm.push(a.nextPacket()).done;
   ok(done && (await reasm.result()) === makeGrain(4), "real stream unaffected by the stray burst");
 }
 
