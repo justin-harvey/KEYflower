@@ -1,7 +1,8 @@
 > **Preview, not audited.** Hidden bouquets work in the repository and on the
 > [setup page](setup:hidden-bouquet), but `kf bouquet` is not in the released npm
-> package yet. The long soak and the signing of the finished rules are still
-> open. Below is the full plan, with what was measured.
+> package yet. The flower rules are finished and signed. Pictures made with the
+> earlier draft rules (before the rules were signed) no longer open: make them
+> again with the same key. Below is the full plan, with what was measured.
 
 ## The idea
 

@@ -120,7 +120,8 @@ so nobody can hand you a version that makes hidden pictures easy to spot.
 kf bouquet pack verify
 ```
 
-It prints `signed` for a release. A preview build says `draft, not signed yet`.
+It prints `signed`. Pictures made before the rules were signed (2026-12) do not
+open any more; make them again with the same key.
 If finished rules are unsigned or changed, `kf bouquet` refuses to hide or read
 anything.
 

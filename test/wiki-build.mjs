@@ -813,6 +813,7 @@ console.log("\n11. Hidden bouquets: plan page (S0, planned module)");
     S3: ["site/flowers/lib/composition.mjs", "site/flowers/lib/stall.mjs", "site/flowers/stall.html", "site/lib/stego/ordinary.mjs", "test/stego-browser.mjs"],
     S4: ["site/flowers/lib/reader.mjs", "site/flowers/lib/raster.mjs", "site/flowers/lib/detmath.mjs", "site/flowers/lib/png.mjs", "test/stego-read-soak.mjs", "test/stego-engines.mjs"],
     S5: ["site/flowers/lib/robust.mjs", "test/stego-robust.mjs", "test/stego-channel.mjs", "test/stego-robust-soak.mjs"],
+    S6: ["stego-cli.mjs", "site/lib/stego/picture.mjs", "site/setup/hidden-bouquet.html", "agent/bouquet-mcp.mjs", "skills/hidden-bouquets/SKILL.md", "pack-signature.mjs", "site/flowers/lib/bouquet-pack.sig.json"],
   };
   const done = rows.filter((r) => /Done/.test(r[3])).map((r) => r[1]);
   check(`only milestones whose code exists are marked done (${done.join(", ")})`,

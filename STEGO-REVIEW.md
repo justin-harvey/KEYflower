@@ -53,7 +53,7 @@ answers and anything revealed that nobody hid. What it led to:
 
 | Found | Now |
 |---|---|
-| A doctored picture could cost the full search for every one of its 9 bouquets | A bouquet counts as unread past 60,000 drawings (75,000 for the robust reader), and reading stops at the second unread one, since only one can be rebuilt |
+| A doctored picture could cost the full search for every one of its 9 bouquets | A bouquet counts as unread past 60,000 drawings (100,000 for the robust reader), and reading stops at the second unread one, since only one can be rebuilt |
 | One very hard bouquet that ran past the limit failed the whole picture | Only that bouquet is unread, and the others rebuild it |
 | Small edits in two bouquets of an original file made it unreadable, though the robust reader could read it | The robust reader takes over |
 | Crafted composition text could raise a raw JavaScript error, and one stall could be spelled several ways | Refused with a plain message; one spelling per stall |
@@ -62,7 +62,7 @@ answers and anything revealed that nobody hid. What it led to:
 bouquets from real, damaged pictures, two were as far off after 3,200 drawings
 as a doctored picture is, and one of them then read correctly. A cutoff would
 refuse genuine pictures. So a doctored picture can still keep the reader busy
-for a long time: at most 150,000 drawings per reader. A mirrored picture took 4
+for a long time: at most 200,000 drawings. A mirrored picture took 4
 minutes to give up on with two cores; a phone will take longer. The page can
 be closed and the command stopped at any point.
 

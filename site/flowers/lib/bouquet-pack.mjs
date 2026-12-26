@@ -22,7 +22,7 @@
 
 import { ALL_SPECIES } from "./species-list.mjs";
 
-export const PACK_ID = "keyflower/bouquet-pack/v1-draft";
+export const PACK_ID = "keyflower/bouquet-pack/v1";
 
 // Floristry roles (STEGO-PLAN "Why semantic / compositional rules").
 export const ROLES = Object.freeze({

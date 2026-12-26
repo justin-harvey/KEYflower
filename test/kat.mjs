@@ -67,15 +67,16 @@ export function compute(suiteId) {
 // twin (site/lib/stego/webcrypto.mjs) must reproduce every one of them:
 // test/stego.mjs runs computeStego() with both providers.
 // enc, mac, wheel, tag and prp cross-checked against an independent
-// HKDF-SHA384 / HMAC-SHA384 / Feistel in Python (hmac, hashlib), 2026-12-23.
+// HKDF-SHA384 / HMAC-SHA384 / Feistel in Python (hmac, hashlib), 2026-12-23,
+// and again for the finished rule pack v1 (tag, prp), 2026-12-26.
 export const STEGO_VECTORS = {
   enc: "09db302372e89d0292c775c7d5b499d43113943a2a011810c5534c9c3bdf2bb0",
   mac: "b127c2cf80f5d627418042d0305086acadca8cf3e09fcfe44303ff427ade9f4e",
   wheel: "0a51ba2b674de300a1bbaa655aafd55be32d69fede0bc464cbd40b85f54e7add",
-  tag: "12fa6676",
-  prp: "c08ec9c9",
+  tag: "2e965350",
+  prp: "983cafe7",
   // first 128 bits of SHA-384 over the kfb1 composition string
-  composition: "38e9ccaf2fdfb735f03c3bd4107e9b69",
+  composition: "f1670985ec3b8c18dc9a3e3df3e41f71",
   opened: "social:dawn",
 };
 

@@ -16,12 +16,12 @@
 // into every picture's check value, so pictures made with a renamed pack do
 // not open anywhere else: calling a tampered pack a draft gains nothing.
 //
-// Finishing a pack (maintainer): make every change to the rules first; drop
-// "-draft" from PACK_ID; refresh the three stego vectors that contain the id
-// (tag, prp and composition in test/kat.mjs); run every gate; then
+// Pack v1 is finished (2026-12-26). Any change to the rules needs a new id and a
+// new signature. To finish a pack (maintainer): make every change to the rules
+// first; drop "-draft" from PACK_ID; refresh the three stego vectors that
+// contain the id (tag, prp and composition in test/kat.mjs); run every gate; then
 //   kf bouquet pack sign --key RELEASE_PRIVATE.key
-// and commit the .sig.json file. Any later change to the rules needs a new id
-// and a new signature.
+// and commit the .sig.json file.
 //
 // What this does not do: whoever can change the program can change this check
 // too. The program itself is covered by the signed release (scripts/release.mjs).

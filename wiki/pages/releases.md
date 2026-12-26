@@ -30,6 +30,12 @@ A lot has landed since 0.3.1. None of it is on npm yet.
 - **Two more package entry points:** `keyflower/hwkey` and
   `keyflower/tunnel/lifecycle`, plus the `keyflower/agent/*` modules for the two
   features above. See [Library API](library-api.md).
+- **Hidden bouquets** (preview, unaudited): a very short message, up to 11 or 20
+  bytes, hidden in what a flower picture shows. `kf bouquet` with `hide`,
+  `reveal`, `key`, `serve` and `pack`, picture keys made by `kf pair`, key files
+  and key pictures, a [setup page](setup:hidden-bouquet) that does it all in the
+  browser, and logged tools for AI agents. It hides the message, not the use of
+  KEYflower. See [Hidden bouquets](hidden-bouquets.md).
 - **The site:** the landing page split into agents, identity and files pages,
   and this wiki.
 
