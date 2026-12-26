@@ -67,6 +67,12 @@ and outbound WebSocket (`ws://`/`wss://`) via a stateless blind rendezvous relay
 - Multi-device fan-out (KEYflower is a two-party, file-based keystore model).
 - UDP hole-punching (ICE/STUN/TURN) or QUIC (NAT traversal uses outbound
   WebSocket connections through a blind zero-trust relay instead).
+- Being a hardened public listener. The TCP listener accepts any number of
+  connections and the newest replaces the one before, ahead of any
+  authentication; the strike counter (3 invalid frames a minute per address) only
+  slows probing. On a public address, expect OS or container limits in front of
+  it (firewall allow-list, connections per address, memory and CPU), or use the
+  relay so nothing listens.
 - Being a compliance boundary (see honesty notes below).
 - The browser transports in `site/lib/` (QR / WebRTC / audio): these do **no** PQ
   crypto and only move ~23 KB pollen grains; all ML-KEM / ML-DSA stays in Node 24.

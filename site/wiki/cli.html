@@ -474,9 +474,9 @@ kf id crl verify &lt;cert.revoke.json | -&gt; [--expect FPR] [--json]</code></pr
 <p>Maintainers: sign finished rules with the release key</p>
 <h2 id="kf-live"><code>kf live</code><a class="anchor" href="#kf-live" aria-label="Link to this section">#</a></h2>
 <div class="wiki-code" id="code-65"><button class="copy" type="button" data-copy-target="code-65">Copy</button><pre><code class="language-text">kf live [--interval MS] [--ticks N] [--migrations N] [--repl] [--json] [-f FILE]
-      [--peer PEER.pollen.json --inbox DIR --outbox DIR [--prekey FILE] [--expect FPR|@alias]
+      [--peer PEER.pollen.json --inbox DIR --outbox DIR --expect FPR|@alias [--prekey FILE]
        [--trust-store FILE] [--crl FILE] [--migrate-ms MS] [--poll-ms MS] [--resend-after N]]</code></pre></div>
-<p>Run a living flower in RAM (ticks with fresh CSPRNG taps, never writes the living root to disk, wipes RAM on exit). With --peer/--inbox/--outbox, runs timed ML-KEM-1024 + ML-DSA-87 peer migration over 0600 file-drop directories (works fully air-gapped). <code>--repl</code> reads :key/:tick/:view/:step/:status/:q commands from stdin; <code>--json</code> emits NDJSON events.</p>
+<p>Run a living flower in RAM (ticks with fresh CSPRNG taps, never writes the living root to disk, wipes RAM on exit). With --peer/--inbox/--outbox, runs timed ML-KEM-1024 + ML-DSA-87 peer migration over 0600 file-drop directories (works fully air-gapped). (<code>--allow-unpinned</code> skips the identity check; avoid it) <code>--repl</code> reads :key/:tick/:view/:step/:status/:q commands from stdin; <code>--json</code> emits NDJSON events.</p>
 <h3 id="kf-live-prekey"><code>kf live prekey</code><a class="anchor" href="#kf-live-prekey" aria-label="Link to this section">#</a></h3>
 <div class="wiki-code" id="code-66"><button class="copy" type="button" data-copy-target="code-66">Copy</button><pre><code class="language-text">kf live prekey [-o OUT.prekey] [--pollen OUT.json|-] [--bundle OUT.json] [--force] [-f FILE]</code></pre></div>
 <p>Mint a passphrase-sealed ML-KEM-1024 prekey for living migration; optionally export signed pollen with the prekey bundle embedded</p>
@@ -495,8 +495,8 @@ kf id crl verify &lt;cert.revoke.json | -&gt; [--expect FPR] [--json]</code></pr
 <div class="wiki-code" id="code-70"><button class="copy" type="button" data-copy-target="code-70">Copy</button><pre><code class="language-text">kf garden link &lt;plotA&gt; &lt;plotB&gt; [-d DIR] [--force]</code></pre></div>
 <p>Pair two plots with isolated per-plot edge endpoints</p>
 <div class="wiki-code" id="code-71"><button class="copy" type="button" data-copy-target="code-71">Copy</button><pre><code class="language-text">kf garden link --plot NAME --peer PEER.json --peer-name P --inbox DIR --outbox DIR
-      [--prekey FILE] [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [--pollen OUT.json] [-d DIR] [--force]</code></pre></div>
-<p>Link one plot to an external peer (air-gapped)</p>
+      --expect FPR|@alias [--prekey FILE] [--trust-store FILE] [--crl FILE] [--pollen OUT.json] [-d DIR] [--force]</code></pre></div>
+<p>Link one plot to an external peer (air-gapped) (<code>--allow-unpinned</code> skips the identity check; avoid it)</p>
 <h3 id="kf-garden-wire"><code>kf garden wire</code><a class="anchor" href="#kf-garden-wire" aria-label="Link to this section">#</a></h3>
 <div class="wiki-code" id="code-72"><button class="copy" type="button" data-copy-target="code-72">Copy</button><pre><code class="language-text">kf garden wire [--topology ring|star|mesh|none] [--hub PLOT] [-d DIR] [--force]</code></pre></div>
 <p>Wire all missing edges for the garden topology</p>
@@ -535,8 +535,8 @@ kf id crl verify &lt;cert.revoke.json | -&gt; [--expect FPR] [--json]</code></pr
 <h3 id="kf-chat-start"><code>kf chat start</code><a class="anchor" href="#kf-chat-start" aria-label="Link to this section">#</a></h3>
 <div class="wiki-code" id="code-82"><button class="copy" type="button" data-copy-target="code-82">Copy</button><pre><code class="language-text">kf chat start --role initiator|responder [-f FILE] [-s SESSION]
       responder also: --invite OUT.json [--hybrid]  (the ML-DSA-signed prekey; give it to the initiator)
-      initiator  also: --invite PEER.json [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] (scope: tunnel)</code></pre></div>
-<p>Open a self-healing ratchet session</p>
+      initiator  also: --invite PEER.json --expect FPR|@alias [--trust-store FILE] [--crl FILE] (scope: tunnel)</code></pre></div>
+<p>(<code>--allow-unpinned</code> skips the identity check; avoid it) open a self-healing ratchet session</p>
 <p><code>--hybrid</code>: fold an extra X25519 leg into each root step (v2+, defense-in-depth)</p>
 <h3 id="kf-chat-send"><code>kf chat send</code><a class="anchor" href="#kf-chat-send" aria-label="Link to this section">#</a></h3>
 <div class="wiki-code" id="code-83"><button class="copy" type="button" data-copy-target="code-83">Copy</button><pre><code class="language-text">kf chat send [MSG | -] [--text STR] [-s SESSION] [-o OUT.kfmsg]</code></pre></div>
@@ -559,11 +559,11 @@ kf id crl verify &lt;cert.revoke.json | -&gt; [--expect FPR] [--json]</code></pr
 <h3 id="kf-tunnel-connect"><code>kf tunnel connect</code><a class="anchor" href="#kf-tunnel-connect" aria-label="Link to this section">#</a></h3>
 <div class="wiki-code" id="code-87"><button class="copy" type="button" data-copy-target="code-87">Copy</button><pre><code class="language-text">kf tunnel connect (--connect &lt;unix:///path|tcp://host:port|ws[s]://.../room/ID&gt; | --relay &lt;ws[s]://...&gt; --room &lt;ID|auto&gt;)
       [-f FILE] [-s SESSION] [--garden DIR --plot NAME --peer NAME] [--invite PEER.json]
-      [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [--auth-token STR] [--topic STR]
+      --expect FPR|@alias [--trust-store FILE] [--crl FILE] [--auth-token STR] [--topic STR]
       [--framing line|length] [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES]
       [--json] [--no-reconnect] [--force]
       [--tls [--tls-ca PEM] [--tls-cert PEM --tls-key PEM] [--tls-servername HOST] [--tls-insecure]]</code></pre></div>
-<p>Connect to a ratcheted line tunnel (stdio &lt;-&gt; net/relay)</p>
+<p>Connect to a ratcheted line tunnel (stdio &lt;-&gt; net/relay) (a new session needs <code>--expect</code>, or a garden link; <code>--allow-unpinned</code> skips the identity check; avoid it)</p>
 <h2 id="kf-mcp"><code>kf mcp</code><a class="anchor" href="#kf-mcp" aria-label="Link to this section">#</a></h2>
 <h3 id="kf-mcp-serve"><code>kf mcp serve</code><a class="anchor" href="#kf-mcp-serve" aria-label="Link to this section">#</a></h3>
 <div class="wiki-code" id="code-88"><button class="copy" type="button" data-copy-target="code-88">Copy</button><pre><code class="language-text">kf mcp serve (--listen &lt;unix:///path|tcp://host:port|ws[s]://.../room/ID&gt; | --relay &lt;ws[s]://...&gt; --room &lt;ID|auto&gt;)
@@ -576,11 +576,11 @@ kf id crl verify &lt;cert.revoke.json | -&gt; [--expect FPR] [--json]</code></pr
 <h3 id="kf-mcp-connect"><code>kf mcp connect</code><a class="anchor" href="#kf-mcp-connect" aria-label="Link to this section">#</a></h3>
 <div class="wiki-code" id="code-89"><button class="copy" type="button" data-copy-target="code-89">Copy</button><pre><code class="language-text">kf mcp connect (--connect &lt;unix:///path|tcp://host:port|ws[s]://.../room/ID&gt; | --relay &lt;ws[s]://...&gt; --room &lt;ID|auto&gt;)
       [-f FILE] [-s SESSION] [--garden DIR --plot NAME --peer NAME] [--invite PEER.json]
-      [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [--policy POLICY.json | --no-garden-policy]
+      --expect FPR|@alias [--trust-store FILE] [--crl FILE] [--policy POLICY.json | --no-garden-policy]
       [--auth-token STR] [--topic STR] [--framing line|length]
       [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES] [--no-reconnect]
       [--force] [--tls ...]</code></pre></div>
-<p>Connect an MCP host's stdio to a remote <code>kf mcp serve</code></p>
+<p>Connect an MCP host's stdio to a remote <code>kf mcp serve</code> (a new session needs <code>--expect</code>, or a garden link; <code>--allow-unpinned</code> skips the identity check; avoid it)</p>
 <h2 id="kf-pair"><code>kf pair</code><a class="anchor" href="#kf-pair" aria-label="Link to this section">#</a></h2>
 <div class="wiki-code" id="code-90"><button class="copy" type="button" data-copy-target="code-90">Copy</button><pre><code class="language-text">kf pair --relay &lt;ws[s]://...&gt; --room &lt;ID|auto&gt; --role initiator|responder --expect &lt;FPR|@alias&gt;
       [-f FILE] [-s SESSION] [--trust-store FILE] [--crl FILE] [--hybrid] [--topic STR]

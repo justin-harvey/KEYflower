@@ -44,6 +44,15 @@ the Avalanche Fuji testnet: do not use them with real funds.
 - **The site:** agents, identity and files pages, this wiki, and step-by-step
   setup guides.
 
+- **Security, may break scripts:** `kf tunnel connect`, `kf mcp connect`,
+  `kf chat start --role initiator`, `kf live --peer` and `kf garden link --peer`
+  now refuse a new peer without `--expect`. Before, they connected after a warning
+  or, for `kf garden link`, without one. Add `--expect "<fingerprint|@alias>"`, or
+  `--allow-unpinned` to go on without the check. In code,
+  `createInitiatorBridgeSession`, `pairExternalPeer` and `linkExternalInGarden`
+  need `expectPeerFingerprint` or `allowUnpinned: true`. Sessions you already have
+  keep working.
+
 Files, keys and pollen made with 0.3.1 work unchanged.
 
 ### 0.3.1

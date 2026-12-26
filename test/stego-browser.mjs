@@ -153,7 +153,7 @@ try {
   console.log("\n5. Live bouquets follow the grammar (D1)");
   for (const vt of [randomBytes(16).toString("hex"), randomBytes(16).toString("hex")]) {
     const page = await browser.newPage({ viewport: { width: 800, height: 900 } });
-    if (PIXI_FILE) await page.route(/cdn\.jsdelivr\.net\/npm\/pixi\.js@8\.6\.6\/dist\/pixi\.min\.js$/, (r) => r.fulfill({ path: PIXI_FILE, contentType: "text/javascript" }));
+    if (PIXI_FILE) await page.route(/cdn\.jsdelivr\.net\/npm\/pixi\.js@8\.6\.6\/dist\/pixi\.min\.js$/, (r) => r.fulfill({ path: PIXI_FILE, contentType: "text/javascript", headers: { "access-control-allow-origin": "*" } }));
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });

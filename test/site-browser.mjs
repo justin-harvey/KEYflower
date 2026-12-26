@@ -30,7 +30,8 @@
 // Run: npm run test:site (skips cleanly with exit 0 if playwright-core is absent).
 
 import { createServer } from "node:http";
-import { readFile, existsSync } from "node:fs";
+import { readFile, existsSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join, extname, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
@@ -118,6 +119,10 @@ const MIME = {
 const REDIRECTS = new Map(readFileSync(join(SITE, "_redirects"), "utf8").split("\n")
   .map((l) => l.trim()).filter((l) => l && !l.startsWith("#"))
   .map((l) => l.split(/\s+/)).map(([from, to, code]) => [from, { to, code: Number(code) || 301 }]));
+// The response headers Netlify will send (site/_headers), so the pages are
+// tested under their real Content-Security-Policy.
+const HEADERS = {};
+{ let path = null; for (const l of readFileSync(join(SITE, "_headers"), "utf8").split("\n")) { if (/^\//.test(l)) HEADERS[path = l.trim()] = {}; else if (/^\s+\S/.test(l)) { const at = l.indexOf(":"); HEADERS[path][l.slice(0, at).trim().toLowerCase()] = l.slice(at + 1).trim(); } } }
 const server = createServer((req, res) => {
   const url = decodeURIComponent(req.url.split("?")[0]);
   const redirect = REDIRECTS.get(url);
@@ -129,7 +134,7 @@ const server = createServer((req, res) => {
   const file = join(SITE, url.endsWith("/") ? `${url}index.html` : url);
   readFile(file, (err, buf) => {
     if (err) { res.writeHead(404); res.end("not found"); return; }
-    res.writeHead(200, { "content-type": MIME[extname(file)] || "application/octet-stream" });
+    res.writeHead(200, { "content-type": MIME[extname(file)] || "application/octet-stream", ...HEADERS[url] });
     res.end(buf);
   });
 });
@@ -370,6 +375,33 @@ try {
       await page.close();
     }
     await ctx.close();
+  }
+
+  // --- 1e. what the pages may run ---------------------------------------------
+  console.log("\n1e. Pages that draw what a link says: only their own scripts run (site/_headers)");
+  for (const file of ["setup/garden.html", "bouquet.html"]) {
+    const csp = HEADERS[`/${file}`]?.["content-security-policy"] || "";
+    const own = [...readFileSync(join(SITE, file), "utf8").matchAll(/<script(?![^>]*\bsrc=)[^>]*>([^]*?)<\/script>/g)]
+      .map((m) => `'sha256-${createHash("sha256").update(m[1]).digest("base64")}'`);
+    const allowed = csp.match(/'sha256-[^']+'/g) || [];
+    check(`${file}: site/_headers lists exactly its inline scripts`, own.length > 0 && own.join() === allowed.join(), `site/_headers needs: script-src 'self' ${own.join(" ")}`);
+    check(`${file}: the same header with and without .html`, csp !== "" && HEADERS[`/${file.replace(/\.html$/, "")}`]?.["content-security-policy"] === csp);
+    const { page, errors } = await openCleanPage(file);
+    const ran = await page.evaluate(async () => {
+      document.body.insertAdjacentHTML("beforeend", '<img src="data:," onerror="window.__h = 1">');
+      const s = document.createElement("script"); s.textContent = "window.__s = 1"; document.body.append(s);
+      let net = "blocked"; try { await fetch("/index.html"); net = "sent"; } catch { /* the policy */ }
+      await new Promise((r) => setTimeout(r, 200));
+      return { handler: !!window.__h, script: !!window.__s, net };
+    });
+    check(`${file}: an injected script or handler does not run, and nothing can be sent`, !ran.handler && !ran.script && ran.net === "blocked" && errors.some((e) => /Content Security Policy/.test(e)), JSON.stringify(ran));
+    await page.close();
+  }
+  {
+    const pages = readdirSync(join(SITE, "flowers")).filter((f) => f.endsWith(".html"));
+    const tags = pages.flatMap((f) => [...readFileSync(join(SITE, "flowers", f), "utf8").matchAll(/<script[^>]*\bsrc="https?:[^>]*>/g)].map((m) => [f, m[0]]));
+    const bad = tags.filter(([, t]) => !/ integrity="sha384-PfqUexIGfgbonrJB39NLcHnVpOBUTPqJuyUFMMGGlIc\/mpa37XOOxPaEryh1S\/h2" crossorigin="anonymous"/.test(t) || !t.includes("pixi.js@8.6.6/dist/pixi.min.js"));
+    check(`every flower page pins the one outside script it loads by hash (${tags.length} pages)`, tags.length >= 25 && bad.length === 0, bad.map(([f]) => f).join(", "));
   }
 
   // --- 2. setup/garden.html + Topology Map geometry assertions ---------------

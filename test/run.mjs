@@ -701,4 +701,10 @@ section("23. Online agent handshake, zero-trust WS relay & package exports");
   if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
 }
 
+{
+  const r = spawnSync(process.execPath, [join(ROOT, "test", "unpinned-peers.mjs")], { encoding: "utf8" });
+  check(r.status === 0, "test/unpinned-peers.mjs exits clean");
+  if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
+}
+
 console.log(`\n${fail ? "✗" : "✓"} ${pass} passed, ${fail} failed.`);

@@ -84,14 +84,16 @@ export function createResponderBridgeSession({
 
 // Create an initiator tunnel session from an already-pollinated flower (or
 // explicit garden `sharedRoot`) and the responder's invite, enforcing
-// signature verification and optional identity fingerprint pinning
-// (`expectPeerFingerprint`) via KEYflower's existing APIs.
+// signature verification and identity pinning (`expectPeerFingerprint` or
+// `peerIdentity`) via KEYflower's existing APIs. Without a pin it refuses, like
+// handshake.mjs: `allowUnpinned: true` is the explicit way round.
 export function createInitiatorBridgeSession({
   flower,
   sharedRoot = null,
   invite,
   expectPeerFingerprint = null,
   peerIdentity = null,
+  allowUnpinned = false,
   ...actorOpts
 } = {}) {
   if (!flower || !Buffer.isBuffer(flower.rootKey)) {
@@ -113,6 +115,9 @@ export function createInitiatorBridgeSession({
       throw new Error("peer prekey bundle is missing or its signature is invalid");
     }
     peerFingerprint = identityFingerprint(invite);
+    if (!allowUnpinned && expectPeerFingerprint == null && peerIdentity == null) {
+      throw new Error("tunnel initiator requires pinning the peer via expectPeerFingerprint or peerIdentity (refusing silent TOFU)");
+    }
     if (expectPeerFingerprint != null) {
       if (!peerFingerprint || normalizeFingerprint(peerFingerprint) !== normalizeFingerprint(expectPeerFingerprint)) {
         throw new Error(

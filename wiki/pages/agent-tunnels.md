@@ -52,10 +52,34 @@ the thief is locked out after one clean round trip. The design is on
 ## Pinned, revocable, and policy-gated
 
 Peers are pinned by fingerprint or by a pinned `@alias` (`--expect`), and
-checked fail-closed against your local revocation list. On top of that,
+checked fail-closed against your local revocation list. The connecting side
+refuses to start a new session without a pin (`--allow-unpinned` is the explicit
+way round). On top of that,
 `--policy` lists exactly which MCP methods, tools, resources and prompts each
-verified peer may use; anything else is refused before it reaches your server.
+peer may use; anything else is refused before it reaches your server.
 See [Tool policy reference](tool-policy.md).
+
+On the listening side, `--expect` says which peer's policy to apply. The listener
+does not check it: what it can tell is that the other end holds the keys from your
+pairing. So name the peer this flower was paired with, and pair with
+`kf pair`: someone who recorded both halves of an *offline* pairing holds those
+keys too, and could connect in your peer's place.
+
+## A listener on a public address
+
+`kf tunnel listen` and `kf mcp serve` are made for one machine, a LAN or a private
+network. On `tcp://` they are not a hardened public server:
+
+- they accept any number of connections, also from one address;
+- the newest connection takes the place of the one before, before it has proved
+  anything, so a stranger can keep interrupting a tunnel (not read it or join it);
+- three bad frames in a minute block an address for a while, but behind a proxy
+  everyone has the same address.
+
+If it has to be reachable from the internet, use a [relay](relay.md) so nothing
+listens at all, or put limits in front: a firewall that lets in only your peer, a
+connection limit per address, and memory and CPU limits on the container or
+service. `--tls` with `--tls-request-cert` also turns strangers away earlier.
 
 ## Surviving dropped links
 

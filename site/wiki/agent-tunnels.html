@@ -181,6 +181,7 @@
   <li><a href="#pair-without-inbound-ports">Pair without inbound ports</a></li>
   <li><a href="#a-ratchet-on-every-frame">A ratchet on every frame</a></li>
   <li><a href="#pinned-revocable-and-policy-gated">Pinned, revocable, and policy-gated</a></li>
+  <li><a href="#a-listener-on-a-public-address">A listener on a public address</a></li>
   <li><a href="#surviving-dropped-links">Surviving dropped links</a></li>
   <li><a href="#quick-start-two-agents-on-one-machine">Quick start: two agents on one machine</a></li>
   <li><a href="#keyflower-tunnel-post-quantum-agentic-communication-tunneling">KEYflower Tunnel: post-quantum agentic communication tunneling</a></li>
@@ -233,10 +234,31 @@ the thief is locked out after one clean round trip. The design is on
 <a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a>.</p>
 <h2 id="pinned-revocable-and-policy-gated">Pinned, revocable, and policy-gated<a class="anchor" href="#pinned-revocable-and-policy-gated" aria-label="Link to this section">#</a></h2>
 <p>Peers are pinned by fingerprint or by a pinned <code>@alias</code> (<code>--expect</code>), and
-checked fail-closed against your local revocation list. On top of that,
+checked fail-closed against your local revocation list. The connecting side
+refuses to start a new session without a pin (<code>--allow-unpinned</code> is the explicit
+way round). On top of that,
 <code>--policy</code> lists exactly which MCP methods, tools, resources and prompts each
-verified peer may use; anything else is refused before it reaches your server.
+peer may use; anything else is refused before it reaches your server.
 See <a href="tool-policy.html">Tool policy reference</a>.</p>
+<p>On the listening side, <code>--expect</code> says which peer's policy to apply. The listener
+does not check it: what it can tell is that the other end holds the keys from your
+pairing. So name the peer this flower was paired with, and pair with
+<code>kf pair</code>: someone who recorded both halves of an <em>offline</em> pairing holds those
+keys too, and could connect in your peer's place.</p>
+<h2 id="a-listener-on-a-public-address">A listener on a public address<a class="anchor" href="#a-listener-on-a-public-address" aria-label="Link to this section">#</a></h2>
+<p><code>kf tunnel listen</code> and <code>kf mcp serve</code> are made for one machine, a LAN or a private
+network. On <code>tcp://</code> they are not a hardened public server:</p>
+<ul>
+<li>they accept any number of connections, also from one address;</li>
+<li>the newest connection takes the place of the one before, before it has proved
+anything, so a stranger can keep interrupting a tunnel (not read it or join it);</li>
+<li>three bad frames in a minute block an address for a while, but behind a proxy
+everyone has the same address.</li>
+</ul>
+<p>If it has to be reachable from the internet, use a <a href="relay.html">relay</a> so nothing
+listens at all, or put limits in front: a firewall that lets in only your peer, a
+connection limit per address, and memory and CPU limits on the container or
+service. <code>--tls</code> with <code>--tls-request-cert</code> also turns strangers away earlier.</p>
 <h2 id="surviving-dropped-links">Surviving dropped links<a class="anchor" href="#surviving-dropped-links" aria-label="Link to this section">#</a></h2>
 <p>Real networks drop connections, so tunnels use a small reliable framing layer
 above the ratchet (<code>msg</code>, <code>ack</code> and <code>rekey</code> frames):</p>
@@ -335,6 +357,12 @@ and outbound WebSocket (<code>ws://</code>/<code>wss://</code>) via a stateless 
 <li>Multi-device fan-out (KEYflower is a two-party, file-based keystore model).</li>
 <li>UDP hole-punching (ICE/STUN/TURN) or QUIC (NAT traversal uses outbound
 WebSocket connections through a blind zero-trust relay instead).</li>
+<li>Being a hardened public listener. The TCP listener accepts any number of
+connections and the newest replaces the one before, ahead of any
+authentication; the strike counter (3 invalid frames a minute per address) only
+slows probing. On a public address, expect OS or container limits in front of
+it (firewall allow-list, connections per address, memory and CPU), or use the
+relay so nothing listens.</li>
 <li>Being a compliance boundary (see honesty notes below).</li>
 <li>The browser transports in <code>site/lib/</code> (QR / WebRTC / audio): these do <strong>no</strong> PQ
 crypto and only move ~23 KB pollen grains; all ML-KEM / ML-DSA stays in Node 24.</li>

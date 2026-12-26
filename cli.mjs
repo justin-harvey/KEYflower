@@ -19,7 +19,7 @@
 //   kf bouquet hide|reveal|capacity|key|serve|log|pack ...
 //   kf live prekey [-o OUT.prekey] [--pollen OUT.json|-] [--bundle OUT.json] [--force] [-f FILE]
 //   kf live [--interval MS] [--ticks N] [--migrations N] [--repl] [--json]
-//           [--peer PEER.json --inbox DIR --outbox DIR [--prekey FILE] [--expect FPR|@alias]
+//           [--peer PEER.json --inbox DIR --outbox DIR --expect FPR|@alias [--prekey FILE]
 //            [--migrate-ms MS] [--poll-ms MS] [--resend-after N]] [-f FILE]
 //   kf garden [init|plant|passwd|link|wire|policy|status|list|view|rotate|retire|live] [-d DIR]
 //   kf chat [start|send|recv|live] ...
@@ -522,7 +522,7 @@ function parse(argv) {
   const boolFlags = new Set([
     "force", "hybrid", "help", "no-reconnect", "json", "strict", "epoch", "bind", "repl", "scrub",
     "tls", "tls-request-cert", "tls-insecure",
-    "own-passphrase", "no-garden-policy", "allow-batch", "allow-expired", "prepare", "veto", "watch", "l1", "full", "large", "interactive", "estimate-gas",
+    "own-passphrase", "no-garden-policy", "allow-batch", "allow-expired", "prepare", "veto", "watch", "l1", "full", "large", "interactive", "estimate-gas", "allow-unpinned",
   ]);
   const multiFlags = new Set(["claim", "evidence", "docs"]);
   for (let i = 0; i < argv.length; i++) {
@@ -602,6 +602,14 @@ function loadInviteObject(invitePath, suiteId) {
   return raw;
 }
 
+// Refuse a peer nobody checked. A signature only says that some key signed; the
+// fingerprint has to come from the peer by another route. --allow-unpinned is
+// the one way round this, and it is never the default.
+function requirePin(allowUnpinned, label, what, fingerprint) {
+  if (allowUnpinned) return;
+  die(`${label} needs --expect: ${what} ${fingerprint ?? "an unknown identity"}. Check that with your peer another way (in person, by phone), then pass --expect "<fingerprint|@alias>". To go on without checking: --allow-unpinned`);
+}
+
 function openOrInitTunnel({
   role,
   flower,
@@ -615,6 +623,7 @@ function openOrInitTunnel({
   invitePath,
   expect,
   isRevoked = null,
+  allowUnpinned = false,
   hybrid,
   force,
   maxFrameBytes,
@@ -679,6 +688,7 @@ function openOrInitTunnel({
         die(`${label} invite signer ${invFp} is revoked`);
       }
     }
+    if (getSuite(flower.suite).sig && expect == null) requirePin(allowUnpinned, label, "this invite is signed by", identityFingerprint(invite));
     let created;
     try {
       created = createInitiatorBridgeSession({
@@ -686,6 +696,7 @@ function openOrInitTunnel({
         ...(sharedRoot ? { sharedRoot } : {}),
         invite,
         expectPeerFingerprint: expect ?? null,
+        allowUnpinned,
         ...(peerIdentity != null ? { peerIdentity } : {}),
         sessionFile,
         passphrase,
@@ -698,7 +709,7 @@ function openOrInitTunnel({
     actor = created.actor;
     note(true, `[${label}] initiator session ready (${getSuite(created.suite).label}${created.hybrid ? ", hybrid" : ""}${gardenEdgeId ? `, garden edge ${gardenEdgeId}` : ""}) → ${sessionFile}`);
     if (created.peerFingerprint && expect == null) {
-      note(true, `[${label}] WARNING: invite signed by ${created.peerFingerprint} — pin it out-of-band with --expect`);
+      note(true, `[${label}] WARNING: connecting without checking who signed the invite (${created.peerFingerprint}), because of --allow-unpinned`);
     }
   }
 
@@ -829,13 +840,14 @@ ${ERC3643_USAGE}${WALLET_USAGE}  kf passwd [-f FILE]                            
                                                             living migration; optionally export signed pollen
                                                             with the prekey bundle embedded
   kf live [--interval MS] [--ticks N] [--migrations N] [--repl] [--json] [-f FILE]
-        [--peer PEER.pollen.json --inbox DIR --outbox DIR [--prekey FILE] [--expect FPR|@alias]
+        [--peer PEER.pollen.json --inbox DIR --outbox DIR --expect FPR|@alias [--prekey FILE]
          [--trust-store FILE] [--crl FILE] [--migrate-ms MS] [--poll-ms MS] [--resend-after N]]
                                                             run a living flower in RAM (ticks with fresh CSPRNG
                                                             taps, never writes the living root to disk, wipes
                                                             RAM on exit). With --peer/--inbox/--outbox, runs
                                                             timed ML-KEM-1024 + ML-DSA-87 peer migration over
                                                             0600 file-drop directories (works fully air-gapped).
+                                                            (--allow-unpinned skips the identity check; avoid it)
                                                             --repl reads :key/:tick/:view/:step/:status/:q
                                                             commands from stdin; --json emits NDJSON events.
 
@@ -850,8 +862,9 @@ ${ERC3643_USAGE}${WALLET_USAGE}  kf passwd [-f FILE]                            
                                                             without touching sibling plots
   kf garden link <plotA> <plotB> [-d DIR] [--force]         pair two plots with isolated per-plot edge endpoints
   kf garden link --plot NAME --peer PEER.json --peer-name P --inbox DIR --outbox DIR
-        [--prekey FILE] [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [--pollen OUT.json] [-d DIR] [--force]
+        --expect FPR|@alias [--prekey FILE] [--trust-store FILE] [--crl FILE] [--pollen OUT.json] [-d DIR] [--force]
                                                             link one plot to an external peer (air-gapped)
+                                                            (--allow-unpinned skips the identity check; avoid it)
   kf garden wire [--topology ring|star|mesh|none] [--hub PLOT] [-d DIR] [--force]
                                                             wire all missing edges for the garden topology
   kf garden policy show|list [--json] [--policy FILE] [-d DIR]
@@ -877,7 +890,8 @@ ${ERC3643_USAGE}${WALLET_USAGE}  kf passwd [-f FILE]                            
 
   kf chat start --role initiator|responder [-f FILE] [-s SESSION]
         responder also: --invite OUT.json [--hybrid]  (the ML-DSA-signed prekey; give it to the initiator)
-        initiator  also: --invite PEER.json [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] (scope: tunnel)
+        initiator  also: --invite PEER.json --expect FPR|@alias [--trust-store FILE] [--crl FILE] (scope: tunnel)
+                                                            (--allow-unpinned skips the identity check; avoid it)
                                                             open a self-healing ratchet session
         --hybrid: fold an extra X25519 leg into each root step (v2+, defense-in-depth)
   kf chat send [MSG | -] [--text STR] [-s SESSION] [-o OUT.kfmsg]
@@ -895,11 +909,13 @@ ${ERC3643_USAGE}${WALLET_USAGE}  kf passwd [-f FILE]                            
                                                             listen for a ratcheted line tunnel (stdio <-> net/relay)
   kf tunnel connect (--connect <unix:///path|tcp://host:port|ws[s]://.../room/ID> | --relay <ws[s]://...> --room <ID|auto>)
         [-f FILE] [-s SESSION] [--garden DIR --plot NAME --peer NAME] [--invite PEER.json]
-        [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [--auth-token STR] [--topic STR]
+        --expect FPR|@alias [--trust-store FILE] [--crl FILE] [--auth-token STR] [--topic STR]
         [--framing line|length] [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES]
         [--json] [--no-reconnect] [--force]
         [--tls [--tls-ca PEM] [--tls-cert PEM --tls-key PEM] [--tls-servername HOST] [--tls-insecure]]
                                                             connect to a ratcheted line tunnel (stdio <-> net/relay)
+                                                            (a new session needs --expect, or a garden link;
+                                                            --allow-unpinned skips the identity check; avoid it)
 
   kf mcp serve (--listen <unix:///path|tcp://host:port|ws[s]://.../room/ID> | --relay <ws[s]://...> --room <ID|auto>)
         [-f FILE] [-s SESSION] [--garden DIR --plot NAME --peer NAME] [--invite OUT.json]
@@ -912,11 +928,13 @@ ${ERC3643_USAGE}${WALLET_USAGE}  kf passwd [-f FILE]                            
                                                             deny-by-default authorization keyed off peer identity)
   kf mcp connect (--connect <unix:///path|tcp://host:port|ws[s]://.../room/ID> | --relay <ws[s]://...> --room <ID|auto>)
         [-f FILE] [-s SESSION] [--garden DIR --plot NAME --peer NAME] [--invite PEER.json]
-        [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [--policy POLICY.json | --no-garden-policy]
+        --expect FPR|@alias [--trust-store FILE] [--crl FILE] [--policy POLICY.json | --no-garden-policy]
         [--auth-token STR] [--topic STR] [--framing line|length]
         [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES] [--no-reconnect]
         [--force] [--tls ...]
                                                             connect an MCP host's stdio to a remote kf mcp serve
+                                                            (a new session needs --expect, or a garden link;
+                                                            --allow-unpinned skips the identity check; avoid it)
 
   kf pair --relay <ws[s]://...> --room <ID|auto> --role initiator|responder --expect <FPR|@alias>
         [-f FILE] [-s SESSION] [--trust-store FILE] [--crl FILE] [--hybrid] [--topic STR]
@@ -1241,6 +1259,7 @@ async function runNetClientCmd({
     expect: ctx.expect,
     isRevoked: ctx.isRevoked,
     hybrid: false,
+    allowUnpinned: !!opts["allow-unpinned"],
     force: !!opts.force,
     maxFrameBytes,
     padBucket,
@@ -1786,6 +1805,7 @@ async function main() {
             die(`peer identity public key does not match pinned alias "@${resolvedExpect.alias}"`);
           }
         }
+        if (!resolvedExpect) requirePin(!!opts["allow-unpinned"], "live migration", "the peer's pollen is signed by", peerFp);
         if (peer.identity === f.identity?.pub) {
           die("a flower cannot migrate with itself (peer pollen has the same identity)");
         }
@@ -1827,7 +1847,7 @@ async function main() {
           die(e?.message || String(e));
         }
         if (opts.expect == null) {
-          note(true, `WARNING: peer identity ${peerFp} is not pinned — confirm out-of-band or pass --expect "${peerFp}"`);
+          note(true, `WARNING: migrating without checking the peer's identity (${peerFp}), because of --allow-unpinned`);
         }
       }
 
@@ -2140,7 +2160,7 @@ async function main() {
                 if (resolvedExpect.identity && inv.identity !== resolvedExpect.identity) {
                   die(`invite public key does not match pinned alias "@${resolvedExpect.alias}"`);
                 }
-              }
+              } else requirePin(!!opts["allow-unpinned"], "chat start", "this invite is signed by", invFp);
             }
             // v2: initInitiator verifies the bundle signature; v1: pass the raw key.
             const peerPrekey = s.sig ? inv : inv.prekey;
@@ -2150,7 +2170,7 @@ async function main() {
             saveSession(st, sessionFile, pass);
             ok(`chat session (initiator, ${s.label}${st.hybrid ? ", hybrid X25519+ML-KEM" : ""}) ready → ${sessionFile} (send the first message)`);
             if (s.sig && !resolvedExpect) {
-              note(false, `invite signed by ${identityFingerprint(inv)} — confirm it out-of-band, or re-run with --expect "<fingerprint|@alias>"`);
+              note(true, `WARNING: started without checking who signed the invite (${identityFingerprint(inv)}), because of --allow-unpinned`);
             }
           }
           return;
@@ -2527,10 +2547,11 @@ async function main() {
             if (!peerName) die("external garden link needs --peer-name <name>");
             if (!opts.inbox || !opts.outbox) die("external garden link needs --inbox DIR and --outbox DIR");
             const resolvedExpect = resolveCliExpect(opts, "pollen");
-            const pass = await promptPlotPassphrase(plotName, `Passphrase for plot "${plotName}": `);
             let peerPollen;
             try { peerPollen = JSON.parse(readFileSync(opts.peer, "utf8")); }
             catch { die(`cannot read peer pollen at ${opts.peer}`); }
+            if (!resolvedExpect) requirePin(!!opts["allow-unpinned"], "external garden link", "the peer's pollen is signed by", identityFingerprint(peerPollen));
+            const pass = await promptPlotPassphrase(plotName, `Passphrase for plot "${plotName}": `);
             assertNotRevokedCli(opts, identityFingerprint(peerPollen), "external peer pollen signer");
             if (resolvedExpect?.identity && peerPollen?.identity && peerPollen.identity !== resolvedExpect.identity) {
               die(`peer identity public key does not match pinned alias "@${resolvedExpect.alias}"`);
@@ -2544,6 +2565,7 @@ async function main() {
               res = linkExternalInGarden(gardenDir, plotName, peerPollen, pass, {
                 peerName,
                 expectPeerFingerprint: resolvedExpect?.fingerprint ?? null,
+                allowUnpinned: !!opts["allow-unpinned"],
                 ownPrekey,
                 inbox: resolve(opts.inbox),
                 outbox: resolve(opts.outbox),
@@ -2555,6 +2577,7 @@ async function main() {
               ok(`exported matching signed pollen for "${plotName}" → ${opts.pollen}`);
             }
             ok(`linked plot "${plotName}" <-> external peer "${peerName}" (${res.peerFingerprint}) → ${res.edge.id}`);
+            if (!resolvedExpect) note(true, `WARNING: linked without checking the peer's identity (${res.peerFingerprint}), because of --allow-unpinned; the garden now treats that key as this peer`);
             return;
           }
 
