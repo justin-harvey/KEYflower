@@ -40,9 +40,30 @@ mode safely, and no longer fits `social`.
 |---|---|---|
 | Revealed text | Invisible characters passed as printable. A picture could say something to an agent that the person reading along never saw | Refused as "not text" |
 | PNG files | No size limit: a 194 KB file could unpack to 200 MB | Stops at the size the header claims, 40 million pixels at most |
-| Doctored pictures | A picture no drawing matches kept the reader busy for over 9 minutes, with no end | Gives up after 60,000 drawings for one bouquet (150,000 for the robust reader) |
+| Doctored pictures | A picture no drawing matches kept the reader busy for over 9 minutes, with no end | See "Hostile input" below |
 | Browser page | "Nothing leaves this page" was a promise | The browser blocks all connections, for the page and its worker |
 | Agent tools | A runaway agent could fill the disk with log lines | 60 calls a minute, then it waits |
+
+## Hostile input (S7)
+
+`npm run test:stego-fuzz` throws damaged files, odd pictures, crafted text and
+doctored stalls at everything that reads something from another person. A run
+can be replayed from the seed it prints. It checks for crashes, hangs, wrong
+answers and anything revealed that nobody hid. What it led to:
+
+| Found | Now |
+|---|---|
+| A doctored picture could cost the full search for every one of its 9 bouquets | A bouquet counts as unread past 60,000 drawings (75,000 for the robust reader), and reading stops at the second unread one, since only one can be rebuilt |
+| One very hard bouquet that ran past the limit failed the whole picture | Only that bouquet is unread, and the others rebuild it |
+| Small edits in two bouquets of an original file made it unreadable, though the robust reader could read it | The robust reader takes over |
+| Crafted composition text could raise a raw JavaScript error, and one stall could be spelled several ways | Refused with a plain message; one spelling per stall |
+
+**Tried and dropped:** giving up early when no drawing comes close. In 44
+bouquets from real, damaged pictures, two were as far off after 3,200 drawings
+as a doctored picture is, and one of them then read correctly. A cutoff would
+refuse genuine pictures. So a doctored picture can still keep the reader busy
+for a long time, up to about an hour on a slow machine. The page can be closed
+and the command stopped at any point.
 
 ## Limits that stay
 

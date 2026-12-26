@@ -29,6 +29,8 @@ jobs:
         run: npm run test:wiki && npm run wiki:check
       - name: Hidden bouquets (feature inventory, roulette core)
         run: npm run test:stego
+      - name: Hidden bouquets (command, agent tools, seed packets, signed rules, look-alikes, hostile input)
+        run: npm run test:stego-cli && npm run test:bouquet-mcp && npm run test:seedpacket && npm run test:pack-signature && npm run test:stego-lookalike && KF_STEGO_SKIP_READ=1 npm run test:stego-fuzz
       - name: Setup portal checks and site/setup/ freshness
         run: npm run test:setup && npm run setup:check
 

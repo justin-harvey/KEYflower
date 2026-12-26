@@ -313,7 +313,7 @@ the first estimate of 10 to 15.
 | S4 | Exact reader for untouched PNGs, end to end hide then reveal, both sharing modes | 1 to 2 sessions | Done (on the D14 deterministic renderer; four soaks, findings F11 to F20) |
 | S5 | Robust reader for screenshots, resizes and JPEG, measured per feature tier, with a go/no-go gate | 3 to 5 sessions | Done (three soaks, findings F21 to F31; Justin accepted the two bouquets still unread, 2026-12-25) |
 | S6 | CLI, portal guide and tool, MCP tools with owner-visible logging, signed pack format, agent skill bundle | 2 to 3 sessions | Built (preview); the finished rules still need the release signature |
-| S7 | Steganalysis and hardening, fuzzing, threat model review, wiki page goes live | 1 to 2 sessions | In progress (look-alike tests and S6 review done, `STEGO-REVIEW.md`; long soak open) |
+| S7 | Steganalysis and hardening, fuzzing, threat model review, wiki page goes live | 1 to 2 sessions | In progress (look-alike tests, S6 review and fuzzing done, `STEGO-REVIEW.md`; long soak and the maintainer's review of the limits open) |
 
 A **minimum useful slice** is S0 to S4 plus the S6 CLI and portal tool in
 `file` mode only, about 9 to 12 sessions: it works whenever the picture travels

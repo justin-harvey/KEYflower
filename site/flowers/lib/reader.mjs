@@ -1037,6 +1037,25 @@ function createDecoder(start, score, proof, onStage = () => {}, { robust = false
 
 /* ---------------- a whole stall ---------------- */
 
+/** The entry for a bouquet nobody tried, because too many before it were unread. */
+export const skippedBouquet = () => ({ ok: false, skipped: true, n: null, string: null, renders: 0 });
+
+const GAVE_UP = new Error("past the drawing limit for one bouquet");
+/**
+ * One bouquet's read, given up as unread past `max` drawings: no drawing ever
+ * matches a doctored picture, and a search for one would run for hours.
+ * read(onRender) does the reading.
+ */
+export async function withinDrawings(max, onRender, read) {
+  let renders = 0;
+  try {
+    return await read((k) => { renders = k; if (k > max) throw GAVE_UP; onRender(k); });
+  } catch (e) {
+    if (e !== GAVE_UP) throw e;
+    return { ok: false, gaveUp: true, renders };
+  }
+}
+
 /**
  * Read a flower-stall picture (PNG bytes or Blob, or decoded pixels
  * { width, height, data }) back to its composition.
@@ -1044,8 +1063,11 @@ function createDecoder(start, score, proof, onStage = () => {}, { robust = false
  * `values` holds every bouquet that was read (ok); a bouquet that could not
  * be proven is left out (the envelope then treats it as lost, and its parity
  * may rebuild it), never guessed.
+ * With `maxUnread`, reading stops once more bouquets than that are unread: the
+ * rest are marked { ok: false, skipped: true }. With `maxRenders`, a bouquet
+ * that takes more drawings is unread, marked { gaveUp: true }.
  */
-export async function readStall(src, { renderer, registry = REGISTRY, onProgress, stems } = {}) {
+export async function readStall(src, { renderer, registry = REGISTRY, onProgress, stems, maxUnread = Infinity, maxRenders = Infinity } = {}) {
   const t0 = performance.now();
   const img = await toImageData(src);
   const grid = findStall(img);
@@ -1058,16 +1080,16 @@ export async function readStall(src, { renderer, registry = REGISTRY, onProgress
     const shape = [];
     const values = new Map();
     const bouquets = [];
-    let renders = 0;
+    let renders = 0, unread = 0;
     for (const cell of grid.cells) {
       const b = cell.index;
-      const res = await readBouquet(r, tileCells(img, cell), tilePixels(img, cell), b, {
-        stems: stemCounts, onRender: (k) => onProgress?.({ bouquet: b, of: grid.cells.length, renders: renders + k }),
-      });
+      if (unread > maxUnread) { shape[b] = null; bouquets.push(skippedBouquet()); continue; }
+      const res = await withinDrawings(maxRenders, (k) => onProgress?.({ bouquet: b, of: grid.cells.length, renders: renders + k }),
+        (onRender) => readBouquet(r, tileCells(img, cell), tilePixels(img, cell), b, { stems: stemCounts, onRender }));
       renders += res.renders;
-      bouquets.push({ ok: res.ok, n: res.n ?? null, string: res.string ?? null, renders: res.renders, tries: res.tries });
+      bouquets.push({ ok: res.ok, n: res.n ?? null, string: res.string ?? null, renders: res.renders, tries: res.tries, ...(res.gaveUp && { gaveUp: true }) });
       shape[b] = res.n ?? null;
-      if (res.ok) for (const [k, v] of res.values) values.set(k, v);
+      if (res.ok) for (const [k, v] of res.values) values.set(k, v); else unread++;
     }
     const ok = bouquets.every((x) => x.ok);
     return {

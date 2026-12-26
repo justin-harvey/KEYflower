@@ -173,8 +173,8 @@ try {
   }
   check(`6,000 broken PNGs either decode or get a plain refusal (${odd.get("decoded")} and ${odd.get("refused")})`, [...odd.keys()].every((k) => k === "decoded" || k === "refused"), JSON.stringify([...odd]));
   const one = await stallPng((await renderStallImage(sampleStall(PACK, [7], randomBelowFrom(nodeStegoCrypto().randomBytes)), [7])).image);
-  const slow = await readPicture(one, { maxDrawings: 40 }).then(() => "read", (e) => e.code);
-  check("a picture that takes too many drawings is given up on, not tried for hours", slow === "STEGO_TOO_SLOW", slow);
+  const slow = await readPicture(one, { maxDrawings: 40 });
+  check("a bouquet that takes too many drawings is given up on, not tried for hours", !slow.ok && slow.bouquets[0].gaveUp === true && slow.renders === 41, JSON.stringify(slow.bouquets));
 } finally {
   for (const k of kids) k.kill("SIGKILL");
   rmSync(dir, { recursive: true, force: true });
