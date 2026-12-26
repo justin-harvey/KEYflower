@@ -1060,6 +1060,35 @@ social media case.
   stalls needs a soak in the thousands on the final reader (F31), which has not
   been run. It moves to S7.
 
+### Reader speed (2026-12-26)
+
+Reading was 100% drawing guesses, 7 to 9 ms each, one bouquet after another.
+Four changes, none of which moves a byte of any picture or any read result:
+
+- **Remembered stems.** Since S4 every stem draws its free detail from its own
+  streams, so its shapes depend on its own settings alone. The still renderer
+  keeps them (12 MB) and a guess that changes one flower redraws one flower.
+- **Rasteriser and scoring.** Edges are walked over the rows they cross, and
+  the robust score has no per-guess arrays. Same expressions, same order.
+- **Several bouquets at once.** `site/lib/stego/reader-pool.mjs`, at most 4
+  helpers of about 150 MB each. Where helpers cannot start, one by one as before.
+- **Stopping early.** With all but one bouquet read, the reader tries to open
+  the picture. If it opens, the last one (often by far the slowest) is left.
+  All 3,610 messages tried opened with any one bouquet missing.
+
+Measured on two cores, the same pictures before and after:
+
+| Picture | Before | After |
+|---|---|---|
+| Original PNG, 6 bouquets, read in full | 45 s | 7 s |
+| Half-size copy, read in full | 64 s | 16 s |
+| Half-size JPEG, 8 bouquets, opened with its key | 156 s | 26 s |
+| Half-size JPEG, 6 bouquets, opened with its key | 138 s | 21 s |
+
+`npm run test:stego-pool` pins the drawings to fingerprints made with the old
+renderer and checks that every way of reading gives the same answer. Phones
+have not been measured.
+
 ### S6 decisions
 
 - **Sharing a key.** `kf pair` is the default: both sides work out a key used

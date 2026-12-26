@@ -1067,38 +1067,77 @@ export async function withinDrawings(max, onRender, read) {
  * rest are marked { ok: false, skipped: true }. With `maxRenders`, a bouquet
  * that takes more drawings is unread, marked { gaveUp: true }.
  */
-export async function readStall(src, { renderer, registry = REGISTRY, onProgress, stems, maxUnread = Infinity, maxRenders = Infinity } = {}) {
+export async function readStall(src, { renderer, registry = REGISTRY, onProgress, stems, maxUnread = Infinity, maxRenders = Infinity, pool, enough } = {}) {
   const t0 = performance.now();
   const img = await toImageData(src);
+  const own = !renderer && !pool;
+  const r = renderer ?? (pool ? null : await createStillRenderer(registry));
+  try {
+    const stall = exactStall(img, { renderer: r, stems });
+    const read = await readBouquets(stall, { pool, job: { kind: "exact", img, stems }, onProgress, maxUnread, maxRenders, enough });
+    return { ...read, ms: Math.round(performance.now() - t0) };
+  } finally {
+    if (own) r.destroy();
+  }
+}
+
+/** A picture's bouquets for the exact reader: { count, read(b, onRender) }. */
+export function exactStall(img, { renderer, stems } = {}) {
   const grid = findStall(img);
   // a stall of two or more follows the D13 size rule (5 or 7 stems); a single
   // bouquet may also have 3
   const stemCounts = stems ?? (grid.cells.length >= 2 ? STALL_RULE.stems : STEM_COUNTS);
-  const own = !renderer;
-  const r = renderer ?? (await createStillRenderer(registry));
-  try {
-    const shape = [];
-    const values = new Map();
-    const bouquets = [];
+  return {
+    count: grid.cells.length,
+    read: (b, onRender) => readBouquet(renderer, tileCells(img, grid.cells[b]), tilePixels(img, grid.cells[b]), b, { stems: stemCounts, onRender }),
+  };
+}
+
+/**
+ * Read every bouquet of a stall (exactStall, or robust.mjs robustStall), one
+ * after another or, with `pool` (site/lib/stego/reader-pool.mjs), several at
+ * once. No bouquet depends on another, so both give the same answer. Progress
+ * counts bouquets finished: { bouquet, of, renders }.
+ *
+ * `enough(read)`, if given, is asked once when all but one bouquet are read:
+ * true ends the reading there, with that bouquet marked skipped. One missing
+ * bouquet is rebuilt from the others, and the last is often by far the slowest.
+ */
+export async function readBouquets({ count, read }, { pool, job, onProgress, maxUnread, maxRenders, enough }) {
+  const report = (bouquet, renders) => onProgress?.({ bouquet, of: count, renders });
+  const stop = enough && count > 1 ? (results) => enough(putTogether(count, results)) : null;
+  let results = [];
+  if (pool) results = await pool.read({ ...job, count, maxUnread, maxRenders, report, enough: stop });
+  else {
     let renders = 0, unread = 0;
-    for (const cell of grid.cells) {
-      const b = cell.index;
-      if (unread > maxUnread) { shape[b] = null; bouquets.push(skippedBouquet()); continue; }
-      const res = await withinDrawings(maxRenders, (k) => onProgress?.({ bouquet: b, of: grid.cells.length, renders: renders + k }),
-        (onRender) => readBouquet(r, tileCells(img, cell), tilePixels(img, cell), b, { stems: stemCounts, onRender }));
+    for (let b = 0; b < count && unread <= maxUnread; b++) {
+      const res = await withinDrawings(maxRenders, (k) => report(b, renders + k), (onRender) => read(b, onRender));
       renders += res.renders;
-      bouquets.push({ ok: res.ok, n: res.n ?? null, string: res.string ?? null, renders: res.renders, tries: res.tries, ...(res.gaveUp && { gaveUp: true }) });
-      shape[b] = res.n ?? null;
-      if (res.ok) for (const [k, v] of res.values) values.set(k, v); else unread++;
+      results.push(res);
+      if (!res.ok) unread++;
+      if (stop && b === count - 2 && !unread && (await stop(results))) break;
     }
-    const ok = bouquets.every((x) => x.ok);
-    return {
-      ok, shape, values, bouquets, renders, ms: Math.round(performance.now() - t0),
-      composition: ok ? toCompositionString(values, shape) : null,
-    };
-  } finally {
-    if (own) r.destroy();
   }
+  return putTogether(count, results);
+}
+
+function putTogether(count, results) {
+  const shape = [], values = new Map(), bouquets = [];
+  let renders = 0;
+  for (let b = 0; b < count; b++) {
+    const res = results[b];
+    shape[b] = res?.n ?? null;
+    if (!res) { bouquets.push(skippedBouquet()); continue; }
+    renders += res.renders;
+    if (res.ok) for (const [k, v] of res.values) values.set(k, v);
+    bouquets.push({
+      ok: res.ok, n: res.n ?? null, string: res.string ?? null, renders: res.renders,
+      ...Object.fromEntries(["tries", "ratio", "at", "start", "stages"].filter((k) => res[k] !== undefined).map((k) => [k, res[k]])),
+      ...(res.gaveUp && { gaveUp: true }),
+    });
+  }
+  const ok = bouquets.every((x) => x.ok);
+  return { ok, shape, values, bouquets, renders, composition: ok ? toCompositionString(values, shape) : null };
 }
 
 /**

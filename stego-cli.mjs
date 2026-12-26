@@ -93,13 +93,15 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
   };
 
   const isPicture = (buf) => buf.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE);
-  // PNG bytes to what the reader saw, with progress on stderr.
-  const readPng = async (buf) => {
+  // PNG bytes to what the reader saw, with progress on stderr. enough(read):
+  // may stop when all but one bouquet are read.
+  const readPng = async (buf, enough) => {
     const { readPicture, isNotAPicture } = await import("./site/lib/stego/picture.mjs");
-    status("reading the picture (this can take several minutes)");
+    const { nodeReaderPool } = await import("./stego-read-worker.mjs");
+    status("reading the picture (this can take a few minutes)");
     let last = -1;
     try {
-      return await readPicture(buf, { onProgress: ({ bouquet, of }) => {
+      return await readPicture(buf, { pool: nodeReaderPool(), enough, onProgress: ({ bouquet, of }) => {
         if (bouquet !== last) { last = bouquet; status(`bouquet ${bouquet + 1} of ${of}`); }
       } });
     } catch (e) {
@@ -181,8 +183,14 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
       if (observed) attempt = (keys) => open(keys, observed.shape, observed.values, { mode: opts.mode ?? "auto" });
       else {
         const { revealPicture } = await import("./site/lib/stego/picture.mjs");
-        observed = await readPng(picture);
-        attempt = (keys) => revealPicture(open, keys, observed, { mode: opts.mode ?? "auto" });
+        const ring = [];
+        for (const k of bouquetKeyring(flower)) ring.push(await deriveStegoKeys(hexBytes(k.key)));
+        const look = (keys, read) => revealPicture(open, keys, read, { mode: opts.mode ?? "auto" });
+        observed = await readPng(picture, async (read) => {
+          for (const keys of ring) if ((await look(keys, read)).status === "ok") return true;
+          return (await fromSeedPacket(nodeStegoCrypto(), read)) != null;
+        });
+        attempt = (keys) => look(keys, observed);
       }
       let result = { status: "nothing" }, key = null;
       for (const k of bouquetKeyring(flower)) {
@@ -201,10 +209,12 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
       }
       const payload = Buffer.from(result.payload);
       const text = printableText(payload);
+      // a bouquet left unread to save time was not damaged
+      const repaired = result.repaired != null && !observed.bouquets?.some((b) => b.skipped);
       if (opts.out && opts.out !== "-") writePrivate(opts.out, payload, 0o600);
       if (opts.json) {
         console.log(JSON.stringify({
-          status: "ok", mode: result.mode, bytes: payload.length, with: key.name, code: key.code, repaired: result.repaired != null,
+          status: "ok", mode: result.mode, bytes: payload.length, with: key.name, code: key.code, repaired,
           ...(opts.out && opts.out !== "-" ? { out: opts.out } : { text, hex: payload.toString("hex") }),
         }));
         return;
@@ -214,7 +224,7 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
         if (text == null) die(`found ${payload.length} bytes that are not plain text; use -o FILE to save them, or --json for hex`);
         console.log(text);
       }
-      status(`revealed ${payload.length} bytes (${result.mode} mode) with ${key.name}, key ${key.code}${result.repaired != null ? ", one bouquet rebuilt from parity" : ""}${opts.out && opts.out !== "-" ? ` → ${opts.out}` : ""}`);
+      status(`revealed ${payload.length} bytes (${result.mode} mode) with ${key.name}, key ${key.code}${repaired ? ", one bouquet rebuilt from parity" : ""}${opts.out && opts.out !== "-" ? ` → ${opts.out}` : ""}`);
       return;
     }
 
@@ -245,7 +255,7 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
             const buf = readInput(what);
             if (isPicture(buf)) {
               await unlock(); // a wrong passphrase should not cost minutes of reading
-              const key = await fromSeedPacket(nodeStegoCrypto(), await readPng(buf));
+              const key = await fromSeedPacket(nodeStegoCrypto(), await readPng(buf, async (r) => (await fromSeedPacket(nodeStegoCrypto(), r)) != null));
               if (!key) die("there is no key in this picture (it may be a message: kf bouquet reveal)");
               made = await describeKey(nodeStegoCrypto(), key);
             } else if (buf.length > KEY_FILE_MAX) die("This is not a KEYflower bouquet key file.");

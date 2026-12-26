@@ -33,7 +33,7 @@ import { STALL_RULE } from "./bouquet-pack.mjs";
 import { GLYPHS, GLYPH_RAMP, GLYPH_W, GLYPH_H } from "./raster.mjs";
 import { sceneSeed } from "./composition.mjs";
 import { STEM_COUNTS, toCompositionString } from "./bouquet-pack.mjs";
-import { searchBouquet, skippedBouquet, withinDrawings, makeTicker, guessDefs, guessValues, toImageData } from "./reader.mjs";
+import { searchBouquet, readBouquets, makeTicker, guessDefs, guessValues, toImageData } from "./reader.mjs";
 import { asciiJitterSeed, jitterStep } from "./engine.mjs";
 import { makePrng } from "./phenotype.mjs";
 
@@ -355,37 +355,31 @@ export function leakOf(reg) {
  */
 export function predictMeans(cells, { lx = 0, ly = 0 } = {}, into = null, tmp = null, cover = JITTER_COVER) {
   const out = into ?? new Float32Array(CELLS * 3);
-  const t = lx || ly ? (tmp ?? new Float32Array(CELLS * 3)) : out;
   for (let p = 0, i = 0, o = 0; p < CELLS; p++, i += 4, o += 3) {
     const idx = cells[i + 3];
-    if (!idx) { t[o] = t[o + 1] = t[o + 2] = 0; continue; }
+    if (!idx) { out[o] = out[o + 1] = out[o + 2] = 0; continue; }
     const k = cover[idx - 1];
-    t[o] = cells[i] * k; t[o + 1] = cells[i + 1] * k; t[o + 2] = cells[i + 2] * k;
+    out[o] = cells[i] * k; out[o + 1] = cells[i + 1] * k; out[o + 2] = cells[i + 2] * k;
   }
-  if (!lx && !ly) return out;
-  // separable [l, 1 - 2l, l], horizontal into out, then vertical back into t, copy
-  const cx = 1 - 2 * lx, cy = 1 - 2 * ly;
-  for (let r = 0; r < ROWS; r++) {
-    for (let c = 0; c < COLS; c++) {
-      const o = (r * COLS + c) * 3;
-      for (let ch = 0; ch < 3; ch++) {
-        const L = c > 0 ? t[o - 3 + ch] : 0, R = c < COLS - 1 ? t[o + 3 + ch] : 0;
-        out[o + ch] = cx * t[o + ch] + lx * (L + R);
-      }
-    }
+  return lx || ly ? spread(out, 3, lx, ly, tmp ?? SPREAD3) : out;
+}
+
+// The resize's leak, in place: separable [l, 1 - 2l, l] over the cell grid,
+// `ch` values per cell, horizontal into t and vertical back. The reader does
+// this for every guess, so the edges are handled outside the inner loops.
+const SPREAD3 = new Float32Array(CELLS * 3), SPREAD1 = new Float32Array(CELLS);
+function spread(m, ch, lx, ly, t) {
+  const cx = 1 - 2 * lx, cy = 1 - 2 * ly, S = COLS * ch, end = CELLS * ch;
+  for (let row = 0; row < end; row += S) {
+    const e = row + S - ch;
+    for (let i = row; i < row + ch; i++) t[i] = cx * m[i] + lx * m[i + ch];
+    for (let i = row + ch; i < e; i++) t[i] = cx * m[i] + lx * (m[i - ch] + m[i + ch]);
+    for (let i = e; i < e + ch; i++) t[i] = cx * m[i] + lx * m[i - ch];
   }
-  const S = COLS * 3;
-  for (let r = 0; r < ROWS; r++) {
-    for (let c = 0; c < COLS; c++) {
-      const o = (r * COLS + c) * 3;
-      for (let ch = 0; ch < 3; ch++) {
-        const U = r > 0 ? out[o - S + ch] : 0, D = r < ROWS - 1 ? out[o + S + ch] : 0;
-        t[o + ch] = cy * out[o + ch] + ly * (U + D);
-      }
-    }
-  }
-  out.set(t);
-  return out;
+  for (let i = 0; i < S; i++) m[i] = cy * t[i] + ly * t[i + S];
+  for (let i = S; i < end - S; i++) m[i] = cy * t[i] + ly * (t[i - S] + t[i + S]);
+  for (let i = end - S; i < end; i++) m[i] = cy * t[i] + ly * t[i - S];
+  return m;
 }
 
 /** Summed squared difference of two cell-mean grids (optionally one box only). */
@@ -405,35 +399,29 @@ export function meansDistance(a, b, box = null) {
 // blocks, so colour detail finer than a few cells is lost (finding F23). The
 // score therefore compares brightness cell by cell and colour after a box blur
 // over 3 x 3 cells, on both sides alike: Y, Cb, Cr (BT.601), colour blurred.
-const toYcc = (m) => {
-  const y = new Float32Array(CELLS), cb = new Float32Array(CELLS), cr = new Float32Array(CELLS);
+const newYcc = () => ({ y: new Float32Array(CELLS), cb: new Float32Array(CELLS), cr: new Float32Array(CELLS) });
+const toYcc = (m, out = newYcc()) => {
+  const { y, cb, cr } = out;
   for (let p = 0, i = 0; p < CELLS; p++, i += 3) {
     const R = m[i], G = m[i + 1], B = m[i + 2];
     y[p] = 0.299 * R + 0.587 * G + 0.114 * B;
     cb[p] = -0.168736 * R - 0.331264 * G + 0.5 * B;
     cr[p] = 0.5 * R - 0.418688 * G - 0.081312 * B;
   }
-  return { y, cb, cr };
+  return out;
 };
-function box3(a, t = new Float32Array(CELLS), o = new Float32Array(CELLS)) {
-  for (let r = 0; r < ROWS; r++) {
-    const row = r * COLS;
-    for (let c = 0; c < COLS; c++) {
-      let s = a[row + c], n = 1;
-      if (c > 0) { s += a[row + c - 1]; n++; }
-      if (c < COLS - 1) { s += a[row + c + 1]; n++; }
-      t[row + c] = s / n;
-    }
+const BOX_T = new Float32Array(CELLS);
+function box3(a, o = new Float32Array(CELLS)) {
+  const t = BOX_T, last = CELLS - COLS;
+  for (let row = 0; row < CELLS; row += COLS) {
+    const e = row + COLS - 1;
+    t[row] = (a[row] + a[row + 1]) / 2;
+    for (let p = row + 1; p < e; p++) t[p] = (a[p] + a[p - 1] + a[p + 1]) / 3;
+    t[e] = (a[e] + a[e - 1]) / 2;
   }
-  for (let r = 0; r < ROWS; r++) {
-    for (let c = 0; c < COLS; c++) {
-      const p = r * COLS + c;
-      let s = t[p], n = 1;
-      if (r > 0) { s += t[p - COLS]; n++; }
-      if (r < ROWS - 1) { s += t[p + COLS]; n++; }
-      o[p] = s / n;
-    }
-  }
+  for (let p = 0; p < COLS; p++) o[p] = (t[p] + t[p + COLS]) / 2;
+  for (let p = COLS; p < last; p++) o[p] = (t[p] + t[p - COLS] + t[p + COLS]) / 3;
+  for (let p = last; p < CELLS; p++) o[p] = (t[p] + t[p - COLS]) / 2;
   return o;
 }
 
@@ -443,14 +431,15 @@ export function prepareTarget(obs) {
   return { y, cb: box3(cb), cr: box3(cr) };
 }
 
+const SCORE_YCC = newYcc(), SCORE_CB = new Float32Array(CELLS), SCORE_CR = new Float32Array(CELLS);   // scratch
 /**
  * Distance of predicted means P (predictMeans) from a prepared target:
  * brightness per cell plus blurred colour, summed squares (optionally inside
  * a cell box { r0, r1, c0, c1 } only).
  */
 export function targetDistance(T, P, box = null) {
-  const C = toYcc(P);
-  const cb = box3(C.cb), cr = box3(C.cr);
+  const C = toYcc(P, SCORE_YCC);
+  const cb = box3(C.cb, SCORE_CB), cr = box3(C.cr, SCORE_CR);
   const r0 = box ? box.r0 : 0, r1 = box ? box.r1 : ROWS - 1, c0 = box ? box.c0 : 0, c1 = box ? box.c1 : COLS - 1;
   let s = 0;
   for (let r = r0; r <= r1; r++) {
@@ -473,19 +462,20 @@ export function targetDistance(T, P, box = null) {
 // The reader mixes it with the plain prediction by a weight fitted per
 // picture (fitClip): 0 when there was no JPEG, near 1 at full-size JPEG.
 const CLIP_OWN = 0.7;   // share of a cell's own colour in the colour it decodes with
+const CLIP = Object.fromEntries(["cb", "cr", "yg", "f", "nb", "nr"].map((k) => [k, new Float32Array(CELLS)]));   // scratch
 export function clipMeans(cells, { lx = 0, ly = 0 } = {}, into = null, cover = JITTER_COVER) {
   const out = into ?? new Float32Array(CELLS * 3);
-  const cb = new Float32Array(CELLS), cr = new Float32Array(CELLS), yg = new Float32Array(CELLS), f = new Float32Array(CELLS);
+  const { cb, cr, yg, f } = CLIP;
   for (let p = 0, i = 0; p < CELLS; p++, i += 4) {
     const idx = cells[i + 3];
-    if (!idx) continue;
+    if (!idx) { f[p] = yg[p] = cb[p] = cr[p] = 0; continue; }
     const R = cells[i], G = cells[i + 1], B = cells[i + 2], k = cover[idx - 1];
     f[p] = k;
     yg[p] = 0.299 * R + 0.587 * G + 0.114 * B;
     cb[p] = k * (-0.168736 * R - 0.331264 * G + 0.5 * B);
     cr[p] = k * (0.5 * R - 0.418688 * G - 0.081312 * B);
   }
-  const nb = box3(cb), nr = box3(cr);
+  const nb = box3(cb, CLIP.nb), nr = box3(cr, CLIP.nr);
   const clip = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
   for (let p = 0, o = 0; p < CELLS; p++, o += 3) {
     const b = CLIP_OWN * cb[p] + (1 - CLIP_OWN) * nb[p], r = CLIP_OWN * cr[p] + (1 - CLIP_OWN) * nr[p];
@@ -495,22 +485,7 @@ export function clipMeans(cells, { lx = 0, ly = 0 } = {}, into = null, cover = J
     out[o + 1] = k * clip(Y + dG) + (1 - k) * clip(dG);
     out[o + 2] = k * clip(Y + dB) + (1 - k) * clip(dB);
   }
-  if (lx || ly) return leakBlur(out, lx, ly);
-  return out;
-}
-
-function leakBlur(m, lx, ly) {
-  const t = new Float32Array(m.length);
-  const cx = 1 - 2 * lx, cy = 1 - 2 * ly, S = COLS * 3;
-  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-    const o = (r * COLS + c) * 3;
-    for (let ch = 0; ch < 3; ch++) t[o + ch] = cx * m[o + ch] + lx * ((c > 0 ? m[o - 3 + ch] : 0) + (c < COLS - 1 ? m[o + 3 + ch] : 0));
-  }
-  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-    const o = (r * COLS + c) * 3;
-    for (let ch = 0; ch < 3; ch++) m[o + ch] = cy * t[o + ch] + ly * ((r > 0 ? t[o - S + ch] : 0) + (r < ROWS - 1 ? t[o + S + ch] : 0));
-  }
-  return m;
+  return lx || ly ? spread(out, 3, lx, ly, SPREAD3) : out;
 }
 
 /** The clip weight in [0, 1] that best explains observed means O from a guess's plain (P0) and clipped (P1) predictions. */
@@ -567,13 +542,7 @@ function cellBox(def, k) {
   };
 }
 
-function leakBlur1(m, lx, ly) {
-  if (!lx && !ly) return m;
-  const t = new Float32Array(CELLS), cx = 1 - 2 * lx, cy = 1 - 2 * ly;
-  for (let r = 0; r < ROWS; r++) for (let c = 0, p = r * COLS; c < COLS; c++, p++) t[p] = cx * m[p] + lx * ((c > 0 ? m[p - 1] : 0) + (c < COLS - 1 ? m[p + 1] : 0));
-  for (let r = 0; r < ROWS; r++) for (let c = 0, p = r * COLS; c < COLS; c++, p++) m[p] = cy * t[p] + ly * ((r > 0 ? t[p - COLS] : 0) + (r < ROWS - 1 ? t[p + COLS] : 0));
-  return m;
-}
+const leakBlur1 = (m, lx, ly) => (lx || ly ? spread(m, 1, lx, ly, SPREAD1) : m);
 
 /**
  * Read one bouquet of a registered, damaged stall picture (S5).
@@ -593,10 +562,12 @@ export async function readBouquetRobust(renderer, img, reg, b, { stems = STEM_CO
     await t.tick();
     return cells;
   };
-  // the prediction with the clip weight fitted to this candidate
+  // the prediction with the clip weight fitted to this candidate (valid until
+  // the next call: every caller scores it at once)
+  const buf0 = new Float32Array(CELLS * 3), buf1 = new Float32Array(CELLS * 3);
   const fitted = (cells, exact = false) => {
     const cover = exact ? GLYPH_COVER : JITTER_COVER;
-    const P0 = predictMeans(cells, leak, null, null, cover), P1 = clipMeans(cells, leak, null, cover);
+    const P0 = predictMeans(cells, leak, buf0, null, cover), P1 = clipMeans(cells, leak, buf1, cover);
     const a = fitClip(O, P0, P1);
     if (a) for (let i = 0; i < P0.length; i++) P0[i] += a * (P1[i] - P0[i]);
     return P0;
@@ -711,22 +682,17 @@ export async function readBouquetRobust(renderer, img, reg, b, { stems = STEM_CO
  * bouquet robustly. Same result shape as readStall; a bouquet whose proof
  * fails is left out (an erasure for the envelope's parity), never guessed.
  */
-export async function readStallRobust(src, { renderer, onProgress, stems, counts = null, maxUnread = Infinity, maxRenders = Infinity, ...opts } = {}) {
+export async function readStallRobust(src, { renderer, onProgress, stems, counts = null, maxUnread = Infinity, maxRenders = Infinity, pool, enough, ...opts } = {}) {
   const t0 = performance.now();
   const img = await toImageData(src);
+  const stall = robustStall(img, { renderer, stems, counts, ...opts });
+  const read = await readBouquets(stall, { pool, job: { kind: "robust", img, stems, counts, opts }, onProgress, maxUnread, maxRenders, enough });
+  return { ...read, reg: stall.reg, ms: Math.round(performance.now() - t0) };
+}
+
+/** A picture's bouquets for the robust reader: { count, reg, read(b, onRender) }. */
+export function robustStall(img, { renderer, stems, counts = null, ...opts } = {}) {
   const reg = registerStall(img, { counts });
   const stemCounts = stems ?? (reg.count >= 2 ? STALL_RULE.stems : STEM_COUNTS);
-  const shape = [], values = new Map(), bouquets = [];
-  let renders = 0, unread = 0;
-  for (let b = 0; b < reg.count; b++) {
-    if (unread > maxUnread) { shape[b] = null; bouquets.push(skippedBouquet()); continue; }
-    const res = await withinDrawings(maxRenders, (k) => onProgress?.({ bouquet: b, of: reg.count, renders: renders + k }),
-      (onRender) => readBouquetRobust(renderer, img, reg, b, { stems: stemCounts, onRender, ...opts }));
-    renders += res.renders;
-    bouquets.push({ ok: res.ok, n: res.n ?? null, string: res.string ?? null, renders: res.renders, ratio: res.ratio, at: res.at ?? null, start: res.start ?? null, stages: res.stages, tries: res.tries, ...(res.gaveUp && { gaveUp: true }) });
-    shape[b] = res.n ?? null;
-    if (res.ok) for (const [k, v] of res.values) values.set(k, v); else unread++;
-  }
-  const ok = bouquets.every((x) => x.ok);
-  return { ok, shape, values, bouquets, renders, reg, ms: Math.round(performance.now() - t0), composition: ok ? toCompositionString(values, shape) : null };
+  return { count: reg.count, reg, read: (b, onRender) => readBouquetRobust(renderer, img, reg, b, { stems: stemCounts, onRender, ...opts }) };
 }
