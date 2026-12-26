@@ -344,7 +344,7 @@ try {
   console.log("\n1c. Phone layout (390px): no sideways scroll, one-row masthead");
   {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    for (const file of ["index.html", "agents.html", "identity.html", "files.html", "bouquet.html", "setup/garden.html", "setup/pair.html", "agent-gateway.html", "agent-wallet.html", "wiki/index.html", "wiki/wire-format.html", "setup/index.html", "setup/tool-policy.html", "setup/connect-agents.html"]) {
+    for (const file of ["index.html", "agents.html", "identity.html", "files.html", "bouquet.html", "setup/garden.html", "setup/hidden-bouquet.html", "setup/pair.html", "agent-gateway.html", "agent-wallet.html", "wiki/index.html", "wiki/wire-format.html", "setup/index.html", "setup/tool-policy.html", "setup/connect-agents.html"]) {
       const page = await ctx.newPage();
       await page.route(/cdn\.jsdelivr\.net/, (r) => r.abort());
       await page.goto(`http://localhost:${PORT}/${file}`, { waitUntil: "domcontentloaded" });
@@ -641,7 +641,7 @@ try {
     await stub.close();
 
     const missingDocs = [];
-    for (const file of ["index.html", "agents.html", "identity.html", "files.html", "bouquet.html", "setup/garden.html", "setup/pair.html", "agent-gateway.html", "agent-wallet.html"]) {
+    for (const file of ["index.html", "agents.html", "identity.html", "files.html", "bouquet.html", "setup/garden.html", "setup/hidden-bouquet.html", "setup/pair.html", "agent-gateway.html", "agent-wallet.html"]) {
       const html = await (await fetch(`http://localhost:${PORT}/${file}`)).text();
       const nav = html.match(/<div class="kf-links">[\s\S]*?<\/div>/)?.[0] || "";
       const foot = html.match(/<footer class="kf-foot">[\s\S]*?<\/footer>/)?.[0] || "";

@@ -33,7 +33,8 @@ A lot has landed since 0.3.1. None of it is on npm yet.
 - **The site:** the landing page split into agents, identity and files pages,
   and this wiki.
 
-Both on-chain features add new ML-DSA-87 signing domains (20 on `main`). The
+Both on-chain features and one preview feature add new ML-DSA-87 signing domains
+(21 on `main`). The
 site says 14, which is the count in 0.3.1, and will change when they ship.
 
 ## Release notes

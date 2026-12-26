@@ -63,6 +63,15 @@
           "summary": "Run a flower in memory that grows on a timer, and migrate keys with a peer over file-drop folders.",
           "time": "10 minutes",
           "needs": ["pair-devices"]
+        },
+        {
+          "slug": "hide-a-message",
+          "kind": "guide",
+          "title": "Hide a message in a bouquet",
+          "summary": "Preview: put a short secret inside a picture of flowers that only the other person can read.",
+          "time": "5 minutes",
+          "needs": ["first-key"],
+          "noindex": true
         }
       ]
     },
@@ -151,6 +160,13 @@
           "file": "garden.html",
           "title": "Garden view",
           "summary": "See a garden's plots, links and key health on one map, from the public view your garden prints."
+        },
+        {
+          "slug": "hidden-bouquet",
+          "kind": "tool",
+          "file": "hidden-bouquet.html",
+          "title": "Hidden bouquet",
+          "summary": "Preview: hide a short message in a picture of flowers, or read one back, right in the browser."
         }
       ]
     },

@@ -572,15 +572,15 @@ console.log("\n9. W4: reference pages");
   {
     const known = plainText(main(page("cli")));
     const bad = [];
-    for (const f of ["SKILL.md", "site/llms.txt"]) {
+    for (const f of ["SKILL.md", "site/llms.txt", "skills/hidden-bouquets/SKILL.md"]) {
       for (const [, cmd] of src(f).matchAll(/\bkf ([a-z][a-z0-9-]*(?: [a-z][a-z0-9-]*)?)/g)) {
         const [verb, sub] = cmd.split(" ");
         if (!known.includes(`kf ${verb}`)) bad.push(`${f}: kf ${verb}`);
-        else if (sub && !known.includes(`kf ${verb} ${sub}`) && /^(id|garden|chat|tunnel|mcp|relay|erc3643|wallet|live|storage)$/.test(verb)
+        else if (sub && !known.includes(`kf ${verb} ${sub}`) && /^(id|garden|chat|tunnel|mcp|relay|erc3643|wallet|live|storage|bouquet)$/.test(verb)
           && !new RegExp(`kf ${verb} [^\\s]*\\b${sub}\\b`).test(known) && !/^(--|-)/.test(sub)) bad.push(`${f}: kf ${cmd}`);
       }
     }
-    check("every kf command in SKILL.md and llms.txt is in the CLI reference", bad.length === 0, [...new Set(bad)].join(", "));
+    check("every kf command in the skill files and llms.txt is in the CLI reference", bad.length === 0, [...new Set(bad)].join(", "));
   }
 
   // llms.txt points machines at pages: each site link must exist, and every
@@ -800,8 +800,8 @@ console.log("\n11. Hidden bouquets: plan page (S0, planned module)");
   const plan = src("STEGO-PLAN.md");
   check("hidden-bouquets is a noindex page in Modules (preview)",
     entry?.section === "Modules (preview)" && entry.noindex && html.includes('<meta name="robots" content="noindex" />'));
-  check("the page says up front that it is planned, not built",
-    /Planned, not built/.test(src("wiki/pages/hidden-bouquets.md").split("\n").slice(0, 3).join(" ")));
+  check("the page says up front that it is a preview, not audited, and not in the npm package",
+    ["Preview, not audited", "not in the released npm"].every((t) => (src("wiki/pages/hidden-bouquets.md").split("\n").slice(0, 6).join(" ")).includes(t)));
   const rows = [...plan.matchAll(/^\| (S\d) \| [^|]+\| ([^|]+)\| ([^|]+)\|$/gm)];
   check(`STEGO-PLAN milestone table lists S0 to S7 with an effort each (${rows.length})`,
     rows.map((r) => r[1]).join(",") === "S0,S1,S2,S3,S4,S5,S6,S7" && rows.every((r) => /session/.test(r[2])));
@@ -812,6 +812,7 @@ console.log("\n11. Hidden bouquets: plan page (S0, planned module)");
     S2: ["site/lib/stego/envelope.mjs", "site/lib/stego/webcrypto.mjs", "stego.mjs", "test/kat.mjs"],
     S3: ["site/flowers/lib/composition.mjs", "site/flowers/lib/stall.mjs", "site/flowers/stall.html", "site/lib/stego/ordinary.mjs", "test/stego-browser.mjs"],
     S4: ["site/flowers/lib/reader.mjs", "site/flowers/lib/raster.mjs", "site/flowers/lib/detmath.mjs", "site/flowers/lib/png.mjs", "test/stego-read-soak.mjs", "test/stego-engines.mjs"],
+    S5: ["site/flowers/lib/robust.mjs", "test/stego-robust.mjs", "test/stego-channel.mjs", "test/stego-robust-soak.mjs"],
   };
   const done = rows.filter((r) => /Done/.test(r[3])).map((r) => r[1]);
   check(`only milestones whose code exists are marked done (${done.join(", ")})`,
@@ -832,9 +833,9 @@ console.log("\n11. Hidden bouquets: plan page (S0, planned module)");
     missing.filter((f) => !planned.includes(f)).length === 0, missing.join(", "));
   check("the plan's species count matches the bouquet engine (24)", /24 species/.test(plan)
     && readFileSync(join(ROOT, "site/flowers/lib/species-list.mjs"), "utf8").match(/^\s+\["[a-z-]+", "/gm).length === 24);
-  check("no planned CLI verb is claimed by kf --help yet", (() => {
+  check("kf --help lists the three bouquet commands, marked preview (D6)", (() => {
     const help = spawnSync(process.execPath, [join(ROOT, "cli.mjs"), "--help"], { encoding: "utf8", env: { PATH: process.env.PATH, KEYFLOWER_HOME: "/nonexistent" } }).stdout;
-    return help.length > 0 && !/kf bouquet (hide|reveal|capacity)/.test(help);
+    return ["hide", "reveal", "capacity"].every((v) => help.includes(`  kf bouquet ${v}`)) && /preview: hide a short secret/.test(help);
   })());
 }
 

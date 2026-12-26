@@ -185,10 +185,10 @@
 </ul></nav>
 <div class="wiki-source" data-source="wiki/pages/hidden-bouquets.md">
 <blockquote>
-<p><strong>Planned, not built.</strong> This page is the plan for a future module, now being
-built (the rule engine, the encryption layer, the picture renderer and the
-exact picture reader are done; the page tool is next). No command on this
-page works yet, and nothing here is audited.</p>
+<p><strong>Preview, not audited.</strong> Hidden bouquets work in the repository and on the
+<a href="setup:hidden-bouquet">setup page</a>, but <code>kf bouquet</code> is not in the released npm
+package yet. The long soak and the signing of the finished rules are still
+open. Below is the full plan, with what was measured.</p>
 </blockquote>
 <h2 id="the-idea">The idea<a class="anchor" href="#the-idea" aria-label="Link to this section">#</a></h2>
 <p>Hidden bouquets put a short secret into <strong>what a bouquet picture shows and how
@@ -219,7 +219,7 @@ follows below.</p>
 </div>
 <div class="wiki-source" data-source="STEGO-PLAN.md">
 <h2 id="keyflower-hidden-bouquets-semantic-steganography-milestone-plan">KEYflower Hidden Bouquets: semantic steganography (milestone plan)<a class="anchor" href="#keyflower-hidden-bouquets-semantic-steganography-milestone-plan" aria-label="Link to this section">#</a></h2>
-<p><em>Status (2026-12-24): S0 to S4 done (rule pack, slot grammar, roulette core, envelope, D13 stall size rule, composition-mode renderer with still frames, flower-stall grid and PNG export, ordinary &quot;flower market&quot; stalls, and the D1 switch of live bouquets onto the grammar). S4 (the exact reader, on our own deterministic renderer, D14) done: 1,003 of 1,003 bouquets read back exactly in the final soak. S5 (the robust reader) in progress and the priority: registration and the cell-means score built and gated (F23, F24); the descent on that score is next. Nothing is usable as a tool yet.</em></p>
+<p><em>Status (2026-12-25): S0 to S5 done and S6 built, as a preview that has not been audited. The exact reader (S4) read 1,003 of 1,003 untouched bouquets in its last soak. The robust reader (S5) read 1,134 of 1,141 bouquets from resized, JPEG-compressed and screenshotted pictures, none of them wrong, and opened all 103 hidden messages. S6 adds the <code>kf bouquet</code> commands, the setup portal page, picture keys from <code>kf pair</code>, seed packets, agent tools with an owner log, and the signing of rule packs. S7 has its look-alike tests and a first security review (<code>STEGO-REVIEW.md</code>). Still open: a soak in the thousands on the final reader, and signing the finished rules.</em></p>
 <h3 id="the-idea-in-one-line">The idea in one line<a class="anchor" href="#the-idea-in-one-line" aria-label="Link to this section">#</a></h3>
 <p>Hide a short secret in <strong>what a bouquet picture shows and how it is arranged</strong>
 (which flowers, in which order, in which colors, at which heights), never in
@@ -465,8 +465,12 @@ read, and the owner can switch the tools off per agent.</li>
 <tr><td>Someone who studies the open-source roulette</td><td>Learns the menu of features, not which ones a given message used. Without the key the spin is unpredictable.</td></tr>
 <tr><td>A tampered rule pack</td><td>Refused: packs must carry a valid signature (D8).</td></tr>
 <tr><td>An agent hiding messages from its owner</td><td>Not possible through these tools: every call is logged where the owner can read it (D9).</td></tr>
+<tr><td>Someone who gets a key file or seed packet</td><td>Has the key, and reads every picture made with it. It must travel by a different route than the pictures.</td></tr>
+<tr><td>Someone who steals a flower and its passphrase</td><td>Reads every picture made with its picture keys, old ones too. Pairing again only protects new ones.</td></tr>
+<tr><td>A message meant to steer an AI agent</td><td>Revealed text is marked as information, not instructions, and invisible characters are refused. The agent's owner sees it in the log.</td></tr>
 </tbody>
 </table></div>
+<p>Look-alike results, the S6 review and the full list of limits: <code>STEGO-REVIEW.md</code>.</p>
 <p>Non-goals: pixel (LSB / DCT) steganography; hiding files; hiding that you use
 KEYflower; deniable encryption; photo-realistic flowers from an image model (it
 would need a model dependency and lose the exact-distribution property).</p>
@@ -505,9 +509,9 @@ the first estimate of 10 to 15.</p>
 <tr><td>S2</td><td>Envelope: keys, SIV framing, roulette seeding, sets with a parity bouquet, Node and browser implementations with shared test vectors, <code>CRYPTO-INVENTORY.md</code> labels</td><td>1 to 2 sessions</td><td>Done (parity as column parity with two check-value copies, F6)</td></tr>
 <tr><td>S3</td><td>Renderer: engine composition mode for every inventory feature, still frames, flower-stall layout, PNG export</td><td>2 to 3 sessions</td><td>Done (with the D13 size rule, ordinary stalls and the D1 switch, in one session)</td></tr>
 <tr><td>S4</td><td>Exact reader for untouched PNGs, end to end hide then reveal, both sharing modes</td><td>1 to 2 sessions</td><td>Done (on the D14 deterministic renderer; four soaks, findings F11 to F20)</td></tr>
-<tr><td>S5</td><td>Robust reader for screenshots, resizes and JPEG, measured per feature tier, with a go/no-go gate</td><td>3 to 5 sessions</td><td>In progress (channel, separability, registration and the cell-means score built; F21 to F24)</td></tr>
-<tr><td>S6</td><td>CLI, portal guide and tool, MCP tools with owner-visible logging, signed pack format, agent skill bundle</td><td>2 to 3 sessions</td><td>Planned</td></tr>
-<tr><td>S7</td><td>Steganalysis and hardening, fuzzing, threat model review, wiki page goes live</td><td>1 to 2 sessions</td><td>Planned</td></tr>
+<tr><td>S5</td><td>Robust reader for screenshots, resizes and JPEG, measured per feature tier, with a go/no-go gate</td><td>3 to 5 sessions</td><td>Done (three soaks, findings F21 to F31; Justin accepted the two bouquets still unread, 2026-12-25)</td></tr>
+<tr><td>S6</td><td>CLI, portal guide and tool, MCP tools with owner-visible logging, signed pack format, agent skill bundle</td><td>2 to 3 sessions</td><td>Built (preview); the finished rules still need the release signature</td></tr>
+<tr><td>S7</td><td>Steganalysis and hardening, fuzzing, threat model review, wiki page goes live</td><td>1 to 2 sessions</td><td>In progress (look-alike tests and S6 review done, <code>STEGO-REVIEW.md</code>; long soak open)</td></tr>
 </tbody>
 </table></div>
 <p>A <strong>minimum useful slice</strong> is S0 to S4 plus the S6 CLI and portal tool in
@@ -609,13 +613,8 @@ camera; nothing leaves the page).</li>
 <li><strong>Justin, 2026-12-24: a must-have for human users.</strong> People generate
 pictures (type a message, get a stall picture to download or share) and
 translate them (drop a picture in, get the message back), in the page, with
-no CLI. This is the portal tool above, built first in S6. (Justin,
-2026-12-24, later: S5 comes first; the portal tool and every other S6
-item wait in the backlog until S5's go/no-go is settled.) Open question
-for Justin: which key a person uses, an existing KEYflower pair key only,
-or also a shared passphrase between two people who have no KEYflower keys
-(easier to use, weaker: a passphrase can be guessed offline, so it would
-need a slow KDF and a plain warning).</li>
+no CLI. This is the portal tool above, built first in S6. The
+key question is settled: see &quot;S6 decisions&quot;.</li>
 <li>MCP tools <code>bouquet_hide</code> / <code>bouquet_reveal</code> on composition strings, behind the
 existing tool policy, every call written to the owner-visible log (D9).</li>
 <li>Signed pack format (D8): <code>kf bouquet pack verify</code>, the bouquet pack shipped
@@ -1265,14 +1264,24 @@ F31 code: both colorway misses read (one-away scan, ~5,300 renders, ~85
 s each); the two three-feature misses (stall 35 b4 at 50%, stall 41 b5 at
 50% + JPEG 60, the rose read as peony) still miss after 54,000 to 74,000
 renders, never wrong. They are the next diagnosis targets.</li>
-<li><strong>Next:</strong> the robust soak for the go/no-go (social &gt;= 99% bouquets exact,
-<blockquote>
-<p>= 99.9% stalls with parity, zero false reveals) over the 11 conditions,
-parallel workers; meanwhile speed (where the ~7,500 renders go: zeroMoves
-per settle, the slow path, second starts). <code>test:stego-robust</code> section 4
-is the end-to-end gate (hide social, JPEG 75 screenshot, robust read,
-reveal; wrong key reveals nothing).</p>
-</blockquote></li>
+<li><strong>Go/no-go: GO (Justin, 2026-12-25).</strong> Every soak met the bar of 99% of
+bouquets, every hidden stall opened, and no false reveals. The bar of 99.9% of
+stalls needs a soak in the thousands on the final reader (F31), which has not
+been run. It moves to S7.</li>
+</ul>
+<h4 id="s6-decisions">S6 decisions<a class="anchor" href="#s6-decisions" aria-label="Link to this section">#</a></h4>
+<ul>
+<li><strong>Sharing a key.</strong> <code>kf pair</code> is the default: both sides work out a key used
+only for pictures, and it never crosses the relay. Key files and seed packets
+(the key drawn as seven 7-stem bouquets, one of them parity) link the command
+and the web page. A key never travels with its messages, and there is no
+passphrase mode.</li>
+<li><strong>Safe lengths (tightens D13).</strong> 11 bytes in <code>social</code> mode and 20 in <code>file</code>
+mode, from <code>site/lib/stego/room.mjs</code>: a message must fit every stall size and
+leave at least 12 fresh bits. <code>--large</code> lifts it with a warning.</li>
+<li><strong>Parked:</strong> pairing inside the browser (Safari and Firefox have no ML-KEM
+yet), the public-key flower, and the hint flower (reading already tries every
+key).</li>
 </ul>
 <h3 id="risks">Risks<a class="anchor" href="#risks" aria-label="Link to this section">#</a></h3>
 <ul>

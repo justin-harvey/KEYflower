@@ -276,7 +276,7 @@ mode or with <code>KEYFLOWER_REQUIRE_CNSA2=1</code>, suite <strong>v1</strong> i
 </table></div>
 <hr />
 <h3 id="3-complete-domain-separation-registry">3. Complete Domain-Separation Registry<a class="anchor" href="#3-complete-domain-separation-registry" aria-label="Link to this section">#</a></h3>
-<h4 id="31-signature-domains-ml-dsa-87-suite-v2-20-disjoint-contexts">3.1 Signature Domains (ML-DSA-87, Suite v2, 20 Disjoint Contexts)<a class="anchor" href="#31-signature-domains-ml-dsa-87-suite-v2-20-disjoint-contexts" aria-label="Link to this section">#</a></h4>
+<h4 id="31-signature-domains-ml-dsa-87-suite-v2-21-disjoint-contexts">3.1 Signature Domains (ML-DSA-87, Suite v2, 21 Disjoint Contexts)<a class="anchor" href="#31-signature-domains-ml-dsa-87-suite-v2-21-disjoint-contexts" aria-label="Link to this section">#</a></h4>
 <p>Every ML-DSA-87 signature signs <code>UTF-8(&quot;&lt;prefix&gt;\n&quot; + &lt;payload&gt;)</code> (or <code>&lt;prefix&gt;\n || &lt;fixed binary fields&gt;</code> for Avalanche L1 on-chain precompile auth). No prefix can
 collide with another.</p>
 <div class="wiki-table"><table>
@@ -302,6 +302,7 @@ collide with another.</p>
 <tr><td><code>keyflower/v2/erc3643-l1-approval\n</code></td><td><code>approvalDigest (32B) || guardian (20B) || pqFp (16B)</code></td><td><code>agent/erc3643.mjs</code></td><td>Avalanche L1 on-chain ML-DSA-87 guardian approval/veto auth (<code>approveByPqSig</code>/<code>approveBySigWithPq</code>, <code>contracts/AVALANCHE-L1-MLDSA87.md</code>)</td></tr>
 <tr><td><code>keyflower/v2/agent-spend\n</code></td><td><code>canonical(body)</code></td><td><code>agent/wallet.mjs</code></td><td>Agent Wallet spend intent document (<code>PAY</code>/<code>TRANSFER</code>/<code>CALL</code>, kind <code>keyflower/agent-spend/v1</code>, committed on-chain as <code>pqAttestation</code> in the EIP-712 <code>SpendIntent</code>, <code>AGENT-WALLET-PLAN.md</code>)</td></tr>
 <tr><td><code>keyflower/v2/agent-spend-approval\n</code></td><td><code>canonical(body)</code></td><td><code>agent/wallet.mjs</code></td><td>Agent Wallet owner decision (<code>APPROVE</code>/<code>DENY</code> on one over-limit proposal by intent id, kind <code>keyflower/agent-spend-approval/v1</code>; cited on-chain as <code>pqApprovalAttestation</code> in the EIP-712 <code>SpendDecision</code> and the <code>ProposalDecided</code> event; `kf wallet approve</td></tr>
+<tr><td><code>keyflower/v2/stego-pack\n</code></td><td><code>canonical(body)</code></td><td><code>pack-signature.mjs</code></td><td>Hidden bouquets rule pack (D8), kind <code>keyflower/stego-pack-signature/v1</code>; <code>body</code> = version, kind, suite, pack id and the SHA-384 digest of the canonical pack description; signed with the release key</td></tr>
 </tbody>
 </table></div>
 <h4 id="32-hkdf-info--salt-domains">3.2 HKDF Info &amp; Salt Domains<a class="anchor" href="#32-hkdf-info--salt-domains" aria-label="Link to this section">#</a></h4>
@@ -335,6 +336,11 @@ as the HKDF <code>info</code> parameter (<code>s.domain</code> = <code>keyflower
 <tr><td><code>&lt;domain&gt;/stego/v1/cells/&lt;set&gt;/&lt;i&gt;</code></td><td>4 B check value</td><td>region bits / 8</td><td><code>site/lib/stego/envelope.mjs</code></td><td>Hidden bouquets: keystream masking bouquet <code>i</code>'s data and parity cells</td></tr>
 <tr><td><code>&lt;domain&gt;/stego/v1/wheel/header/&lt;set&gt;/&lt;count&gt;/&lt;i&gt;</code></td><td>empty</td><td>1024 B</td><td><code>site/lib/stego/envelope.mjs</code></td><td>Hidden bouquets: header wheel of bouquet <code>i</code> (known before reading, from the key and epoch)</td></tr>
 <tr><td><code>&lt;domain&gt;/stego/v1/wheel/body/&lt;set&gt;/&lt;count&gt;/&lt;i&gt;</code></td><td>4 B check value</td><td>1024 B</td><td><code>site/lib/stego/envelope.mjs</code></td><td>Hidden bouquets: body wheel of bouquet <code>i</code> (per message, from the check value)</td></tr>
+<tr><td><code>&lt;domain&gt;/picture/pair/key</code></td><td>empty</td><td>32 B</td><td><code>picture-keys.mjs</code></td><td>Hidden bouquets: picture key both ends of <code>kf pair</code> derive from the handshake's shared root</td></tr>
+<tr><td><code>&lt;domain&gt;/stego/portal/v1/check</code></td><td>empty</td><td>16 B</td><td><code>site/lib/stego/sharedkey.mjs</code></td><td>Hidden bouquets: a picture key's public check code</td></tr>
+<tr><td><code>&lt;domain&gt;/stego/portal/v1/view</code></td><td>empty</td><td>16 B</td><td><code>site/lib/stego/sharedkey.mjs</code></td><td>Hidden bouquets: a picture key's public view tag</td></tr>
+<tr><td><code>&lt;domain&gt;/stego/portal/v1/flower</code></td><td>empty</td><td>4096 B</td><td><code>site/setup/hidden-bouquet-worker.mjs</code></td><td>Hidden bouquets: drawing stream of the key's flower, from the view tag</td></tr>
+<tr><td><code>&lt;domain&gt;/stego/seed/v1/check</code></td><td>empty</td><td>4 B</td><td><code>site/flowers/lib/seedpacket.mjs</code></td><td>Hidden bouquets: a seed packet's check value</td></tr>
 </tbody>
 </table></div>
 <p><em>(SHA-384 digest domain prefixes in <code>handshake.mjs</code>: <code>&lt;domain&gt;/online-handshake/transcript\n</code> for handshake transcript hashing, and <code>&lt;domain&gt;/relay-room\n</code> for deterministic opaque <code>--room auto</code> derivation via <code>deriveRelayRoom()</code>.)</em></p>

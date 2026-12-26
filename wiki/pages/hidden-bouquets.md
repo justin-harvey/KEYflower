@@ -1,7 +1,7 @@
-> **Planned, not built.** This page is the plan for a future module, now being
-> built (the rule engine, the encryption layer, the picture renderer and the
-> exact picture reader are done; the page tool is next). No command on this
-> page works yet, and nothing here is audited.
+> **Preview, not audited.** Hidden bouquets work in the repository and on the
+> [setup page](setup:hidden-bouquet), but `kf bouquet` is not in the released npm
+> package yet. The long soak and the signing of the finished rules are still
+> open. Below is the full plan, with what was measured.
 
 ## The idea
 

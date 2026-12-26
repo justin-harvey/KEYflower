@@ -1,0 +1,10 @@
+# Netlify response headers (https://docs.netlify.com/routing/headers/).
+# The hidden bouquet page promises that messages, keys and pictures never leave
+# it. These make the browser enforce that, for the page and for its worker
+# (a worker takes its policy from its own response, not from the page).
+/setup/hidden-bouquet.html
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'
+/setup/hidden-bouquet
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'
+/setup/hidden-bouquet-worker.mjs
+  Content-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'none'

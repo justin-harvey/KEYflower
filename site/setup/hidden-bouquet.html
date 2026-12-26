@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KEYflower: Hide a message in a flower picture</title>
+<meta name="description" content="Preview: hide a short message in a picture of flowers, or read one back, right in your browser." />
+<meta name="robots" content="noindex" />
+<meta name="referrer" content="no-referrer" />
+<!-- The browser itself blocks any connection from this page (connect-src) and
+     any form (form-action). site/_headers says the same for the worker. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'" />
+<link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+<link rel="stylesheet" href="../brand.css" />
+<style>
+  main { max-width: 760px; margin: 0 auto; padding: 36px 22px 84px; }
+  h1 { font-size: clamp(30px, 5vw, 46px); line-height: 1.12; margin: 0 0 12px; text-wrap: balance; }
+  .lead { color: var(--ink-body); font-size: 16px; margin: 0 0 10px; }
+  .note { color: var(--ink-muted); font-size: 14px; line-height: 1.55; margin: 10px 0 0; }
+  .step { padding: 22px; margin-top: 22px; }
+  .step h2 { font-size: 24px; margin: 0 0 8px; }
+  .step p { color: var(--ink-body); margin: 0 0 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .kf-btn, button.kf-btn { min-height: 44px; font-size: 13px; }
+  button[disabled], .kf-btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
+  .kf-btn:focus-visible, textarea:focus-visible, input:focus-visible + .kf-btn { outline: 2px solid var(--gold); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  .file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+  .keycard { display: flex; gap: 18px; align-items: center; margin: 4px 0 14px; }
+  .keycard img, .keycard .blank { width: 132px; height: 132px; flex: 0 0 auto; border-radius: var(--r-sm); background: #000; border: 1px solid var(--hairline); object-fit: contain; }
+  .check { font-family: var(--font-mono); font-size: 17px; color: var(--ink); overflow-wrap: anywhere; }
+
+  label.field { display: block; font-size: 14px; color: var(--ink-body); margin-bottom: 6px; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; font: 16px/1.5 var(--font-sans); color: var(--ink); background: var(--bg-elev); border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); padding: 10px 12px; }
+  .count { font-size: 13px; color: var(--ink-muted); margin: 6px 0 14px; font-variant-numeric: tabular-nums; }
+  .count.over { color: var(--bad); }
+  fieldset { border: 0; padding: 0; margin: 0 0 14px; display: grid; gap: 8px; }
+  fieldset label { display: flex; gap: 10px; align-items: baseline; color: var(--ink-body); }
+
+  .out { margin-top: 18px; }
+  .out img { display: block; width: 100%; height: auto; border-radius: var(--r-sm); background: #000; margin-bottom: 12px; }
+  .step .note, .step .status { margin: 14px 0 0; }
+  .step .status:empty { margin: 0; }
+  .status.bad { color: var(--warn); }
+  progress { width: 100%; height: 8px; accent-color: var(--leaf); }
+  .drop.over { border-color: var(--gold); background: var(--surface-2); }
+  .message { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 22px; line-height: 1.4; color: var(--ink); background: var(--bg-elev); border: 1px solid var(--hairline-leaf); border-radius: var(--r-sm); padding: 16px 18px; margin-top: 14px; }
+  @media (max-width: 480px) {
+    .step { padding: 18px 16px; }
+    .keycard img, .keycard .blank { width: 104px; height: 104px; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="kf-nav" aria-label="Primary navigation">
+  <div class="kf-nav-inner">
+    <a class="kf-brand" href="../index.html">
+      <svg class="kf-crest" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <polygon points="32,5 55.4,18.5 55.4,45.5 32,59 8.6,45.5 8.6,18.5" stroke="#e7be4d" stroke-opacity="0.7" stroke-width="2"/>
+        <path d="M32 13 C36.5 19.5 36.5 26 32 32 C27.5 26 27.5 19.5 32 13 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+        <path d="M32 51 C36.5 44.5 36.5 38 32 32 C27.5 38 27.5 44.5 32 51 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+        <path d="M48.5 22.5 C43.5 29.2 38 31.8 32 32 C35.2 26.2 40.8 22.8 48.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+        <path d="M15.5 41.5 C20.5 34.8 26 32.2 32 32 C28.8 37.8 23.2 41.2 15.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+        <path d="M15.5 22.5 C23.2 22.8 28.8 26.2 32 32 C26 31.8 20.5 29.2 15.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+        <path d="M48.5 41.5 C40.8 41.2 35.2 37.8 32 32 C38 32.2 43.5 34.8 48.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+        <circle cx="32" cy="32" r="5" fill="#070a08" stroke="#e7be4d" stroke-width="2"/>
+      </svg>
+      <span class="kf-wordmark">KEY<span class="bud">flower</span></span>
+      <span class="kf-brand-sep">/</span>
+      <span class="kf-brand-sub">Hidden bouquet</span>
+    </a>
+    <div class="kf-links">
+      <a href="../index.html">Overview</a>
+      <a href="../agents.html">Agents</a>
+      <a href="../identity.html">Identity</a>
+      <a href="../files.html">Files</a>
+      <a href="../bouquet.html">Mechanics</a>
+      <a href="index.html" aria-current="page">Set up</a>
+      <a href="../wiki/index.html">Docs</a>
+      <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+      <a href="https://www.npmjs.com/package/keyflower">npm</a>
+    </div>
+    <span class="kf-stamp"><b>Preview</b> · not audited</span>
+  </div>
+</nav>
+
+<main>
+  <h1>Hide a message in a flower picture</h1>
+  <p class="lead">Type a few words and get a picture of flowers. Only someone with the same key can read the words back. Everything happens on this page: your message, key and pictures are never sent anywhere.</p>
+  <p class="note">This is a preview and has not been audited. It hides the message, not the fact that you use KEYflower.</p>
+
+  <section class="step plate" aria-labelledby="h-key">
+    <h2 id="h-key">Your shared key</h2>
+    <div id="nokey">
+      <p>You and the other person need the same key. One of you makes it, then gives it to the other as a file or as a picture of flowers.</p>
+      <div class="row">
+        <button class="kf-btn primary" id="make" type="button">Make a new key</button>
+        <input class="file" id="keyfile" type="file" accept=".json,application/json,image/png,image/jpeg,image/webp" />
+        <label class="kf-btn" for="keyfile" id="keylabel">Open a key file or key picture</label>
+        <button class="kf-btn" id="keycancel" type="button" hidden>Stop reading</button>
+      </div>
+    </div>
+    <div id="haskey" hidden>
+      <div class="keycard">
+        <div class="blank" id="blank" aria-hidden="true"></div>
+        <img id="flower" alt="The flowers that stand for this key" hidden />
+        <div>
+          <p style="margin:0 0 4px">You should both see these flowers and this code:</p>
+          <div class="check" id="check"></div>
+        </div>
+      </div>
+      <div class="row">
+        <button class="kf-btn primary" id="save" type="button">Save the key file</button>
+        <button class="kf-btn" id="savepic" type="button">Save the key as a picture</button>
+        <button class="kf-btn" id="change" type="button">Use a different key</button>
+      </div>
+      <p class="note" id="keynote">Give the key to the other person in person or through a different app than the one you use for messages. Anyone who has the key can read them. A key picture looks like any other when you send it, so don't post it by mistake. This page forgets the key when you close it.</p>
+    </div>
+    <p class="status" id="keystatus" role="status"></p>
+    <progress id="keybar" max="1" value="0" hidden aria-label="Key reading progress"></progress>
+  </section>
+
+  <section class="step plate" aria-labelledby="h-hide">
+    <h2 id="h-hide">Hide a message</h2>
+    <label class="field" for="text">Your message</label>
+    <textarea id="text" rows="2" autocomplete="off" autocapitalize="sentences" spellcheck="false" aria-describedby="count"></textarea>
+    <p class="count" id="count"></p>
+    <fieldset id="modes" hidden>
+      <legend class="field">How will you send the picture?</legend>
+      <label><input type="radio" name="mode" value="social" checked /> Post it or send it as a photo</label>
+      <label><input type="radio" name="mode" value="file" /> Send the file itself, unchanged (fits a longer message)</label>
+    </fieldset>
+    <button class="kf-btn grow" id="hide" type="button" disabled>Make the picture</button>
+    <p class="status" id="hidestatus" role="status"></p>
+    <div class="out" id="hideout" hidden>
+      <img id="picture" alt="A flower stall picture carrying your message" />
+      <a class="kf-btn primary" id="download" download="flower-stall.png">Save the picture</a>
+      <p class="note" id="sendnote">Send it as a file or document, not as a photo. A longer message is only sure to survive in the unchanged file.</p>
+    </div>
+  </section>
+
+  <section class="step plate drop" id="drop" aria-labelledby="h-read">
+    <h2 id="h-read">Read a picture</h2>
+    <p id="readintro">Choose a flower picture someone sent you, or drop it here. Screenshots and shrunk copies work too, as long as the whole picture is there. Reading takes several minutes, longer on a phone, so keep this page open.</p>
+    <div class="row">
+      <input class="file" id="pick" type="file" accept="image/png,image/jpeg,image/webp" />
+      <label class="kf-btn grow" for="pick" id="picklabel">Choose a picture</label>
+      <button class="kf-btn" id="cancel" type="button" hidden>Stop reading</button>
+    </div>
+    <p class="status" id="readstatus" role="status"></p>
+    <progress id="bar" max="1" value="0" hidden aria-label="Reading progress"></progress>
+    <div class="message" id="message" hidden></div>
+  </section>
+</main>
+
+<footer class="kf-foot">
+  <div class="foot-inner">
+    <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · nothing you type or open here leaves this page</span>
+    <span>·</span>
+    <a href="../index.html">Overview</a>
+    <a href="../bouquet.html">Mechanics</a>
+    <a href="index.html">Set up</a>
+    <a href="garden.html">Garden view</a>
+    <a href="../wiki/index.html">Docs</a>
+    <a href="../llms.txt">For AI agents</a>
+    <a href="../BRAND-GUIDE.md">Brand Guide</a>
+    <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+    <a href="https://www.npmjs.com/package/keyflower">npm</a>
+  </div>
+</footer>
+
+<script type="module">
+  import { webCryptoStegoProvider } from "../lib/stego/webcrypto.mjs";
+  import { newSharedKey, fromKeyFile, toKeyFile, describeKey, KEY_FILE_MAX } from "../lib/stego/sharedkey.mjs";
+  import { safeRoom } from "../lib/stego/room.mjs";
+  import { READS_SHARED_PICTURES } from "../lib/stego/picture.mjs";
+
+  const $ = (id) => document.getElementById(id);
+  const provider = webCryptoStegoProvider();
+  const say = (id, msg = "", bad = false) => { $(id).textContent = msg; $(id).classList.toggle("bad", bad); };
+
+  // One safe length for every picture size (room.mjs). A message this short is
+  // never refused, so nobody retries until a bigger picture turns up.
+  const ROOM = Object.fromEntries(["social", "file"].map((m) => [m, safeRoom(m)]));
+
+  /* ---- worker: one for quick drawing, one for slow reading ---- */
+  function helper() {
+    let w = null, next = 0;
+    const waiting = new Map();
+    const fail = (message) => { for (const { reject } of waiting.values()) reject(new Error(message)); waiting.clear(); };
+    const start = () => {
+      w = new Worker(new URL("./hidden-bouquet-worker.mjs", import.meta.url), { type: "module" });
+      w.onmessage = ({ data }) => {
+        const job = waiting.get(data.id);
+        if (!job) return;
+        if (data.type === "progress") { job.onProgress?.(data); return; }
+        waiting.delete(data.id);
+        if (data.type === "done") job.resolve(data); else job.reject(new Error(data.message));
+      };
+      w.onerror = () => { w = null; fail("this browser could not start the flower engine"); };
+    };
+    return {
+      run(op, args = {}, onProgress) {
+        if (!w) start();
+        const id = ++next;
+        return new Promise((resolve, reject) => { waiting.set(id, { resolve, reject, onProgress }); w.postMessage({ id, op, ...args }); });
+      },
+      stop() { w?.terminate(); w = null; waiting.clear(); },
+    };
+  }
+  const drawer = helper(), reader = helper(), keyReader = helper();
+  const pngUrl = (png) => URL.createObjectURL(new Blob([png], { type: "image/png" }));
+  function setImage(img, png) {
+    if (img.src) URL.revokeObjectURL(img.src);
+    img.src = png ? pngUrl(png) : "";
+    if (!png) img.removeAttribute("src");
+  }
+
+  /* ---- the key ---- */
+  // Every way of getting a key ends in useKey(): the key file, or a key picture (seed packet).
+  let shared = null;   // { key, check, view }
+  let saved = false;   // a new key must be saved before it is used
+  let pictureRead = false;
+
+  async function useKey(k, { isSaved }) {
+    shared = k;
+    saved = isSaved;
+    say("keystatus", saved ? "" : "Save the key first. Without it, nobody can read your messages, including you.");
+    $("nokey").hidden = true;
+    $("haskey").hidden = false;
+    $("check").textContent = k.check;
+    $("flower").hidden = true;
+    $("blank").hidden = false;
+    $("save").classList.toggle("primary", !saved);
+    clearHidden();
+    refresh();
+    if (pictureRead) reveal();
+    try {
+      const { png } = await drawer.run("flower", { view: k.view });
+      if (shared !== k) return;
+      setImage($("flower"), png);
+      $("flower").hidden = false;
+      $("blank").hidden = true;
+    } catch (e) { say("keystatus", `The flowers could not be drawn: ${e.message}. The code still works.`, true); }
+  }
+
+  let keyReading = 0;   // counts up, so a stopped read can never report back
+  function setKeyReading(on) {
+    for (const id of ["keybar", "keycancel"]) $(id).hidden = !on;
+    $("keybar").removeAttribute("value");
+    $("keylabel").hidden = on;
+    $("make").hidden = on;
+    $("keyfile").disabled = on;
+  }
+  async function openKeyPicture(file) {
+    const turn = ++keyReading;
+    setKeyReading(true);
+    say("keystatus", "Reading the key picture. This often takes 5 minutes and can take over 10, so keep this page open.");
+    try {
+      const r = await keyReader.run("readkey", { bytes: await file.arrayBuffer() }, ({ bouquet, of }) => {
+        if (keyReading !== turn) return;
+        say("keystatus", `Reading the key picture, bouquet ${bouquet + 1} of ${of}. Keep this page open.`);
+        $("keybar").max = of;
+        $("keybar").value = bouquet;
+      });
+      if (keyReading !== turn) return;
+      setKeyReading(false);
+      if (r.status === "ok") await useKey(await describeKey(provider, r.key), { isSaved: true });
+      else if (r.status === "no-key") say("keystatus", "There is no key in this picture. If it is a message, open it under Read a picture.", true);
+      else say("keystatus", "There is no whole KEYflower flower picture here. If it was cropped, ask for it again.", true);
+    } catch (e) {
+      if (keyReading !== turn) return;
+      setKeyReading(false);
+      say("keystatus", `The key picture could not be read: ${e.message}`, true);
+    }
+  }
+  $("keycancel").addEventListener("click", () => {
+    keyReading++;
+    keyReader.stop();
+    setKeyReading(false);
+    say("keystatus", "Stopped.");
+  });
+  // by content, not by name: a key file is always text that starts with {
+  const isPicture = async (f) => { const b = new Uint8Array(await f.slice(0, 4).arrayBuffer()); return b[0] === 0x89 || (b[0] === 0xff && b[1] === 0xd8) || (b[0] === 0x52 && b[1] === 0x49); };
+
+  $("make").addEventListener("click", async () => useKey(await newSharedKey(provider), { isSaved: false }));
+  $("keyfile").addEventListener("change", async (ev) => {
+    const f = ev.target.files[0];
+    ev.target.value = "";
+    if (!f) return;
+    try {
+      if (await isPicture(f)) { await openKeyPicture(f); return; }
+      if (f.size > KEY_FILE_MAX) throw new Error("This is not a KEYflower bouquet key file.");
+      const k = await fromKeyFile(provider, await f.text());
+      await useKey(k, { isSaved: true });
+    } catch (e) { say("keystatus", e.message, true); }
+  });
+  // Named as a key either way, so it is hard to send as a message by mistake.
+  function saveKey(blob, ext) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `bouquet-key-${shared.check.slice(0, 4)}.${ext}`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    saved = true;
+    $("save").classList.remove("primary");
+    say("keystatus");
+    refresh();
+  }
+  $("save").addEventListener("click", () => saveKey(new Blob([toKeyFile(shared)], { type: "application/json" }), "json"));
+  $("savepic").addEventListener("click", async () => {
+    const k = shared;
+    $("savepic").disabled = true;
+    say("keystatus", "Drawing the key...");
+    try {
+      const { png } = await drawer.run("drawkey", { key: k.key });
+      if (shared === k) saveKey(new Blob([png], { type: "image/png" }), "png");
+    } catch (e) { if (shared === k) say("keystatus", `The key picture could not be made: ${e.message}`, true); }
+    $("savepic").disabled = false;
+  });
+  $("change").addEventListener("click", () => {
+    if (!saved && !confirm("This key has not been saved. Forget it?")) return;
+    shared = null;
+    saved = false;
+    clearHidden();
+    showMessage(null);
+    $("haskey").hidden = true;
+    $("nokey").hidden = false;
+    say("keystatus");
+    if (pictureRead) say("readstatus", "The picture is read. Open a key to see its message.");
+    refresh();
+    $("make").focus();
+  });
+  window.addEventListener("beforeunload", (e) => { if (shared && !saved) e.preventDefault(); });
+
+  /* ---- hide ---- */
+  let making = false;
+  const mode = () => (READS_SHARED_PICTURES ? document.querySelector("input[name=mode]:checked").value : "file");
+  const size = () => new TextEncoder().encode($("text").value).length;
+  function refresh() {
+    const n = size(), room = ROOM[mode()], over = n > room;
+    $("count").textContent = over ? `Too long by ${n - room}. Shorten your message to fit.` : `${room - n} of ${room} letters left. Accents and emoji use more than one.`;
+    $("count").classList.toggle("over", over);
+    $("hide").disabled = making || !shared || !saved || !n || over;
+  }
+  function clearHidden() {
+    $("hideout").hidden = true;
+    setImage($("picture"), null);
+    say("hidestatus");
+  }
+  $("text").addEventListener("input", () => { clearHidden(); refresh(); });
+  $("modes").hidden = !READS_SHARED_PICTURES;
+  $("modes").addEventListener("change", () => { clearHidden(); refresh(); });
+  $("hide").addEventListener("click", async () => {
+    const k = shared, text = $("text").value, m = mode();
+    making = true;
+    clearHidden();
+    say("hidestatus", "Drawing the flowers...");
+    refresh();
+    try {
+      const { png } = await drawer.run("hide", { key: k.key, text, mode: m });
+      if (shared === k && $("text").value === text && mode() === m) {
+        setImage($("picture"), png);
+        $("download").href = $("picture").src;
+        $("sendnote").hidden = READS_SHARED_PICTURES && m === "social";
+        $("hideout").hidden = false;
+        say("hidestatus");
+      }
+    } catch (e) { say("hidestatus", `The picture could not be made: ${e.message}`, true); }
+    making = false;
+    refresh();
+  });
+
+  /* ---- read ---- */
+  let reading = 0;   // counts up, so a stopped read can never report back
+  function setReading(on) {
+    $("bar").hidden = !on;
+    $("bar").removeAttribute("value");
+    $("cancel").hidden = !on;
+    $("pick").disabled = on;
+    $("picklabel").hidden = on;
+  }
+  function showMessage(text) {
+    $("message").hidden = text == null;
+    $("message").textContent = text ?? "";
+  }
+  async function reveal() {
+    const k = shared, turn = reading;
+    showMessage(null);
+    if (!k) { say("readstatus", "The picture is read. Open a key to see its message."); return; }
+    try {
+      const r = await reader.run("reveal", { key: k.key });
+      if (shared !== k || reading !== turn) return;
+      if (r.status === "ok") { say("readstatus", "The hidden message:"); showMessage(r.text); }
+      else if (r.status === "seed-packet") say("readstatus", "This picture is a key, not a message. Open it under Your shared key.", true);
+      else if (r.status === "damaged") say("readstatus", "Too much of this picture could not be read. Ask for the original file.", true);
+      else if (r.status === "not-text") say("readstatus", `This picture holds ${r.bytes} bytes that are not text, so they are not shown.`, true);
+      else say("readstatus", "Nothing hidden here for this key. Most flower pictures are just flowers.");
+    } catch (e) { say("readstatus", `The picture could not be checked: ${e.message}`, true); }
+  }
+  async function readFile(file) {
+    if (!file || !$("cancel").hidden) return;
+    const turn = ++reading;
+    pictureRead = false;
+    showMessage(null);
+    setReading(true);
+    say("readstatus", "Opening the picture...");
+    try {
+      const r = await reader.run("read", { bytes: await file.arrayBuffer() }, ({ bouquet, of }) => {
+        if (reading !== turn) return;
+        say("readstatus", `Reading bouquet ${bouquet + 1} of ${of}...`);
+        $("bar").max = of;
+        $("bar").value = bouquet;
+      });
+      if (reading !== turn) return;
+      setReading(false);
+      if (r.status !== "read") {
+        say("readstatus", "There is no whole KEYflower flower picture here. If it was cropped, ask for it again.", true);
+        return;
+      }
+      pictureRead = true;
+      await reveal();
+    } catch (e) {
+      if (reading !== turn) return;
+      setReading(false);
+      say("readstatus", `The picture could not be read: ${e.message}`, true);
+    }
+  }
+  $("pick").addEventListener("change", (ev) => { const f = ev.target.files[0]; ev.target.value = ""; readFile(f); });
+  $("cancel").addEventListener("click", () => {
+    reading++;
+    reader.stop();
+    setReading(false);
+    say("readstatus", "Stopped.");
+  });
+  const drop = $("drop");
+  // A picture dropped anywhere on the page must never navigate away from it.
+  for (const t of ["dragover", "drop"]) window.addEventListener(t, (e) => e.preventDefault());
+  drop.addEventListener("dragover", () => drop.classList.add("over"));
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", (e) => { drop.classList.remove("over"); readFile(e.dataTransfer.files[0]); });
+
+  refresh();
+</script>
+</body>
+</html>

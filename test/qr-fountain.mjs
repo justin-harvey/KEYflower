@@ -108,7 +108,8 @@ console.log("qr-fountain skin");
   const stray = reasm.push(b.nextFrame());
   ok(stray.ok === false, "foreign-grain frame rejected (mismatched stream)");
   let done = false;
-  for (let g = 0; g < a.K * 5 && !done; g++) done = reasm.push(a.nextFrame()).done;
+  // a random stream needs about 1.4 K frames, and 1 in 2,000 needs over 5 K
+  for (let g = 0; g < a.K * 20 && !done; g++) done = reasm.push(a.nextFrame()).done;
   ok(done && (await reasm.result()) === makeGrain(4), "real stream unaffected by the stray frame");
 }
 
