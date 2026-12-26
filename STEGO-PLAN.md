@@ -1101,6 +1101,10 @@ have not been measured.
 - **Two of the 321 stay unread**, as in S5 (4 of 672): one descent stuck two
   species away from the truth, one with every species right and a hidden detail
   wrong. They were in different pictures, and parity rebuilds one per picture.
+- **Soak of the final reader and rules, two cores, 49 minutes:** 86 new
+  pictures over all 11 kinds of damage, 652 of 652 bouquets exact, 58 of 58
+  messages opened, no false reveals. Slowest bouquet 13,718 drawings, 8.7 s each
+  on average. The 99.9% goal needs thousands of pictures: that run is still open.
 
 ### S6 decisions
 
