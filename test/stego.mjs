@@ -1126,17 +1126,22 @@ console.log("\n16. S5 registration and cell-means score (no browser)");
   const img = (await renderStallImage(st.values, st.shape, { renderer: r })).image;
   const reg = registerSentStall(img);
   const leak = RB.leakOf(reg);
-  let worst = 0, worstClip = 0;
+  let worst = 0, worstStar = 0, worstClip = 0;
   for (let b = 0; b < 3; b++) {
     const O = RB.tileMeans(img, reg, b);
     const own = r.cells(bouquetDefs(st.values, st.shape, b), { seed: sceneSeed(st.values, st.shape, b) }).cells;
     const P = RB.modelMeans(own, leak, 0, { exact: true });
-    for (let i = 0; i < P.length; i++) worst = Math.max(worst, Math.abs(P[i] - O[i]));
+    for (let i = 0; i < P.length; i += 3) {
+      const d = Math.max(...[0, 1, 2].map((c) => Math.abs(P[i + c] - O[i + c])));
+      if (P[i] || P[i + 1] || P[i + 2]) worst = Math.max(worst, d); else worstStar = Math.max(worstStar, d);
+    }
     const plain = r.cells(bouquetDefs(st.values, st.shape, b), { seed: "kf-read", jitter: false }).cells;
     worstClip = Math.max(worstClip, RB.fitClip(O, RB.predictMeans(plain, leak), RB.clipMeans(plain, leak)));
   }
-  check(`untouched picture: no leak, and the true cells with their own jitter predict every cell mean to the star dots (worst ${worst.toFixed(2)} <= 2.2)`,
-    leak.lx === 0 && leak.ly === 0 && worst <= 2.2);
+  // An empty cell can hold background stars: one dot of its 60 pixels, brighter
+  // when several stars share the cell (never above 255 / 60).
+  check(`untouched picture: no leak, and the true cells with their own jitter predict every drawn cell exactly (worst ${worst.toFixed(3)}), empty ones to a star dot (worst ${worstStar.toFixed(2)} <= 4.25)`,
+    leak.lx === 0 && leak.ly === 0 && worst < 0.01 && worstStar <= 255 / 60 + 1e-3);
   check(`untouched picture: the fitted JPEG clip weight is ~0 (${worstClip.toFixed(3)})`, worstClip < 0.05);
   check("ink coverage: 12 ramp characters, all lit, and the jitter expectation stays inside each neighbour pair",
     RB.GLYPH_COVER.length === 12 && RB.GLYPH_COVER.every((c) => c > 0 && c < 1) &&
