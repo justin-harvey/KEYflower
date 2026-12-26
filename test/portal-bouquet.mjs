@@ -68,7 +68,7 @@ const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: join(SHO
 try {
   console.log("2. Alice makes a key and a picture");
   const alice = await person();
-  await alice.fill("#text", "meet at noon");
+  await alice.fill("#text", "hi bob");
   check("nothing can be hidden without a key", await alice.isDisabled("#hide"));
   await shot(alice, "start");
   await alice.click("#make");
@@ -78,6 +78,8 @@ try {
   await alice.waitForSelector("#flower:not([hidden])", { timeout: 60000 });
   const keyPic = await saveAs(alice, "#savepic", "key.png");
   check("the key also saves as a picture, named as a key", /^bouquet-key-\w{4}\.png$/.test(keyPic.name));
+  check("it starts in the mode that survives posting, with room for 11", await alice.isChecked("input[value=social]") && /11 letters/.test(await (async () => { await alice.fill("#text", ""); return text(alice, "#count"); })()));
+  await alice.check("input[value=file]");
   await alice.fill("#text", "x".repeat(21));
   check("a message over the room every picture has is stopped, with how much to cut", await alice.isDisabled("#hide") && /Too long by 1\b/.test(await text(alice, "#count")));
   await alice.fill("#text", "é🌼".repeat(4));
@@ -98,6 +100,20 @@ try {
   check("no request leaves the page while hiding", sent.length === 0, sent.join(", "));
   const pngBytes = readFileSync(pic.f);
   check("the file holds neither the message nor the key", !pngBytes.includes("meet at noon") && !pngBytes.includes(JSON.parse(readFileSync(key.f, "utf8")).key));
+  await alice.fill("#text", "see you 6pm");
+  await alice.check("input[value=social]");
+  await alice.click("#hide");
+  await alice.waitForSelector("#hideout:not([hidden])", { timeout: 120000 });
+  const posted = await saveAs(alice, "#download", "posted.png");
+  // what a chat app does to it: half size, then JPEG
+  const small = await alice.evaluate(async (b64) => {
+    const bmp = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))]));
+    const c = new OffscreenCanvas(Math.round(bmp.width / 2), Math.round(bmp.height / 2)), x = c.getContext("2d");
+    x.imageSmoothingQuality = "high"; x.drawImage(bmp, 0, 0, c.width, c.height);
+    const b = new Uint8Array(await (await c.convertToBlob({ type: "image/jpeg", quality: 0.75 })).arrayBuffer());
+    let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s);
+  }, readFileSync(posted.f).toString("base64"));
+  writeFileSync(join(dir, "posted.jpg"), Buffer.from(small, "base64"));
   await alice.fill("#text", "changed");
   check("editing the message takes the old picture away", await alice.isHidden("#hideout"));
 
@@ -125,7 +141,7 @@ try {
 
   writeFileSync(join(dir, "notes.png"), "not a picture");
   await bob.setInputFiles("#pick", join(dir, "notes.png"));
-  await bob.waitForFunction(() => /not an original/.test(document.getElementById("readstatus").textContent), null, { timeout: 30000 });
+  await bob.waitForFunction(() => /no whole KEYflower/.test(document.getElementById("readstatus").textContent), null, { timeout: 30000 });
   check("a file that is not a stall picture gets a plain answer", true);
   await bob.setInputFiles("#pick", pic.f);
   await bob.waitForFunction(() => /Reading bouquet/.test(document.getElementById("readstatus").textContent), null, { timeout: 60000 });
@@ -144,6 +160,13 @@ try {
     check(`Bob reads Alice's words (${Math.round((Date.now() - t0) / 1000)} s)`, (await text(bob, "#message")) === "meet at noon 🌼", await text(bob, "#readstatus"));
     await shot(bob, "read");
     check("no request leaves the page while reading", bobSent.filter((u) => !u.startsWith(new URL(URL_).origin)).length === 0);
+
+    const t2 = Date.now();
+    await bob.setInputFiles("#pick", join(dir, "posted.jpg"));
+    await bob.waitForSelector("#cancel:not([hidden])");
+    await waitDone();
+    await bob.waitForSelector("#message:not([hidden])", { timeout: 30000 }).catch(() => {});
+    check(`Bob reads the one an app shrank to a half-size JPEG (${Math.round((Date.now() - t2) / 1000)} s)`, (await text(bob, "#message")) === "see you 6pm", await text(bob, "#readstatus"));
 
     console.log("5. Carol opens the key from its picture (minutes)");
     const carol = await person();

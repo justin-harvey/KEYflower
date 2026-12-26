@@ -1,8 +1,8 @@
 # Hidden bouquets: look-alike tests and S6 security review
 
-_2026-12-25, on the S4 reader and feature tiers. Rerun `npm run
-test:stego-lookalike -- --more 3` after the S5 merge: a tier change changes what
-is measured here. This is our own review, not an outside audit._
+_2026-12-25. S5 changed no feature tier, so these results hold for the merged
+code. Rerun `npm run test:stego-lookalike -- --more 3` after any change to the
+rules. This is our own review, not an outside audit._
 
 ## Can a hidden picture be told from an ordinary one?
 
@@ -40,7 +40,7 @@ mode safely, and no longer fits `social`.
 |---|---|---|
 | Revealed text | Invisible characters passed as printable. A picture could say something to an agent that the person reading along never saw | Refused as "not text" |
 | PNG files | No size limit: a 194 KB file could unpack to 200 MB | Stops at the size the header claims, 40 million pixels at most |
-| Doctored pictures | A picture no drawing matches kept the reader busy for over 9 minutes, with no end | Gives up after 60,000 drawings for one bouquet |
+| Doctored pictures | A picture no drawing matches kept the reader busy for over 9 minutes, with no end | Gives up after 60,000 drawings for one bouquet (150,000 for the robust reader) |
 | Browser page | "Nothing leaves this page" was a promise | The browser blocks all connections, for the page and its worker |
 | Agent tools | A runaway agent could fill the disk with log lines | 60 calls a minute, then it waits |
 

@@ -8,10 +8,15 @@ to everyone else it is a picture of flowers.
 
 - **This is a preview and has not been audited.** It hides the message, not the
   fact that you use KEYflower.
+- **The commands are not in the npm package yet.** The web page works for
+  everyone. Until the next release, run the commands from a copy of the
+  [repository](https://github.com/justin-harvey/keyflower), with
+  `node cli.mjs` in place of `kf`.
 - **Short secrets only:** up to 20 bytes in `file` mode, 11 in `social`
   mode. A plain letter is one byte.
-- **Send the picture as a file, not a photo.** Apps shrink photos, and only
-  untouched pictures can be read back for now.
+- **Post `social` pictures anywhere.** They survive shrinking, JPEG and
+  screenshots, as long as nobody crops them. Send `file` pictures as an unchanged
+  file.
 
 ## In the browser
 
@@ -41,7 +46,7 @@ Then hide a message:
 # how much fits
 kf bouquet capacity
 # hide a message, and draw the picture
-kf bouquet hide --to bob --text "meet at noon" --mode file -o stall.png
+kf bouquet hide --to bob --text "see you 6pm" -o stall.png
 ```
 
 The message lands in your shell history that way, and others on the same
@@ -75,8 +80,7 @@ kf bouquet key list
 
 A **seed packet** is the key drawn as seven bouquets. The page makes and opens
 them too. It is not protected by anything: whoever sees it has the key, so hand
-it over in person or through a different app than your messages, as a file and
-not a photo. Opening one often takes 5
+it over in person or through a different app than your messages. Opening one often takes 5
 minutes and can take over 10, so use a key file when speed matters.
 
 ## Let an AI agent use it

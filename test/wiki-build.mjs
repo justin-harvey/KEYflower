@@ -800,8 +800,8 @@ console.log("\n11. Hidden bouquets: plan page (S0, planned module)");
   const plan = src("STEGO-PLAN.md");
   check("hidden-bouquets is a noindex page in Modules (preview)",
     entry?.section === "Modules (preview)" && entry.noindex && html.includes('<meta name="robots" content="noindex" />'));
-  check("the page says up front that it is planned, not built",
-    /Planned, not built/.test(src("wiki/pages/hidden-bouquets.md").split("\n").slice(0, 3).join(" ")));
+  check("the page says up front that it is a preview, not audited, and not in the npm package",
+    ["Preview, not audited", "not in the released npm"].every((t) => (src("wiki/pages/hidden-bouquets.md").split("\n").slice(0, 6).join(" ")).includes(t)));
   const rows = [...plan.matchAll(/^\| (S\d) \| [^|]+\| ([^|]+)\| ([^|]+)\|$/gm)];
   check(`STEGO-PLAN milestone table lists S0 to S7 with an effort each (${rows.length})`,
     rows.map((r) => r[1]).join(",") === "S0,S1,S2,S3,S4,S5,S6,S7" && rows.every((r) => /session/.test(r[2])));
@@ -812,6 +812,7 @@ console.log("\n11. Hidden bouquets: plan page (S0, planned module)");
     S2: ["site/lib/stego/envelope.mjs", "site/lib/stego/webcrypto.mjs", "stego.mjs", "test/kat.mjs"],
     S3: ["site/flowers/lib/composition.mjs", "site/flowers/lib/stall.mjs", "site/flowers/stall.html", "site/lib/stego/ordinary.mjs", "test/stego-browser.mjs"],
     S4: ["site/flowers/lib/reader.mjs", "site/flowers/lib/raster.mjs", "site/flowers/lib/detmath.mjs", "site/flowers/lib/png.mjs", "test/stego-read-soak.mjs", "test/stego-engines.mjs"],
+    S5: ["site/flowers/lib/robust.mjs", "test/stego-robust.mjs", "test/stego-channel.mjs", "test/stego-robust-soak.mjs"],
   };
   const done = rows.filter((r) => /Done/.test(r[3])).map((r) => r[1]);
   check(`only milestones whose code exists are marked done (${done.join(", ")})`,

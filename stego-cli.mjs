@@ -103,7 +103,7 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
         if (bouquet !== last) { last = bouquet; status(`bouquet ${bouquet + 1} of ${of}`); }
       } });
     } catch (e) {
-      if (isNotAPicture(e)) die("this is not an untouched flower-stall PNG (it may have been resized or recompressed)");
+      if (isNotAPicture(e)) die(e.code === "STEGO_FORMAT" ? e.message : "no whole flower-stall picture found here (it may be cropped)");
       if (e.code === "STEGO_TOO_SLOW") die(e.message);
       throw e;
     }
@@ -274,7 +274,6 @@ export async function runBouquet(sub, { opts, pos, file, loadFlower, saveFlower,
           }
           status(`key "${k.name}" (${k.code})${opts.out === "-" ? "" : ` → ${opts.out}`}`);
           status(`anyone with this ${drawn ? "picture" : "file"} can read those messages. Hand it over in person or through a different app, then delete it`);
-          if (drawn) status("send it as a file, not as a photo: apps shrink photos, and a shrunk picture may not open");
           return;
         }
         case "remove": {

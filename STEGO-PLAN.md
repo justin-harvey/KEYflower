@@ -1,6 +1,6 @@
 # KEYflower Hidden Bouquets: semantic steganography (milestone plan)
 
-_Status (2026-12-24): S0 to S4 done (rule pack, slot grammar, roulette core, envelope, D13 stall size rule, composition-mode renderer with still frames, flower-stall grid and PNG export, ordinary "flower market" stalls, and the D1 switch of live bouquets onto the grammar). S4 (the exact reader, on our own deterministic renderer, D14) done: 1,003 of 1,003 bouquets read back exactly in the final soak. S5 (the robust reader) in progress and the priority: registration and the cell-means score built and gated (F23, F24); the descent on that score is next. Nothing is usable as a tool yet._
+_Status (2026-12-25): S0 to S5 done and S6 built, as a preview that has not been audited. The exact reader (S4) read 1,003 of 1,003 untouched bouquets in its last soak. The robust reader (S5) read 1,134 of 1,141 bouquets from resized, JPEG-compressed and screenshotted pictures, none of them wrong, and opened all 103 hidden messages. S6 adds the `kf bouquet` commands, the setup portal page, picture keys from `kf pair`, seed packets, agent tools with an owner log, and the signing of rule packs. S7 has its look-alike tests and a first security review (`STEGO-REVIEW.md`). Still open: a soak in the thousands on the final reader, and signing the finished rules._
 
 ## The idea in one line
 
@@ -311,9 +311,9 @@ the first estimate of 10 to 15.
 | S2 | Envelope: keys, SIV framing, roulette seeding, sets with a parity bouquet, Node and browser implementations with shared test vectors, `CRYPTO-INVENTORY.md` labels | 1 to 2 sessions | Done (parity as column parity with two check-value copies, F6) |
 | S3 | Renderer: engine composition mode for every inventory feature, still frames, flower-stall layout, PNG export | 2 to 3 sessions | Done (with the D13 size rule, ordinary stalls and the D1 switch, in one session) |
 | S4 | Exact reader for untouched PNGs, end to end hide then reveal, both sharing modes | 1 to 2 sessions | Done (on the D14 deterministic renderer; four soaks, findings F11 to F20) |
-| S5 | Robust reader for screenshots, resizes and JPEG, measured per feature tier, with a go/no-go gate | 3 to 5 sessions | In progress (channel, separability, registration and the cell-means score built; F21 to F24) |
-| S6 | CLI, portal guide and tool, MCP tools with owner-visible logging, signed pack format, agent skill bundle | 2 to 3 sessions | Planned |
-| S7 | Steganalysis and hardening, fuzzing, threat model review, wiki page goes live | 1 to 2 sessions | Planned |
+| S5 | Robust reader for screenshots, resizes and JPEG, measured per feature tier, with a go/no-go gate | 3 to 5 sessions | Done (three soaks, findings F21 to F31; Justin accepted the two bouquets still unread, 2026-12-25) |
+| S6 | CLI, portal guide and tool, MCP tools with owner-visible logging, signed pack format, agent skill bundle | 2 to 3 sessions | Built (preview); the finished rules still need the release signature |
+| S7 | Steganalysis and hardening, fuzzing, threat model review, wiki page goes live | 1 to 2 sessions | In progress (look-alike tests and S6 review done, `STEGO-REVIEW.md`; long soak open) |
 
 A **minimum useful slice** is S0 to S4 plus the S6 CLI and portal tool in
 `file` mode only, about 9 to 12 sessions: it works whenever the picture travels
@@ -416,13 +416,8 @@ social media case.
 - **Justin, 2026-12-24: a must-have for human users.** People generate
   pictures (type a message, get a stall picture to download or share) and
   translate them (drop a picture in, get the message back), in the page, with
-  no CLI. This is the portal tool above, built first in S6. (Justin,
-  2026-12-24, later: S5 comes first; the portal tool and every other S6
-  item wait in the backlog until S5's go/no-go is settled.) Open question
-  for Justin: which key a person uses, an existing KEYflower pair key only,
-  or also a shared passphrase between two people who have no KEYflower keys
-  (easier to use, weaker: a passphrase can be guessed offline, so it would
-  need a slow KDF and a plain warning).
+  no CLI. This is the portal tool above, built first in S6. The
+  key question is settled: see "S6 decisions".
 - MCP tools `bouquet_hide` / `bouquet_reveal` on composition strings, behind the
   existing tool policy, every call written to the owner-visible log (D9).
 - Signed pack format (D8): `kf bouquet pack verify`, the bouquet pack shipped
@@ -1060,12 +1055,24 @@ social media case.
   s each); the two three-feature misses (stall 35 b4 at 50%, stall 41 b5 at
   50% + JPEG 60, the rose read as peony) still miss after 54,000 to 74,000
   renders, never wrong. They are the next diagnosis targets.
-- **Next:** the robust soak for the go/no-go (social >= 99% bouquets exact,
-  >= 99.9% stalls with parity, zero false reveals) over the 11 conditions,
-  parallel workers; meanwhile speed (where the ~7,500 renders go: zeroMoves
-  per settle, the slow path, second starts). `test:stego-robust` section 4
-  is the end-to-end gate (hide social, JPEG 75 screenshot, robust read,
-  reveal; wrong key reveals nothing).
+- **Go/no-go: GO (Justin, 2026-12-25).** Every soak met the bar of 99% of
+  bouquets, every hidden stall opened, and no false reveals. The bar of 99.9% of
+  stalls needs a soak in the thousands on the final reader (F31), which has not
+  been run. It moves to S7.
+
+### S6 decisions
+
+- **Sharing a key.** `kf pair` is the default: both sides work out a key used
+  only for pictures, and it never crosses the relay. Key files and seed packets
+  (the key drawn as seven 7-stem bouquets, one of them parity) link the command
+  and the web page. A key never travels with its messages, and there is no
+  passphrase mode.
+- **Safe lengths (tightens D13).** 11 bytes in `social` mode and 20 in `file`
+  mode, from `site/lib/stego/room.mjs`: a message must fit every stall size and
+  leave at least 12 fresh bits. `--large` lifts it with a warning.
+- **Parked:** pairing inside the browser (Safari and Firefox have no ML-KEM
+  yet), the public-key flower, and the hint flower (reading already tries every
+  key).
 
 ## Risks
 

@@ -97,7 +97,7 @@
       <p>You and the other person need the same key. One of you makes it, then gives it to the other as a file or as a picture of flowers.</p>
       <div class="row">
         <button class="kf-btn primary" id="make" type="button">Make a new key</button>
-        <input class="file" id="keyfile" type="file" accept=".json,application/json,image/png" />
+        <input class="file" id="keyfile" type="file" accept=".json,application/json,image/png,image/jpeg,image/webp" />
         <label class="kf-btn" for="keyfile" id="keylabel">Open a key file or key picture</label>
         <button class="kf-btn" id="keycancel" type="button" hidden>Stop reading</button>
       </div>
@@ -116,7 +116,7 @@
         <button class="kf-btn" id="savepic" type="button">Save the key as a picture</button>
         <button class="kf-btn" id="change" type="button">Use a different key</button>
       </div>
-      <p class="note" id="keynote">Give the key to the other person in person or through a different app than the one you use for messages. Anyone who has the key can read them. A key picture looks like any other, so don't post it by mistake, and send it as a file, not a photo. This page forgets the key when you close it.</p>
+      <p class="note" id="keynote">Give the key to the other person in person or through a different app than the one you use for messages. Anyone who has the key can read them. A key picture looks like any other when you send it, so don't post it by mistake. This page forgets the key when you close it.</p>
     </div>
     <p class="status" id="keystatus" role="status"></p>
     <progress id="keybar" max="1" value="0" hidden aria-label="Key reading progress"></progress>
@@ -129,23 +129,23 @@
     <p class="count" id="count"></p>
     <fieldset id="modes" hidden>
       <legend class="field">How will you send the picture?</legend>
-      <label><input type="radio" name="mode" value="social" /> Post it or send it as a photo</label>
-      <label><input type="radio" name="mode" value="file" checked /> Send the file itself, unchanged (fits a longer message)</label>
+      <label><input type="radio" name="mode" value="social" checked /> Post it or send it as a photo</label>
+      <label><input type="radio" name="mode" value="file" /> Send the file itself, unchanged (fits a longer message)</label>
     </fieldset>
     <button class="kf-btn grow" id="hide" type="button" disabled>Make the picture</button>
     <p class="status" id="hidestatus" role="status"></p>
     <div class="out" id="hideout" hidden>
       <img id="picture" alt="A flower stall picture carrying your message" />
       <a class="kf-btn primary" id="download" download="flower-stall.png">Save the picture</a>
-      <p class="note" id="sendnote">Send it as a file or document, not as a photo. Apps shrink photos, and a shrunk picture can't be read back yet.</p>
+      <p class="note" id="sendnote">Send it as a file or document, not as a photo. A longer message is only sure to survive in the unchanged file.</p>
     </div>
   </section>
 
   <section class="step plate drop" id="drop" aria-labelledby="h-read">
     <h2 id="h-read">Read a picture</h2>
-    <p id="readintro">Choose a flower picture someone sent you, or drop it here. Reading takes several minutes, longer on a phone, so keep this page open.</p>
+    <p id="readintro">Choose a flower picture someone sent you, or drop it here. Screenshots and shrunk copies work too, as long as the whole picture is there. Reading takes several minutes, longer on a phone, so keep this page open.</p>
     <div class="row">
-      <input class="file" id="pick" type="file" accept="image/png" />
+      <input class="file" id="pick" type="file" accept="image/png,image/jpeg,image/webp" />
       <label class="kf-btn grow" for="pick" id="picklabel">Choose a picture</label>
       <button class="kf-btn" id="cancel" type="button" hidden>Stop reading</button>
     </div>
@@ -269,7 +269,7 @@
       setKeyReading(false);
       if (r.status === "ok") await useKey(await describeKey(provider, r.key), { isSaved: true });
       else if (r.status === "no-key") say("keystatus", "There is no key in this picture. If it is a message, open it under Read a picture.", true);
-      else say("keystatus", "This is not an original KEYflower flower picture. If an app shrank it, ask for it again as a file.", true);
+      else say("keystatus", "There is no whole KEYflower flower picture here. If it was cropped, ask for it again.", true);
     } catch (e) {
       if (keyReading !== turn) return;
       setKeyReading(false);
@@ -282,7 +282,8 @@
     setKeyReading(false);
     say("keystatus", "Stopped.");
   });
-  const isPng = async (f) => { const b = new Uint8Array(await f.slice(0, 4).arrayBuffer()); return b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47; };
+  // by content, not by name: a key file is always text that starts with {
+  const isPicture = async (f) => { const b = new Uint8Array(await f.slice(0, 4).arrayBuffer()); return b[0] === 0x89 || (b[0] === 0xff && b[1] === 0xd8) || (b[0] === 0x52 && b[1] === 0x49); };
 
   $("make").addEventListener("click", async () => useKey(await newSharedKey(provider), { isSaved: false }));
   $("keyfile").addEventListener("change", async (ev) => {
@@ -290,7 +291,7 @@
     ev.target.value = "";
     if (!f) return;
     try {
-      if (await isPng(f)) { await openKeyPicture(f); return; }
+      if (await isPicture(f)) { await openKeyPicture(f); return; }
       if (f.size > KEY_FILE_MAX) throw new Error("This is not a KEYflower bouquet key file.");
       const k = await fromKeyFile(provider, await f.text());
       await useKey(k, { isSaved: true });
@@ -416,7 +417,7 @@
       if (reading !== turn) return;
       setReading(false);
       if (r.status !== "read") {
-        say("readstatus", "This is not an original KEYflower flower picture. If an app shrank it, ask for it again as a file.", true);
+        say("readstatus", "There is no whole KEYflower flower picture here. If it was cropped, ask for it again.", true);
         return;
       }
       pictureRead = true;

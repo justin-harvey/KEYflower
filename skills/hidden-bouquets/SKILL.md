@@ -19,7 +19,7 @@ Anyone can look at it. Only the person who shares the key can read it.
 1. Call `bouquet_capacity` to see who you can write to and how much fits.
 2. Call `bouquet_hide` with `to` and `message`. Give the user the `link` or the
    `composition`. They decide where it goes.
-   - `social` mode (the default) holds 11 bytes. `file` mode holds 20, for
+   - `social` mode (the default) holds 11 bytes and survives screenshots and shrinking. `file` mode holds 20, for
      pictures sent unchanged as a file.
    - A plain letter is 1 byte. Accents and emoji take 2 to 4.
 3. Call `bouquet_reveal` with a composition string, the text that starts with
