@@ -14,7 +14,7 @@ A version on npm can't be replaced, so these come first.
 | # | Item | Who |
 |---|---|---|
 | 1 | **Refuse unverified peers.** `kf tunnel connect` and `kf mcp connect` with `--invite` but no `--expect` connect after a one-line warning, though `SKILL.md` says never to skip `--expect` and `kf pair` already refuses. Require `--expect`, or an explicit `--allow-unpinned`. Same look at `kf live --peer` and `kf pollinate`, which also only warn or allow. (Issue #5, B1) | Agent |
-| 2 | **Pin the flower animation library.** 26 pages load PixiJS from a CDN with no integrity hash. (D4) | Agent |
+| 2 | **Pin the flower animation library.** 25 pages load PixiJS from a CDN with no integrity hash. (D4) | Agent |
 | 3 | **Security headers for the link-fed pages.** `garden.html` and `bouquet.html` read data from the link and have no Content-Security-Policy. (D3) | Agent |
 | 4 | **Say what the tunnel listener is not.** Document that a public listener needs OS or container limits in front of it. (C2) | Agent |
 | 5 | Read "Limits that stay" in `STEGO-REVIEW.md` and accept it (ends S7) | Justin |
