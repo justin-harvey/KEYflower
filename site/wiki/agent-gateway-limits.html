@@ -219,10 +219,9 @@ and in <code>contracts/AVALANCHE-L1-MLDSA87.md</code>), governance can enable
 <code>setOnChainPqPolicy(true, true)</code>, and the gateway then verifies FIPS 204
 ML-DSA-87 signatures directly on-chain against full 48-byte SHA-384 public
 key digests.</li>
-<li><strong>The Go precompile has not been compiled here.</strong> Its <code>go test</code> suite needs
-a Go 1.23+ host with the Avalanche <code>subnet-evm</code> and <code>cloudflare/circl</code>
-modules. The on-chain behavior is tested instead through an in-process
-simulator backed by real OpenSSL 3.5 ML-DSA-87 (<code>npm run test:erc3643-l1</code>).</li>
+<li><strong>The Go precompile has not run in a live node.</strong> It is built against the real
+Avalanche <code>subnet-evm</code> and its <code>go test</code> suite, with a signature made by
+KEYflower, runs on every change. No Avalanche L1 has run it yet.</li>
 <li><strong>Unaudited.</strong> The gateway contract, the Go precompile package and the
 module have had no third-party review.</li>
 <li><strong>Post-quantum guardian approvals are opt-in.</strong> Governance binds each
@@ -380,7 +379,7 @@ kf erc3643 approve bundle.json --guardian 0x... --reason &quot;Cure elapsed&quot
 <p>Even without a live Go Subnet-EVM node, <code>contracts/scripts/l1-precompile-sim.mjs</code> registers the exact <code>IMlDsa87Verifier</code> precompile at <code>0x0300000000000000000000000000000000000087</code> inside an in-process Ganache EVM backed by real Node 24 OpenSSL 3.5 FIPS 204 ML-DSA-87 + SHA-384 verification and exact Subnet-EVM gas metering:</p>
 <div class="wiki-code" id="code-7"><button class="copy" type="button" data-copy-target="code-7">Copy</button><pre><code class="language-bash">npm run test:erc3643-l1
 # or: cd contracts &amp;&amp; npm run test:l1</code></pre></div>
-<p><em>Honest note:</em> <code>contracts/avalanche-l1/</code> Go compilation and <code>go test</code> require a Go 1.23+ toolchain with network access for <code>subnet-evm</code> and <code>cloudflare/circl</code> modules, and the gateway contract + precompile remain unaudited. Complete an independent audit and run <code>go test</code> against your target <code>subnet-evm</code> version before production use.</p>
+<p><em>Honest note:</em> the Go package is built against the real <code>subnet-evm</code> v0.7.0 and its tests run in CI (<code>.github/workflows/contracts.yml</code>), including a signature made by KEYflower. It has not run inside a live Avalanche L1 node, and the gateway contract and precompile are unaudited. Run <code>go test</code> against your target <code>subnet-evm</code> version and get an independent audit before production use. With a compiler that defaults to C23, set <code>CGO_CFLAGS=&quot;-O2 -g -std=gnu17&quot;</code>.</p>
 </div>
 <div class="wiki-source" data-source="wiki/pages/agent-gateway-limits-next.md">
 <h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>

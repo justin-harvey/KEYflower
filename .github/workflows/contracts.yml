@@ -48,14 +48,7 @@ jobs:
         with:
           go-version: "1.23"
           cache: false
-      - name: Resolve modules
-        run: go mod tidy && git diff --stat && cat go.mod
+      - name: Resolve modules (versions from go.mod, contents checked against Go's checksum database)
+        run: go mod tidy
       - run: go vet ./...
       - run: go test -v ./precompile/mldsa87/...
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: go-modules
-          path: |
-            contracts/avalanche-l1/go.mod
-            contracts/avalanche-l1/go.sum

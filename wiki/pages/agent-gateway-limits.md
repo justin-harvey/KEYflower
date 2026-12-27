@@ -31,10 +31,9 @@
   `setOnChainPqPolicy(true, true)`, and the gateway then verifies FIPS 204
   ML-DSA-87 signatures directly on-chain against full 48-byte SHA-384 public
   key digests.
-- **The Go precompile has not been compiled here.** Its `go test` suite needs
-  a Go 1.23+ host with the Avalanche `subnet-evm` and `cloudflare/circl`
-  modules. The on-chain behavior is tested instead through an in-process
-  simulator backed by real OpenSSL 3.5 ML-DSA-87 (`npm run test:erc3643-l1`).
+- **The Go precompile has not run in a live node.** It is built against the real
+  Avalanche `subnet-evm` and its `go test` suite, with a signature made by
+  KEYflower, runs on every change. No Avalanche L1 has run it yet.
 - **Unaudited.** The gateway contract, the Go precompile package and the
   module have had no third-party review.
 - **Post-quantum guardian approvals are opt-in.** Governance binds each
