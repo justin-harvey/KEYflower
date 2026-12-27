@@ -2067,6 +2067,9 @@ async function main() {
       const startView = living.view();
       const startPheno = phenotypeFromTag(startView);
       const startWilt = wiltingMetrics(startHealth.health);
+      // Before "start" is out: whoever waits for it may stop us right away.
+      process.on("SIGINT", onSigInt);
+      process.on("SIGTERM", onSigTerm);
       emit(
         {
           event: "start",
@@ -2104,9 +2107,6 @@ async function main() {
       }
 
       keepAlive = setInterval(() => {}, 60_000);
-      process.on("SIGINT", onSigInt);
-      process.on("SIGTERM", onSigTerm);
-
       if (useRepl) {
         const isTTY = !!process.stdin.isTTY;
         const prompt = () => { if (isTTY && !asJson && !stopped) process.stderr.write("kf-live> "); };

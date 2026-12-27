@@ -29,7 +29,8 @@ Done on 2026-12-27: live migration survives a restart and old recordings (8b, it
 real fault: SF-14); the owner's request list can't be made too long for the tunnel
 (SF-15); sitemap, and links to the wiki and the guides (11, ends W9); Agent Wallet:
 the owner is told when a request arrives, the relayer can run on another machine, one
-MCP loop (12); `kf pollinate` refuses without `--expect` (16b).
+MCP loop (12); `kf pollinate` refuses without `--expect` (16b);
+`kf live` stops cleanly when it is stopped right after it says it started.
 
 ## 2. After the release
 
