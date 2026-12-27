@@ -62,7 +62,7 @@ import {
   rotateStorageKey, pruneRetiredKeys, cryptoperiodStatus,
 } from "./storage.mjs";
 import {
-  responderPrekey, initInitiator, initResponder, ratchetEncrypt, ratchetDecrypt, prekeyBundle, cloneStateForTest as cloneRatchet,
+  responderPrekey, initInitiator, initResponder, ratchetEncrypt, ratchetDecrypt, prekeyBundle,
 } from "./ratchet.mjs";
 import { sealSession, openSession, sealPrekey, openPrekey } from "./session.mjs";
 import { LivingFlower } from "./living.mjs";
@@ -1952,6 +1952,7 @@ async function main() {
             intervalMs: migrateMs,
             resendAfter,
             suite: f.suite,
+            onFirstMessage: usedMessageLog(`${opts.prekey}.used`),
           });
         } catch (e) {
           transport.close();
@@ -1992,7 +1993,7 @@ async function main() {
         process.removeListener("SIGINT", onSigInt);
         process.removeListener("SIGTERM", onSigTerm);
         if (rl) { const curRl = rl; rl = null; curRl.close(); }
-        if (migration) migration.stop();
+        if (migration) migration.wipe();
         if (transport) transport.close();
         if (sharedRoot) sharedRoot.fill(0);
         const finalEpoch = living.alive ? living.epoch : lastEpoch;
@@ -2051,6 +2052,10 @@ async function main() {
         migration.on("rejected", (reason) => {
           if (stopped) return;
           emit({ event: "rejected", reason }, `kf: migrant rejected: ${reason}`);
+        });
+        migration.on("restarted", (e) => {
+          if (stopped) return;
+          emit({ event: "restarted", ...e }, e.why === "peer" ? "🌼 the peer started over: migrating with it again" : `🌼 no answer for ${e.waited} intervals: starting over with the peer`);
         });
       }
 
@@ -2372,9 +2377,7 @@ async function main() {
               try { msg = JSON.parse(payload); }
               catch { note(true, "not a wire message (bad JSON) — prefix :send to send it as text"); prompt(); continue; }
               let plainB64;
-              // on a copy: a bad line must not spoil the session for the good ones
-              const next = cloneRatchet(st);
-              try { plainB64 = ratchetDecrypt(next, msg); Object.assign(st, next); }
+              try { plainB64 = ratchetDecrypt(st, msg); }
               catch (e) { note(true, `cannot decrypt — ${e?.message || String(e)}`); prompt(); continue; }
               saveSession(st, sessionFile, pass); // persist the advanced ratchet before surfacing plaintext
               process.stdout.write(Buffer.from(plainB64, "base64").toString("utf8") + "\n");
@@ -3056,6 +3059,10 @@ async function main() {
               { event: "rejected", link: e.link, plot: e.plot, peer: e.peer, reason: e.reason },
               `kf: [${e.link}] rejected migrant on ${e.plot}: ${e.reason}`,
             );
+          });
+
+          garden.on("restarted", (e) => {
+            emit({ event: "restarted", ...e }, `🌼 [${e.link}] ${e.plot}: ${e.why === "peer" ? "the peer started over" : `no answer for ${e.waited} intervals, starting over`}`);
           });
 
           garden.on("retire", (e) => {

@@ -46,7 +46,7 @@ import { sealEdge, openEdge } from "./session.mjs";
 import { suite as getSuite, CURRENT, hkdf } from "./src/suite.mjs";
 import { writeAtomic } from "./src/fs.mjs";
 import { createRevocationCert } from "./identity.mjs";
-import { rotateTaskEpoch, scrubAndUnlink } from "./tunnel/lifecycle.mjs";
+import { rotateTaskEpoch, scrubAndUnlink, usedMessageLog } from "./tunnel/lifecycle.mjs";
 import {
   readPolicyDocument,
   writePolicyDocument,
@@ -348,6 +348,7 @@ export class Garden extends EventEmitter {
     migrateMs = this.migrateMs,
     resendAfter = this.resendAfter,
     suite = CURRENT,
+    onFirstMessage = null, // see Migration; for links that others can write to
   }) {
     this.#need();
     if (plotA === plotB) throw new Error("cannot connect a plot to itself");
@@ -373,6 +374,7 @@ export class Garden extends EventEmitter {
       intervalMs: migrateMs,
       resendAfter,
       suite,
+      onFirstMessage,
     });
     const mB = new Migration({
       living: eb.living,
@@ -384,6 +386,7 @@ export class Garden extends EventEmitter {
       intervalMs: migrateMs,
       resendAfter,
       suite,
+      onFirstMessage,
     });
 
     this.#wireMigrationEvents(id, plotA, plotB, mA);
@@ -421,6 +424,7 @@ export class Garden extends EventEmitter {
     migrateMs = this.migrateMs,
     resendAfter = this.resendAfter,
     suite = CURRENT,
+    onFirstMessage = null, // see Migration; for links that others can write to
   }) {
     this.#need();
     const entry = this.#plots.get(plotName);
@@ -441,6 +445,7 @@ export class Garden extends EventEmitter {
       intervalMs: migrateMs,
       resendAfter,
       suite,
+      onFirstMessage,
     });
     this.#wireMigrationEvents(id, plotName, peerName, m);
 
@@ -467,6 +472,9 @@ export class Garden extends EventEmitter {
     });
     m.on("rejected", (reason) => {
       this.emit("rejected", { link: linkId, plot: from, peer: to, reason });
+    });
+    m.on("restarted", (e) => {
+      this.emit("restarted", { link: linkId, plot: from, peer: to, ...e });
     });
   }
 
@@ -519,7 +527,7 @@ export class Garden extends EventEmitter {
     for (const [id, link] of [...this.#links.entries()]) {
       const fingerprint = link.fingerprints.find((fp) => isRevoked(fp));
       if (!fingerprint) continue;
-      for (const ep of link.migrations) ep.migration.stop();
+      for (const ep of link.migrations) ep.migration.wipe();
       for (const t of link.transports) t?.close?.();
       this.#links.delete(id);
       cut.push({ link: id, a: link.a, b: link.b, fingerprint });
@@ -550,7 +558,7 @@ export class Garden extends EventEmitter {
     const removedLinks = [];
     for (const [id, link] of [...this.#links.entries()]) {
       if (link.a === name || link.b === name) {
-        for (const ep of link.migrations) ep.migration.stop();
+        for (const ep of link.migrations) ep.migration.wipe();
         for (const t of link.transports) t?.close?.();
         this.#links.delete(id);
         removedLinks.push(id);
@@ -580,7 +588,7 @@ export class Garden extends EventEmitter {
   stop() {
     this.#running = false;
     for (const link of this.#links.values()) {
-      for (const ep of link.migrations) ep.migration.stop();
+      for (const ep of link.migrations) ep.migration.wipe();
       for (const t of link.transports) t?.close?.();
     }
     this.#links.clear();
@@ -1739,6 +1747,7 @@ export function openGardenRuntime(dir, passphrase, {
         transportB: tB,
         migrateMs,
         resendAfter,
+        onFirstMessage: transport === "memory" ? null : usedMessageLog(usedMessagesPath(dir, e.id)),
       });
     } else {
       const raw = readFileSync(join(dir, e.file), "utf8").trim();
@@ -1757,6 +1766,7 @@ export function openGardenRuntime(dir, passphrase, {
         migrateMs,
         resendAfter,
         suite: edge.suite,
+        onFirstMessage: usedMessageLog(usedMessagesPath(dir, e.id)),
       });
     }
   }

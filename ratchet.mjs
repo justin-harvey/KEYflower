@@ -371,7 +371,19 @@ function recvStep(s, st, header) {
   st.auth = null;         // the peer answered, so it has our proof
 }
 
+// A message that does not open leaves the session exactly as it was: the work is
+// done on a copy, which only replaces the session when the message was genuine.
+// Otherwise one replayed or damaged message could make the real ones after it fail.
 export function ratchetDecrypt(st, msg) {
+  const next = cloneState(st);
+  for (const [id, key] of next.skipped) next.skipped.set(id, Buffer.from(key)); // used keys are zeroed
+  const plain = decryptInPlace(next, msg);
+  for (const key of st.skipped.values()) key.fill(0);
+  Object.assign(st, next);
+  return plain;
+}
+
+function decryptInPlace(st, msg) {
   const s = getSuite(st.suite);
   const { header } = msg;
   // Refuse cross-suite traffic up front: a v1 peer can't talk to a v2 session.
@@ -387,7 +399,7 @@ export function ratchetDecrypt(st, msg) {
     const who = checkFirstMessage(s, st, msg);
     st.gate = null;
     try {
-      const plain = ratchetDecrypt(st, msg);
+      const plain = decryptInPlace(st, msg);
       st.peer = who;
       return plain;
     } catch (e) { st.gate = gate; throw e; }
