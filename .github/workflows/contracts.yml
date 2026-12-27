@@ -36,6 +36,9 @@ jobs:
   precompile:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # a dependency (blst) does not compile as C23, the default of newer compilers
+      CGO_CFLAGS: -O2 -g -std=gnu17
     defaults:
       run:
         working-directory: contracts/avalanche-l1
