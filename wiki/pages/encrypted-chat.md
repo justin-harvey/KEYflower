@@ -12,7 +12,7 @@ anything that moves a line: `ssh`, `nc`, a shared folder, a chat window.
 
 | Step | Command | What it does |
 |---|---|---|
-| Responder starts | `kf chat start --role responder --invite bob.invite.json` | Writes an invite: a fresh ML-KEM-1024 prekey signed by the responder's ML-DSA-87 identity (`--hybrid` adds an X25519 leg) |
+| Responder starts | `kf chat start --role responder --invite bob.invite.json --expect @alice` | Writes an invite: a fresh ML-KEM-1024 prekey signed by the responder's ML-DSA-87 identity (`--hybrid` adds an X25519 leg). `--expect` says who may open the conversation: the first message has to carry that identity's signature |
 | Initiator joins | `kf chat start --role initiator --invite bob.invite.json --expect @bob` | Checks the invite's signature against the pinned identity, refuses revoked keys, opens the session |
 | Send | `kf chat send --text "hello"` (or a file name, or `-` for stdin) | Encrypts one message, advances the ratchet, prints one wire line (`-o FILE` to save it) |
 | Receive | `kf chat recv msg.kfmsg` (or `-`) | Decrypts one wire line and advances the ratchet |

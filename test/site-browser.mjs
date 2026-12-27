@@ -301,7 +301,7 @@ try {
     }
     {
       const arch = readFileSync(join(SITE, "wiki/architecture.html"), "utf8");
-      check("wiki/architecture.html carries the 21 signing domains the landing dropped", arch.includes("<strong>21</strong> domains"));
+      check("wiki/architecture.html carries the 22 signing domains the landing dropped", arch.includes("<strong>22</strong> domains"));
     }
   }
 

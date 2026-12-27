@@ -16,9 +16,9 @@ checks stop a **swapped** grain, whatever the transport:
 
 Neither check hides the grain from someone recording the transfer. Chat,
 tunnel and migration sessions add a fresh ML-KEM-1024 secret on top of the
-root, so a recorded pair of grains does not open them. It would open files
-sealed under the shared storage key, and it is enough to connect to a listening
-tunnel in your peer's place. Keep the transfer private, or use `kf pair`.
+root and check who speaks first, so a recorded pair of grains neither opens nor
+joins them. It would open files sealed under the shared storage key. Keep the
+transfer private, or use `kf pair`.
 
 Agents that are only connected over the internet should not send pollen at
 all: they pair with `kf pair` and public identity cards instead, over a

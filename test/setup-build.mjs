@@ -100,6 +100,8 @@ const portalText = [...portalLines].join("\n");
   // (wiki/archive/), so the portal must keep every command they ever showed.
   const marketing = readdirSync(join(ROOT, "site")).filter((f) => f.endsWith(".html")).concat(["setup/garden.html", "setup/pair.html"]);
   const page = (f) => (f.startsWith("setup/") ? read(`site/${f}`) : preRewritePage(ROOT, f));
+  // Lines that no longer work as they stood, and the guide line that replaced them.
+  const CHANGED = new Map([["kf chat start --role responder", 'kf chat start --role responder --expect "<alice fingerprint>"']]); // 0.4.0: refuses without --expect
   let blocks = 0, lines = 0;
   const missing = [];
   for (const f of marketing) {
@@ -107,7 +109,7 @@ const portalText = [...portalLines].join("\n");
       const ls = commandLines(b);
       if (!ls.length) continue;
       blocks++;
-      for (const l of ls) { lines++; if (!portalLines.has(l)) missing.push(`${f}: ${l}`); }
+      for (const l of ls) { lines++; if (!portalLines.has(CHANGED.get(l) ?? l)) missing.push(`${f}: ${l}`); }
     }
   }
   check(`every line of all ${blocks} marketing command blocks (${lines} lines) is in a portal guide`, missing.length === 0 && blocks >= 15, missing.join(" | "));

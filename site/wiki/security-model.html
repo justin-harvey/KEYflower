@@ -256,9 +256,6 @@ too.</li>
 <li><strong>Local trust only:</strong> there is no global certificate authority, revocation
 responder or key server. You share identity cards and revocations yourself,
 and a peer only sees a revocation once they import it.</li>
-<li><strong>A listener does not check who connects:</strong> <code>--expect</code> on <code>kf tunnel listen</code> and
-<code>kf mcp serve</code> picks the policy; the proof is holding the keys from pairing.
-Pair with <code>kf pair</code>, where both sides check each other's identity.</li>
 <li><strong>The out-of-band check matters:</strong> pinning is only as good as the
 fingerprint you confirmed in person or by phone when you ran <code>--expect</code>.
 Without that check, someone who controls how the first invite is delivered

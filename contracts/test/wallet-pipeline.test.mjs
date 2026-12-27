@@ -219,7 +219,7 @@ const tunnelPolicy = createMcpPolicy({
   v: 1, default: "deny",
   peers: { [AGENT_FP.replace(/ /g, "")]: { label: "shopping-agent", methods: ["initialize", "notifications/*", "tools/list", "tools/call", "ping"], tools: ["wallet_status", "wallet_pay", "wallet_transfer"] } },
 });
-const resp = createResponderBridgeSession({ flower: tunnelFlower, hybrid: true });
+const resp = createResponderBridgeSession({ flower: tunnelFlower, expectPeerFingerprint: AGENT_FP, hybrid: true });
 const init = createInitiatorBridgeSession({ flower: agentFlower, invite: resp.invite, expectPeerFingerprint: resp.fingerprint });
 const hostIn = new PassThrough(), hostOut = new PassThrough();
 const h2r = new PassThrough(), r2h = new PassThrough();
@@ -487,7 +487,7 @@ const ownerWire = [];
     v: 1, default: "deny",
     peers: { [OWNER_FP.replace(/ /g, "")]: { label: "wallet-owner", methods: ["initialize", "notifications/*", "tools/list", "tools/call", "ping"], tools: ["wallet_status", "wallet_approvals", "wallet_decide"] } },
   });
-  const oresp = createResponderBridgeSession({ flower: tunnelFlower, hybrid: true });
+  const oresp = createResponderBridgeSession({ flower: tunnelFlower, expectPeerFingerprint: OWNER_FP, hybrid: true });
   const oinit = createInitiatorBridgeSession({ flower: ownerFlower, invite: oresp.invite, expectPeerFingerprint: oresp.fingerprint });
   ownerHostIn = new PassThrough();
   const ownerHostOut = new PassThrough();

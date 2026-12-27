@@ -68,9 +68,6 @@ lives here, grouped by what it is about.
 - **Local trust only:** there is no global certificate authority, revocation
   responder or key server. You share identity cards and revocations yourself,
   and a peer only sees a revocation once they import it.
-- **A listener does not check who connects:** `--expect` on `kf tunnel listen` and
-  `kf mcp serve` picks the policy; the proof is holding the keys from pairing.
-  Pair with `kf pair`, where both sides check each other's identity.
 - **The out-of-band check matters:** pinning is only as good as the
   fingerprint you confirmed in person or by phone when you ran `--expect`.
   Without that check, someone who controls how the first invite is delivered

@@ -183,7 +183,7 @@ async function runMitmAndDowngrade() {
   }))) blocked++;
 
   // 4. Forged M3 rekey request with flipped hybrid bit
-  const respSess = createResponderBridgeSession({ flower: bob, hybrid: true });
+  const respSess = createResponderBridgeSession({ flower: bob, expectPeerFingerprint: aliceFp, hybrid: true });
   const initSess = createInitiatorBridgeSession({ flower: alice, invite: respSess.invite, expectPeerFingerprint: bobFp });
   const relA = createReliableSession({ actor: initSess.actor, role: "initiator", flower: alice, expectPeerFingerprint: bobFp, hybrid: true });
   const relB = createReliableSession({ actor: respSess.actor, role: "responder", flower: bob, expectPeerFingerprint: aliceFp, hybrid: true });
@@ -212,7 +212,7 @@ async function runMitmAndDowngrade() {
 // ---------------------------------------------------------------------------
 async function runDosFlood({ quick }) {
   const { alice, bob, aliceFp, bobFp } = makePollinatedPair();
-  const respSess = createResponderBridgeSession({ flower: bob });
+  const respSess = createResponderBridgeSession({ flower: bob, expectPeerFingerprint: aliceFp });
   const initSess = createInitiatorBridgeSession({ flower: alice, invite: respSess.invite, expectPeerFingerprint: bobFp });
   const respRel = createReliableSession({ actor: respSess.actor, role: "responder", flower: bob, expectPeerFingerprint: aliceFp });
   const initRel = createReliableSession({ actor: initSess.actor, role: "initiator", flower: alice, expectPeerFingerprint: bobFp });
@@ -333,7 +333,7 @@ async function runPolicyEscapes(workDir) {
     },
   });
 
-  const respSess = createResponderBridgeSession({ flower: bob });
+  const respSess = createResponderBridgeSession({ flower: bob, expectPeerFingerprint: aliceFp });
   const initSess = createInitiatorBridgeSession({ flower: alice, invite: respSess.invite, expectPeerFingerprint: bobFp });
   const relA = createReliableSession({ actor: initSess.actor, role: "initiator", flower: alice, expectPeerFingerprint: bobFp });
   const relB = createReliableSession({ actor: respSess.actor, role: "responder", flower: bob, expectPeerFingerprint: aliceFp });

@@ -200,6 +200,17 @@ derived from it.
   If the initiator does not pin the responder's identity fingerprint out-of-band
   (`--expect` / `peerIdentity`), an active attacker who controls initial invite
   delivery can substitute their own signed prekey bundle.
+- **Who speaks first (0.4.0).** The shared root proves no identity: after an
+  offline pairing it can be worked out from the two pollen grains. So the
+  initiator signs its first ratchet key and KEM ciphertext, together with the
+  responder's identity and prekey, under `keyflower/ratchet/v2/first-message`.
+  The signature and its public key ride beside the header as `auth` on at most the
+  first 16 messages, until the peer answers. A responder that was told whom to
+  expect checks it before it decrypts anything. The same proof is required on a
+  rekey `confirm`. It is in the clear, so whoever carries the first messages learns
+  which identity starts the session, as with `kf pair` and rekeys. A peer older
+  than 0.4.0 sends no proof and is refused unless `--allow-unpinned` is given; it
+  ignores ours.
 - **Unauthenticated skip-window CPU/memory probing (`MAX_SKIP`).** Header fields
   (`pn`, `n`) are authenticated via the AES-GCM tag *after* `skipRecv` advances
   the receiving chain. A network sender delivering forged packets with large `n`

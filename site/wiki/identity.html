@@ -327,9 +327,10 @@ the canonical JSON bodies happen to contain overlapping fields.</p>
 <tr><td><strong><code>v0.4.0</code></strong></td><td><code>${s.domain}/agent-spend\n</code></td><td><code>canonical(body)</code></td><td>Agent Wallet spend intent (<code>agent/wallet.mjs</code>, <code>AGENT-WALLET-PLAN.md</code>)</td></tr>
 <tr><td><strong><code>v0.4.0</code></strong></td><td><code>${s.domain}/agent-spend-approval\n</code></td><td><code>canonical(body)</code></td><td>Agent Wallet owner decision on one proposal (<code>agent/wallet.mjs</code>, <code>AGENT-WALLET-PLAN.md</code>)</td></tr>
 <tr><td><strong><code>v0.4.0</code></strong></td><td><code>${s.domain}/stego-pack\n</code></td><td><code>canonical(body)</code></td><td>Release key, over the Hidden bouquets rules (<code>pack-signature.mjs</code>, <code>STEGO-PLAN.md</code>)</td></tr>
+<tr><td><strong><code>v0.4.0</code></strong></td><td><code>keyflower/ratchet/v2/first-message\n</code></td><td><code>canonical(body)</code></td><td>Initiator, on its first messages (<code>ratchet.mjs</code>; rekeys too)</td></tr>
 </tbody>
 </table></div>
-<p><em>(All 21 disjoint ML-DSA-87 domains are mirrored in <code>CRYPTO-INVENTORY.md</code> §3.1.)</em></p>
+<p><em>(All 22 disjoint ML-DSA-87 domains are mirrored in <code>CRYPTO-INVENTORY.md</code> §3.1.)</em></p>
 <p><strong>Role separation on rotation:</strong> <code>id-rotate-old</code> and <code>id-rotate-new</code> use
 distinct prefixes over the same canonical body so <code>oldSig</code> and <code>newSig</code> can
 never be swapped or replayed across roles, and verifiers must reject

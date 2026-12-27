@@ -110,7 +110,7 @@ export async function runAgentWorkload({ quick = false } = {}) {
   });
   garden.on("rejected", () => { migrationsRejected++; });
 
-  const respSess = createResponderBridgeSession({ flower: mcpAuditor });
+  const respSess = createResponderBridgeSession({ flower: mcpAuditor, expectPeerFingerprint: coordFp });
   const initSess = createInitiatorBridgeSession({
     flower: mcpCoord,
     invite: respSess.invite,

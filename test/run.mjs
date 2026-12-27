@@ -319,7 +319,7 @@ try {
   const aSession = join(dir, "alice.session"), bSession = join(dir, "bob.session");
   const invite = join(dir, "bob.invite.json");
 
-  check(kf(["chat", "start", "--role", "responder", "-f", bFile, "-s", bSession, "--invite", invite]).status === 0,
+  check(kf(["chat", "start", "--role", "responder", "-f", bFile, "-s", bSession, "--invite", invite, "--expect", aFp]).status === 0,
     "Bob starts a responder session + signed prekey invite");
   const inviteJson = JSON.parse(readFileSync(invite, "utf8"));
   check(inviteJson.v === 2 && typeof inviteJson.sig === "string" && typeof inviteJson.prekey === "string",
@@ -371,7 +371,7 @@ try {
   const haSession = join(dir, "alice.hybrid.session"), hbSession = join(dir, "bob.hybrid.session");
   const hInvite = join(dir, "bob.hybrid.invite.json");
 
-  check(kf(["chat", "start", "--role", "responder", "-f", bFile, "-s", hbSession, "--invite", hInvite, "--hybrid"]).status === 0,
+  check(kf(["chat", "start", "--role", "responder", "-f", bFile, "-s", hbSession, "--invite", hInvite, "--expect", aFp, "--hybrid"]).status === 0,
     "Bob starts a hybrid responder session");
   const hInviteJson = JSON.parse(readFileSync(hInvite, "utf8"));
   check(hInviteJson.hybrid === true && typeof hInviteJson.dhPrekey === "string" && typeof hInviteJson.sig === "string",
@@ -406,7 +406,7 @@ try {
   const lvInvite = join(dir, "bob.live.invite.json");
   const lvB = join(dir, "bob.live.session"), lvA = join(dir, "alice.live.session");
 
-  check(kf(["chat", "start", "--role", "responder", "-f", bFile, "-s", lvB, "--invite", lvInvite]).status === 0,
+  check(kf(["chat", "start", "--role", "responder", "-f", bFile, "-s", lvB, "--invite", lvInvite, "--expect", aFp]).status === 0,
     "Bob starts a live responder session");
   // Snapshot Bob's fresh responder session BEFORE it consumes anything, so a
   // second reader can take Alice's two wires in the opposite order.
@@ -704,6 +704,11 @@ section("23. Online agent handshake, zero-trust WS relay & package exports");
 {
   const r = spawnSync(process.execPath, [join(ROOT, "test", "unpinned-peers.mjs")], { encoding: "utf8" });
   check(r.status === 0, "test/unpinned-peers.mjs exits clean");
+  if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
+}
+{
+  const r = spawnSync(process.execPath, [join(ROOT, "test", "checks-run.mjs")], { encoding: "utf8" });
+  check(r.status === 0, "test/checks-run.mjs exits clean");
   if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
 }
 

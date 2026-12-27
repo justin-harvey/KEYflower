@@ -159,7 +159,7 @@ try {
   console.log("1. Startup identity pinning & signed prekey verification");
   {
     const { alice, bob } = makePollinatedPair();
-    const { invite, fingerprint: bobFp } = createResponderBridgeSession({ flower: bob, hybrid: true });
+    const { invite, fingerprint: bobFp } = createResponderBridgeSession({ flower: bob, expectPeerFingerprint: identityFingerprint(alice), hybrid: true });
 
     throws(
       () => createInitiatorBridgeSession({ flower: alice, invite, expectPeerFingerprint: "0000 1111 2222 3333" }),
@@ -203,6 +203,7 @@ try {
 
     const resp = createResponderBridgeSession({
       flower: bob,
+      expectPeerFingerprint: identityFingerprint(alice),
       hybrid,
       sessionFile: bSessFile,
       passphrase: PASS,
@@ -338,7 +339,7 @@ try {
   console.log("\n3. Out-of-order wire frame delivery within MAX_SKIP");
   {
     const { alice, bob } = makePollinatedPair();
-    const resp = createResponderBridgeSession({ flower: bob });
+    const resp = createResponderBridgeSession({ flower: bob, expectPeerFingerprint: identityFingerprint(alice) });
     const init = createInitiatorBridgeSession({ flower: alice, invite: resp.invite, expectPeerFingerprint: resp.fingerprint });
 
     const hostIn = new PassThrough();
@@ -391,7 +392,7 @@ try {
   {
     // 4a. Default fail-closed (abortOnDecryptError: true)
     const { alice, bob } = makePollinatedPair();
-    const resp = createResponderBridgeSession({ flower: bob });
+    const resp = createResponderBridgeSession({ flower: bob, expectPeerFingerprint: identityFingerprint(alice) });
     const init = createInitiatorBridgeSession({ flower: alice, invite: resp.invite, expectPeerFingerprint: resp.fingerprint });
 
     const hostIn = new PassThrough();
@@ -442,7 +443,7 @@ try {
   {
     // 4b. Non-abort mode: forged huge-n frame injected mid-stream rolls back atomically
     const { alice, bob } = makePollinatedPair();
-    const resp = createResponderBridgeSession({ flower: bob });
+    const resp = createResponderBridgeSession({ flower: bob, expectPeerFingerprint: identityFingerprint(alice) });
     const init = createInitiatorBridgeSession({ flower: alice, invite: resp.invite, expectPeerFingerprint: resp.fingerprint });
 
     const hostIn = new PassThrough();
@@ -506,7 +507,7 @@ try {
   console.log("\n5. Bounded line guard (pre-JSON.parse)");
   {
     const { alice, bob } = makePollinatedPair();
-    const resp = createResponderBridgeSession({ flower: bob });
+    const resp = createResponderBridgeSession({ flower: bob, expectPeerFingerprint: identityFingerprint(alice) });
     const init = createInitiatorBridgeSession({ flower: alice, invite: resp.invite, expectPeerFingerprint: resp.fingerprint });
 
     const transportIn = new PassThrough();
@@ -535,8 +536,8 @@ try {
   // -------------------------------------------------------------------------
   console.log("\n6. Responder-cannot-send-first guard");
   {
-    const { bob } = makePollinatedPair();
-    const resp = createResponderBridgeSession({ flower: bob });
+    const { alice, bob } = makePollinatedPair();
+    const resp = createResponderBridgeSession({ flower: bob, expectPeerFingerprint: identityFingerprint(alice) });
 
     const transportIn = new PassThrough();
     const transportOut = new PassThrough();
@@ -561,7 +562,7 @@ try {
   console.log("\n7. Backpressure under tight highWaterMark");
   {
     const { alice, bob } = makePollinatedPair();
-    const resp = createResponderBridgeSession({ flower: bob });
+    const resp = createResponderBridgeSession({ flower: bob, expectPeerFingerprint: identityFingerprint(alice) });
     const init = createInitiatorBridgeSession({ flower: alice, invite: resp.invite, expectPeerFingerprint: resp.fingerprint });
 
     const small = { highWaterMark: 1024 };
@@ -599,7 +600,7 @@ try {
     const { alice, bob } = makePollinatedPair();
     const aliceFp = identityFingerprint(alice);
     const bobFp = identityFingerprint(bob);
-    const resp = createResponderBridgeSession({ flower: bob, hybrid });
+    const resp = createResponderBridgeSession({ flower: bob, expectPeerFingerprint: identityFingerprint(alice), hybrid });
     const init = createInitiatorBridgeSession({ flower: alice, invite: resp.invite, expectPeerFingerprint: bobFp });
     const relHost = createReliableSession({ actor: init.actor, role: "initiator", flower: alice, expectPeerFingerprint: bobFp, hybrid });
     const relResp = createReliableSession({ actor: resp.actor, role: "responder", flower: bob, expectPeerFingerprint: aliceFp, hybrid });
@@ -729,7 +730,7 @@ try {
     const { alice, bob } = makePollinatedPair();
     const aliceFp = identityFingerprint(alice);
     const bobFp = identityFingerprint(bob);
-    const resp = createResponderBridgeSession({ flower: bob });
+    const resp = createResponderBridgeSession({ flower: bob, expectPeerFingerprint: identityFingerprint(alice) });
     const init = createInitiatorBridgeSession({ flower: alice, invite: resp.invite, expectPeerFingerprint: bobFp });
     const relHost = createReliableSession({ actor: init.actor, role: "initiator", flower: alice, expectPeerFingerprint: bobFp });
     const relResp = createReliableSession({ actor: resp.actor, role: "responder", flower: bob, expectPeerFingerprint: aliceFp });
@@ -803,7 +804,7 @@ try {
     const { alice, bob } = makePollinatedPair();
     const aliceFp = identityFingerprint(alice);
     const bobFp = identityFingerprint(bob);
-    const resp = createResponderBridgeSession({ flower: bob, hybrid: true });
+    const resp = createResponderBridgeSession({ flower: bob, expectPeerFingerprint: identityFingerprint(alice), hybrid: true });
     const init = createInitiatorBridgeSession({ flower: alice, invite: resp.invite, expectPeerFingerprint: bobFp });
     const relHost = createReliableSession({ actor: init.actor, role: "initiator", flower: alice, expectPeerFingerprint: bobFp, hybrid: true });
     const relResp = createReliableSession({ actor: resp.actor, role: "responder", flower: bob, expectPeerFingerprint: aliceFp, hybrid: true });
@@ -889,7 +890,7 @@ try {
     const { alice, bob } = makePollinatedPair();
     const aliceFp = identityFingerprint(alice);
     const bobFp = identityFingerprint(bob);
-    const resp = createResponderBridgeSession({ flower: bob });
+    const resp = createResponderBridgeSession({ flower: bob, expectPeerFingerprint: identityFingerprint(alice) });
     const init = createInitiatorBridgeSession({ flower: alice, invite: resp.invite, expectPeerFingerprint: bobFp });
     const relHost = createReliableSession({ actor: init.actor, role: "initiator", flower: alice, expectPeerFingerprint: bobFp, maxUnacked: 2048 });
     const relResp = createReliableSession({ actor: resp.actor, role: "responder", flower: bob, expectPeerFingerprint: aliceFp, maxUnacked: 2048 });
@@ -967,7 +968,7 @@ try {
     const aSessFile = join(dir, "m3-crash-host.session");
     const bSessFile = join(dir, "m3-crash-resp.session");
 
-    const resp1 = createResponderBridgeSession({ flower: bob, sessionFile: bSessFile, passphrase: PASS, persist: "every" });
+    const resp1 = createResponderBridgeSession({ flower: bob, expectPeerFingerprint: identityFingerprint(alice), sessionFile: bSessFile, passphrase: PASS, persist: "every" });
     const init1 = createInitiatorBridgeSession({ flower: alice, invite: resp1.invite, expectPeerFingerprint: bobFp, sessionFile: aSessFile, passphrase: PASS, persist: "every" });
     const relHost1 = createReliableSession({ actor: init1.actor, role: "initiator", flower: alice, expectPeerFingerprint: bobFp });
     const relResp1 = createReliableSession({ actor: resp1.actor, role: "responder", flower: bob, expectPeerFingerprint: aliceFp });

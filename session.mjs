@@ -50,6 +50,10 @@ export function serializeSession(st) {
     hybrid: !!st.hybrid,
     peerDhPubWire: st.peerDhPubWire ?? null,
     sendDhPub: st.sendDhPub ?? null,
+    // who is at the other end (ratchet.mjs, WHO SPEAKS FIRST); all public values
+    ...(st.peer ? { peer: st.peer } : {}),
+    ...(st.gate ? { gate: st.gate } : {}),
+    ...(st.auth ? { auth: st.auth } : {}),
   };
 }
 
@@ -74,6 +78,9 @@ export function deserializeSession(o) {
     hybrid: !!o.hybrid,
     peerDhPubWire: o.peerDhPubWire ?? null,
     sendDhPub: o.sendDhPub ?? null,
+    peer: o.peer ?? null,
+    gate: o.gate ?? null,
+    auth: o.auth ?? null,
   };
 }
 

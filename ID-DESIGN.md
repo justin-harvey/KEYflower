@@ -126,8 +126,9 @@ the canonical JSON bodies happen to contain overlapping fields.
 | **`v0.4.0`** | `${s.domain}/agent-spend\n` | `canonical(body)` | Agent Wallet spend intent (`agent/wallet.mjs`, `AGENT-WALLET-PLAN.md`) |
 | **`v0.4.0`** | `${s.domain}/agent-spend-approval\n` | `canonical(body)` | Agent Wallet owner decision on one proposal (`agent/wallet.mjs`, `AGENT-WALLET-PLAN.md`) |
 | **`v0.4.0`** | `${s.domain}/stego-pack\n` | `canonical(body)` | Release key, over the Hidden bouquets rules (`pack-signature.mjs`, `STEGO-PLAN.md`) |
+| **`v0.4.0`** | `keyflower/ratchet/v2/first-message\n` | `canonical(body)` | Initiator, on its first messages (`ratchet.mjs`; rekeys too) |
 
-*(All 21 disjoint ML-DSA-87 domains are mirrored in `CRYPTO-INVENTORY.md` §3.1.)*
+*(All 22 disjoint ML-DSA-87 domains are mirrored in `CRYPTO-INVENTORY.md` §3.1.)*
 
 **Role separation on rotation:** `id-rotate-old` and `id-rotate-new` use
 distinct prefixes over the same canonical body so `oldSig` and `newSig` can

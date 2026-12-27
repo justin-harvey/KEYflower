@@ -52,18 +52,18 @@ the thief is locked out after one clean round trip. The design is on
 ## Pinned, revocable, and policy-gated
 
 Peers are pinned by fingerprint or by a pinned `@alias` (`--expect`), and
-checked fail-closed against your local revocation list. The connecting side
-refuses to start a new session without a pin (`--allow-unpinned` is the explicit
-way round). On top of that,
+checked fail-closed against your local revocation list, also while the tunnel is
+running. Neither side starts without a pin (`--allow-unpinned` is the explicit way
+round). On top of that,
 `--policy` lists exactly which MCP methods, tools, resources and prompts each
 peer may use; anything else is refused before it reaches your server.
 See [Tool policy reference](tool-policy.md).
 
-On the listening side, `--expect` says which peer's policy to apply. The listener
-does not check it: what it can tell is that the other end holds the keys from your
-pairing. So name the peer this flower was paired with, and pair with
-`kf pair`: someone who recorded both halves of an *offline* pairing holds those
-keys too, and could connect in your peer's place.
+The listener checks too: the first message has to carry the expected peer's
+signature, so holding the keys from your pairing is not enough. The session file
+remembers who it is with, and is not resumed with anyone else. A peer that runs a
+KEYflower older than 0.4.0 can't prove who it is and is refused; update it, or let
+it in with `--allow-unpinned`.
 
 ## A listener on a public address
 

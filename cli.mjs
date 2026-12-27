@@ -62,7 +62,7 @@ import {
   rotateStorageKey, pruneRetiredKeys, cryptoperiodStatus,
 } from "./storage.mjs";
 import {
-  responderPrekey, initInitiator, initResponder, ratchetEncrypt, ratchetDecrypt, prekeyBundle,
+  responderPrekey, initInitiator, initResponder, ratchetEncrypt, ratchetDecrypt, prekeyBundle, cloneStateForTest as cloneRatchet,
 } from "./ratchet.mjs";
 import { sealSession, openSession, sealPrekey, openPrekey } from "./session.mjs";
 import { LivingFlower } from "./living.mjs";
@@ -175,6 +175,9 @@ function crlPathFor(opts) {
 
 function loadCliCrl(opts) {
   const p = crlPathFor(opts);
+  // The default list may not exist yet. One you named has to: a missing file would
+  // read as "nobody is revoked".
+  if (opts.crl && !existsSync(p)) die(`no revocation list at ${p} (--crl)`);
   try { return loadCrl(p); }
   catch (e) { die(e?.message || String(e)); }
 }
@@ -530,9 +533,16 @@ function parse(argv) {
     if (a === "--") { extra.push(...argv.slice(i + 1)); break; }
     if (a === "-h") { opts.help = true; continue; }
     if (a.startsWith("--")) {
-      const k = a.slice(2);
-      if (boolFlags.has(k)) { opts[k] = true; continue; }
-      const v = argv[++i];
+      const eq = a.indexOf("=");
+      const k = eq === -1 ? a.slice(2) : a.slice(2, eq);
+      if (boolFlags.has(k)) {
+        if (eq !== -1) die(`--${k} takes no value`);
+        opts[k] = true;
+        continue;
+      }
+      // A forgotten value must not read as "option not given".
+      const v = eq === -1 ? argv[++i] : a.slice(eq + 1);
+      if (v === undefined) die(`--${k} needs a value`);
       if (multiFlags.has(k)) {
         if (!Array.isArray(opts[k])) opts[k] = [];
         opts[k].push(v);
@@ -545,8 +555,10 @@ function parse(argv) {
       const k = alias[a[1]] || a[1];
       if (boolFlags.has(k)) { opts[k] = true; continue; }
       opts[k] = argv[++i];
+      if (opts[k] === undefined) die(`${a} needs a value`);
       continue;
     }
+    if (/^-[a-z]{2,}/i.test(a)) die(`unknown option "${a}" (long options start with two dashes)`);
     pos.push(a);
   }
   return { opts, pos, extra };
@@ -557,6 +569,22 @@ function parseOptionalInt(val, name, fallback, { min = 0 } = {}) {
   const n = Number(val);
   if (!Number.isInteger(n) || n < min) die(`${name} must be an integer >= ${min}`);
   return n;
+}
+
+// A revocation has to end a tunnel that is already running, not only stop the next
+// one. The list is read again every two seconds; one that can't be read counts as
+// a revocation (loadCliCrl stops the command).
+function watchRevocation(opts, label, fpr, stop) {
+  if (!fpr) return () => {};
+  const timer = setInterval(() => {
+    if (!isFingerprintRevoked(loadCliCrl(opts), fpr)) return;
+    clearInterval(timer);
+    note(true, `[${label}] peer ${fpr} was revoked: closing the tunnel`);
+    process.exitCode = 1;
+    stop();
+  }, 2000);
+  timer.unref();
+  return () => clearInterval(timer);
 }
 
 function readTlsOptions(opts, isServer) {
@@ -610,7 +638,34 @@ function requirePin(allowUnpinned, label, what, fingerprint) {
   die(`${label} needs --expect: ${what} ${fingerprint ?? "an unknown identity"}. Check that with your peer another way (in person, by phone), then pass --expect "<fingerprint|@alias>". To go on without checking: --allow-unpinned`);
 }
 
-function openOrInitTunnel({
+// The same for the side that waits: it has to be told who may come in.
+function requireCaller(allowUnpinned, label) {
+  if (allowUnpinned) return;
+  die(`${label} needs --expect "<fingerprint|@alias>": the peer that may connect. To accept anyone who holds the keys from your pairing: --allow-unpinned`);
+}
+
+// A session file knows whose it is. Compare that with --expect, and with the
+// revocation list, before a resumed session is used.
+async function checkResumedPeer(actor, { label, sessionFile, expect, isRevoked, allowUnpinned }) {
+  const { peer } = await actor.stats();
+  const again = `Start a new session (kf pair --force, or --force here)`;
+  if (peer && expect != null && normalizeFpr(peer.fingerprint) !== normalizeFpr(expect)) {
+    die(`${label}: the session in ${sessionFile} is with ${peer.fingerprint}, not ${expect}. Use that peer's own session file, or start a new one`);
+  }
+  if (peer && typeof isRevoked === "function" && isRevoked(peer.fingerprint)) {
+    die(`${label}: the peer of the session in ${sessionFile} (${peer.fingerprint}) is revoked`);
+  }
+  if (peer?.checked) return;
+  if (peer && expect != null) { if (!peer.waiting) await actor.confirmPeer(expect); return; }
+  if (!allowUnpinned) {
+    die(peer
+      ? `${label}: nobody has checked who the session in ${sessionFile} is with. It says ${peer.fingerprint}. Check that with your peer another way, then pass --expect "<fingerprint|@alias>". To go on without checking: --allow-unpinned`
+      : `${label}: the session in ${sessionFile} does not say who it is with (KEYflower before 0.4.0 did not record it). ${again}. To go on without checking: --allow-unpinned`);
+  }
+  note(true, `[${label}] WARNING: resuming without checking who this session is with${peer ? ` (${peer.fingerprint})` : ""}, because of --allow-unpinned`);
+}
+
+async function openOrInitTunnel({
   role,
   flower,
   sharedRoot = null,
@@ -625,6 +680,7 @@ function openOrInitTunnel({
   isRevoked = null,
   allowUnpinned = false,
   hybrid,
+  wantHybrid = false,
   force,
   maxFrameBytes,
   padBucket = DEFAULT_PAD_BUCKET,
@@ -645,9 +701,12 @@ function openOrInitTunnel({
     } catch (e) {
       die(`cannot open tunnel session at ${sessionFile}: ${e?.message || String(e)}`);
     }
+    if (getSuite(flower.suite).sig) await checkResumedPeer(actor, { label, sessionFile, expect, isRevoked, allowUnpinned });
+    if (wantHybrid && !(await actor.stats()).hybrid) die(`${label}: the session in ${sessionFile} is not hybrid, so --hybrid would do nothing. Start a new one with --hybrid on the listening side`);
     note(true, `[${label}] resumed ${role} session from ${existsSync(ckptFile) ? ckptFile : sessionFile}`);
   } else if (role === "responder") {
     const useGardenPrekey = !!(prekey && !hybrid && !invitePath);
+    if (getSuite(flower.suite).sig && expect == null) requireCaller(allowUnpinned, label);
     let created;
     try {
       created = createResponderBridgeSession({
@@ -655,6 +714,8 @@ function openOrInitTunnel({
         ...(sharedRoot ? { sharedRoot } : {}),
         ...(useGardenPrekey ? { prekey } : {}),
         hybrid: !!hybrid,
+        expectPeerFingerprint: expect ?? null,
+        allowUnpinned,
         sessionFile,
         passphrase,
         persist: "every",
@@ -673,6 +734,9 @@ function openOrInitTunnel({
     if (created.fingerprint && !gardenEdgeId) {
       note(true, `[${label}] your identity fingerprint: ${created.fingerprint} (share out-of-band for --expect)`);
     }
+    if (getSuite(created.suite).sig && allowUnpinned) {
+      note(true, `[${label}] WARNING: a peer that does not prove who it is will be let in, because of --allow-unpinned`);
+    }
   } else {
     let invite = null;
     if (invitePath) {
@@ -682,6 +746,7 @@ function openOrInitTunnel({
     } else {
       die(`${label} requires --invite <responder-invite.json> when starting a new session`);
     }
+    if (wantHybrid && !invite?.hybrid) die(`${label}: this invite is not hybrid, so --hybrid would do nothing. The listening side has to pass --hybrid`);
     if (getSuite(flower.suite).sig && typeof isRevoked === "function") {
       const invFp = identityFingerprint(invite);
       if (invFp && isRevoked(invFp)) {
@@ -722,7 +787,7 @@ function openOrInitTunnel({
     padBucket,
   });
 
-  return { actor, reliable };
+  return { actor, reliable, peerFingerprint: expect ?? (await actor.stats()).peer?.fingerprint ?? null };
 }
 
 const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a flower
@@ -888,9 +953,9 @@ ${ERC3643_USAGE}${WALLET_USAGE}  kf passwd [-f FILE]                            
                                                             run the whole garden in RAM with coordinated ticks
                                                             and multi-peer migrations (shared or per-plot passphrases)
 
-  kf chat start --role initiator|responder [-f FILE] [-s SESSION]
+  kf chat start --role initiator|responder --expect FPR|@alias [-f FILE] [-s SESSION] [--trust-store FILE] [--crl FILE] (scope: tunnel)
         responder also: --invite OUT.json [--hybrid]  (the ML-DSA-signed prekey; give it to the initiator)
-        initiator  also: --invite PEER.json --expect FPR|@alias [--trust-store FILE] [--crl FILE] (scope: tunnel)
+        initiator  also: --invite PEER.json
                                                             (--allow-unpinned skips the identity check; avoid it)
                                                             open a self-healing ratchet session
         --hybrid: fold an extra X25519 leg into each root step (v2+, defense-in-depth)
@@ -902,11 +967,13 @@ ${ERC3643_USAGE}${WALLET_USAGE}  kf passwd [-f FILE]                            
 
   kf tunnel listen (--listen <unix:///path|tcp://host:port|ws[s]://.../room/ID> | --relay <ws[s]://...> --room <ID|auto>)
         [-f FILE] [-s SESSION] [--garden DIR --plot NAME --peer NAME] [--invite OUT.json]
-        [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [--hybrid] [--auth-token STR] [--topic STR]
+        --expect FPR|@alias [--trust-store FILE] [--crl FILE] [--hybrid] [--auth-token STR] [--topic STR]
         [--framing line|length] [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES]
         [--json] [--no-reconnect] [--strict] [--force]
         [--tls --tls-cert PEM --tls-key PEM [--tls-ca PEM --tls-request-cert] [--tls-insecure]]
-                                                            listen for a ratcheted line tunnel (stdio <-> net/relay)
+                                                            listen for a ratcheted line tunnel (stdio <-> net/relay);
+                                                            --expect says who may connect (--allow-unpinned lets in
+                                                            anyone who holds the keys from pairing; avoid it)
   kf tunnel connect (--connect <unix:///path|tcp://host:port|ws[s]://.../room/ID> | --relay <ws[s]://...> --room <ID|auto>)
         [-f FILE] [-s SESSION] [--garden DIR --plot NAME --peer NAME] [--invite PEER.json]
         --expect FPR|@alias [--trust-store FILE] [--crl FILE] [--auth-token STR] [--topic STR]
@@ -919,13 +986,15 @@ ${ERC3643_USAGE}${WALLET_USAGE}  kf passwd [-f FILE]                            
 
   kf mcp serve (--listen <unix:///path|tcp://host:port|ws[s]://.../room/ID> | --relay <ws[s]://...> --room <ID|auto>)
         [-f FILE] [-s SESSION] [--garden DIR --plot NAME --peer NAME] [--invite OUT.json]
-        [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [--policy POLICY.json | --no-garden-policy]
+        --expect FPR|@alias [--trust-store FILE] [--crl FILE] [--policy POLICY.json | --no-garden-policy]
         [--hybrid] [--auth-token STR] [--topic STR] [--framing line|length]
         [--pad-bucket BYTES] [--idle-ms MS] [--max-frame BYTES] [--no-reconnect]
         [--strict] [--force] [--tls ...] -- <mcp-server-cmd> [args...]
                                                             expose a stdio MCP server over a PQ ratchet tunnel/relay
                                                             (--policy or garden policy.json enforces live
-                                                            deny-by-default authorization keyed off peer identity)
+                                                            deny-by-default authorization keyed off peer identity;
+                                                            --allow-unpinned lets in a peer that does not prove who
+                                                            it is; avoid it)
   kf mcp connect (--connect <unix:///path|tcp://host:port|ws[s]://.../room/ID> | --relay <ws[s]://...> --room <ID|auto>)
         [-f FILE] [-s SESSION] [--garden DIR --plot NAME --peer NAME] [--invite PEER.json]
         --expect FPR|@alias [--trust-store FILE] [--crl FILE] [--policy POLICY.json | --no-garden-policy]
@@ -1105,7 +1174,7 @@ async function runNetListenerCmd({
   const ctx = await resolveNetEndpointContext({ isMcp, opts, file, sessionFile, label });
   const relayEp = useRelay ? resolveRelayOption(opts, opts.listen, ctx.flower, ctx.expect) : null;
 
-  const { reliable } = openOrInitTunnel({
+  const { reliable, peerFingerprint } = await openOrInitTunnel({
     role: "responder",
     flower: ctx.flower,
     sharedRoot: ctx.sharedRoot,
@@ -1117,6 +1186,8 @@ async function runNetListenerCmd({
     expect: ctx.expect,
     isRevoked: ctx.isRevoked,
     hybrid: !!opts.hybrid,
+    wantHybrid: !!opts.hybrid,
+    allowUnpinned: !!opts["allow-unpinned"],
     force: !!opts.force,
     maxFrameBytes,
     padBucket,
@@ -1176,12 +1247,14 @@ async function runNetListenerCmd({
     };
     process.on("SIGINT", onSignal);
     process.on("SIGTERM", onSignal);
+    const unwatch = watchRevocation(opts, label, peerFingerprint, onSignal);
 
     try {
       await bound.client.connect();
-      note(true, `[${label}] listening via relay ${formatRelayEndpoint(relayEp)} (${padBucket ? `pad-bucket=${padBucket}, ` : ""}${ctx.policy ? `policy=deny-by-default(${ctx.policySource}), ` : ""}zero-trust blind relay)`);
+      note(true, `[${label}] listening via relay ${formatRelayEndpoint(relayEp)} (${padBucket ? `pad-bucket=${padBucket}, ` : ""}${ctx.policy ? `policy=deny-by-default(${ctx.policySource}), ` : isMcp ? "no policy: every tool is open to this peer, " : ""}zero-trust blind relay)`);
       await bridge.done;
     } finally {
+      unwatch();
       process.off("SIGINT", onSignal);
       process.off("SIGTERM", onSignal);
       bound.client.close();
@@ -1209,12 +1282,14 @@ async function runNetListenerCmd({
   };
   process.on("SIGINT", onSignal);
   process.on("SIGTERM", onSignal);
+  const unwatch = watchRevocation(opts, label, peerFingerprint, onSignal);
 
   try {
     const { endpoint: boundEp } = await bound.listener.listen();
-    note(true, `[${label}] listening on ${formatEndpoint(boundEp)} (framing=${framing}${padBucket ? `, pad-bucket=${padBucket}` : ""}${ctx.policy ? `, policy=deny-by-default(${ctx.policySource})` : ""}${tlsOpts ? ", outer-tls" : ""})`);
+    note(true, `[${label}] listening on ${formatEndpoint(boundEp)} (framing=${framing}${padBucket ? `, pad-bucket=${padBucket}` : ""}${ctx.policy ? `, policy=deny-by-default(${ctx.policySource})` : isMcp ? ", no policy: every tool is open to this peer" : ""}${tlsOpts ? ", outer-tls" : ""})`);
     await bridge.done;
   } finally {
+    unwatch();
     process.off("SIGINT", onSignal);
     process.off("SIGTERM", onSignal);
     await bound.listener.close().catch(() => {});
@@ -1246,7 +1321,7 @@ async function runNetClientCmd({
   const ctx = await resolveNetEndpointContext({ isMcp, opts, file, sessionFile, label });
   const relayEp = useRelay ? resolveRelayOption(opts, opts.connect, ctx.flower, ctx.expect) : null;
 
-  const { reliable } = openOrInitTunnel({
+  const { reliable, peerFingerprint } = await openOrInitTunnel({
     role: "initiator",
     flower: ctx.flower,
     sharedRoot: ctx.sharedRoot,
@@ -1259,6 +1334,7 @@ async function runNetClientCmd({
     expect: ctx.expect,
     isRevoked: ctx.isRevoked,
     hybrid: false,
+    wantHybrid: !!opts.hybrid,
     allowUnpinned: !!opts["allow-unpinned"],
     force: !!opts.force,
     maxFrameBytes,
@@ -1316,6 +1392,7 @@ async function runNetClientCmd({
   };
   process.on("SIGINT", onSignal);
   process.on("SIGTERM", onSignal);
+  const unwatch = watchRevocation(opts, label, peerFingerprint, onSignal);
 
   try {
     const initialConn = await bound.client.connect();
@@ -1363,6 +1440,7 @@ async function runNetClientCmd({
   } finally {
     process.off("SIGINT", onSignal);
     process.off("SIGTERM", onSignal);
+    unwatch();
     bound.client.close();
   }
 }
@@ -1380,6 +1458,27 @@ function commandHelp(cmd) {
   return out.length ? out.join("\n") : null;
 }
 
+// An option nobody reads is an error, not a no-op: a misspelled --expect or
+// --policy would switch the check off without a word. The help is the list of
+// what exists. Options that ask for a check also have to belong to the command.
+const EXPLAINED = ["stall"]; // refused by the command itself, with the reason
+const SHORT_OPTIONS = ["file", "out", "num", "label", "session", "dir", "help"];
+const CHECK_OPTIONS = new Set([
+  "expect", "expect-old", "expect-new", "policy", "crl", "trust-store", "strict", "hybrid", "owner", "allow-unpinned", "no-garden-policy",
+  "tls", "tls-ca", "tls-request-cert", "auth-token", "context", "scope", "scopes", "audience", "binding", "nonce",
+]);
+const optionsIn = (text) => new Set([...text.matchAll(/--([a-z][a-z0-9-]*)/g)].map((m) => m[1]));
+function checkOptions(cmd, opts) {
+  const block = commandHelp(cmd);
+  if (!block) return;
+  const all = optionsIn(USAGE), here = optionsIn(block);
+  for (const k of Object.keys(opts)) {
+    if (SHORT_OPTIONS.includes(k) || EXPLAINED.includes(k) || here.has(k)) continue;
+    if (!all.has(k)) die(`unknown option "${k.length === 1 ? "-" : "--"}${k}" (kf ${cmd} --help lists what there is)`);
+    if (CHECK_OPTIONS.has(k) && !(k.startsWith("tls") && here.has("tls"))) die(`kf ${cmd} does not use --${k}, so it would check nothing (see kf ${cmd} --help)`);
+  }
+}
+
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const { opts, pos, extra } = parse(rest);
@@ -1389,6 +1488,7 @@ async function main() {
     const lines = commandHelp(cmd);
     if (lines) { console.log(`${lines}\n\nEvery command: kf help`); return; }
   }
+  checkOptions(cmd, opts);
 
   switch (cmd) {
     case undefined: case "help": case "-h": case "--help":
@@ -2132,8 +2232,15 @@ async function main() {
             // with its ML-DSA-87 identity so the initiator can bind the first KEM
             // step to the flower it pollinated with. --hybrid also mints a signed
             // X25519 prekey in the same bundle.
+            const resolvedExpect = resolveCliExpect(opts, "tunnel");
+            const allowUnpinned = !!opts["allow-unpinned"];
+            if (s.sig && !resolvedExpect) requireCaller(allowUnpinned, "chat start");
+            if (resolvedExpect && !s.sig) die(`--expect requires a signed suite (v2+); ${s.label} messages are unsigned`);
             const prekey = responderPrekey(s.id, { hybrid });
-            const st = initResponder(sharedRoot, prekey, { suite: s.id });
+            const st = initResponder(sharedRoot, prekey, {
+              suite: s.id,
+              peer: s.sig ? { self: f.identity.pub, expect: resolvedExpect?.fingerprint ?? null, required: !allowUnpinned } : null,
+            });
             const invite = opts.invite || `${sessionFile}.invite.json`;
             const bundle = s.sig
               ? prekeyBundle(f.identity, prekey, s.id, { hybrid })
@@ -2143,10 +2250,12 @@ async function main() {
             ok(`chat session (responder, ${s.label}${hybrid ? ", hybrid X25519+ML-KEM" : ""}) ready → ${sessionFile}`);
             ok(`${s.sig ? "signed " : ""}invite for the initiator → ${invite} (responder must receive before it can send)`);
             if (s.sig) note(false, `your identity fingerprint: ${identityFingerprint(f)} — read it to your peer so they can --expect it`);
+            if (s.sig && allowUnpinned) note(true, "WARNING: the first message is accepted without proof of who sent it, because of --allow-unpinned");
           } else {
             if (!opts.invite) die("initiator needs --invite <responder-invite.json>");
             const resolvedExpect = resolveCliExpect(opts, "tunnel");
             const inv = loadInviteObject(opts.invite, f.suite);
+            if (hybrid && !inv?.hybrid) die("this invite is not hybrid, so --hybrid would do nothing. The responder has to start with --hybrid");
             if (resolvedExpect && !s.sig) {
               die(`--expect requires a signed suite (v2+); ${s.label} invites are unsigned`);
             }
@@ -2165,7 +2274,7 @@ async function main() {
             // v2: initInitiator verifies the bundle signature; v1: pass the raw key.
             const peerPrekey = s.sig ? inv : inv.prekey;
             let st;
-            try { st = initInitiator(sharedRoot, peerPrekey, { suite: s.id }); }
+            try { st = initInitiator(sharedRoot, peerPrekey, { suite: s.id, ...(s.sig ? { identity: f.identity, peerChecked: !!resolvedExpect } : {}) }); }
             catch (e) { die(e.message); }
             saveSession(st, sessionFile, pass);
             ok(`chat session (initiator, ${s.label}${st.hybrid ? ", hybrid X25519+ML-KEM" : ""}) ready → ${sessionFile} (send the first message)`);
@@ -2248,7 +2357,9 @@ async function main() {
               try { msg = JSON.parse(payload); }
               catch { note(true, "not a wire message (bad JSON) — prefix :send to send it as text"); prompt(); continue; }
               let plainB64;
-              try { plainB64 = ratchetDecrypt(st, msg); }
+              // on a copy: a bad line must not spoil the session for the good ones
+              const next = cloneRatchet(st);
+              try { plainB64 = ratchetDecrypt(next, msg); Object.assign(st, next); }
               catch (e) { note(true, `cannot decrypt — ${e?.message || String(e)}`); prompt(); continue; }
               saveSession(st, sessionFile, pass); // persist the advanced ratchet before surfacing plaintext
               process.stdout.write(Buffer.from(plainB64, "base64").toString("utf8") + "\n");
@@ -3295,7 +3406,7 @@ async function main() {
             if (opts.json) {
               console.log(JSON.stringify(output, null, 2));
             } else {
-              const pinNote = resolvedExpect?.alias ? `, pinned @${resolvedExpect.alias}` : "";
+              const pinNote = resolvedExpect ? (resolvedExpect.alias ? `, pinned @${resolvedExpect.alias}` : ", pinned") : "; signer NOT pinned: pass --expect";
               ok(
                 `verified detached signature for ${srcName(payloadSrc)} ` +
                 `(context: ${res.context}, suite v${res.suite}, fingerprint: ${res.fingerprint}${pinNote})`,
@@ -3330,7 +3441,7 @@ async function main() {
           if (opts.json) {
             console.log(JSON.stringify(output, null, 2));
           } else {
-            const pinNote = resolvedExpect?.alias ? `, pinned @${resolvedExpect.alias}` : "";
+            const pinNote = resolvedExpect ? (resolvedExpect.alias ? `, pinned @${resolvedExpect.alias}` : ", pinned") : "; NOT pinned: compare the fingerprint, or pass --expect";
             ok(`verified identity card "${res.label}" (suite v${res.suite}, fingerprint: ${res.fingerprint}${pinNote}${res.expiresAt ? `, expires ${res.expiresAt}` : ""})`);
           }
           return;
@@ -3468,7 +3579,8 @@ async function main() {
           if (opts.json) {
             console.log(JSON.stringify(output, null, 2));
           } else {
-            const pinNote = resolvedExpect?.alias ? `, pinned @${resolvedExpect.alias}` : "";
+            const pinNote = (resolvedExpect ? (resolvedExpect.alias ? `, pinned @${resolvedExpect.alias}` : ", pinned") : "; signer NOT pinned: pass --expect")
+              + (rawChallenge == null && opts.nonce == null ? "; NOT checked against your challenge, so a recorded proof would pass too: pass --challenge" : "");
             const bindNote = res.binding ? `, binding: ${res.binding}` : "";
             ok(
               `verified identity proof for "${res.audience}" ` +
@@ -3765,6 +3877,7 @@ async function main() {
         case "crl": {
           const action = pos[1] || "list";
           const crlPath = crlPathFor(opts);
+          if (action !== "import" && opts.crl && !existsSync(crlPath)) die(`no revocation list at ${crlPath} (--crl)`);
 
           if (action === "import") {
             const src = pos[2];

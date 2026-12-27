@@ -529,6 +529,7 @@ export function createReliableSession({
       const freshState = initInitiator(rekeyRoot, env.bundle, {
         suite: s.id,
         peerIdentity: env.identity,
+        identity: flower.identity, // the confirm below proves who we are, like a first message
       });
       const savedPlaintexts = resetEpochState(env.epoch);
       pendingRekeyChallenge = null;
@@ -591,7 +592,13 @@ export function createReliableSession({
 
       // Decrypt on a fresh candidate state derived from immutable prekey + rekeyRoot so
       // a tampered confirm frame can never corrupt pendingRekey.
-      const candidate = initResponder(pendingRekey.rekeyRoot, pendingRekey.prekey, { suite: s.id });
+      // The rekey root comes from the shared root, so it proves no identity: an offer
+      // we made on our own (challenge null) could be answered by anyone who holds that
+      // root. The confirm has to carry the pinned peer's signature.
+      const candidate = initResponder(pendingRekey.rekeyRoot, pendingRekey.prekey, {
+        suite: s.id,
+        peer: { self: flower.identity.pub, expect: expectPeerFingerprint },
+      });
       const plain = ratchetDecrypt(candidate, env.frame);
       let parsed;
       try { parsed = JSON.parse(plain); } catch { throw new Error("rekey confirm payload is not valid JSON"); }

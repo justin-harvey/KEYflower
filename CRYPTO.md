@@ -356,7 +356,9 @@ with `kf pollinate --expect "<fingerprint>"` / `initInitiator(..., { peerIdentit
   signatures are randomized; re-exporting pollen changes the signature, not the
   root. The identity key is in the body, so both sides must agree on both
   identities to derive the same root.
-- Only the prekey bundle is signed, not every ratchet turn. Per-turn ML-DSA-87
+- The prekey bundle and the initiator's first message are signed, not every
+  ratchet turn (since 0.4.0; before that only the bundle, so a responder could
+  not tell who spoke first, see `SECURITY-FINDINGS.md` SF-1a). Per-turn ML-DSA-87
   would add 4,627 bytes to each direction change; the KEM step is already bound
   to the signed prekey and the shared root.
 - The identity key does not feed the root key. The secret is still the entropy
@@ -523,7 +525,7 @@ pinning store, detached artifact signing, nonce-bound challenge-response proof
 of possession, and signed revocation/rotation layer on top of suite v2's
 existing ML-DSA-87 identity keypair (`ID-DESIGN.md`).
 
-**Signature domain-separation registry (all 21 ML-DSA-87 signatures sign
+**Signature domain-separation registry (all 22 ML-DSA-87 signatures sign
 `UTF-8("<prefix>\n" + <payload>)` or `<prefix>\n || <fixed binary fields>` for Avalanche L1 precompile auth; canonical mirror in `CRYPTO-INVENTORY.md` §3.1):**
 
 | Prefix | Payload | Status | Module |
@@ -549,6 +551,7 @@ existing ML-DSA-87 identity keypair (`ID-DESIGN.md`).
 | `keyflower/v2/agent-spend\n` | `canonical(body)` | Preview (`v0.4.0`) | `agent/wallet.mjs` |
 | `keyflower/v2/agent-spend-approval\n` | `canonical(body)` | Preview (`v0.4.0`) | `agent/wallet.mjs` |
 | `keyflower/v2/stego-pack\n` | `canonical(body)` | Preview (`v0.4.0`) | `pack-signature.mjs` |
+| `keyflower/ratchet/v2/first-message\n` | `canonical(body)` | Shipped (`v0.4.0`) | `ratchet.mjs` |
 
 **Invariants locked by ID0 (`ID-DESIGN.md`):**
 - **Suite v2+ only:** Requires `s.sig` (`ML-DSA-87` + `SHA-384`); legacy suite

@@ -14,13 +14,16 @@ session heals after one clean round trip.
 ## 1. The responder starts and writes an invite
 
 ```bash
-kf chat start --role responder       # writes a signed invite next to the session file
+kf chat start --role responder --expect "<alice fingerprint>"   # writes a signed invite next to the session file
 kf chat live                          # one long-lived session; pipe it anywhere
 ```
 
 The invite (by default `~/.keyflower/default.session.invite.json`, or name it
 with `--invite bob.invite.json`) is a fresh one-time key signed by Bob's
 identity. It holds nothing secret; give it to Alice any way you like.
+
+`--expect` says who may start the conversation. Alice's first message proves that
+it is from her; anything else is refused.
 
 ## 2. The initiator joins, pinned to the responder
 

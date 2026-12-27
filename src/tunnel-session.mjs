@@ -14,7 +14,7 @@
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { suite as getSuite, stretch, seal, open, randomBytes } from "./suite.mjs";
-import { ratchetEncrypt, ratchetDecrypt } from "../ratchet.mjs";
+import { ratchetEncrypt, ratchetDecrypt, sessionPeer, markPeerChecked } from "../ratchet.mjs";
 import {
   serializeSession, deserializeSession, sealSession, openSession,
 } from "../session.mjs";
@@ -374,7 +374,19 @@ export function createTunnelActor({
         skippedCount: state.skipped.size,
         opsSinceCheckpoint,
         closed,
+        peer: sessionPeer(state), // who is at the other end, and whether that was checked
       }));
+    },
+
+    // Record that this session's peer was compared with a pin (throws on a mismatch).
+    confirmPeer(peerFingerprint) {
+      return enqueue(async () => {
+        ensureOpen();
+        const candidate = cloneSessionState(state);
+        markPeerChecked(candidate, peerFingerprint);
+        state = candidate;
+        if (checkpointFile) writeCheckpointNow();
+      });
     },
 
     close() {

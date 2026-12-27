@@ -44,11 +44,17 @@ function normalizeFingerprint(fp) {
 // Create a responder tunnel session + signed prekey invite from an already-
 // pollinated flower (its rootKey is the shared root by default, or pass an
 // explicit `sharedRoot` / `prekey` for garden-backed domain-separated edges).
+// `expectPeerFingerprint` says who may connect: the first message must carry that
+// identity's signature (ratchet.mjs, WHO SPEAKS FIRST). Without it this refuses;
+// `allowUnpinned: true` accepts whoever holds the shared root, also a peer too old
+// to prove who it is.
 export function createResponderBridgeSession({
   flower,
   sharedRoot = null,
   prekey: providedPrekey = null,
   hybrid = false,
+  expectPeerFingerprint = null,
+  allowUnpinned = false,
   ...actorOpts
 } = {}) {
   if (!flower || !Buffer.isBuffer(flower.rootKey)) {
@@ -65,8 +71,14 @@ export function createResponderBridgeSession({
   if (hybrid && providedPrekey && !providedPrekey.dh) {
     throw new Error("hybrid mode requires a prekey carrying a hybrid DH half");
   }
+  if (s.sig && expectPeerFingerprint == null && !allowUnpinned) {
+    throw new Error("tunnel responder requires expectPeerFingerprint: the identity that may connect (refusing silent TOFU)");
+  }
   const prekey = providedPrekey || responderPrekey(s.id, { hybrid });
-  const initialState = initResponder(Buffer.from(root), prekey, { suite: s.id });
+  const initialState = initResponder(Buffer.from(root), prekey, {
+    suite: s.id,
+    peer: s.sig ? { self: flower.identity.pub, expect: expectPeerFingerprint, required: !allowUnpinned } : null,
+  });
   const invite = s.sig
     ? prekeyBundle(flower.identity, prekey, s.id, { hybrid })
     : { v: s.id, prekey: pubToWire(prekey.publicKey) };
@@ -131,6 +143,7 @@ export function createInitiatorBridgeSession({
   const initialState = initInitiator(Buffer.from(root), peerPrekey, {
     suite: s.id,
     ...(peerIdentity != null ? { peerIdentity } : {}),
+    ...(s.sig ? { identity: flower.identity, peerChecked: expectPeerFingerprint != null } : {}),
   });
   const actor = actorOpts.sessionFile || actorOpts.checkpointFile
     ? openTunnelSession({ ...actorOpts, initialState })

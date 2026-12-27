@@ -13,21 +13,22 @@ A version on npm can't be replaced, so these come first.
 
 | # | Item | Who |
 |---|---|---|
-| 1 | **`--expect` is not checked by a listener, and is ignored when a session resumes.** Found while fixing the refusal below. After an offline pairing, someone who recorded both pollen grains and has the invite can connect as the peer. After `kf pair` they can't. (`SECURITY-FINDINGS.md`, SF-1a and SF-1b) | Agent, if Justin wants it in 0.4.0 |
-| 2 | **Search for the same kind of gap elsewhere.** The list of places is in `SECURITY-FINDINGS.md`. | Agent |
 | 5 | Read "Limits that stay" in `STEGO-REVIEW.md` and accept it (ends S7) | Justin |
 | 6 | Long soak, 7 workers or fewer: `npm run test:stego-robust-soak -- --stalls 3000 --workers 7 --out soak.json` | Justin |
 | 7 | Time one picture read on a real phone | Justin |
 | 8 | Sign the flower rules, sign the package, publish (`RELEASING.md`), then merge | Justin |
 
 Done on 2026-12-26: refuse unverified peers unless `--allow-unpinned` is given (B1);
-integrity hash on the flower animation library (D4); security headers on
-`garden.html` and `bouquet.html` (D3); say what the tunnel listener does not do (C2).
+listeners check who connects, sessions know whose they are, and the search for
+similar gaps, with eight more fixed (`SECURITY-FINDINGS.md`); integrity hash on the
+flower animation library (D4); security headers on `setup/garden.html` and
+`bouquet.html` (D3); say what the tunnel listener does not do (C2).
 
 ## 2. After the release
 
 | # | Item | Who |
 |---|---|---|
+| 8b | **Repair after `kf pair`**: does not work, and a relay can use that to break a tunnel for good (SF-10). A fresh prekey for each garden session (SF-11). Revocation while `kf live` runs (SF-12). Say in the library docs which checks are optional (SF-13) | Agent |
 | 9 | **Relay rooms can be squatted.** Anyone who knows a fixed room name can take one of its two places and block the real peer. `--room auto` is not guessable. Needs a signed claim on the room. (C1) | Agent |
 | 10 | **Contracts and Go tests in CI.** Neither runs there today. GitHub can fetch what the Avalanche precompile's Go tests need, so they no longer need a person. | Agent |
 | 11 | Finish W9: add a sitemap, and point `SKILL.md` and `README.md` at the wiki and the setup guides | Agent |
@@ -40,7 +41,7 @@ integrity hash on the flower animation library (D4); security headers on
 
 | # | Question |
 |---|---|
-| 16 | **Offline pairing:** anyone who records both pollen grains can work out the shared root. They can then open files under the shared key, and connect to a listener as the peer (SF-1a), though not read the sessions of others (fresh ML-KEM on top). Add an ML-KEM step to `kf pollinate`? It changes the format. |
+| 16 | **Offline pairing:** anyone who records both pollen grains can work out the shared root. They can then open files under the shared key. Chat, tunnels and migration are safe since 0.4.0 (fresh ML-KEM on top, and the first message proves its sender). Add an ML-KEM step to `kf pollinate`? It changes the format. |
 | 16b | **Offline pairing without `--expect`:** `kf pollinate` still allows it and prints the fingerprint afterwards. Refuse there too, like every other command now does? (SF-1c) |
 | 17 | Make the two on-chain preview pages findable by search engines, or keep them hidden (`noindex`)? |
 | 18 | Turn on `--estimate-gas` by default in the wallet relayer, once it has run on a real bundler? |

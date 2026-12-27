@@ -223,17 +223,34 @@ See <a href="agent-gateway.html">Agent Gateway</a>.</p></li>
 <li><p><strong>Library:</strong> 30 import paths, up from 19. New: <code>keyflower/hwkey</code>,
 <code>keyflower/tunnel/lifecycle</code> and nine <code>keyflower/agent/*</code> modules. See
 <a href="library-api.html">Library API</a>.</p></li>
-<li><p><strong>Signing domains:</strong> seven more, all for the preview modules, 21 in all.</p></li>
+<li><p><strong>Signing domains:</strong> eight more, seven of them for the preview modules, 22 in all.</p></li>
 <li><p><strong>The site:</strong> agents, identity and files pages, this wiki, and step-by-step
 setup guides.</p></li>
-<li><p><strong>Security, may break scripts:</strong> <code>kf tunnel connect</code>, <code>kf mcp connect</code>,
-<code>kf chat start --role initiator</code>, <code>kf live --peer</code> and <code>kf garden link --peer</code>
-now refuse a new peer without <code>--expect</code>. Before, they connected after a warning
-or, for <code>kf garden link</code>, without one. Add <code>--expect &quot;&lt;fingerprint|@alias&gt;&quot;</code>, or
-<code>--allow-unpinned</code> to go on without the check. In code,
-<code>createInitiatorBridgeSession</code>, <code>pairExternalPeer</code> and <code>linkExternalInGarden</code>
-need <code>expectPeerFingerprint</code> or <code>allowUnpinned: true</code>. Sessions you already have
-keep working.</p></li>
+<li><p><strong>Security, may break scripts:</strong></p>
+<ul>
+<li><strong>No unchecked peers.</strong> Every command that connects to a new peer or waits for
+one needs <code>--expect &quot;&lt;fingerprint|@alias&gt;&quot;</code>: <code>kf tunnel</code>, <code>kf mcp</code>,
+<code>kf chat start</code>, <code>kf live --peer</code> and <code>kf garden link --peer</code>.
+<code>--allow-unpinned</code> goes on without the check. In code,
+<code>createInitiatorBridgeSession</code>, <code>createResponderBridgeSession</code>,
+<code>pairExternalPeer</code> and <code>linkExternalInGarden</code> need <code>expectPeerFingerprint</code> or
+<code>allowUnpinned: true</code>.</li>
+<li><strong>Listeners check who connects.</strong> The first message proves its sender. Before,
+someone who had recorded an offline pairing could connect in your peer's place,
+or take over a running tunnel. <strong>Update both ends of a tunnel:</strong> a 0.3.1 peer
+can't connect to a 0.4.0 listener without <code>--allow-unpinned</code> there. The other
+way round works.</li>
+<li><strong>Sessions know whose they are.</strong> A tunnel session made by an older version
+does not, so it is not resumed: pair again, or pass <code>--allow-unpinned</code>. Chat
+sessions keep working.</li>
+<li><strong>A misspelled option is an error.</strong> <code>--expect=FPR</code> used to be ignored, like any
+option KEYflower did not know. Now <code>=</code> works, and an unknown option, a missing
+value or a check the command does not have stops the command.</li>
+<li>A garden whose tool policy file is missing no longer serves with every tool
+open. A <code>--crl</code> list that does not exist is an error. Revoking a peer closes
+tunnels that are already running. <code>kf id verify</code> says when the signer is not
+pinned.</li>
+</ul></li>
 </ul>
 <p>Files, keys and pollen made with 0.3.1 work unchanged.</p>
 <h3 id="031">0.3.1<a class="anchor" href="#031" aria-label="Link to this section">#</a></h3>

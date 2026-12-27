@@ -66,7 +66,7 @@ mode or with `KEYFLOWER_REQUIRE_CNSA2=1`, suite **v1** is **refused everywhere**
 
 ## 3. Complete Domain-Separation Registry
 
-### 3.1 Signature Domains (ML-DSA-87, Suite v2, 21 Disjoint Contexts)
+### 3.1 Signature Domains (ML-DSA-87, Suite v2, 22 Disjoint Contexts)
 
 Every ML-DSA-87 signature signs `UTF-8("<prefix>\n" + <payload>)` (or `<prefix>\n || <fixed binary fields>` for Avalanche L1 on-chain precompile auth). No prefix can
 collide with another.
@@ -94,6 +94,7 @@ collide with another.
 | `keyflower/v2/agent-spend\n` | `canonical(body)` | `agent/wallet.mjs` | Agent Wallet spend intent document (`PAY`/`TRANSFER`/`CALL`, kind `keyflower/agent-spend/v1`, committed on-chain as `pqAttestation` in the EIP-712 `SpendIntent`, `AGENT-WALLET-PLAN.md`) |
 | `keyflower/v2/agent-spend-approval\n` | `canonical(body)` | `agent/wallet.mjs` | Agent Wallet owner decision (`APPROVE`/`DENY` on one over-limit proposal by intent id, kind `keyflower/agent-spend-approval/v1`; cited on-chain as `pqApprovalAttestation` in the EIP-712 `SpendDecision` and the `ProposalDecided` event; `kf wallet approve|deny|review`, `AGENT-WALLET-PLAN.md` M4). Its own domain on purpose, not the ERC-3643 guardian-approval one. Since F4 it can also be cited through the scoped decision co-signer's EIP-712 `SpendCoSignerDecision(address account,bytes32 intentId,bool approve,bytes32 pqApprovalAttestation,uint64 coSignerSerial)` (secp256k1 ECDSA, EVM interop only) |
 | `keyflower/v2/stego-pack\n` | `canonical(body)` | `pack-signature.mjs` | Hidden bouquets rule pack (D8), kind `keyflower/stego-pack-signature/v1`; `body` = version, kind, suite, pack id and the SHA-384 digest of the canonical pack description; signed with the release key |
+| `keyflower/ratchet/v2/first-message\n` | `canonical(body)` | `ratchet.mjs` | The initiator's proof of identity on the first messages of a chat, tunnel or rekey; `body` = version, the responder's identity and prekey, the initiator's first ratchet key, KEM ciphertext and optional X25519 key |
 
 ### 3.2 HKDF Info & Salt Domains
 

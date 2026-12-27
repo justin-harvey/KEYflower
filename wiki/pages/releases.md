@@ -40,18 +40,33 @@ the Avalanche Fuji testnet: do not use them with real funds.
 - **Library:** 30 import paths, up from 19. New: `keyflower/hwkey`,
   `keyflower/tunnel/lifecycle` and nine `keyflower/agent/*` modules. See
   [Library API](library-api.md).
-- **Signing domains:** seven more, all for the preview modules, 21 in all.
+- **Signing domains:** eight more, seven of them for the preview modules, 22 in all.
 - **The site:** agents, identity and files pages, this wiki, and step-by-step
   setup guides.
 
-- **Security, may break scripts:** `kf tunnel connect`, `kf mcp connect`,
-  `kf chat start --role initiator`, `kf live --peer` and `kf garden link --peer`
-  now refuse a new peer without `--expect`. Before, they connected after a warning
-  or, for `kf garden link`, without one. Add `--expect "<fingerprint|@alias>"`, or
-  `--allow-unpinned` to go on without the check. In code,
-  `createInitiatorBridgeSession`, `pairExternalPeer` and `linkExternalInGarden`
-  need `expectPeerFingerprint` or `allowUnpinned: true`. Sessions you already have
-  keep working.
+- **Security, may break scripts:**
+  - **No unchecked peers.** Every command that connects to a new peer or waits for
+    one needs `--expect "<fingerprint|@alias>"`: `kf tunnel`, `kf mcp`,
+    `kf chat start`, `kf live --peer` and `kf garden link --peer`.
+    `--allow-unpinned` goes on without the check. In code,
+    `createInitiatorBridgeSession`, `createResponderBridgeSession`,
+    `pairExternalPeer` and `linkExternalInGarden` need `expectPeerFingerprint` or
+    `allowUnpinned: true`.
+  - **Listeners check who connects.** The first message proves its sender. Before,
+    someone who had recorded an offline pairing could connect in your peer's place,
+    or take over a running tunnel. **Update both ends of a tunnel:** a 0.3.1 peer
+    can't connect to a 0.4.0 listener without `--allow-unpinned` there. The other
+    way round works.
+  - **Sessions know whose they are.** A tunnel session made by an older version
+    does not, so it is not resumed: pair again, or pass `--allow-unpinned`. Chat
+    sessions keep working.
+  - **A misspelled option is an error.** `--expect=FPR` used to be ignored, like any
+    option KEYflower did not know. Now `=` works, and an unknown option, a missing
+    value or a check the command does not have stops the command.
+  - A garden whose tool policy file is missing no longer serves with every tool
+    open. A `--crl` list that does not exist is an error. Revoking a peer closes
+    tunnels that are already running. `kf id verify` says when the signer is not
+    pinned.
 
 Files, keys and pollen made with 0.3.1 work unchanged.
 

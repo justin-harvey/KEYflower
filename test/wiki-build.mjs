@@ -319,7 +319,7 @@ console.log("\n7. W2: concepts pages");
   const reg = readFileSync(join(ROOT, "ID-DESIGN.md"), "utf8").split("## 3.")[1].split("\n---")[0];
   const shipped = [...reg.matchAll(/^\| [^\n]*`(?:\$\{s\.domain\}|keyflower)\/[^`]+\\n`[^\n]*$/gm)].filter((m) => !/unreleased/.test(m[0])).length;
   const arch = files.get("architecture.html");
-  check(`architecture page domain count matches ID-DESIGN.md (${shipped} shipped)`, shipped === 21 && arch.includes(`<strong>${shipped}</strong> domains`));
+  check(`architecture page domain count matches ID-DESIGN.md (${shipped} shipped)`, shipped === 22 && arch.includes(`<strong>${shipped}</strong> domains`));
   check("architecture page names all four planes", ["01 Bootstrap", "02 Keystore", "03 Channels", "04 Identity"].every((t) => arch.includes(t)));
   check("gardens page covers ring, star, mesh and none", ["ring", "star", "mesh", "none"].every((t) => files.get("gardens.html").includes(`<code>${t}</code>`)));
   const home = files.get("index.html");

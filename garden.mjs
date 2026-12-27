@@ -1370,8 +1370,9 @@ export function openGardenTunnelEndpoint(
   const tunnelRoot = deriveGardenTunnelRoot(suiteId, sharedRoot, edgeRec.id);
   mkdirSync(sessionsDirPath(dir), { recursive: true, mode: 0o700 });
   const sessionFile = gardenSessionFilePath(dir, plotName, peerName);
-  const candidatePolicy = manifest.policy ? join(dir, manifest.policy) : null;
-  const policyFile = candidatePolicy && existsSync(candidatePolicy) ? candidatePolicy : null;
+  // A garden that has a policy keeps it: if the file is gone, loading it fails and
+  // the tunnel does not start (it must not run with every tool open).
+  const policyFile = manifest.policy ? join(dir, manifest.policy) : null;
 
   return {
     dir,

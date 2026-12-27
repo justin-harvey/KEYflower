@@ -432,6 +432,8 @@ export function createOnlineInitiator(flower, {
       suite: s.id,
       peerIdentity: accept.identity,
     });
+    // Both identities were proven in this handshake; keep who it was with the session.
+    session.peer = { fingerprint: peerFp, checked: !!(expectPeerFingerprint || expectPeerIdentity) };
     finished = true;
 
     return {
@@ -630,6 +632,7 @@ export function createOnlineResponder(flower, {
       }
 
       const session = initResponder(sharedRoot, ratchetPrekey, { suite: s.id });
+      session.peer = { fingerprint: peerFp, checked: !!(expectPeerFingerprint || expectPeerIdentity) };
       finished = true;
 
       return {

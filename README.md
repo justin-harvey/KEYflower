@@ -212,7 +212,7 @@ kf mcp connect --relay wss://relay.example.com --room auto --expect @bob   --pad
 # Air-gapped pairing (no server) & self-healing chat
 kf pollen -o me.pollen.json                    # export signed 0600 pollen (offline/air-gap only)
 kf pollinate --peer them.pollen.json --expect "<their fingerprint>"
-kf chat start --role responder --invite bob.invite.json
+kf chat start --role responder --invite bob.invite.json --expect "<Alice's fingerprint>"
 kf chat start --role initiator --invite bob.invite.json --expect "<Bob's fingerprint>"
 kf chat send --text "hello bob" -o m1.kfmsg && kf chat recv m1.kfmsg
 kf chat live                                   # line-oriented REPL (one in-memory session)
