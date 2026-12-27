@@ -661,7 +661,7 @@ exchange (<code>0600</code>) by building a zero-dependency ML-DSA-87 identity ca
 pinning store, detached artifact signing, nonce-bound challenge-response proof
 of possession, and signed revocation/rotation layer on top of suite v2's
 existing ML-DSA-87 identity keypair (<code>ID-DESIGN.md</code>).</p>
-<p><strong>Signature domain-separation registry (all 22 ML-DSA-87 signatures sign
+<p><strong>Signature domain-separation registry (all 23 ML-DSA-87 signatures sign
 <code>UTF-8(&quot;&lt;prefix&gt;\n&quot; + &lt;payload&gt;)</code> or <code>&lt;prefix&gt;\n || &lt;fixed binary fields&gt;</code> for Avalanche L1 precompile auth; canonical mirror in <code>CRYPTO-INVENTORY.md</code> §3.1):</strong></p>
 <div class="wiki-table"><table>
 <thead><tr><th>Prefix</th><th>Payload</th><th>Status</th><th>Module</th></tr></thead>
@@ -688,6 +688,7 @@ existing ML-DSA-87 identity keypair (<code>ID-DESIGN.md</code>).</p>
 <tr><td><code>keyflower/v2/agent-spend-approval\n</code></td><td><code>canonical(body)</code></td><td>Preview (<code>v0.4.0</code>)</td><td><code>agent/wallet.mjs</code></td></tr>
 <tr><td><code>keyflower/v2/stego-pack\n</code></td><td><code>canonical(body)</code></td><td>Preview (<code>v0.4.0</code>)</td><td><code>pack-signature.mjs</code></td></tr>
 <tr><td><code>keyflower/ratchet/v2/first-message\n</code></td><td><code>canonical(body)</code></td><td>Shipped (<code>v0.4.0</code>)</td><td><code>ratchet.mjs</code></td></tr>
+<tr><td><code>keyflower/v2/relay-claim\n</code></td><td><code>canonical(body)</code></td><td>Shipped (<code>v0.4.0</code>)</td><td><code>tunnel/relay-claim.mjs</code></td></tr>
 </tbody>
 </table></div>
 <p><strong>Invariants locked by ID0 (<code>ID-DESIGN.md</code>):</strong></p>

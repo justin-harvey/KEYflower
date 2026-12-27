@@ -137,4 +137,4 @@ npm run test:erc3643-l1
 # or: cd contracts && npm run test:l1
 ```
 
-*Honest note:* `contracts/avalanche-l1/` Go compilation and `go test` require a Go 1.23+ toolchain with network access for `subnet-evm` and `cloudflare/circl` modules, and the gateway contract + precompile remain unaudited. Complete an independent audit and run `go test` against your target `subnet-evm` version before production use.
+*Honest note:* the Go package is built against the real `subnet-evm` v0.7.0 and its tests run in CI (`.github/workflows/contracts.yml`), including a signature made by KEYflower. It has not run inside a live Avalanche L1 node, and the gateway contract and precompile are unaudited. Run `go test` against your target `subnet-evm` version and get an independent audit before production use. With a compiler that defaults to C23, set `CGO_CFLAGS="-O2 -g -std=gnu17"`.

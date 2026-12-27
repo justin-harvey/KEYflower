@@ -525,7 +525,7 @@ pinning store, detached artifact signing, nonce-bound challenge-response proof
 of possession, and signed revocation/rotation layer on top of suite v2's
 existing ML-DSA-87 identity keypair (`ID-DESIGN.md`).
 
-**Signature domain-separation registry (all 22 ML-DSA-87 signatures sign
+**Signature domain-separation registry (all 23 ML-DSA-87 signatures sign
 `UTF-8("<prefix>\n" + <payload>)` or `<prefix>\n || <fixed binary fields>` for Avalanche L1 precompile auth; canonical mirror in `CRYPTO-INVENTORY.md` §3.1):**
 
 | Prefix | Payload | Status | Module |
@@ -552,6 +552,7 @@ existing ML-DSA-87 identity keypair (`ID-DESIGN.md`).
 | `keyflower/v2/agent-spend-approval\n` | `canonical(body)` | Preview (`v0.4.0`) | `agent/wallet.mjs` |
 | `keyflower/v2/stego-pack\n` | `canonical(body)` | Preview (`v0.4.0`) | `pack-signature.mjs` |
 | `keyflower/ratchet/v2/first-message\n` | `canonical(body)` | Shipped (`v0.4.0`) | `ratchet.mjs` |
+| `keyflower/v2/relay-claim\n` | `canonical(body)` | Shipped (`v0.4.0`) | `tunnel/relay-claim.mjs` |
 
 **Invariants locked by ID0 (`ID-DESIGN.md`):**
 - **Suite v2+ only:** Requires `s.sig` (`ML-DSA-87` + `SHA-384`); legacy suite

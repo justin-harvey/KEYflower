@@ -291,6 +291,16 @@ Used by online agents (`kf pair`) so secret `0600` pollen grains never cross an 
 - Strictly blind ciphertext forwarder: holds zero keys, writes nothing to disk, enforces 2-peer room cap (HTTP `409 Conflict` on 3rd peer), `401 Unauthorized` when `--auth-token` / `KEYFLOWER_RELAY_TOKEN` Bearer auth fails, `413` / close `1009` above `maxFrameBytes = 1 MiB`, `429 Too Many Requests` above per-IP connection cap (`32`) or max rooms (`1024`), per-connection frame rate limit (`120` frames/s), and a bounded pending queue (`16` frames / `256 KiB`, `30 s` TTL) for startup join races.
 
 ---
+- **Room claims (since 0.4.0).** A client that can prove its place in a `kf-<32 hex>`
+  room sends `X-Keyflower-Claims: 1` with the upgrade. When the room is full the relay
+  lets it wait instead of answering `409`, and sends a WebSocket ping
+  `kf-claim/1 <64 hex nonce>`. The answer is a text message `kf-claim/1 ` + JSON
+  `{ v, relay, room, nonce, topic, peer, identity, sig }`, with `sig` over
+  `"keyflower/v2/relay-claim\n" + canonical(body)`, `relay` = the `Host` header and
+  `peer` = the other fingerprint (32 hex). The relay checks that the room name follows
+  from `identity`, `peer` and `topic`, asks the occupants the same, closes those that
+  don't answer within 5 seconds, and never forwards a message with that prefix. A
+  remaining peer gets the ping `kf-peer-changed/1` and connects again.
 
 ## 4. Peer Identity & Pinning Artifacts (ID1–ID5, `identity.mjs`)
 

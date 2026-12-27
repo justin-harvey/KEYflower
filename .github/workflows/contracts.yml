@@ -1,0 +1,54 @@
+# The smart contracts and the Avalanche precompile. Slow and with their own
+# dependencies, so they only run when something they use has changed.
+name: contracts
+
+on:
+  push:
+    branches: [main]
+    paths: ["contracts/**", "agent/**", "tunnel/**", "src/**", "*.mjs", ".github/workflows/contracts.yml"]
+  pull_request:
+    paths: ["contracts/**", "agent/**", "tunnel/**", "src/**", "*.mjs", ".github/workflows/contracts.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  solidity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: contracts/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Gateway, T-REX integration, L1 checks, wallet module, pipeline, rehearsal, invariants and mutants
+        run: npm test
+      - name: Health check (local links and two fuzz seeds)
+        run: npm run health -- --check
+
+  precompile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # a dependency (blst) does not compile as C23, the default of newer compilers
+      CGO_CFLAGS: -O2 -g -std=gnu17
+    defaults:
+      run:
+        working-directory: contracts/avalanche-l1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+          cache: false
+      - name: Resolve modules (versions from go.mod, contents checked against Go's checksum database)
+        run: go mod tidy
+      - run: go vet ./...
+      - run: go test -v ./precompile/mldsa87/...

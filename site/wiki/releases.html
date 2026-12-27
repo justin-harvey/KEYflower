@@ -187,8 +187,8 @@
 <div class="wiki-table"><table>
 <thead><tr><th>Version</th><th>Date</th><th>Where</th><th>Status</th></tr></thead>
 <tbody>
-<tr><td><code>0.4.0</code></td><td>December 2026</td><td><a href="https://github.com/justin-harvey/KEYflower/releases/tag/v0.4.0" rel="noopener">GitHub release</a>, <a href="https://www.npmjs.com/package/keyflower" rel="noopener">npm</a> (<code>latest</code>)</td><td>Current release</td></tr>
-<tr><td><code>0.3.1</code></td><td>2026-12-06</td><td><a href="https://github.com/justin-harvey/KEYflower/releases/tag/v0.3.1" rel="noopener">GitHub release</a>, <a href="https://www.npmjs.com/package/keyflower/v/0.3.1" rel="noopener">npm</a></td><td>Superseded by 0.4.0</td></tr>
+<tr><td><code>0.4.0</code></td><td>December 2026</td><td><a href="https://github.com/justin-harvey/KEYflower" rel="noopener"><code>main</code></a>, <strong>not on npm yet</strong></td><td>Next release</td></tr>
+<tr><td><code>0.3.1</code></td><td>2026-12-06</td><td><a href="https://github.com/justin-harvey/KEYflower/releases/tag/v0.3.1" rel="noopener">GitHub release</a>, <a href="https://www.npmjs.com/package/keyflower/v/0.3.1" rel="noopener">npm</a> (<code>latest</code>)</td><td>Current release</td></tr>
 <tr><td><code>0.3.0</code></td><td>2026-12-06</td><td>npm only (no GitHub tag or release)</td><td>Superseded by 0.3.1 the same day</td></tr>
 <tr><td><code>0.2.0</code></td><td>2026-12-06</td><td><a href="https://github.com/justin-harvey/KEYflower/releases/tag/v0.2.0" rel="noopener">GitHub release</a></td><td>Pre-release</td></tr>
 <tr><td><code>0.1.0</code></td><td>2026-12-06</td><td><a href="https://github.com/justin-harvey/KEYflower/releases/tag/v0.1.0" rel="noopener">GitHub release</a></td><td>Pre-release, first tagged version</td></tr>
@@ -223,7 +223,7 @@ See <a href="agent-gateway.html">Agent Gateway</a>.</p></li>
 <li><p><strong>Library:</strong> 30 import paths, up from 19. New: <code>keyflower/hwkey</code>,
 <code>keyflower/tunnel/lifecycle</code> and nine <code>keyflower/agent/*</code> modules. See
 <a href="library-api.html">Library API</a>.</p></li>
-<li><p><strong>Signing domains:</strong> eight more, seven of them for the preview modules, 22 in all.</p></li>
+<li><p><strong>Signing domains:</strong> nine more, seven of them for the preview modules, 23 in all.</p></li>
 <li><p><strong>The site:</strong> agents, identity and files pages, this wiki, and step-by-step
 setup guides.</p></li>
 <li><p><strong>Security, may break scripts:</strong></p>
@@ -250,6 +250,9 @@ value or a check the command does not have stops the command.</li>
 <code>kf pair</code> or belong to a garden. Before, a failed repair left them stuck.</li>
 <li>A recorded first message no longer opens a new garden tunnel session. <code>kf live</code>
 stops, and <code>kf garden live</code> cuts the link, when a peer is revoked.</li>
+<li><strong>Relay rooms can't be taken from you.</strong> With <code>--room auto</code>, whoever sits in your
+room without being one of the two peers is put out when you arrive. Update the
+relay and both peers. The relay's Docker image starts again, too.</li>
 <li>A garden whose tool policy file is missing no longer serves with every tool
 open. A <code>--crl</code> list that does not exist is an error. Revoking a peer closes
 tunnels that are already running. <code>kf id verify</code> says when the signer is not

@@ -2,8 +2,8 @@
 
 | Version | Date | Where | Status |
 |---|---|---|---|
-| `0.4.0` | December 2026 | [GitHub release](https://github.com/justin-harvey/KEYflower/releases/tag/v0.4.0), [npm](https://www.npmjs.com/package/keyflower) (`latest`) | Current release |
-| `0.3.1` | 2026-12-06 | [GitHub release](https://github.com/justin-harvey/KEYflower/releases/tag/v0.3.1), [npm](https://www.npmjs.com/package/keyflower/v/0.3.1) | Superseded by 0.4.0 |
+| `0.4.0` | December 2026 | [`main`](https://github.com/justin-harvey/KEYflower), **not on npm yet** | Next release |
+| `0.3.1` | 2026-12-06 | [GitHub release](https://github.com/justin-harvey/KEYflower/releases/tag/v0.3.1), [npm](https://www.npmjs.com/package/keyflower/v/0.3.1) (`latest`) | Current release |
 | `0.3.0` | 2026-12-06 | npm only (no GitHub tag or release) | Superseded by 0.3.1 the same day |
 | `0.2.0` | 2026-12-06 | [GitHub release](https://github.com/justin-harvey/KEYflower/releases/tag/v0.2.0) | Pre-release |
 | `0.1.0` | 2026-12-06 | [GitHub release](https://github.com/justin-harvey/KEYflower/releases/tag/v0.1.0) | Pre-release, first tagged version |
@@ -40,7 +40,7 @@ the Avalanche Fuji testnet: do not use them with real funds.
 - **Library:** 30 import paths, up from 19. New: `keyflower/hwkey`,
   `keyflower/tunnel/lifecycle` and nine `keyflower/agent/*` modules. See
   [Library API](library-api.md).
-- **Signing domains:** eight more, seven of them for the preview modules, 22 in all.
+- **Signing domains:** nine more, seven of them for the preview modules, 23 in all.
 - **The site:** agents, identity and files pages, this wiki, and step-by-step
   setup guides.
 
@@ -67,6 +67,9 @@ the Avalanche Fuji testnet: do not use them with real funds.
     `kf pair` or belong to a garden. Before, a failed repair left them stuck.
   - A recorded first message no longer opens a new garden tunnel session. `kf live`
     stops, and `kf garden live` cuts the link, when a peer is revoked.
+  - **Relay rooms can't be taken from you.** With `--room auto`, whoever sits in your
+    room without being one of the two peers is put out when you arrive. Update the
+    relay and both peers. The relay's Docker image starts again, too.
   - A garden whose tool policy file is missing no longer serves with every tool
     open. A `--crl` list that does not exist is an error. Revoking a peer closes
     tunnels that are already running. `kf id verify` says when the signer is not
