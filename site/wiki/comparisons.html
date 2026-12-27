@@ -251,10 +251,10 @@ keys are still classical signatures (Ed25519, ECDSA, RSA), and first contact
 is usually &quot;trust this key?&quot;.</p>
 <p><strong>Where KEYflower differs:</strong> it is not a remote shell. What it takes from SSH
 is the job of knowing who is on the other end: identity keys are ML-DSA-87 and
-a pin is explicit (<code>kf id trust</code>, or <code>--expect</code> on the command line). Online
-pairing (<code>kf pair</code>) will not run without a pin. Offline <code>kf pollinate</code> without
-<code>--expect</code> still works, but prints the peer's fingerprint for you to confirm. For tunnelling an
-agent's tool server, <code>kf mcp</code> replaces an SSH port forward.</p>
+a pin is explicit (<code>kf id trust</code>, or <code>--expect</code> on the command line). Neither
+online pairing (<code>kf pair</code>) nor offline pairing (<code>kf pollinate</code>) runs without a
+pin, and there is no &quot;trust this key?&quot; to click through. For tunnelling an agent's
+tool server, <code>kf mcp</code> replaces an SSH port forward.</p>
 <h3 id="mtls-and-a-private-certificate-authority">mTLS and a private certificate authority<a class="anchor" href="#mtls-and-a-private-certificate-authority" aria-label="Link to this section">#</a></h3>
 <p><strong>What it does well:</strong> the standard for service-to-service authentication,
 supported by every proxy, mesh and cloud.</p>

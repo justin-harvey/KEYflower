@@ -233,7 +233,8 @@ kf pollen -o alice.pollen.json
 # move it by USB, or open the pairing tool (setup/pair.html) for QR, LAN or sound,
 # then confirm the fingerprint your peer reads to you
 kf pollinate --peer bob.pollen.json --expect &quot;&lt;bob fingerprint&gt;&quot;</code></pre></div>
-<p><code>--expect</code> also accepts a pinned <code>@alias</code> (scope <code>pollen</code>), and a revoked
+<p>Without <code>--expect</code>, <code>kf pollinate</code> changes nothing and shows the fingerprint to
+check with your peer. <code>--expect</code> also accepts a pinned <code>@alias</code> (scope <code>pollen</code>), and a revoked
 fingerprint is refused. After pollinating, the two flowers can open each
 other's files (<a href="keys-and-files.html">Keys &amp; files</a>) and start an
 <a href="encrypted-chat.html">encrypted chat</a>.</p>

@@ -29,7 +29,8 @@ Done on 2026-12-27: live migration survives a restart and old recordings (8b, it
 real fault: SF-14); the owner's request list can't be made too long for the tunnel
 (SF-15); sitemap, and links to the wiki and the guides (11, ends W9); Agent Wallet:
 the owner is told when a request arrives, the relayer can run on another machine, one
-MCP loop (12).
+MCP loop (12); `kf pollinate` refuses without `--expect` (16b);
+`kf live` stops cleanly when it is stopped right after it says it started.
 
 ## 2. After the release
 
@@ -44,7 +45,6 @@ MCP loop (12).
 | # | Question |
 |---|---|
 | 16 | **Offline pairing:** anyone who records both pollen grains can work out the shared root. They can then open files under the shared key. Chat, tunnels and migration are safe since 0.4.0 (fresh ML-KEM on top, and the first message proves its sender). Add an ML-KEM step to `kf pollinate`? It changes the format. |
-| 16b | **Offline pairing without `--expect`:** `kf pollinate` still allows it and prints the fingerprint afterwards. Refuse there too, like every other command now does? (SF-1c) |
 | 17 | Make the two on-chain preview pages findable by search engines, or keep them hidden (`noindex`)? |
 | 18 | Turn on `--estimate-gas` by default in the wallet relayer, once it has run on a real bundler? |
 

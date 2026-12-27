@@ -36,8 +36,8 @@ try {
   for (const [f, l] of [[A, "a"], [B, "b"], [C, "c"]]) must(["plant", "--label", l, "-f", f]);
   must(["pollen", "-o", at("a.json"), "-f", A]);
   must(["pollen", "-o", at("b.json"), "-f", B]);
-  must(["pollinate", "--own", at("a.json"), "--peer", at("b.json"), "-f", A]);
-  must(["pollinate", "--own", at("b.json"), "--peer", at("a.json"), "-f", B]);
+  must(["pollinate", "--own", at("a.json"), "--peer", at("b.json"), "--allow-unpinned", "-f", A]);
+  must(["pollinate", "--own", at("b.json"), "--peer", at("a.json"), "--allow-unpinned", "-f", B]);
 
   console.log("1. Hide and reveal between two paired flowers");
   for (const mode of ["social", "file"]) {

@@ -171,7 +171,8 @@ paste into it.</li>
 <div class="wiki-code" id="cmd-2"><button class="copy" type="button" data-copy-target="cmd-2">Copy</button><pre><code class="language-bash"># move it by USB, or open the pairing tool for QR, LAN or sound,
 # then confirm the fingerprint your peer reads to you
 kf pollinate --peer bob.pollen.json --expect &quot;&lt;bob fingerprint&gt;&quot;</code></pre></div>
-<p>Bob runs the same with Alice's grain and fingerprint. <code>--expect</code> refuses the
+<p>Bob runs the same with Alice's grain and fingerprint. Without <code>--expect</code> the
+command stops and shows the fingerprint to check. <code>--expect</code> refuses the
 grain if it was signed by anyone else, and a revoked key is refused too.</p>
 <h2 id="check-it-worked">Check it worked<a class="anchor" href="#check-it-worked" aria-label="Link to this section">#</a></h2>
 <p>Both sides print the <strong>same</strong> storage key id (&quot;both sides now share a root

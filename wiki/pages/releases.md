@@ -47,8 +47,8 @@ the Avalanche Fuji testnet: do not use them with real funds.
 
 - **Security, may break scripts:**
   - **No unchecked peers.** Every command that connects to a new peer or waits for
-    one needs `--expect "<fingerprint|@alias>"`: `kf tunnel`, `kf mcp`,
-    `kf chat start`, `kf live --peer` and `kf garden link --peer`.
+    one needs `--expect "<fingerprint|@alias>"`: `kf pollinate`, `kf tunnel`,
+    `kf mcp`, `kf chat start`, `kf live --peer` and `kf garden link --peer`.
     `--allow-unpinned` goes on without the check. In code,
     `createInitiatorBridgeSession`, `createResponderBridgeSession`,
     `pairExternalPeer` and `linkExternalInGarden` need `expectPeerFingerprint` or

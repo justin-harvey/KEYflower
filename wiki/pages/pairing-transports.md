@@ -57,7 +57,8 @@ kf pollen -o alice.pollen.json
 kf pollinate --peer bob.pollen.json --expect "<bob fingerprint>"
 ```
 
-`--expect` also accepts a pinned `@alias` (scope `pollen`), and a revoked
+Without `--expect`, `kf pollinate` changes nothing and shows the fingerprint to
+check with your peer. `--expect` also accepts a pinned `@alias` (scope `pollen`), and a revoked
 fingerprint is refused. After pollinating, the two flowers can open each
 other's files ([Keys & files](keys-and-files.md)) and start an
 [encrypted chat](encrypted-chat.md).

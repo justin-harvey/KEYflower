@@ -32,8 +32,28 @@ try {
   must("live", "prekey", "-o", F("bob.pre"), "--pollen", F("bob.live.pol"), "-f", F("bob.flower"));
   const bobId = (must("id", "export", "-f", F("bob.flower"), "-o", F("bob.id.json")), JSON.parse(must("id", "inspect", F("bob.id.json"), "--json").stdout).fingerprint);
   must("pollinate", "--peer", F("bob.pol"), "--own", F("ann.pol"), "--expect", bobId, "-f", F("ann.flower"));
-  must("pollinate", "--peer", F("ann.pol"), "--own", F("bob.pol"), "-f", F("bob.flower"));
   const annId = (must("id", "export", "-f", F("ann.flower"), "-o", F("ann.id.json")), JSON.parse(must("id", "inspect", F("ann.id.json"), "--json").stdout).fingerprint);
+  {
+    const args = ["pollinate", "--peer", F("ann.pol"), "--own", F("bob.pol"), "-f", F("bob.flower")];
+    const before = readFileSync(F("bob.flower"), "utf8"), same = () => readFileSync(F("bob.flower"), "utf8") === before;
+    const bare = kf(args);
+    check("kf pollinate without --expect refuses and shows the fingerprint to check", bare.status === 1 && bare.stdout === "" && bare.stderr.includes(annId) && /needs --expect/.test(bare.stderr) && /--allow-unpinned/.test(bare.stderr), bare.stderr);
+    const piped = kf(["pollinate", "--peer", "-", "--own", F("bob.pol"), "-f", F("bob.flower")], { input: readFileSync(F("ann.pol"), "utf8") });
+    check("and when the pollen comes through a pipe", piped.status === 1 && piped.stderr.includes(annId), piped.stderr);
+    const wrongOne = kf([...args, "--expect", bobId, "--allow-unpinned"]);
+    check("kf pollinate --allow-unpinned does not switch off a wrong --expect", wrongOne.status === 1 && /expected/.test(wrongOne.stderr), wrongOne.stderr);
+    writeFileSync(F("bent.pol"), JSON.stringify({ ...JSON.parse(readFileSync(F("ann.pol"), "utf8")), sig: JSON.parse(readFileSync(F("bob.pol"), "utf8")).sig }));
+    const bent = kf(["pollinate", "--peer", F("bent.pol"), "-f", F("bob.flower")]);
+    check("pollen whose signature is wrong is refused for that, and shows no fingerprint to trust", bent.status === 1 && /signature/.test(bent.stderr) && !bent.stderr.includes(annId), bent.stderr);
+    check("none of these changed the flower", same());
+    const old = join(ROOT, "test", "fixtures");
+    const v1 = kf(["pollinate", "--peer", join(old, "v1.pollen.json"), "-f", F("bob.flower")]);
+    check("old v1 pollen is refused as before", v1.status === 1 && /suite|CNSA/.test(v1.stderr) && same(), v1.stderr);
+    writeFileSync(F("free.flower"), before, { mode: 0o600 });
+    const free = kf([...args.slice(0, -1), F("free.flower"), "--allow-unpinned"]);
+    check("kf pollinate --allow-unpinned goes on, and warns", free.status === 0 && /WARNING: pollinated without checking/.test(free.stderr) && free.stderr.includes(annId), free.stderr);
+    must(...args, "--expect", annId);
+  }
   const bobStart = ["chat", "start", "--role", "responder", "-f", F("bob.flower"), "-s", F("bob.session"), "--invite", F("bob.invite.json")];
   const LISTEN = {
     "kf chat start (responder)": bobStart,
@@ -69,7 +89,7 @@ try {
   const open = kf([...COMMANDS["kf chat start"], "--allow-unpinned"]);
   check("--allow-unpinned goes on, and says so", open.status === 0 && /WARNING: started without checking/.test(open.stderr) && existsSync(F("chat.session")), `${open.status} ${open.stderr}`);
   check("with the right --expect it goes on without a warning", (() => { const r = kf([...COMMANDS["kf chat start"], "--force", "--expect", bobId]); return r.status === 0 && !/WARNING/.test(r.stderr); })());
-  for (const c of ["chat", "tunnel", "mcp", "live", "garden"]) check(`kf ${c} --help shows --expect as needed and names the way round`, (() => { const h = kf([c, "--help"]).stdout; return /[^[]--expect FPR\|@alias/.test(h) && h.includes("--allow-unpinned"); })());
+  for (const c of ["pollinate", "chat", "tunnel", "mcp", "live", "garden"]) check(`kf ${c} --help shows --expect as needed and names the way round`, (() => { const h = kf([c, "--help"]).stdout; return /[^[]--expect FPR\|@alias/.test(h) && h.includes("--allow-unpinned"); })());
   const link = kf([...COMMANDS["kf garden link"], "--allow-unpinned"]);
   check("kf garden link --allow-unpinned links, and warns", link.status === 0 && /WARNING: linked without checking/.test(link.stderr), link.stderr);
 

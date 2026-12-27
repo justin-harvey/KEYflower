@@ -10,7 +10,7 @@
 //   kf encrypt <in> [--epoch] [-o OUT] [-f FILE]
 //   kf decrypt <in> [-o OUT] [-f FILE]
 //   kf pollen [--prekey BUNDLE.json] [-o OUT.json | -o -] [-f FILE]
-//   kf pollinate --peer PEER.json|- [--own OWN.json] [--expect FPR|@alias] [-f FILE]
+//   kf pollinate --peer PEER.json|- --expect FPR|@alias [--own OWN.json] [-f FILE]
 //   kf id [export|inspect|sign|verify|challenge|prove|verify-proof|trust|list|untrust|revoke|rotate|verify-rotation|crl] ...
 //   kf passwd [-f FILE]
 //   kf migrate [-f FILE]
@@ -817,9 +817,10 @@ const USAGE = `🌼 KEYflower — grow a post-quantum symmetric keystore like a 
   kf pollen [--prekey BUNDLE.json] [-o OUT.json | -o -] [-f FILE]
                                                             export this flower's pollen (-o - streams to stdout;
                                                             --prekey embeds a signed prekey bundle in the grain)
-  kf pollinate --peer PEER.json|- [--own OWN.json] [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [-f FILE]
+  kf pollinate --peer PEER.json|- --expect FPR|@alias [--own OWN.json] [--trust-store FILE] [--crl FILE] [-f FILE]
                                                             agree a shared root (no DH); --peer - reads stdin,
                                                             --expect pins the peer's fingerprint or @alias (scope: pollen)
+                                                            (--allow-unpinned skips the identity check; avoid it)
   kf id export [-o OUT.id.json | -o -] [--label NAME] [--expires ISO | --expires-days N]
         [--claim KEY=VAL ...] [-f FILE]                     export a public, zero-secret ML-DSA-87 identity card
                                                             (0644; safe to publish or commit — no pollen/secrets)
@@ -1745,12 +1746,15 @@ async function main() {
       }
       try { pollinate(f, own ?? pollen(f), peer, { expectPeerFingerprint: resolvedExpect?.fingerprint ?? null }); }
       catch (e) { die(e.message); }
+      // Nothing is saved yet: the root that was just derived goes away with this process.
+      if (!resolvedExpect && !opts["allow-unpinned"] && !peerFp) {
+        die("pollinate needs --expect, and suite v1 pollen has no identity to check. Run kf migrate on both flowers and swap new pollen. To go on without checking: --allow-unpinned");
+      }
+      if (!resolvedExpect) requirePin(!!opts["allow-unpinned"], "pollinate", "the peer's pollen is signed by", peerFp);
       saveFlower(f, file, pass);
       ok(`pollinated "${f.label}" with ${srcName(opts.peer)} — both sides now share a root` +
         (getSuite(f.suite).cnsa2 ? ` and storage key ${currentStorageKey(f).id}: files either of you seals from now on open on both` : " (exchange pollen BEFORE either grows)"));
-      if (peerFp && !resolvedExpect) {
-        note(false, `peer identity fingerprint: ${peerFp} — confirm it with your peer out-of-band, or re-run with --expect "<fingerprint|@alias>" to enforce it`);
-      }
+      if (!resolvedExpect) note(true, `WARNING: pollinated without checking the peer's identity (${peerFp ?? "it has none"}), because of --allow-unpinned`);
       return;
     }
 
@@ -2063,6 +2067,9 @@ async function main() {
       const startView = living.view();
       const startPheno = phenotypeFromTag(startView);
       const startWilt = wiltingMetrics(startHealth.health);
+      // Before "start" is out: whoever waits for it may stop us right away.
+      process.on("SIGINT", onSigInt);
+      process.on("SIGTERM", onSigTerm);
       emit(
         {
           event: "start",
@@ -2100,9 +2107,6 @@ async function main() {
       }
 
       keepAlive = setInterval(() => {}, 60_000);
-      process.on("SIGINT", onSigInt);
-      process.on("SIGTERM", onSigTerm);
-
       if (useRepl) {
         const isTTY = !!process.stdin.isTTY;
         const prompt = () => { if (isTTY && !asJson && !stopped) process.stderr.write("kf-live> "); };
