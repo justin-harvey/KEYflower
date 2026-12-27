@@ -266,7 +266,7 @@ console.log("\n5. Tool policy builder");
   check("builder has no network, storage or crypto calls", !/\bfetch\(|XMLHttpRequest|localStorage|sessionStorage|crypto\.(subtle|getRandomValues|randomUUID)|WebSocket|sendBeacon/.test(read("site/setup/policy-builder.mjs")));
 }
 
-section("Sitemap and robots.txt");
+console.log("\n6. Sitemap and robots.txt");
 {
   const { buildSitemap, ORIGIN } = await import("../scripts/build-sitemap.mjs");
   const { files, urls, hidden } = buildSitemap();
