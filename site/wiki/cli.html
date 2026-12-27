@@ -282,8 +282,8 @@ the same program.</p>
 <div class="wiki-code" id="code-11"><button class="copy" type="button" data-copy-target="code-11">Copy</button><pre><code class="language-text">kf pollen [--prekey BUNDLE.json] [-o OUT.json | -o -] [-f FILE]</code></pre></div>
 <p>Export this flower's pollen (<code>-o</code> - streams to stdout; <code>--prekey</code> embeds a signed prekey bundle in the grain)</p>
 <h2 id="kf-pollinate"><code>kf pollinate</code><a class="anchor" href="#kf-pollinate" aria-label="Link to this section">#</a></h2>
-<div class="wiki-code" id="code-12"><button class="copy" type="button" data-copy-target="code-12">Copy</button><pre><code class="language-text">kf pollinate --peer PEER.json|- [--own OWN.json] [--expect FPR|@alias] [--trust-store FILE] [--crl FILE] [-f FILE]</code></pre></div>
-<p>Agree a shared root (no DH); <code>--peer</code> - reads stdin, <code>--expect</code> pins the peer's fingerprint or @alias (scope: pollen)</p>
+<div class="wiki-code" id="code-12"><button class="copy" type="button" data-copy-target="code-12">Copy</button><pre><code class="language-text">kf pollinate --peer PEER.json|- --expect FPR|@alias [--own OWN.json] [--trust-store FILE] [--crl FILE] [-f FILE]</code></pre></div>
+<p>Agree a shared root (no DH); <code>--peer</code> - reads stdin, <code>--expect</code> pins the peer's fingerprint or @alias (scope: pollen) (<code>--allow-unpinned</code> skips the identity check; avoid it)</p>
 <h2 id="kf-id"><code>kf id</code><a class="anchor" href="#kf-id" aria-label="Link to this section">#</a></h2>
 <h3 id="kf-id-export"><code>kf id export</code><a class="anchor" href="#kf-id-export" aria-label="Link to this section">#</a></h3>
 <div class="wiki-code" id="code-13"><button class="copy" type="button" data-copy-target="code-13">Copy</button><pre><code class="language-text">kf id export [-o OUT.id.json | -o -] [--label NAME] [--expires ISO | --expires-days N]

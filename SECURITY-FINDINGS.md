@@ -52,8 +52,11 @@ pairing (`kf pollinate`) that can be worked out from the two pollen grains.
 says whose it is and whether that was checked. Another `--expect`, or a revoked
 peer, is refused. So is a tunnel session from an older version, which does not say.
 
-**SF-1c. `kf pollinate` without `--expect` still works.** Documented, and it prints
-the fingerprint afterwards. Decision for Justin: refuse here too?
+**SF-1c. `kf pollinate` without `--expect` worked**, and only printed the fingerprint
+afterwards. *Now (2026-12-27, Justin's decision):* it refuses like the others, shows
+the fingerprint to check and leaves the flower as it was. `--allow-unpinned` goes on.
+In code, `pollinate()` still accepts any signed pollen when it gets no
+`expectPeerFingerprint`; the library page says so.
 
 ## The search for more (2026-12-26)
 

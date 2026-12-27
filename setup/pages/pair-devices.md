@@ -39,7 +39,8 @@ down theirs.
 kf pollinate --peer bob.pollen.json --expect "<bob fingerprint>"
 ```
 
-Bob runs the same with Alice's grain and fingerprint. `--expect` refuses the
+Bob runs the same with Alice's grain and fingerprint. Without `--expect` the
+command stops and shows the fingerprint to check. `--expect` refuses the
 grain if it was signed by anyone else, and a revoked key is refused too.
 
 ## Check it worked

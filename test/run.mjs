@@ -18,6 +18,7 @@ import {
   mkdtempSync, writeFileSync, readFileSync, statSync, existsSync, rmSync, readdirSync, copyFileSync,
 } from "node:fs";
 import { randomBytes, getFips } from "node:crypto";
+import { identityFingerprint } from "../keyflower.mjs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -165,8 +166,9 @@ try {
   check(kf(["pollen", "-o", aPollen, "-f", aFile]).status === 0, "export Alice's pollen");
   check(kf(["pollen", "-o", bPollen, "-f", bFile]).status === 0, "export Bob's pollen");
 
-  check(kf(["pollinate", "--peer", bPollen, "-f", aFile]).status === 0, "Alice pollinates with Bob");
-  check(kf(["pollinate", "--peer", aPollen, "-f", bFile]).status === 0, "Bob pollinates with Alice");
+  const signer = (f) => identityFingerprint(JSON.parse(readFileSync(f, "utf8")));
+  check(kf(["pollinate", "--peer", bPollen, "--expect", signer(bPollen), "-f", aFile]).status === 0, "Alice pollinates with Bob");
+  check(kf(["pollinate", "--peer", aPollen, "--expect", signer(aPollen), "-f", bFile]).status === 0, "Bob pollinates with Alice");
 
   const note = join(dir, "note.txt");
   writeFileSync(note, "shared secret note");
@@ -213,6 +215,11 @@ try {
     r = kf(["decrypt", join(FIX, "v1-file.kf"), "-o", v1out, "-f", v1flower], V1PASS);
     check(r.status === 0 && readFileSync(v1out).equals(readFileSync(join(FIX, "v1-file.txt"))),
       "a v1 file sealed by the old code still decrypts");
+    const v1pol = join(dir, "v1.peer.json"), v1was = readFileSync(v1flower, "utf8");
+    writeFileSync(v1pol, readFileSync(join(FIX, "v1.pollen.json")));
+    r = kf(["pollinate", "--peer", v1pol, "-f", v1flower], V1PASS);
+    check(r.status === 1 && /no identity to check/.test(r.stderr) && /kf migrate/.test(r.stderr) && readFileSync(v1flower, "utf8") === v1was,
+      "a v1 flower has no identity to check, so pollinate refuses and says to migrate");
   }
 
   // v2 headers are authenticated: editing the label must break the file. Seal a

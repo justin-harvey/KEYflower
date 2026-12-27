@@ -81,10 +81,10 @@ is usually "trust this key?".
 
 **Where KEYflower differs:** it is not a remote shell. What it takes from SSH
 is the job of knowing who is on the other end: identity keys are ML-DSA-87 and
-a pin is explicit (`kf id trust`, or `--expect` on the command line). Online
-pairing (`kf pair`) will not run without a pin. Offline `kf pollinate` without
-`--expect` still works, but prints the peer's fingerprint for you to confirm. For tunnelling an
-agent's tool server, `kf mcp` replaces an SSH port forward.
+a pin is explicit (`kf id trust`, or `--expect` on the command line). Neither
+online pairing (`kf pair`) nor offline pairing (`kf pollinate`) runs without a
+pin, and there is no "trust this key?" to click through. For tunnelling an agent's
+tool server, `kf mcp` replaces an SSH port forward.
 
 ### mTLS and a private certificate authority
 

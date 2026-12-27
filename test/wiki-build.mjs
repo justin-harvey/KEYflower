@@ -625,7 +625,8 @@ console.log("\n9. W4: reference pages");
     check(`releases page and CRYPTO-INVENTORY agree on ${domains} signing domains`,
       rel.includes(`${domains} in all`) && src("CRYPTO-INVENTORY.md").includes(`${domains} Disjoint Contexts`));
     const cmp = plainText(main(page("comparisons")));
-    check("comparisons page is honest about kf pollinate without --expect", cmp.includes("Offline kf pollinate without --expect still works")
+    check("comparisons page says that neither way of pairing runs without a pin", cmp.includes("Neither online pairing (kf pair) nor offline pairing (kf pollinate) runs without a pin")
+      && src("cli.mjs").includes('requirePin(!!opts["allow-unpinned"], "pollinate"')
       && src("cli.mjs").includes('if (!opts.expect) die("pair requires --expect'));
   }
 

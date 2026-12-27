@@ -230,8 +230,8 @@ setup guides.</p></li>
 <li><p><strong>Security, may break scripts:</strong></p>
 <ul>
 <li><strong>No unchecked peers.</strong> Every command that connects to a new peer or waits for
-one needs <code>--expect &quot;&lt;fingerprint|@alias&gt;&quot;</code>: <code>kf tunnel</code>, <code>kf mcp</code>,
-<code>kf chat start</code>, <code>kf live --peer</code> and <code>kf garden link --peer</code>.
+one needs <code>--expect &quot;&lt;fingerprint|@alias&gt;&quot;</code>: <code>kf pollinate</code>, <code>kf tunnel</code>,
+<code>kf mcp</code>, <code>kf chat start</code>, <code>kf live --peer</code> and <code>kf garden link --peer</code>.
 <code>--allow-unpinned</code> goes on without the check. In code,
 <code>createInitiatorBridgeSession</code>, <code>createResponderBridgeSession</code>,
 <code>pairExternalPeer</code> and <code>linkExternalInGarden</code> need <code>expectPeerFingerprint</code> or
