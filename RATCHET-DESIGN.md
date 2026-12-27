@@ -211,6 +211,11 @@ derived from it.
   which identity starts the session, as with `kf pair` and rekeys. A peer older
   than 0.4.0 sends no proof and is refused unless `--allow-unpinned` is given; it
   ignores ours.
+- **Repair (0.4.0).** A session keeps `repair = HKDF(sharedRoot, "repair")` from its
+  start to its end. A rekey derives its root from that and a fresh salt, and then
+  takes a normal first step to a fresh signed ML-KEM prekey. `repair` opens no
+  message, so stealing it alone gives nothing; a repair also needs the peer's
+  signature. It used to be the flower's own root, which only `kf pollinate` shares.
 - **Unauthenticated skip-window CPU/memory probing (`MAX_SKIP`).** Header fields
   (`pn`, `n`) are authenticated via the AES-GCM tag *after* `skipRecv` advances
   the receiving chain. A network sender delivering forged packets with large `n`

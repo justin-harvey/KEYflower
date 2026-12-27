@@ -1,5 +1,5 @@
 > **Preview, not audited.** Hidden bouquets work on the
-> [setup page](setup:hidden-bouquet), and `kf bouquet` is
+> [setup page](../../site/setup/hidden-bouquet.html), and `kf bouquet` is
 > in the npm package since 0.4.0. The flower rules are finished and signed. Pictures made with the
 > earlier draft rules (before the rules were signed) no longer open: make them
 > again with the same key. Below is the full plan, with what was measured.

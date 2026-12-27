@@ -22,9 +22,10 @@
 //
 // Zero runtime dependencies; imports no `node:crypto` and names no algorithms.
 
-import { existsSync, statSync, openSync, writeSync, fsyncSync, closeSync } from "node:fs";
+import { existsSync, statSync, openSync, writeSync, fsyncSync, closeSync, mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { grow } from "../keyflower.mjs";
-import { randomBytes } from "../src/suite.mjs";
+import { suite as getSuite, CURRENT, digest, randomBytes } from "../src/suite.mjs";
 import { unlinkIfExists } from "../src/fs.mjs";
 
 // Best-effort overwrite of a regular file with zero bytes prior to unlinking.
@@ -108,5 +109,27 @@ export function rotateTaskEpoch(flower, {
     task: task ?? null,
     tenant: tenant ?? null,
     retiredFiles,
+  };
+}
+
+// Remembers which first messages a listener has accepted, for a prekey that is used
+// for more than one session (a garden link has one for as long as it exists). A
+// recorded first message would otherwise open a new session again. One small file
+// for each, holding no secret; pass the result as `onFirstMessage` to
+// createResponderBridgeSession or openTunnelSession. The same waiting session may
+// take its message again, in case it stopped before it could save.
+export function usedMessageLog(dir) {
+  return (ratchetPub, sessionId) => {
+    const file = join(dir, digest(getSuite(CURRENT), Buffer.from(String(ratchetPub), "utf8")).toString("hex").slice(0, 64));
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    let fd;
+    try {
+      fd = openSync(file, "wx", 0o600);
+    } catch (e) {
+      if (e?.code !== "EEXIST") throw e;
+      if (sessionId && readFileSync(file, "utf8") === sessionId) return;
+      throw new Error("this first message was used before (a recording, or an old session on the other side); refusing");
+    }
+    try { writeSync(fd, String(sessionId ?? "")); fsyncSync(fd); } finally { closeSync(fd); }
   };
 }

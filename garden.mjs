@@ -399,6 +399,7 @@ export class Garden extends EventEmitter {
         { from: plotB, to: plotA, migration: mB },
       ],
       transports: [ta, tb],
+      fingerprints: [idA, idB].map((identity) => identityFingerprint({ v: suite, identity })),
     };
     this.#links.set(id, link);
     if (this.#running) {
@@ -450,6 +451,7 @@ export class Garden extends EventEmitter {
       b: peerName,
       migrations: [{ from: plotName, to: peerName, migration: m }],
       transports: [transport],
+      fingerprints: [identityFingerprint({ v: suite, identity: peerIdentity })],
     };
     this.#links.set(id, link);
     if (this.#running) m.start();
@@ -507,6 +509,23 @@ export class Garden extends EventEmitter {
       }
     }
     return sent;
+  }
+
+  // Cut every link whose other end is revoked. `isRevoked(fingerprint)` decides;
+  // returns what was cut and emits "revoked" for each.
+  dropRevoked(isRevoked) {
+    this.#need();
+    const cut = [];
+    for (const [id, link] of [...this.#links.entries()]) {
+      const fingerprint = link.fingerprints.find((fp) => isRevoked(fp));
+      if (!fingerprint) continue;
+      for (const ep of link.migrations) ep.migration.stop();
+      for (const t of link.transports) t?.close?.();
+      this.#links.delete(id);
+      cut.push({ link: id, a: link.a, b: link.b, fingerprint });
+      this.emit("revoked", cut.at(-1));
+    }
+    return cut;
   }
 
   // Start timers for all plots and all migration links.
@@ -687,6 +706,7 @@ const plotFilePath = (dir, name) => join(dir, "plots", `${validatePlotName(name)
 const edgeFilePath = (dir, id) => join(dir, "edges", `${id}.link`);
 const edgeEndpointFilePath = (dir, id, plotName) => join(dir, "edges", `${id}.${validatePlotName(plotName)}.link`);
 const sessionsDirPath = (dir) => join(dir, "sessions");
+const usedMessagesPath = (dir, edgeId) => join(sessionsDirPath(dir), "used", edgeId);
 const gardenSessionFilePath = (dir, plotName, peerName) =>
   join(sessionsDirPath(dir), `${validatePlotName(plotName)}--${validatePlotName(peerName)}.session`);
 
@@ -1391,6 +1411,7 @@ export function openGardenTunnelEndpoint(
     peerFingerprint: verifiedPeerFp,
     sessionFile,
     policyFile,
+    usedMessages: usedMessagesPath(dir, edgeRec.id),
   };
 }
 
@@ -1501,6 +1522,7 @@ export function retireInGarden(dir, name, passphrase, {
       if (e.file) scrubAndUnlink(join(dir, e.file));
       if (e.endpointA) scrubAndUnlink(join(dir, e.endpointA));
       if (e.endpointB) scrubAndUnlink(join(dir, e.endpointB));
+      rmSync(usedMessagesPath(dir, e.id), { recursive: true, force: true });
       if (e.mode === "local") {
         rmSync(join(dir, "spools", e.id), { recursive: true, force: true });
       } else if (e.mode === "external" && e.peerFingerprint) {

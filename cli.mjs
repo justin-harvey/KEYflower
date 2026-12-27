@@ -131,7 +131,7 @@ import {
 } from "./tunnel/net-transport.mjs";
 import { loadLivePolicyFile, MCP_HANDSHAKE_METHODS } from "./tunnel/mcp-policy.mjs";
 import { DEFAULT_PAD_BUCKET, validatePadBucket } from "./tunnel/padding.mjs";
-import { rotateTaskEpoch } from "./tunnel/lifecycle.mjs";
+import { rotateTaskEpoch, usedMessageLog } from "./tunnel/lifecycle.mjs";
 import { runErc3643, ERC3643_USAGE } from "./agent/erc3643-cli.mjs";
 import { runWallet, WALLET_USAGE } from "./agent/wallet-cli.mjs";
 import { deriveRelayRoom } from "./handshake.mjs";
@@ -579,7 +579,7 @@ function watchRevocation(opts, label, fpr, stop) {
   const timer = setInterval(() => {
     if (!isFingerprintRevoked(loadCliCrl(opts), fpr)) return;
     clearInterval(timer);
-    note(true, `[${label}] peer ${fpr} was revoked: closing the tunnel`);
+    note(true, `[${label}] peer ${fpr} was revoked: ${label === "live" ? "stopping" : "closing the tunnel"}`);
     process.exitCode = 1;
     stop();
   }, 2000);
@@ -673,6 +673,7 @@ async function openOrInitTunnel({
   defaultInvite = null,
   peerIdentity = null,
   gardenEdgeId = null,
+  usedMessages = null,
   sessionFile,
   passphrase,
   invitePath,
@@ -695,6 +696,7 @@ async function openOrInitTunnel({
       actor = openTunnelSession({
         sessionFile,
         passphrase,
+        onFirstMessage: usedMessages ? usedMessageLog(usedMessages) : null,
         persist: "every",
         maxFrameBytes,
       });
@@ -713,6 +715,7 @@ async function openOrInitTunnel({
         flower,
         ...(sharedRoot ? { sharedRoot } : {}),
         ...(useGardenPrekey ? { prekey } : {}),
+        onFirstMessage: usedMessages ? usedMessageLog(usedMessages) : null,
         hybrid: !!hybrid,
         expectPeerFingerprint: expect ?? null,
         allowUnpinned,
@@ -1118,6 +1121,7 @@ async function resolveNetEndpointContext({ isMcp, opts, file, sessionFile, label
     peerBundle: ep.peerBundle,
     peerIdentity: ep.peerIdentity,
     gardenEdgeId: ep.edgeId,
+    usedMessages: ep.usedMessages,
   };
 }
 
@@ -1180,6 +1184,7 @@ async function runNetListenerCmd({
     sharedRoot: ctx.sharedRoot,
     prekey: ctx.ownPrekey,
     gardenEdgeId: ctx.gardenEdgeId,
+    usedMessages: ctx.usedMessages ?? null,
     sessionFile: ctx.sessionFile,
     passphrase: ctx.passphrase,
     invitePath: opts.invite || null,
@@ -1969,10 +1974,12 @@ async function main() {
 
       const onSigInt = () => shutdown("SIGINT");
       const onSigTerm = () => shutdown("SIGTERM");
+      const unwatchPeer = migration ? watchRevocation(opts, "live", peerFp, () => shutdown("peer revoked")) : () => {};
 
       function shutdown(reason = "stop") {
         if (stopped) return;
         stopped = true;
+        unwatchPeer();
         if (keepAlive) { clearInterval(keepAlive); keepAlive = null; }
         process.removeListener("SIGINT", onSigInt);
         process.removeListener("SIGTERM", onSigTerm);
@@ -2974,6 +2981,7 @@ async function main() {
             if (stopped) return;
             stopped = true;
             if (keepAlive) { clearInterval(keepAlive); keepAlive = null; }
+            clearInterval(crlTimer);
             process.off("SIGINT", onSigInt);
             process.off("SIGTERM", onSigTerm);
             if (rl) { try { rl.close(); } catch {} rl = null; }
@@ -3024,6 +3032,15 @@ async function main() {
             );
             maybeFinish();
           });
+
+          // The revocation list, now and every two seconds: a revoked peer loses its
+          // links, the other plots live on.
+          garden.on("revoked", (e) => {
+            emit({ event: "revoked", ...e }, `🌼 [${e.link}] cut: ${e.fingerprint} is revoked`);
+          });
+          const cutRevoked = () => garden.alive && garden.dropRevoked(cliRevocationChecker(opts).isRevoked);
+          cutRevoked();
+          const crlTimer = setInterval(cutRevoked, 2000);
 
           garden.on("rejected", (e) => {
             emit(

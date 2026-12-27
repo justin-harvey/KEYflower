@@ -119,7 +119,9 @@ as the HKDF `info` parameter (`s.domain` = `keyflower/v2` or `keyflower/v1`;
 | `<ratchetDomain>/chain` | empty | 32 B | `ratchet.mjs` | Next symmetric chain key |
 | `<ratchetDomain>/aead` | empty | 44 B | `ratchet.mjs` | Per-message `(32 B AES key \|\| 12 B GCM nonce)` |
 | `<ratchetDomain>/export/<label>` | empty | caller `len` | `ratchet.mjs` | Session key exporter (e.g. `"living"` in L3 migration) |
-| `<ratchetDomain>/rekey/epoch/<epoch>` | 32 B random `salt` | 32 B | `tunnel/reliable-frame.mjs` | Fresh epoch root during M3 authenticated rekey |
+| `<ratchetDomain>/rekey/epoch/<epoch>` | 32 B random `salt` | 32 B | `tunnel/reliable-frame.mjs` | Fresh epoch root during M3 authenticated rekey with a peer or session older than 0.4.0 (from the flower's root) |
+| `<ratchetDomain>/repair` | empty | 32 B | `ratchet.mjs` | A session's repair secret, from its shared root |
+| `<ratchetDomain>/repair/epoch/<epoch>` | 32 B random `salt` | 32 B | `ratchet.mjs` | Fresh epoch root during an authenticated rekey, from the repair secret |
 | `<domain>/online-handshake/root` | `transcriptHash` (48 B) | 32 B | `handshake.mjs` | Initial ratchet `sharedRoot` from `ss1 \|\| ss2 [\|\| dhSS]` (`kf pair`) |
 | `<domain>/online-handshake/confirm` | `transcriptHash` (48 B) | 32 B | `handshake.mjs` | Key-confirmation input key for constant-time `confirmTag` (`kf pair`) |
 | `<domain>/stego/v1/enc` | `u32be(epoch)` | 32 B | `stego.mjs`, `site/lib/stego/envelope.mjs` | Hidden bouquets (preview, S2): cell keystream key, from the pair storage key or a living epoch key |

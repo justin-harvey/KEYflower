@@ -207,7 +207,7 @@ the Avalanche Fuji testnet: do not use them with real funds.</p>
 <li><p><strong>Hidden bouquets</strong> (preview): a very short message, up to 11 or 20 bytes,
 hidden in what a flower picture shows. <code>kf bouquet</code> with <code>hide</code>, <code>reveal</code>,
 <code>key</code>, <code>serve</code> and <code>pack</code>, picture keys made by <code>kf pair</code>, key files and key
-pictures, a <a href="setup:hidden-bouquet">setup page</a> that does it all in the browser,
+pictures, a <a href="../setup/hidden-bouquet.html">setup page</a> that does it all in the browser,
 and logged tools for AI agents. It hides the message, not the use of KEYflower.
 See <a href="hidden-bouquets.html">Hidden bouquets</a>.</p></li>
 <li><p><strong>Agent Wallet</strong> (preview, milestones M0 to M7): an AI agent spends from your
@@ -246,6 +246,10 @@ sessions keep working.</li>
 <li><strong>A misspelled option is an error.</strong> <code>--expect=FPR</code> used to be ignored, like any
 option KEYflower did not know. Now <code>=</code> works, and an unknown option, a missing
 value or a check the command does not have stops the command.</li>
+<li><strong>Tunnels can repair themselves</strong> after heavy loss, also when they were made with
+<code>kf pair</code> or belong to a garden. Before, a failed repair left them stuck.</li>
+<li>A recorded first message no longer opens a new garden tunnel session. <code>kf live</code>
+stops, and <code>kf garden live</code> cuts the link, when a peer is revoked.</li>
 <li>A garden whose tool policy file is missing no longer serves with every tool
 open. A <code>--crl</code> list that does not exist is an error. Revoking a peer closes
 tunnels that are already running. <code>kf id verify</code> says when the signer is not

@@ -180,6 +180,8 @@
   <li><a href="#install-and-import">Install and import</a></li>
   <li><a href="#ground-rules">Ground rules</a></li>
   <li><a href="#every-entry-point">Every entry point</a></li>
+  <li><a href="#checks-you-have-to-ask-for">Checks you have to ask for</a></li>
+  <li><a href="#the-entry-points-one-by-one">The entry points one by one</a></li>
   <li><a href="#where-next">Where next</a></li>
 </ul></nav>
 <div class="wiki-source" data-source="wiki/pages/library-api.md">
@@ -270,6 +272,23 @@ cannot drift from the code.</p>
 <tr><td><a href="#keyflower-package-json"><code>keyflower/package.json</code></a></td><td><code>package.json</code></td><td>0.4.0</td></tr>
 </tbody>
 </table></div>
+<h2 id="checks-you-have-to-ask-for">Checks you have to ask for<a class="anchor" href="#checks-you-have-to-ask-for" aria-label="Link to this section">#</a></h2>
+<p>The commands always check a peer and the revocation list. From code, some checks
+refuse when you leave them out, and some only run when you ask:</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Function</th><th>If you leave it out</th></tr></thead>
+<tbody>
+<tr><td><code>createInitiatorBridgeSession</code>, <code>createResponderBridgeSession</code>, <code>createOnlineInitiator</code>, <code>createOnlineResponder</code>, <code>pairExternalPeer</code>, <code>linkExternalInGarden</code> without a pin</td><td>throws, unless <code>allowUnpinned: true</code></td></tr>
+<tr><td><code>pollinate</code> without <code>expectPeerFingerprint</code></td><td><strong>accepts any signed pollen</strong>; compare <code>identityFingerprint(peer)</code> yourself</td></tr>
+<tr><td><code>initResponder</code> without <code>peer</code></td><td><strong>does not check who speaks first</strong></td></tr>
+<tr><td><code>verifyIdentityCard</code>, <code>verifyArtifact</code>, <code>verifyChallengeProof</code>, <code>verifyAgentIntent</code>, <code>verifySpendIntent</code> without <code>expectFingerprint</code></td><td><strong>a good signature from anyone passes</strong>; the result carries the fingerprint</td></tr>
+<tr><td><code>verifyChallengeProof</code> without <code>challenge</code> or <code>expectedNonce</code></td><td><strong>a recorded proof passes</strong> until it expires; <code>createChallengeVerifier</code> takes each nonce once</td></tr>
+<tr><td><code>isRevoked</code> anywhere, and <code>Garden</code> without <code>dropRevoked</code></td><td><strong>revocations are not looked at</strong>; use <code>createRevocationChecker(loadCrl(path))</code></td></tr>
+<tr><td>the bridges without <code>policy</code></td><td><strong>every tool is open</strong> to the peer</td></tr>
+<tr><td><code>createResponderBridgeSession</code> with a <code>prekey</code> you use again, without <code>onFirstMessage</code></td><td><strong>a recorded first message opens a new session</strong>; use <code>usedMessageLog(dir)</code></td></tr>
+</tbody>
+</table></div>
+<h2 id="the-entry-points-one-by-one">The entry points one by one<a class="anchor" href="#the-entry-points-one-by-one" aria-label="Link to this section">#</a></h2>
 <h3 id="keyflower">keyflower<a class="anchor" href="#keyflower" aria-label="Link to this section">#</a></h3>
 <p><code>import … from &quot;keyflower&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/keyflower.mjs" rel="noopener"><code>keyflower.mjs</code></a>. In <code>keyflower@0.4.0</code>.</p>
 <p>core keystore (<code>plant</code>, <code>grow</code>, <code>encrypt</code>, <code>decrypt</code>, <code>backup</code>, <code>restore</code>, <code>pollen</code>, <code>pollinate</code>, <code>identityFingerprint</code>, <code>viewTag</code>)</p>
@@ -281,7 +300,7 @@ cannot drift from the code.</p>
 <h3 id="keyflowerratchet">keyflower/ratchet<a class="anchor" href="#keyflowerratchet" aria-label="Link to this section">#</a></h3>
 <p><code>import … from &quot;keyflower/ratchet&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/ratchet.mjs" rel="noopener"><code>ratchet.mjs</code></a>. In <code>keyflower@0.4.0</code>.</p>
 <p>ML-KEM-1024 (+ optional X25519 hybrid) double ratchet</p>
-<p><strong>Exports (14):</strong> <code>responderPrekey</code>, <code>prekeyBundle</code>, <code>verifyPrekeyBundle</code>, <code>PROOF_MESSAGES</code>, <code>sessionPeer</code>, <code>markPeerChecked</code>, <code>initInitiator</code>, <code>initResponder</code>, <code>ratchetEncrypt</code>, <code>ratchetDecrypt</code>, <code>turnIsMine</code>, <code>canSend</code>, <code>exportKey</code>, <code>cloneStateForTest</code></p>
+<p><strong>Exports (15):</strong> <code>responderPrekey</code>, <code>prekeyBundle</code>, <code>verifyPrekeyBundle</code>, <code>PROOF_MESSAGES</code>, <code>sessionPeer</code>, <code>repairRoot</code>, <code>markPeerChecked</code>, <code>initInitiator</code>, <code>initResponder</code>, <code>ratchetEncrypt</code>, <code>ratchetDecrypt</code>, <code>turnIsMine</code>, <code>canSend</code>, <code>exportKey</code>, <code>cloneStateForTest</code></p>
 <h3 id="keyfloweridentity">keyflower/identity<a class="anchor" href="#keyfloweridentity" aria-label="Link to this section">#</a></h3>
 <p><code>import … from &quot;keyflower/identity&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/identity.mjs" rel="noopener"><code>identity.mjs</code></a>. In <code>keyflower@0.4.0</code>.</p>
 <p>ID1-ID5 public identity cards, <code>trusted.json</code>, detached <code>*.kfsig</code> signatures, challenge-response proofs, revocations, rotation certs, and local fail-closed CRL (<code>revoked.json</code>)</p>
@@ -349,7 +368,7 @@ cannot drift from the code.</p>
 <h3 id="keyflowertunnellifecycle">keyflower/tunnel/lifecycle<a class="anchor" href="#keyflowertunnellifecycle" aria-label="Link to this section">#</a></h3>
 <p><code>import … from &quot;keyflower/tunnel/lifecycle&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/tunnel/lifecycle.mjs" rel="noopener"><code>tunnel/lifecycle.mjs</code></a>. In <code>keyflower@0.4.0</code>.</p>
 <p>M5 task/tenant epoch rotation &amp; best-effort session scrubbing</p>
-<p><strong>Exports (3):</strong> <code>scrubAndUnlink</code>, <code>makeEpochTap</code>, <code>rotateTaskEpoch</code></p>
+<p><strong>Exports (4):</strong> <code>scrubAndUnlink</code>, <code>makeEpochTap</code>, <code>rotateTaskEpoch</code>, <code>usedMessageLog</code></p>
 <h3 id="keyfloweragentintent-core">keyflower/agent/intent-core<a class="anchor" href="#keyfloweragentintent-core" aria-label="Link to this section">#</a></h3>
 <p><code>import … from &quot;keyflower/agent/intent-core&quot;</code> loads <a href="https://github.com/justin-harvey/KEYflower/blob/main/agent/intent-core.mjs" rel="noopener"><code>agent/intent-core.mjs</code></a>. In <code>keyflower@0.4.0</code>.</p>
 <p>Shared Agent Intent Core (zero-dependency EVM / EIP-712 + PQ docs).</p>

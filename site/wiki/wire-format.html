@@ -282,7 +282,8 @@ sealed to the hardware provider (<code>src/hwkey.mjs</code>):
 <p>Shared authenticated base64 envelope format for three distinct prefixes:</p>
 <ul>
 <li><code>kf2sess:</code>: persisted double-ratchet session (<code>*.session</code>, mode <code>0600</code>); since 0.4.0 it
-also holds <code>peer</code> (whose session it is, and whether that was checked)</li>
+also holds <code>peer</code> (whose session it is, and whether that was checked)
+and <code>repair</code> (the secret for a rekey)</li>
 <li><code>kf2pre:</code>: persisted responder ML-KEM prekey pair (<code>*.prekey</code>, mode <code>0600</code>)</li>
 <li><code>kf2edge:</code>: persisted garden edge link (<code>edges/*.link</code>, mode <code>0600</code>; <code>mode: &quot;local&quot; | &quot;endpoint&quot; | &quot;external&quot;</code>)</li>
 </ul>
@@ -390,7 +391,9 @@ Every phase carries <code>identity</code> + <code>sig</code> (<code>ML-DSA-87</c
 <code>expectPeerFingerprint</code> and enforcing no hybrid downgrade:
 <ul>
 <li><code>phase: &quot;request&quot;</code>: <code>{ v: 1, type: &quot;rekey&quot;, phase: &quot;request&quot;, epoch, challenge, hybrid, identity, sig }</code></li>
-<li><code>phase: &quot;offer&quot;</code>: <code>{ v: 1, type: &quot;rekey&quot;, phase: &quot;offer&quot;, epoch, salt, challenge, hybrid, bundle, identity, sig }</code></li>
+<li><code>phase: &quot;offer&quot;</code>: <code>{ v: 1, type: &quot;rekey&quot;, phase: &quot;offer&quot;, epoch, salt, challenge, hybrid, [root], bundle, identity, sig }</code>;
+<code>root: &quot;session&quot;</code> (since 0.4.0) says that <code>salt</code> goes with the session's repair secret.
+Without it, with the flower's own root, as before</li>
 <li><code>phase: &quot;confirm&quot;</code>: <code>{ v: 1, type: &quot;rekey&quot;, phase: &quot;confirm&quot;, epoch, salt, frame }</code>; <code>frame</code> is
 the first message of the new epoch and carries <code>auth</code> (§3.3). Before 0.4.0 it did not,
 though this file said the confirm was signed</li>

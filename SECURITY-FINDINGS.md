@@ -79,23 +79,25 @@ and the promises in the docs.
 Tests: `npm run test:unpinned` and `npm run test:checks`. The second also fails when
 an option is used in the code and missing from the help.
 
-### Found, still open
+### Found, and fixed in a second round (2026-12-26, also in 0.4.0)
 
-- **SF-10. Repair does not work after `kf pair`.** The repair step (rekey) builds on
-  the flower's own root, and `kf pair` does not change that, so the two ends have
-  different ones. *Seen:* one forged `ack` made both ends try, and the tunnel was
-  stuck until paired again. Nobody gets in or reads anything, but a relay can break
-  a tunnel for good, and real losses are not repaired. Needs a repair secret kept
-  from the handshake.
-- **SF-11. Garden tunnels can be opened twice with the same first message.** A garden
-  link has a fixed prekey. *Seen:* when the listening side starts a new session
-  (`--force`, or its session file is lost), a recorded first message is accepted
-  again. Needs a fresh prekey for each session.
-- **SF-12. `kf live` and `kf garden live` read the revocation list only at the start.**
-- **SF-13. In code, `isRevoked`, `policy` and `expectFingerprint` are optional**
-  (`identity.mjs`, `agent/*.mjs`, the bridges) and leaving them out passes. The
-  commands always give the first, and say when the others are missing. A library
-  user gets no hint; `library-api.md` should say it.
+- **SF-10. Repair did not work after `kf pair`, or between garden plots.** The repair
+  step (rekey) built on the flower's own root, which the two ends only share after
+  `kf pollinate`. *Seen:* one forged `ack` made both ends try, and the tunnel was
+  stuck until paired again. *Now:* every session keeps a repair secret of its own,
+  set apart when it starts.
+- **SF-11. A garden tunnel could be opened again with a recorded first message**,
+  because a garden link has one prekey for as long as it exists. *Now:* the listener
+  notes each first message it accepted (a hash, in `sessions/used/`) and refuses it
+  on a new session. Someone who can delete those notes on the listener's disk can
+  undo that.
+- **SF-12. `kf live` read the revocation list only at the start, and `kf garden live`
+  never did.** *Now:* both read it every two seconds. `kf live` stops; a garden cuts
+  that link and the other plots live on.
+- **SF-13. In code, many checks are optional.** *Now:* the library page says for each
+  what happens when it is left out.
+
+Test: `npm run test:repair`.
 
 ### Looked at, fine
 
@@ -104,5 +106,6 @@ that breaks while a tunnel runs refuses every call. Migration messages are each
 signed by the pinned peer. `kf pair` checks both identities. `kf wallet` relays and
 reviews need a pin.
 
-Not covered: the smart contracts, the site's JavaScript, and timing. This was a
+Not covered: the smart contracts, the site's JavaScript, timing, and whether
+`kf live` accepts recorded migration messages after a restart. This was a
 search by the project for one kind of mistake, not an audit.

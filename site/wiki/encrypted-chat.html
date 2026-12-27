@@ -391,6 +391,11 @@ rekey <code>confirm</code>. It is in the clear, so whoever carries the first mes
 which identity starts the session, as with <code>kf pair</code> and rekeys. A peer older
 than 0.4.0 sends no proof and is refused unless <code>--allow-unpinned</code> is given; it
 ignores ours.</li>
+<li><strong>Repair (0.4.0).</strong> A session keeps <code>repair = HKDF(sharedRoot, &quot;repair&quot;)</code> from its
+start to its end. A rekey derives its root from that and a fresh salt, and then
+takes a normal first step to a fresh signed ML-KEM prekey. <code>repair</code> opens no
+message, so stealing it alone gives nothing; a repair also needs the peer's
+signature. It used to be the flower's own root, which only <code>kf pollinate</code> shares.</li>
 <li><strong>Unauthenticated skip-window CPU/memory probing (<code>MAX_SKIP</code>).</strong> Header fields
 (<code>pn</code>, <code>n</code>) are authenticated via the AES-GCM tag <em>after</em> <code>skipRecv</code> advances
 the receiving chain. A network sender delivering forged packets with large <code>n</code>
