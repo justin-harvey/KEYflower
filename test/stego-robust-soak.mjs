@@ -14,6 +14,11 @@
 // ordinary stall opens at all.
 //
 //   node test/stego-robust-soak.mjs [--stalls 40] [--workers 8] [--conds a,b] [--out report.json]
+//   node test/stego-robust-soak.mjs --merge a.json,b.json,... [--stalls 3000] [--out all.json]
+//
+// --merge reads no pictures: it adds up the reports of a soak that ran in parts
+// (.github/workflows/soak.yml) and judges them as one run. With --stalls it is
+// only a GO when that many stalls were read.
 //
 // Each bouquet has the drawing limit the app uses (picture.mjs MAX_DRAWINGS).
 // Not part of any gate (hours); keep the report. Each worker runs its own
@@ -21,7 +26,7 @@
 // stall is not retried, and the run stops after 3 crashes.
 
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
@@ -172,12 +177,25 @@ if (!isMainThread) {
     });
   }
 
-  await Promise.all(Array.from({ length: WORKERS }, (_, i) => startWorker(i)));
+  const parts = arg("merge", null)?.split(",").filter(Boolean);
+  if (parts) {
+    for (const f of parts) {
+      const part = JSON.parse(readFileSync(f, "utf8"));
+      stalls.push(...part.stalls.map((s) => ({ ...s, part: f })));
+      crashes.push(...part.crashes.map((c) => ({ ...c, part: f })));
+    }
+    for (const s of stalls) if (s.exact !== s.of || s.falseReveal || s.opened === false || s.unregistered) console.log(`NOT PERFECT ${JSON.stringify(s)}`);
+    for (const c of crashes) console.log(`CRASH ${JSON.stringify(c)}`);
+  } else await Promise.all(Array.from({ length: WORKERS }, (_, i) => startWorker(i)));
   const summary = summarize();
   console.log("\n" + JSON.stringify(summary, null, 2));
   save();
   const hidden = stalls.filter((s) => s.kind !== "ordinary");
-  const go = summary.exactShare >= 0.99 && hidden.every((s) => s.opened === true) && summary.falseReveals === 0 && crashes.length === 0;
+  const lost = hidden.filter((s) => s.opened !== true).length;
+  const short = parts && process.argv.includes("--stalls") ? Math.max(0, STALLS - stalls.length) : 0;
+  if (short) console.log(`\n${short} of ${STALLS} stalls were not read`);
+  // The bar above: 99.9% of hidden stalls, so none lost in a run with fewer than 1,000.
+  const go = summary.exactShare >= 0.99 && lost * 1000 <= hidden.length && summary.falseReveals === 0 && crashes.length === 0 && !short;
   console.log(`\nS5 gate on this run: ${go ? "GO" : "NOT YET"} (bouquets ${summary.exact}/${summary.bouquets} exact, ${summary.wrong} wrong; hidden ${summary.hiddenOpened} opened; ${summary.falseReveals} false reveals)`);
   process.exit(go ? 0 : 1);
 }
