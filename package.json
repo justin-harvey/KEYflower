@@ -1,7 +1,7 @@
 {
   "name": "keyflower",
-  "version": "0.3.1",
-  "description": "Zero-dependency post-quantum keystore, ML-DSA-87 peer identity & CRL pinning, authenticated online ML-KEM-1024 agent pairing, zero-trust relay, and encrypted MCP tunnels for Node 24+, and ERC-3643 agent intents (ML-DSA-87 + EIP-712) for AI agents operating permissioned tokens.",
+  "version": "0.4.0",
+  "description": "Zero-dependency post-quantum keystore, ML-DSA-87 peer identity & CRL pinning, authenticated online ML-KEM-1024 agent pairing, zero-trust relay, and encrypted MCP tunnels for Node 24+, plus unaudited previews: an on-chain agent wallet, ERC-3643 agent intents, and short messages hidden in flower pictures.",
   "type": "module",
   "license": "MIT",
   "author": "Justin Harvey",
@@ -120,6 +120,7 @@
   "scripts": {
     "test": "node test/run.mjs",
     "kf": "node cli.mjs",
+    "prepack": "node cli.mjs bouquet pack verify 1>&2",
     "release:keygen": "node scripts/release.mjs keygen",
     "release:sign": "node scripts/release.mjs sign",
     "release:verify": "node scripts/release.mjs verify",
@@ -130,6 +131,8 @@
     "test:mcp": "node test/mcp-ratchet.mjs",
     "test:net": "node test/net-transport.mjs",
     "test:online": "node test/online-relay.mjs",
+    "test:unpinned": "node test/unpinned-peers.mjs",
+    "test:checks": "node test/checks-run.mjs",
     "test:policy": "node test/m5-policy-lifecycle.mjs",
     "test:living": "node living.mjs",
     "test:storage": "node storage.mjs",

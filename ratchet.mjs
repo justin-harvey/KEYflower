@@ -33,7 +33,7 @@ import {
   suite as getSuite, CURRENT, hkdf as suiteHkdf, seal, open, randomBytes,
   kemKeypair, kemEncapsulate, kemDecapsulate, pubToWire, keyAlgorithm,
   canonical, signWire, verifyWire, identityKeypair, cnsaOnly,
-  dhKeypair, dhDerive,
+  dhKeypair, dhDerive, fingerprint,
 } from "./src/suite.mjs"; // also asserts the runtime (Node 24+, ML-KEM)
 
 const MAX_SKIP = 1024; // cap the skipped-message-key cache (memory-exhaustion guard)
@@ -92,7 +92,7 @@ export function responderPrekey(suiteId = CURRENT, { hybrid = false } = {}) {
 function newSession(s, fields) {
   return {
     suite: s.id, CKs: null, CKr: null, Ns: 0, Nr: 0, PN: 0, skipped: new Map(),
-    hybrid: false, peerDhPubWire: null, sendDhPub: null, ...fields,
+    hybrid: false, peerDhPubWire: null, sendDhPub: null, peer: null, gate: null, auth: null, ...fields,
   };
 }
 
@@ -123,8 +123,70 @@ export function verifyPrekeyBundle(bundle, suiteId = CURRENT) {
   return verifyWire(s, body.identity, prekeyMessage(s, body), sig);
 }
 
+// WHO SPEAKS FIRST (suite v2+). The signed prekey tells the initiator who the
+// responder is. The other way round, the shared root alone is no proof: after an
+// offline pairing it can be worked out from the two pollen grains, so whoever
+// recorded both could speak first in the peer's place. An initiator that has its
+// identity key therefore signs its first ratchet key, and a responder that was
+// told whom to expect (`peer`) opens nothing until that signature checks out.
+//
+// Signed: who it is for (the responder's identity and prekey) and the initiator's
+// first ratchet key and KEM ciphertext. Only the holder of that ratchet key can
+// go on, so the signature is worthless to anyone who copies it. It rides beside
+// the header as `auth` on the first messages (until the peer answers, at most
+// PROOF_MESSAGES of them, so losing one does no harm). Older versions ignore it.
+export const PROOF_MESSAGES = 16;
+const firstMessage = (s, body) => Buffer.from(`${s.ratchetDomain}/first-message\n${canonical(body)}`, "utf8");
+const firstMessageBody = (s, to, prekey, { pub, ct, dh }) => ({ v: s.id, to, prekey, pub, ct, ...(dh ? { dh } : {}) });
+const sameFpr = (a, b) => a != null && b != null && String(a).replace(/\s+/g, "").toLowerCase() === String(b).replace(/\s+/g, "").toLowerCase();
+
+// Who is at the other end of a session, as far as this side has checked:
+//   { fingerprint, checked: true }   compared with a fingerprint you gave
+//   { fingerprint, checked: false }  seen, but nobody compared it
+//   { fingerprint, waiting: true }   whom this side waits for; nobody spoke yet
+//   null                             not known (v1, or made by an older version)
+export function sessionPeer(st) {
+  if (st.peer) return { fingerprint: st.peer.fingerprint, checked: !!st.peer.checked, waiting: false };
+  if (st.gate?.expect) return { fingerprint: st.gate.expect, checked: !!st.gate.required, waiting: true };
+  return null;
+}
+
+// Record a comparison made outside this file (kf pair, a pin given later).
+export function markPeerChecked(st, peerFingerprint) {
+  if (st.peer && !sameFpr(st.peer.fingerprint, peerFingerprint)) {
+    throw new Error(`this session is with ${st.peer.fingerprint}, not ${peerFingerprint}`);
+  }
+  st.peer = { fingerprint: peerFingerprint, checked: true };
+  return st;
+}
+
+// Checked before anything is decrypted, so a refusal leaves the session as it was.
+function checkFirstMessage(s, st, msg) {
+  const { gate } = st;
+  const { auth, header } = msg;
+  if (!auth) {
+    if (gate.required) throw new Error("the other side did not prove who it is (it may run a KEYflower older than 0.4.0); refusing");
+    return null;
+  }
+  if (typeof auth !== "object" || typeof auth.identity !== "string" || typeof auth.sig !== "string") {
+    throw new Error("the other side's proof of identity is malformed");
+  }
+  let fpr = null;
+  try { fpr = fingerprint(s, auth.identity); } catch { /* not a key */ }
+  if (gate.expect && !sameFpr(fpr, gate.expect)) {
+    throw new Error(`the other side is ${fpr ?? "an unknown identity"}, expected ${gate.expect}`);
+  }
+  const body = firstMessageBody(s, gate.self, pubWire(st.self.publicKey), header);
+  let good = false;
+  try { good = verifyWire(s, auth.identity, firstMessage(s, body), auth.sig); } catch { /* not a valid key or signature */ }
+  if (!good) throw new Error("the other side's proof of identity is invalid");
+  return { fingerprint: fpr, checked: !!gate.expect };
+}
+
 // `peerPrekey`: v1 = the prekey public wire string; v2+ = a signed bundle.
-export function initInitiator(sharedRoot, peerPrekey, { suite = CURRENT, peerIdentity } = {}) {
+// `identity`: this side's identity keypair; signs the first message (see above).
+// `peerChecked`: the caller compared the bundle's signer with a pin of its own.
+export function initInitiator(sharedRoot, peerPrekey, { suite = CURRENT, peerIdentity, identity = null, peerChecked = false } = {}) {
   const s = getSuite(suite);
   let peerPubWire = peerPrekey, hybrid = false, peerDhPubWire = null;
   if (s.sig) {
@@ -136,13 +198,26 @@ export function initInitiator(sharedRoot, peerPrekey, { suite = CURRENT, peerIde
       hybrid = true; peerDhPubWire = peerPrekey.dhPrekey;
     }
   }
-  return newSession(s, {
+  const st = newSession(s, {
     rootKey: Buffer.from(sharedRoot), self: null, peerPubWire, peerPrekeyPriv: null, needSendStep: true,
     hybrid, peerDhPubWire,
   });
+  if (!s.sig) return st;
+  st.peer = { fingerprint: fingerprint(s, peerPrekey.identity), checked: peerIdentity != null || !!peerChecked };
+  if (identity) {
+    // The first KEM step is taken now, because the session keeps no identity key
+    // to sign with later.
+    sendStep(s, st); st.needSendStep = false;
+    const body = firstMessageBody(s, peerPrekey.identity, peerPrekey.prekey, { pub: pubWire(st.self.publicKey), ct: st.sendCt, dh: st.hybrid ? st.sendDhPub : null });
+    st.auth = { identity: identity.pub, sig: signWire(s, identity.priv, firstMessage(s, body)) };
+  }
+  return st;
 }
 
-export function initResponder(sharedRoot, prekeyKeypair, { suite = CURRENT } = {}) {
+// `peer` (suite v2+): { self, expect, required }: this side's own identity public
+// key, the fingerprint to accept, and whether a first message without proof is
+// refused (the default). Without `peer` the caller does its own checking.
+export function initResponder(sharedRoot, prekeyKeypair, { suite = CURRENT, peer = null } = {}) {
   const s = getSuite(suite);
   if (keyAlgorithm(prekeyKeypair.privateKey) !== s.kem) {
     throw new Error(`prekey is ${keyAlgorithm(prekeyKeypair.privateKey)}, suite v${s.id} requires ${s.kem}`);
@@ -150,6 +225,7 @@ export function initResponder(sharedRoot, prekeyKeypair, { suite = CURRENT } = {
   return newSession(s, {
     rootKey: Buffer.from(sharedRoot), self: prekeyKeypair, peerPubWire: null, peerPrekeyPriv: prekeyKeypair.privateKey, needSendStep: false,
     hybrid: !!prekeyKeypair.dh, // the X25519 half rides on the prekey (self.dh)
+    ...(s.sig && peer ? { gate: { self: peer.self, expect: peer.expect ?? null, required: peer.required !== false } } : {}),
   });
 }
 
@@ -202,7 +278,10 @@ export function ratchetEncrypt(st, plaintext) {
   st.Ns++;
   const { key, nonce } = aead(s, messageKey);
   const { ciphertext, tag } = seal(s, key, nonce, Buffer.from(plaintext), aadOf(header));
-  return { header, ciphertext: ciphertext.toString("base64"), tag: tag.toString("base64") };
+  return {
+    header, ciphertext: ciphertext.toString("base64"), tag: tag.toString("base64"),
+    ...(st.auth && header.n < PROOF_MESSAGES ? { auth: st.auth } : {}),
+  };
 }
 
 // --- receiving --------------------------------------------------------------
@@ -272,6 +351,7 @@ function recvStep(s, st, header) {
   st.peerPubWire = header.pub;
   st.Nr = 0;
   st.needSendStep = true; // our next send must take its own KEM step
+  st.auth = null;         // the peer answered, so it has our proof
 }
 
 export function ratchetDecrypt(st, msg) {
@@ -283,6 +363,17 @@ export function ratchetDecrypt(st, msg) {
   }
   if (!Number.isInteger(header?.n) || header.n < 0 || !Number.isInteger(header?.pn) || header.pn < 0) {
     throw new Error("ratchet header counters must be non-negative integers");
+  }
+  if (st.gate) {
+    // Nobody has spoken yet: settle who this is, then open the message.
+    const { gate } = st;
+    const who = checkFirstMessage(s, st, msg);
+    st.gate = null;
+    try {
+      const plain = ratchetDecrypt(st, msg);
+      st.peer = who;
+      return plain;
+    } catch (e) { st.gate = gate; throw e; }
   }
   const keyId = skipKey(header.pub, header.n);
   const cached = st.skipped.get(keyId);

@@ -42,7 +42,7 @@
         <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
         <a href="https://www.npmjs.com/package/keyflower">npm</a>
       </div>
-      <span class="kf-stamp">v0.3.1 · <b>Open source</b></span>
+      <span class="kf-stamp">v0.4.0 · <b>Open source</b></span>
     </div>
   </nav>
 
@@ -316,18 +316,21 @@ the canonical JSON bodies happen to contain overlapping fields.</p>
 <tr><td><strong><code>v0.3.0</code></strong></td><td><code>${s.domain}/online-confirm\n</code></td><td><code>canonical(body)</code></td><td>Online initiator (<code>identity.priv</code>)</td></tr>
 </tbody>
 </table></div>
-<h4 id="erc-3643-agent-gateway--agent-wallet-domains-unreleased-agenterc3643mjs-agentwalletmjs">ERC-3643 Agent Gateway &amp; Agent Wallet Domains (unreleased, <code>agent/erc3643.mjs</code>, <code>agent/wallet.mjs</code>)<a class="anchor" href="#erc-3643-agent-gateway--agent-wallet-domains-unreleased-agenterc3643mjs-agentwalletmjs" aria-label="Link to this section">#</a></h4>
+<h4 id="preview-module-domains-v040-agenterc3643mjs-agentwalletmjs-pack-signaturemjs">Preview Module Domains (<code>v0.4.0</code>: <code>agent/erc3643.mjs</code>, <code>agent/wallet.mjs</code>, <code>pack-signature.mjs</code>)<a class="anchor" href="#preview-module-domains-v040-agenterc3643mjs-agentwalletmjs-pack-signaturemjs" aria-label="Link to this section">#</a></h4>
 <div class="wiki-table"><table>
 <thead><tr><th>Milestone</th><th>Prefix (<code>s.domain</code> = <code>keyflower/v2</code>)</th><th>Signed Payload</th><th>Signer</th></tr></thead>
 <tbody>
-<tr><td><strong>unreleased</strong></td><td><code>${s.domain}/erc3643-intent\n</code></td><td><code>canonical(body)</code></td><td>ERC-3643 agent operator (<code>identity.priv</code>, <code>ERC3643-AGENT.md</code>)</td></tr>
-<tr><td><strong>unreleased</strong></td><td><code>${s.domain}/erc3643-approval\n</code></td><td><code>canonical(body)</code></td><td>ERC-3643 guardian approval / veto (<code>identity.priv</code>, <code>ERC3643-AGENT.md</code>)</td></tr>
-<tr><td><strong>unreleased</strong></td><td><code>${s.domain}/erc3643-l1-intent\n</code></td><td><code>intentId || operator || pqFp</code> (68 B binary)</td><td>ERC-3643 Avalanche L1 on-chain operator auth (<code>contracts/AVALANCHE-L1-MLDSA87.md</code>)</td></tr>
-<tr><td><strong>unreleased</strong></td><td><code>${s.domain}/erc3643-l1-approval\n</code></td><td><code>approvalDigest || guardian || pqFp</code> (68 B binary)</td><td>ERC-3643 Avalanche L1 on-chain guardian auth (<code>contracts/AVALANCHE-L1-MLDSA87.md</code>)</td></tr>
-<tr><td><strong>unreleased</strong></td><td><code>${s.domain}/agent-spend\n</code></td><td><code>canonical(body)</code></td><td>Agent Wallet spend intent (<code>agent/wallet.mjs</code>, <code>AGENT-WALLET-PLAN.md</code>)</td></tr>
+<tr><td><strong><code>v0.4.0</code></strong></td><td><code>${s.domain}/erc3643-intent\n</code></td><td><code>canonical(body)</code></td><td>ERC-3643 agent operator (<code>identity.priv</code>, <code>ERC3643-AGENT.md</code>)</td></tr>
+<tr><td><strong><code>v0.4.0</code></strong></td><td><code>${s.domain}/erc3643-approval\n</code></td><td><code>canonical(body)</code></td><td>ERC-3643 guardian approval / veto (<code>identity.priv</code>, <code>ERC3643-AGENT.md</code>)</td></tr>
+<tr><td><strong><code>v0.4.0</code></strong></td><td><code>${s.domain}/erc3643-l1-intent\n</code></td><td><code>intentId || operator || pqFp</code> (68 B binary)</td><td>ERC-3643 Avalanche L1 on-chain operator auth (<code>contracts/AVALANCHE-L1-MLDSA87.md</code>)</td></tr>
+<tr><td><strong><code>v0.4.0</code></strong></td><td><code>${s.domain}/erc3643-l1-approval\n</code></td><td><code>approvalDigest || guardian || pqFp</code> (68 B binary)</td><td>ERC-3643 Avalanche L1 on-chain guardian auth (<code>contracts/AVALANCHE-L1-MLDSA87.md</code>)</td></tr>
+<tr><td><strong><code>v0.4.0</code></strong></td><td><code>${s.domain}/agent-spend\n</code></td><td><code>canonical(body)</code></td><td>Agent Wallet spend intent (<code>agent/wallet.mjs</code>, <code>AGENT-WALLET-PLAN.md</code>)</td></tr>
+<tr><td><strong><code>v0.4.0</code></strong></td><td><code>${s.domain}/agent-spend-approval\n</code></td><td><code>canonical(body)</code></td><td>Agent Wallet owner decision on one proposal (<code>agent/wallet.mjs</code>, <code>AGENT-WALLET-PLAN.md</code>)</td></tr>
+<tr><td><strong><code>v0.4.0</code></strong></td><td><code>${s.domain}/stego-pack\n</code></td><td><code>canonical(body)</code></td><td>Release key, over the Hidden bouquets rules (<code>pack-signature.mjs</code>, <code>STEGO-PLAN.md</code>)</td></tr>
+<tr><td><strong><code>v0.4.0</code></strong></td><td><code>keyflower/ratchet/v2/first-message\n</code></td><td><code>canonical(body)</code></td><td>Initiator, on its first messages (<code>ratchet.mjs</code>; rekeys too)</td></tr>
 </tbody>
 </table></div>
-<p><em>(All 19 disjoint ML-DSA-87 domains are mirrored in <code>CRYPTO-INVENTORY.md</code> §3.1.)</em></p>
+<p><em>(All 22 disjoint ML-DSA-87 domains are mirrored in <code>CRYPTO-INVENTORY.md</code> §3.1.)</em></p>
 <p><strong>Role separation on rotation:</strong> <code>id-rotate-old</code> and <code>id-rotate-new</code> use
 distinct prefixes over the same canonical body so <code>oldSig</code> and <code>newSig</code> can
 never be swapped or replayed across roles, and verifiers must reject
@@ -539,7 +542,7 @@ so offline peers outside the garden can import it into their CRL.</li>
 
   <footer class="kf-foot">
     <div class="foot-inner">
-      <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · Open source (MIT) · private files, identity and AI agents</span>
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.4.0 · Open source (MIT) · private files, identity and AI agents</span>
       <span>·</span>
       <a href="../agents.html">Agents</a>
       <a href="../identity.html">Identity</a>

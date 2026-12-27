@@ -330,7 +330,7 @@ try {
   section("3. Pre-AEAD MAX_SKIP probing mitigation (disconnect + rate-limit)");
   {
     const { alice, bob, aliceFp, bobFp } = makeMemPollinatedPair();
-    const respSess = createResponderBridgeSession({ flower: bob });
+    const respSess = createResponderBridgeSession({ flower: bob, expectPeerFingerprint: aliceFp });
     const initSess = createInitiatorBridgeSession({
       flower: alice,
       invite: respSess.invite,
@@ -621,7 +621,7 @@ try {
     check(kfSync(["pollen", "-f", aliceF, "-o", alicePollen]).status === 0, "export alice pollen");
     // Generate a standalone signed prekey bundle via `chat start --role responder` on Bob's pre-pollinate flower,
     // then test `kf pollen --prekey <bundle>` + `kf pollinate --own` round-trip!
-    check(kfSync(["chat", "start", "--role", "responder", "-f", bobF, "-s", tmpInviteSess, "--invite", bobInvite]).status === 0,
+    check(kfSync(["chat", "start", "--role", "responder", "-f", bobF, "-s", tmpInviteSess, "--invite", bobInvite, "--expect", identityFingerprint(JSON.parse(readFileSync(alicePollen, "utf8")))]).status === 0,
       "mint Bob's signed prekey bundle");
     check(kfSync(["pollen", "--prekey", bobInvite, "-f", bobF, "-o", bobPollen]).status === 0,
       "kf pollen --prekey embeds signed prekey bundle in Bob's pollen");

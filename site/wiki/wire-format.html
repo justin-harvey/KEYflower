@@ -42,7 +42,7 @@
         <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
         <a href="https://www.npmjs.com/package/keyflower">npm</a>
       </div>
-      <span class="kf-stamp">v0.3.1 · <b>Open source</b></span>
+      <span class="kf-stamp">v0.4.0 · <b>Open source</b></span>
     </div>
   </nav>
 
@@ -281,7 +281,8 @@ sealed to the hardware provider (<code>src/hwkey.mjs</code>):
 <h3 id="23-session-prekey--garden-link-envelopes-sessionmjs">2.3 Session, Prekey &amp; Garden Link Envelopes (<code>session.mjs</code>)<a class="anchor" href="#23-session-prekey--garden-link-envelopes-sessionmjs" aria-label="Link to this section">#</a></h3>
 <p>Shared authenticated base64 envelope format for three distinct prefixes:</p>
 <ul>
-<li><code>kf2sess:</code>: persisted double-ratchet session (<code>*.session</code>, mode <code>0600</code>)</li>
+<li><code>kf2sess:</code>: persisted double-ratchet session (<code>*.session</code>, mode <code>0600</code>); since 0.4.0 it
+also holds <code>peer</code> (whose session it is, and whether that was checked)</li>
 <li><code>kf2pre:</code>: persisted responder ML-KEM prekey pair (<code>*.prekey</code>, mode <code>0600</code>)</li>
 <li><code>kf2edge:</code>: persisted garden edge link (<code>edges/*.link</code>, mode <code>0600</code>; <code>mode: &quot;local&quot; | &quot;endpoint&quot; | &quot;external&quot;</code>)</li>
 </ul>
@@ -357,10 +358,18 @@ layer's unacked <strong>ciphertext-only</strong> replay queue; zero plaintext on
 <li><code>MAX_SKIP = 1024</code> skipped message keys total; <code>MAX_SKIP_CHAINS = 4</code> receiving
 chain generations retained (evicted keys are zeroed).</li>
 </ul>
+<p><strong><code>auth</code> (suite v2+, since 0.4.0).</strong> Beside <code>header</code>, <code>ciphertext</code> and <code>tag</code>, the
+initiator's first messages carry</p>
+<div class="wiki-code" id="code-11"><button class="copy" type="button" data-copy-target="code-11">Copy</button><pre><code class="language-json">{ &quot;auth&quot;: { &quot;identity&quot;: &quot;&lt;ML-DSA-87 SPKI DER b64&gt;&quot;, &quot;sig&quot;: &quot;&lt;ML-DSA-87 sig b64&gt;&quot; } }</code></pre></div>
+<p><code>sig</code> is over <code>&quot;keyflower/ratchet/v2/first-message\n&quot; + canonical({ v, to, prekey, pub, ct, [dh] })</code>:
+<code>to</code> and <code>prekey</code> are the responder's identity and signed prekey, the rest comes from
+the header. It is sent while <code>n &lt; 16</code> and until the initiator has received a message.
+A responder that expects a peer checks it before decrypting. It is not part of the
+AEAD's associated data; older versions ignore it.</p>
 <h3 id="34-optional-fixed-bucket-inner-padding-tunnelpaddingmjs">3.4 Optional Fixed-Bucket Inner Padding (<code>tunnel/padding.mjs</code>)<a class="anchor" href="#34-optional-fixed-bucket-inner-padding-tunnelpaddingmjs" aria-label="Link to this section">#</a></h3>
 <p>Applied to plaintext <strong>inside</strong> <code>ratchetEncrypt</code> when <code>--pad-bucket &lt;64..65536&gt;</code>
 is enabled:</p>
-<div class="wiki-code" id="code-11"><button class="copy" type="button" data-copy-target="code-11">Copy</button><pre><code>kf2pad:1:&lt;8-lowercase-hex-utf8-byte-len&gt;:&lt;plaintext&gt;&lt;&quot;0&quot;...&gt;</code></pre></div>
+<div class="wiki-code" id="code-12"><button class="copy" type="button" data-copy-target="code-12">Copy</button><pre><code>kf2pad:1:&lt;8-lowercase-hex-utf8-byte-len&gt;:&lt;plaintext&gt;&lt;&quot;0&quot;...&gt;</code></pre></div>
 <ul>
 <li>Header is exactly 18 ASCII bytes (<code>&quot;kf2pad:1:&quot;</code> + 8 hex digits + <code>&quot;:&quot;</code>).</li>
 <li>Trailing ASCII <code>'0'</code> (<code>0x30</code>) bytes pad total UTF-8 byte length to an exact
@@ -372,9 +381,9 @@ length bounds, and all trailing pad bytes (<code>0x30</code>).</li>
 checked before <code>JSON.parse</code>:</p>
 <ul>
 <li><strong>Data message (<code>type: &quot;msg&quot;</code>):</strong>
-<div class="wiki-code" id="code-12"><button class="copy" type="button" data-copy-target="code-12">Copy</button><pre><code class="language-json">{ &quot;v&quot;: 1, &quot;type&quot;: &quot;msg&quot;, &quot;epoch&quot;: 0, &quot;seq&quot;: 1, &quot;ack&quot;: 0, &quot;frame&quot;: { &quot;...ratchet wire frame...&quot; } }</code></pre></div></li>
+<div class="wiki-code" id="code-13"><button class="copy" type="button" data-copy-target="code-13">Copy</button><pre><code class="language-json">{ &quot;v&quot;: 1, &quot;type&quot;: &quot;msg&quot;, &quot;epoch&quot;: 0, &quot;seq&quot;: 1, &quot;ack&quot;: 0, &quot;frame&quot;: { &quot;...ratchet wire frame...&quot; } }</code></pre></div></li>
 <li><strong>Acknowledgement (<code>type: &quot;ack&quot;</code>):</strong>
-<div class="wiki-code" id="code-13"><button class="copy" type="button" data-copy-target="code-13">Copy</button><pre><code class="language-json">{ &quot;v&quot;: 1, &quot;type&quot;: &quot;ack&quot;, &quot;epoch&quot;: 0, &quot;ack&quot;: 1 }</code></pre></div></li>
+<div class="wiki-code" id="code-14"><button class="copy" type="button" data-copy-target="code-14">Copy</button><pre><code class="language-json">{ &quot;v&quot;: 1, &quot;type&quot;: &quot;ack&quot;, &quot;epoch&quot;: 0, &quot;ack&quot;: 1 }</code></pre></div></li>
 <li><strong>Authenticated 3-way Rekey (<code>type: &quot;rekey&quot;</code>, <code>epoch &gt;= 1</code>, <code>MAX_EPOCH_JUMP = 1024</code>):</strong>
 Every phase carries <code>identity</code> + <code>sig</code> (<code>ML-DSA-87</code> over
 <code>&quot;keyflower/ratchet/v2/rekey\n&quot; + canonical(body)</code>), pinned to
@@ -382,7 +391,9 @@ Every phase carries <code>identity</code> + <code>sig</code> (<code>ML-DSA-87</c
 <ul>
 <li><code>phase: &quot;request&quot;</code>: <code>{ v: 1, type: &quot;rekey&quot;, phase: &quot;request&quot;, epoch, challenge, hybrid, identity, sig }</code></li>
 <li><code>phase: &quot;offer&quot;</code>: <code>{ v: 1, type: &quot;rekey&quot;, phase: &quot;offer&quot;, epoch, salt, challenge, hybrid, bundle, identity, sig }</code></li>
-<li><code>phase: &quot;confirm&quot;</code>: <code>{ v: 1, type: &quot;rekey&quot;, phase: &quot;confirm&quot;, epoch, salt, challenge, hybrid, identity, sig }</code></li>
+<li><code>phase: &quot;confirm&quot;</code>: <code>{ v: 1, type: &quot;rekey&quot;, phase: &quot;confirm&quot;, epoch, salt, frame }</code>; <code>frame</code> is
+the first message of the new epoch and carries <code>auth</code> (§3.3). Before 0.4.0 it did not,
+though this file said the confirm was signed</li>
 </ul></li>
 </ul>
 <h3 id="36-network-socket-framing-tunnelnet-transportmjs">3.6 Network Socket Framing (<code>tunnel/net-transport.mjs</code>)<a class="anchor" href="#36-network-socket-framing-tunnelnet-transportmjs" aria-label="Link to this section">#</a></h3>
@@ -400,7 +411,7 @@ disconnects the socket immediately and increments a per-peer sliding-window
 invalid-attempt counter (default 3 failures per 60 s window).</li>
 </ul>
 <h3 id="37-l3-living-flower-migration-envelope-migrationmjs">3.7 L3 Living-Flower Migration Envelope (<code>migration.mjs</code>)<a class="anchor" href="#37-l3-living-flower-migration-envelope-migrationmjs" aria-label="Link to this section">#</a></h3>
-<div class="wiki-code" id="code-14"><button class="copy" type="button" data-copy-target="code-14">Copy</button><pre><code class="language-json">{
+<div class="wiki-code" id="code-15"><button class="copy" type="button" data-copy-target="code-15">Copy</button><pre><code class="language-json">{
   &quot;v&quot;: 2,
   &quot;kind&quot;: &quot;migrant&quot;,
   &quot;msg&quot;: { &quot;...ratchet wire frame whose plaintext is {kind:'migrant', n, why}...&quot; },
@@ -490,7 +501,7 @@ Raw binary fountain droplets (<code>blockSize = 120</code> -&gt; 140 B = <code>M
 
   <footer class="kf-foot">
     <div class="foot-inner">
-      <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · Open source (MIT) · private files, identity and AI agents</span>
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.4.0 · Open source (MIT) · private files, identity and AI agents</span>
       <span>·</span>
       <a href="../agents.html">Agents</a>
       <a href="../identity.html">Identity</a>

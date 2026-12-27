@@ -42,7 +42,7 @@
         <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
         <a href="https://www.npmjs.com/package/keyflower">npm</a>
       </div>
-      <span class="kf-stamp">v0.3.1 · <b>Open source</b></span>
+      <span class="kf-stamp">v0.4.0 · <b>Open source</b></span>
     </div>
   </nav>
 
@@ -202,6 +202,8 @@ kf mcp connect --connect unix:///tmp/ab.sock --expect @bob \
 # across a LAN: TCP, optionally wrapped in outer TLS (--tls ...)
 kf tunnel listen  --listen tcp://0.0.0.0:7700 --expect @alice -s ab.session
 kf tunnel connect --connect tcp://10.0.0.5:7700 --expect @bob -s ab.session</code></pre></div>
+<p>The TCP listener is for a private network. On a public address, let only your
+peer through the firewall, or use the relay above.</p>
 <p><code>kf tunnel</code> carries plain lines instead of MCP, for anything that reads and
 writes stdin and stdout.</p>
 <h2 id="check-it-worked">Check it worked<a class="anchor" href="#check-it-worked" aria-label="Link to this section">#</a></h2>
@@ -226,7 +228,7 @@ and reconnects.</li>
 
   <footer class="kf-foot">
     <div class="foot-inner">
-      <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · Open source (MIT) · private files, identity and AI agents</span>
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.4.0 · Open source (MIT) · private files, identity and AI agents</span>
       <span>·</span>
       <a href="../agents.html">Agents</a>
       <a href="../identity.html">Identity</a>

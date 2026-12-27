@@ -100,8 +100,8 @@ kf live --peer bob.pollen.json --prekey alice.prekey --expect "<bob fingerprint>
 ```
 
 The side that turns out to be the responder must pass `--prekey`. Without
-`--expect`, KEYflower warns that the peer is not pinned. Revoked peers are
-refused (see [Identity](identity.md)).
+`--expect`, `kf live` refuses and shows the fingerprint to check with your peer.
+Revoked peers are refused too (see [Identity](identity.md)).
 
 ## Where next
 

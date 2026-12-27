@@ -309,8 +309,8 @@ identity and a randomized signature, so 6.5 pins the root derivation itself:
 the v2 protocol, ratchet, and tunnel framing before any non-toy use; and
 publishing signed release artifacts alongside tagged releases (the ML-DSA-87
 project key is generated, `keys/release.pub` is committed, and `v0.1.0`,
-`v0.2.0`, and `v0.3.1` are signed and verified via `npm run release:sign` /
-`npm run release:verify`, with `keyflower@0.3.1` published to public npm).
+`v0.2.0`, `v0.3.1`, and `v0.4.0` are signed and verified via `npm run release:sign` /
+`npm run release:verify`, with `keyflower@0.4.0` published to public npm).
 The X25519 + ML-KEM hybrid is **implemented as an opt-in**
 (`kf chat start --hybrid`), not the default: it is a strictly-additive
 classical leg concatenated into the root HKDF (see §4). It is off by default
@@ -356,7 +356,9 @@ with `kf pollinate --expect "<fingerprint>"` / `initInitiator(..., { peerIdentit
   signatures are randomized; re-exporting pollen changes the signature, not the
   root. The identity key is in the body, so both sides must agree on both
   identities to derive the same root.
-- Only the prekey bundle is signed, not every ratchet turn. Per-turn ML-DSA-87
+- The prekey bundle and the initiator's first message are signed, not every
+  ratchet turn (since 0.4.0; before that only the bundle, so a responder could
+  not tell who spoke first, see `SECURITY-FINDINGS.md` SF-1a). Per-turn ML-DSA-87
   would add 4,627 bytes to each direction change; the KEM step is already bound
   to the signed prekey and the shared root.
 - The identity key does not feed the root key. The secret is still the entropy
@@ -523,7 +525,7 @@ pinning store, detached artifact signing, nonce-bound challenge-response proof
 of possession, and signed revocation/rotation layer on top of suite v2's
 existing ML-DSA-87 identity keypair (`ID-DESIGN.md`).
 
-**Signature domain-separation registry (all 19 ML-DSA-87 signatures sign
+**Signature domain-separation registry (all 22 ML-DSA-87 signatures sign
 `UTF-8("<prefix>\n" + <payload>)` or `<prefix>\n || <fixed binary fields>` for Avalanche L1 precompile auth; canonical mirror in `CRYPTO-INVENTORY.md` §3.1):**
 
 | Prefix | Payload | Status | Module |
@@ -542,11 +544,14 @@ existing ML-DSA-87 identity keypair (`ID-DESIGN.md`).
 | `keyflower/v2/online-hello\n` | `canonical(body)` | Shipped (`v0.3.0`) | `handshake.mjs` |
 | `keyflower/v2/online-accept\n` | `canonical(body)` | Shipped (`v0.3.0`) | `handshake.mjs` |
 | `keyflower/v2/online-confirm\n` | `canonical(body)` | Shipped (`v0.3.0`) | `handshake.mjs` |
-| `keyflower/v2/erc3643-intent\n` | `canonical(body)` | On `main` (unreleased) | `agent/erc3643.mjs` |
-| `keyflower/v2/erc3643-approval\n` | `canonical(body)` | On `main` (unreleased) | `agent/erc3643.mjs` |
-| `keyflower/v2/erc3643-l1-intent\n` | `intentId (32B) \|\| operator (20B) \|\| pqFp (16B)` | On `main` (unreleased) | `agent/erc3643.mjs` |
-| `keyflower/v2/erc3643-l1-approval\n` | `approvalDigest (32B) \|\| guardian (20B) \|\| pqFp (16B)` | On `main` (unreleased) | `agent/erc3643.mjs` |
-| `keyflower/v2/agent-spend\n` | `canonical(body)` | On `main` (unreleased) | `agent/wallet.mjs` |
+| `keyflower/v2/erc3643-intent\n` | `canonical(body)` | Preview (`v0.4.0`) | `agent/erc3643.mjs` |
+| `keyflower/v2/erc3643-approval\n` | `canonical(body)` | Preview (`v0.4.0`) | `agent/erc3643.mjs` |
+| `keyflower/v2/erc3643-l1-intent\n` | `intentId (32B) \|\| operator (20B) \|\| pqFp (16B)` | Preview (`v0.4.0`) | `agent/erc3643.mjs` |
+| `keyflower/v2/erc3643-l1-approval\n` | `approvalDigest (32B) \|\| guardian (20B) \|\| pqFp (16B)` | Preview (`v0.4.0`) | `agent/erc3643.mjs` |
+| `keyflower/v2/agent-spend\n` | `canonical(body)` | Preview (`v0.4.0`) | `agent/wallet.mjs` |
+| `keyflower/v2/agent-spend-approval\n` | `canonical(body)` | Preview (`v0.4.0`) | `agent/wallet.mjs` |
+| `keyflower/v2/stego-pack\n` | `canonical(body)` | Preview (`v0.4.0`) | `pack-signature.mjs` |
+| `keyflower/ratchet/v2/first-message\n` | `canonical(body)` | Shipped (`v0.4.0`) | `ratchet.mjs` |
 
 **Invariants locked by ID0 (`ID-DESIGN.md`):**
 - **Suite v2+ only:** Requires `s.sig` (`ML-DSA-87` + `SHA-384`); legacy suite

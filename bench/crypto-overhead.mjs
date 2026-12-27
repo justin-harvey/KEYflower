@@ -144,6 +144,7 @@ async function runEncryptedMcp({ profile, hybrid = false, padBucket = 0 }, workl
   const secretMarker = Buffer.from("KF-SECRET-MARKER-99421");
   const resp = createResponderBridgeSession({
     flower: bob,
+    expectPeerFingerprint: identityFingerprint(alice),
     hybrid,
     checkpointFile: join(workDir, `${profile.replace(/[^a-z0-9]/gi, "_")}-bob.ckpt`),
     passphrase: "bench-passphrase",

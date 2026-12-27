@@ -34,7 +34,7 @@ Agent Wallet (an AI agent spends from your ERC-4337 / ERC-7579 smart account, wi
   kf wallet status --policy FILE [--rpc URL] [--state FILE] [--outbox DIR] [-f FLOWER] [--json]
                                                             remaining budgets, next nonce, pending approvals
   kf wallet audit --rpc URL (--policy FILE | --module 0x.. [--account 0x..]) [--outbox DIR] [--expect FPR|@alias]
-                  [--owner FPR|@alias] [--from BLOCK] [--to BLOCK] [--span N] [--store FILE] [--crl FILE] [--json]
+                  [--owner FPR|@alias] [--from BLOCK] [--to BLOCK] [--span N] [--store FILE] [--crl FILE] [--json [--full]]
                                                             index the module's events and check every on-chain
                                                             spend and owner decision against a verified ML-DSA-87
                                                             document in the outbox; exit 2 on any alert (a spend

@@ -66,6 +66,7 @@ function makeReliablePair({ hybrid = false, sessionFiles = null, passphrase = nu
 
   const resp = createResponderBridgeSession({
     flower: bob,
+    expectPeerFingerprint: aliceFp,
     hybrid,
     ...(sessionFiles ? { sessionFile: sessionFiles.bob, passphrase, persist: "every" } : {}),
   });

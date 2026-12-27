@@ -32,7 +32,7 @@ It is used to:
 Peers pin your identity by its SHA-384 fingerprint under a local alias
 (`@alias`) with explicit scopes, in `trusted.json`. A local revocation list,
 `revoked.json`, fails closed and overrides every pin. Each use has its own
-signing domain, 14 of them in the core, so a signature made for one job never
+signing domain, 15 of them in the core, so a signature made for one job never
 verifies as another.
 
 The identity key does **not** feed the root key: the secret behind your

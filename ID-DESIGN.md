@@ -115,17 +115,20 @@ the canonical JSON bodies happen to contain overlapping fields.
 | **`v0.3.0`** | `${s.domain}/online-accept\n` | `canonical(body)` | Online responder (`identity.priv`) |
 | **`v0.3.0`** | `${s.domain}/online-confirm\n` | `canonical(body)` | Online initiator (`identity.priv`) |
 
-### ERC-3643 Agent Gateway & Agent Wallet Domains (unreleased, `agent/erc3643.mjs`, `agent/wallet.mjs`)
+### Preview Module Domains (`v0.4.0`: `agent/erc3643.mjs`, `agent/wallet.mjs`, `pack-signature.mjs`)
 
 | Milestone | Prefix (`s.domain` = `keyflower/v2`) | Signed Payload | Signer |
 |---|---|---|---|
-| **unreleased** | `${s.domain}/erc3643-intent\n` | `canonical(body)` | ERC-3643 agent operator (`identity.priv`, `ERC3643-AGENT.md`) |
-| **unreleased** | `${s.domain}/erc3643-approval\n` | `canonical(body)` | ERC-3643 guardian approval / veto (`identity.priv`, `ERC3643-AGENT.md`) |
-| **unreleased** | `${s.domain}/erc3643-l1-intent\n` | `intentId \|\| operator \|\| pqFp` (68 B binary) | ERC-3643 Avalanche L1 on-chain operator auth (`contracts/AVALANCHE-L1-MLDSA87.md`) |
-| **unreleased** | `${s.domain}/erc3643-l1-approval\n` | `approvalDigest \|\| guardian \|\| pqFp` (68 B binary) | ERC-3643 Avalanche L1 on-chain guardian auth (`contracts/AVALANCHE-L1-MLDSA87.md`) |
-| **unreleased** | `${s.domain}/agent-spend\n` | `canonical(body)` | Agent Wallet spend intent (`agent/wallet.mjs`, `AGENT-WALLET-PLAN.md`) |
+| **`v0.4.0`** | `${s.domain}/erc3643-intent\n` | `canonical(body)` | ERC-3643 agent operator (`identity.priv`, `ERC3643-AGENT.md`) |
+| **`v0.4.0`** | `${s.domain}/erc3643-approval\n` | `canonical(body)` | ERC-3643 guardian approval / veto (`identity.priv`, `ERC3643-AGENT.md`) |
+| **`v0.4.0`** | `${s.domain}/erc3643-l1-intent\n` | `intentId \|\| operator \|\| pqFp` (68 B binary) | ERC-3643 Avalanche L1 on-chain operator auth (`contracts/AVALANCHE-L1-MLDSA87.md`) |
+| **`v0.4.0`** | `${s.domain}/erc3643-l1-approval\n` | `approvalDigest \|\| guardian \|\| pqFp` (68 B binary) | ERC-3643 Avalanche L1 on-chain guardian auth (`contracts/AVALANCHE-L1-MLDSA87.md`) |
+| **`v0.4.0`** | `${s.domain}/agent-spend\n` | `canonical(body)` | Agent Wallet spend intent (`agent/wallet.mjs`, `AGENT-WALLET-PLAN.md`) |
+| **`v0.4.0`** | `${s.domain}/agent-spend-approval\n` | `canonical(body)` | Agent Wallet owner decision on one proposal (`agent/wallet.mjs`, `AGENT-WALLET-PLAN.md`) |
+| **`v0.4.0`** | `${s.domain}/stego-pack\n` | `canonical(body)` | Release key, over the Hidden bouquets rules (`pack-signature.mjs`, `STEGO-PLAN.md`) |
+| **`v0.4.0`** | `keyflower/ratchet/v2/first-message\n` | `canonical(body)` | Initiator, on its first messages (`ratchet.mjs`; rekeys too) |
 
-*(All 19 disjoint ML-DSA-87 domains are mirrored in `CRYPTO-INVENTORY.md` §3.1.)*
+*(All 22 disjoint ML-DSA-87 domains are mirrored in `CRYPTO-INVENTORY.md` §3.1.)*
 
 **Role separation on rotation:** `id-rotate-old` and `id-rotate-new` use
 distinct prefixes over the same canonical body so `oldSig` and `newSig` can

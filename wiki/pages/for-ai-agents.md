@@ -26,5 +26,5 @@ is not there.
 3. For exact flags, use `kf <command> --help` or the [CLI reference](cli.md);
    for code, the [Library API](library-api.md).
 
-The npm package version described in these files is the published release; a
-few entry points on `main` are newer (see [Library API](library-api.md)).
+The npm package version described in these files is the published release (see
+[Library API](library-api.md)).

@@ -369,6 +369,7 @@ export function makeTicker({ onRender, yieldEvery = 8 } = {}) {
  * proof.baseCells(g), proof.jitterMatches(g, base). robust: distances never
  * reach 0 (see createDecoder).
  */
+const SCOUTS_FINISHED = 3;
 export async function searchBouquet(score, proof, b, t, { stems = STEM_COUNTS, maxStarts = 3, heightRetry = true, robust = false, maxTieCombos = MAX_TIE_COMBOS } = {}) {
   const onStage = (name) => { t.stage = name; };
   const out = (o) => ({ ...o, renders: t.renders, tries, stages: t.stages });
@@ -392,43 +393,75 @@ export async function searchBouquet(score, proof, b, t, { stems = STEM_COUNTS, m
   }
   starts.sort((x, y) => x.d - y.d);
 
-  const run = async (dec) => {
+  const run = async (dec, quick = false) => {
     const res = await dec.finish();
     if (robust && !res.values) {
       t.stage = "one-away";
       const v = await dec.oneAway();
       if (v) res.values = v;
     }
-    tries.push({ n: res.g.n, h: res.g.h, d: res.d, ok: !!res.values, guess: res.g.t === undefined ? null : bouquetCompositionString(guessValues(b, res.g), b, res.g.n) });
+    tries.push({ n: res.g.n, h: res.g.h, d: res.d, ok: !!res.values, guess: res.g.t === undefined ? null : bouquetCompositionString(guessValues(b, res.g), b, res.g.n), ...(quick && { quick }) });
     return res.values ? out({ ok: true, n: res.g.n, values: res.values, string: bouquetCompositionString(res.values, b, res.g.n), at: t.stage, start: tries.length }) : null;
   };
-  for (const { dec } of starts.slice(0, maxStarts)) {
+  // the probe species can pick a wrong height shape that the descent never
+  // leaves (finding F17): the other heights of a start
+  const otherHeights = (dec, deepTies) => HEIGHT_SHAPES.map((_, h) => h).filter((h) => h !== dec.start.h).map((h) => ({
+    h, make: () => createDecoder({ n: dec.start.n, h, species: dec.start.species, feats: freshFeats(dec.start.species) }, score, proof, onStage, { robust, deepTies, maxTieCombos, holdHeight: !deepTies }),
+  }));
+  const again = (dec) => createDecoder(dec.start, score, proof, onStage, { robust, deepTies: !robust, maxTieCombos });
+  const first = starts.slice(0, maxStarts);
+  let done = 0;
+  // F32 (robust): when the best start fails, the truth is usually another
+  // height shape, or the other stem count, that one plain descent reaches.
+  // Finishing a wrong start costs ten times a descent, and the deep search
+  // below more again. So look at all of them cheaply, then finish the few that
+  // came closest (the score is cached: a second descent costs no drawings).
+  if (robust && heightRetry && first.length) {
+    const got = await run(first[done++].dec);
+    if (got) return got;
+    const scouts = first.slice(1).map(({ dec }) => ({ make: () => again(dec) })).concat(first.flatMap(({ dec }) => otherHeights(dec, false)));
+    for (const x of scouts) {
+      t.stage = "scout";
+      const { g, d, values } = await x.make().descend();
+      if (values) {
+        tries.push({ n: g.n, h: g.h, d, ok: true, quick: true, guess: bouquetCompositionString(guessValues(b, g), b, g.n) });
+        return out({ ok: true, n: g.n, values, string: bouquetCompositionString(values, b, g.n), at: "scout", start: tries.length });
+      }
+      x.d = d;
+      x.guess = g && bouquetCompositionString(guessValues(b, g), b, g.n);
+    }
+    // closest first; two that ended on the same guess count once
+    const seen = new Set();
+    const distinct = scouts.sort((x, y) => x.d - y.d).filter((x) => x.guess && !seen.has(x.guess) && seen.add(x.guess));
+    for (const x of distinct.slice(0, SCOUTS_FINISHED)) {
+      t.stage = "scout";
+      const got = await run(x.make(), true);
+      if (got) return got;
+    }
+  }
+  for (const { dec } of first.slice(done)) {
     const got = await run(dec);
     if (got) return got;
   }
-  // robust: the same starts again with the deep tie search (F20 closure and
-  // near ties); the score is cached, so the descent up to where it differs
-  // costs no renders
   if (robust) {
-    for (const { dec } of starts.slice(0, maxStarts)) {
+    // the same starts again with the deep tie search (F20 closure and near
+    // ties); the score is cached, so the descent up to where it differs costs
+    // no renders
+    for (const { dec } of first) {
       t.stage = "deep";
       const got = await run(createDecoder(dec.start, score, proof, onStage, { robust, deepTies: true, maxTieCombos }));
       if (got) return got;
     }
   }
   // e. fallback (only when every start failed, so it costs nothing on a
-  // bouquet that reads): the probe species can pick a wrong height shape
-  // that the descent never leaves (finding F17), so start again from every
-  // height shape not yet tried, best stem count first
+  // bouquet that reads): every height shape not yet finished, with the deep
+  // search, best stem count first
   if (heightRetry) {
-    for (const { dec } of starts.slice(0, maxStarts)) {
-      const n = dec.start.n;
-      const species = dec.start.species;
-      for (let h = 0; h < HEIGHT_SHAPES.length; h++) {
-        if (h === dec.start.h || tries.some((t) => t.n === n && t.h === h)) continue;
-        const d2 = createDecoder({ n, h, species, feats: freshFeats(species) }, score, proof, onStage, { robust, deepTies: true, maxTieCombos });
+    for (const { dec } of first) {
+      for (const { h, make } of otherHeights(dec, true)) {
+        if (tries.some((x) => x.n === dec.start.n && x.h === h && !x.quick)) continue;
         t.stage = "retry";
-        const got = await run(d2);
+        const got = await run(make());
         if (got) return got;
       }
     }
@@ -477,7 +510,7 @@ const NEAR_CELLS = 3, NEAR_REL_MAX = 0.02;
 // or blossom behind a head, a thin stem's width or a leaf's length lost in
 // the characters); the deep pass looks at every feature.
 const HIDEABLE = STEM_FEATURES.filter((f) => ["blossom-count", "leaf-count", "leaf-side", "leaf-length", "stem-width"].includes(f.id));
-function createDecoder(start, score, proof, onStage = () => {}, { robust = false, deepTies = true, maxTieCombos = MAX_TIE_COMBOS } = {}) {
+function createDecoder(start, score, proof, onStage = () => {}, { robust = false, deepTies = true, maxTieCombos = MAX_TIE_COMBOS, holdHeight = false } = {}) {
   const explained = (x) => !robust && x === 0;
   let g = clone(start);
   // d is the current guess's distance under metric dm ("mask" or "full");
@@ -509,7 +542,10 @@ function createDecoder(start, score, proof, onStage = () => {}, { robust = false
     d = bestD;
     return true;
   };
+  // holdHeight: stay on the height shape given. A descent with a few species
+  // still wrong likes to slide back to the height it was sent away from.
   const heightOn = async (metric) => {
+    if (holdHeight) return false;
     let best = g.h, bestD = await base(metric);
     for (let h = 0; h < HEIGHT_SHAPES.length; h++) {
       if (h === g.h) continue;
@@ -872,6 +908,16 @@ function createDecoder(start, score, proof, onStage = () => {}, { robust = false
     return resolveTies(robust ? { closure: deepTies, near: true } : {});
   };
 
+  // the cheap first part of finish(): how close a start gets on its own
+  const descend = async () => {
+    await shapeStage(2);
+    onStage("template");
+    if (!(await settleTemplate())) return { d: Infinity, values: null };
+    onStage("features");
+    ties = new Map();
+    const values = await featurePasses(3);
+    return { g, d: await base("full"), values };
+  };
   const finish = async () => {
     await shapeStage(2);
     onStage("template");
@@ -1032,7 +1078,7 @@ function createDecoder(start, score, proof, onStage = () => {}, { robust = false
     return null;
   };
 
-  return { shapeStage, finish, oneAway, start: clone(start) };
+  return { shapeStage, descend, finish, oneAway, start: clone(start) };
 }
 
 /* ---------------- a whole stall ---------------- */

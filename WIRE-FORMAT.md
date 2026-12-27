@@ -99,7 +99,8 @@ Binary layout:
 ### 2.3 Session, Prekey & Garden Link Envelopes (`session.mjs`)
 
 Shared authenticated base64 envelope format for three distinct prefixes:
-- `kf2sess:`: persisted double-ratchet session (`*.session`, mode `0600`)
+- `kf2sess:`: persisted double-ratchet session (`*.session`, mode `0600`); since 0.4.0 it
+  also holds `peer` (whose session it is, and whether that was checked)
 - `kf2pre:`: persisted responder ML-KEM prekey pair (`*.prekey`, mode `0600`)
 - `kf2edge:`: persisted garden edge link (`edges/*.link`, mode `0600`; `mode: "local" | "endpoint" | "external"`)
 
@@ -191,6 +192,19 @@ AES-256-GCM seal under `wrapKey`:
 - `MAX_SKIP = 1024` skipped message keys total; `MAX_SKIP_CHAINS = 4` receiving
   chain generations retained (evicted keys are zeroed).
 
+**`auth` (suite v2+, since 0.4.0).** Beside `header`, `ciphertext` and `tag`, the
+initiator's first messages carry
+
+```json
+{ "auth": { "identity": "<ML-DSA-87 SPKI DER b64>", "sig": "<ML-DSA-87 sig b64>" } }
+```
+
+`sig` is over `"keyflower/ratchet/v2/first-message\n" + canonical({ v, to, prekey, pub, ct, [dh] })`:
+`to` and `prekey` are the responder's identity and signed prekey, the rest comes from
+the header. It is sent while `n < 16` and until the initiator has received a message.
+A responder that expects a peer checks it before decrypting. It is not part of the
+AEAD's associated data; older versions ignore it.
+
 ### 3.4 Optional Fixed-Bucket Inner Padding (`tunnel/padding.mjs`)
 
 Applied to plaintext **inside** `ratchetEncrypt` when `--pad-bucket <64..65536>`
@@ -223,7 +237,9 @@ checked before `JSON.parse`:
   `expectPeerFingerprint` and enforcing no hybrid downgrade:
   - `phase: "request"`: `{ v: 1, type: "rekey", phase: "request", epoch, challenge, hybrid, identity, sig }`
   - `phase: "offer"`: `{ v: 1, type: "rekey", phase: "offer", epoch, salt, challenge, hybrid, bundle, identity, sig }`
-  - `phase: "confirm"`: `{ v: 1, type: "rekey", phase: "confirm", epoch, salt, challenge, hybrid, identity, sig }`
+  - `phase: "confirm"`: `{ v: 1, type: "rekey", phase: "confirm", epoch, salt, frame }`; `frame` is
+    the first message of the new epoch and carries `auth` (§3.3). Before 0.4.0 it did not,
+    though this file said the confirm was signed
 
 ### 3.6 Network Socket Framing (`tunnel/net-transport.mjs`)
 

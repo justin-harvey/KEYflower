@@ -10,3 +10,15 @@
   Content-Security-Policy: default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'none'
 /setup/hidden-bouquet-reader.mjs
   Content-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'none'
+
+# These two pages draw what a link tells them to (#g=, #view=). Only their own
+# scripts run: the hashes are their inline scripts, and test:site prints the new
+# value when a page changes.
+/setup/garden.html
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-b2syfNw9L1izSZwcF3T7OiomJkzlt7qMHMzfJ1Wo7PI=' 'sha256-uGx4fEg3Sa1pXNZqGvwni908Z3Qj60tm//42Qtj7ZcI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; frame-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'
+/setup/garden
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-b2syfNw9L1izSZwcF3T7OiomJkzlt7qMHMzfJ1Wo7PI=' 'sha256-uGx4fEg3Sa1pXNZqGvwni908Z3Qj60tm//42Qtj7ZcI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; frame-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'
+/bouquet.html
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-WPHdPUNpgETnpYBWMUwvZpwUH59Yv3zmjtc7PPovaqg=' 'sha256-77DxVbT5mwrqclUATrssNMdpXuSqwy0lHWUR3h/1yV8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; frame-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'
+/bouquet
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-WPHdPUNpgETnpYBWMUwvZpwUH59Yv3zmjtc7PPovaqg=' 'sha256-77DxVbT5mwrqclUATrssNMdpXuSqwy0lHWUR3h/1yV8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; frame-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'

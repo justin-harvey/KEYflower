@@ -145,6 +145,7 @@ export function pairPlotFlowers(flowerA, flowerB, { suite = CURRENT } = {}) {
 export function pairExternalPeer(flower, peerPollen, {
   ownPrekey = null,
   expectPeerFingerprint = null,
+  allowUnpinned = false,
 } = {}) {
   const s = getSuite(flower.suite);
   if (!s.cnsa2 || !s.sig) throw new Error(`external garden links require a CNSA 2.0 suite (got suite v${s.id})`);
@@ -155,6 +156,9 @@ export function pairExternalPeer(flower, peerPollen, {
   if (peerPollen.identity === flower.identity.pub) throw new Error("cannot link a flower to itself");
 
   const peerFp = identityFingerprint(peerPollen);
+  if (expectPeerFingerprint == null && !allowUnpinned) {
+    throw new Error(`external garden links require pinning the peer via expectPeerFingerprint (refusing silent TOFU); this pollen is signed by ${peerFp}`);
+  }
   if (expectPeerFingerprint != null && normFpr(peerFp) !== normFpr(expectPeerFingerprint)) {
     throw new Error(`peer identity fingerprint is ${peerFp}, expected ${expectPeerFingerprint}`);
   }
@@ -1056,6 +1060,7 @@ export function wireTopologyInGarden(dir, passphrase, {
 export function linkExternalInGarden(dir, plotName, peerPollen, passphrase, {
   peerName,
   expectPeerFingerprint = null,
+  allowUnpinned = false,
   ownPrekey = null,
   inbox,
   outbox,
@@ -1077,7 +1082,7 @@ export function linkExternalInGarden(dir, plotName, peerPollen, passphrase, {
 
   const plotPass = resolvePassphrase(passphrase, "plot", plotName);
   const flower = restore(readFileSync(plotFilePath(dir, plotName), "utf8").trim(), plotPass);
-  const paired = pairExternalPeer(flower, peerPollen, { ownPrekey, expectPeerFingerprint });
+  const paired = pairExternalPeer(flower, peerPollen, { ownPrekey, expectPeerFingerprint, allowUnpinned });
 
   const ef = edgeFilePath(dir, id);
   writeAtomic(ef, sealEdge({
@@ -1365,8 +1370,9 @@ export function openGardenTunnelEndpoint(
   const tunnelRoot = deriveGardenTunnelRoot(suiteId, sharedRoot, edgeRec.id);
   mkdirSync(sessionsDirPath(dir), { recursive: true, mode: 0o700 });
   const sessionFile = gardenSessionFilePath(dir, plotName, peerName);
-  const candidatePolicy = manifest.policy ? join(dir, manifest.policy) : null;
-  const policyFile = candidatePolicy && existsSync(candidatePolicy) ? candidatePolicy : null;
+  // A garden that has a policy keeps it: if the file is gone, loading it fails and
+  // the tunnel does not start (it must not run with every tool open).
+  const policyFile = manifest.policy ? join(dir, manifest.policy) : null;
 
   return {
     dir,

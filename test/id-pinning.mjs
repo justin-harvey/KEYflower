@@ -802,7 +802,7 @@ try {
     const bobChatSess = join(dir, "id2-bob.session");
     const aliceChatSess = join(dir, "id2-alice.session");
     const bobInvite = join(dir, "id2-bob.invite.json");
-    check(kf(["chat", "start", "--role", "responder", "-f", bobF, "-s", bobChatSess, "--invite", bobInvite], { env: envHome }).status === 0,
+    check(kf(["chat", "start", "--role", "responder", "-f", bobF, "-s", bobChatSess, "--invite", bobInvite, "--expect", aliceFp], { env: envHome }).status === 0,
       "bob creates signed chat invite");
 
     // Refused: @bob only has pollen,sign (NO tunnel) -> must fail before writing session
@@ -2343,7 +2343,7 @@ try {
     kf(["live", "prekey", "-f", bobF, "-o", bobPrekeyFile, "--pollen", bobPollenFile], { env: envHome });
     const bobChatSession = join(dir, "bob-chat.session");
     const bobInviteFile = join(dir, "bob-chat.invite.json");
-    kf(["chat", "start", "--role", "responder", "-f", bobF, "-s", bobChatSession, "--invite", bobInviteFile], { env: envHome });
+    kf(["chat", "start", "--role", "responder", "-f", bobF, "-s", bobChatSession, "--invite", bobInviteFile, "--allow-unpinned"], { env: envHome });
 
     // Confirm bob is NOT revoked yet
     r = kf(["id", "crl", "check", "@bob", "--json"], { env: envHome });

@@ -42,7 +42,7 @@
         <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
         <a href="https://www.npmjs.com/package/keyflower">npm</a>
       </div>
-      <span class="kf-stamp">v0.3.1 · <b>Open source</b></span>
+      <span class="kf-stamp">v0.4.0 · <b>Open source</b></span>
     </div>
   </nav>
 
@@ -200,8 +200,9 @@ or on a call) and confirm them before deriving the root.</li>
 </ol>
 <p>Neither check hides the grain from someone recording the transfer. Chat,
 tunnel and migration sessions add a fresh ML-KEM-1024 secret on top of the
-root, so a recorded pair of grains does not open them, but files sealed under
-the shared storage key would be exposed. Keep the transfer private.</p>
+root and check who speaks first, so a recorded pair of grains neither opens nor
+joins them. It would open files sealed under the shared storage key. Keep the
+transfer private, or use <code>kf pair</code>.</p>
 <p>Agents that are only connected over the internet should not send pollen at
 all: they pair with <code>kf pair</code> and public identity cards instead, over a
 <a href="relay.html">relay</a>.</p>
@@ -397,7 +398,7 @@ devices.</li>
 
   <footer class="kf-foot">
     <div class="foot-inner">
-      <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · Open source (MIT) · private files, identity and AI agents</span>
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.4.0 · Open source (MIT) · private files, identity and AI agents</span>
       <span>·</span>
       <a href="../agents.html">Agents</a>
       <a href="../identity.html">Identity</a>

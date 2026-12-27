@@ -312,8 +312,8 @@ the first estimate of 10 to 15.
 | S3 | Renderer: engine composition mode for every inventory feature, still frames, flower-stall layout, PNG export | 2 to 3 sessions | Done (with the D13 size rule, ordinary stalls and the D1 switch, in one session) |
 | S4 | Exact reader for untouched PNGs, end to end hide then reveal, both sharing modes | 1 to 2 sessions | Done (on the D14 deterministic renderer; four soaks, findings F11 to F20) |
 | S5 | Robust reader for screenshots, resizes and JPEG, measured per feature tier, with a go/no-go gate | 3 to 5 sessions | Done (three soaks, findings F21 to F31; Justin accepted the two bouquets still unread, 2026-12-25) |
-| S6 | CLI, portal guide and tool, MCP tools with owner-visible logging, signed pack format, agent skill bundle | 2 to 3 sessions | Built (preview); the finished rules still need the release signature |
-| S7 | Steganalysis and hardening, fuzzing, threat model review, wiki page goes live | 1 to 2 sessions | In progress (look-alike tests, S6 review and fuzzing done, `STEGO-REVIEW.md`; long soak and the maintainer's review of the limits open) |
+| S6 | CLI, portal guide and tool, MCP tools with owner-visible logging, signed pack format, agent skill bundle | 2 to 3 sessions | Done (preview; rule pack v1 finished and signed with the release key) |
+| S7 | Steganalysis and hardening, fuzzing, threat model review, wiki page goes live | 1 to 2 sessions | In progress (look-alike tests, S6 review and fuzzing done, `STEGO-REVIEW.md`; rules finished; the maintainer's long soak and review of the limits open) |
 
 A **minimum useful slice** is S0 to S4 plus the S6 CLI and portal tool in
 `file` mode only, about 9 to 12 sessions: it works whenever the picture travels
@@ -501,8 +501,9 @@ social media case.
   Some species only come in one hue family (the delphinium's five colorways are
   all blue), so a "warm" scheme would have to drop them from the pool and the
   pool sizes would stop being powers of two. v1 relies on each species' own
-  hand-picked palette instead; S7's distinguisher suite revisits whether a
-  scheme rule is needed for plausibility.
+  hand-picked palette instead. Settled in S7: no scheme rule. Hidden and
+  ordinary pictures draw their colors the same way, so a scheme would change
+  how pictures look and not how well a message hides.
 - **Finding F5: the number of bouquets in a picture is a choice the encoder
   makes.** Stem counts are drawn at random like an ordinary bouquet, but a long
   message needs more bouquets. Ordinary pictures should therefore also come as
@@ -1088,6 +1089,22 @@ Measured on two cores, the same pictures before and after:
 `npm run test:stego-pool` pins the drawings to fingerprints made with the old
 renderer and checks that every way of reading gives the same answer. Phones
 have not been measured.
+
+- **Finding F32: a slow bouquet is nearly always a wrong first guess at the
+  heights or the stem count.** The robust reader used to finish every start,
+  deep search included, before it tried another height. Now, when the best start
+  fails, it looks at every other height and stem count with one cheap descent
+  each (the height held fixed), finishes the three closest, and only then goes
+  deep. On 44 shared pictures (321 bouquets, all 11 kinds of damage) nothing was
+  misread either way, the same 319 bouquets read, and every one of them now
+  takes under 15,000 drawings; four used to take 33,000 to 92,000.
+- **Two of the 321 stay unread**, as in S5 (4 of 672): one descent stuck two
+  species away from the truth, one with every species right and a hidden detail
+  wrong. They were in different pictures, and parity rebuilds one per picture.
+- **Soak of the final reader and rules, two cores, 49 minutes:** 86 new
+  pictures over all 11 kinds of damage, 652 of 652 bouquets exact, 58 of 58
+  messages opened, no false reveals. Slowest bouquet 13,718 drawings, 8.7 s each
+  on average. The 99.9% goal needs thousands of pictures: that run is still open.
 
 ### S6 decisions
 

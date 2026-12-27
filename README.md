@@ -40,7 +40,7 @@ Requires **Node 24+** (OpenSSL 3.5, for native ML-KEM / ML-DSA). Zero build step
 ```bash
 npm install -g keyflower    # installs `kf` and `keyflower` CLI binaries
 npx keyflower help          # run directly without a global install
-npm install keyflower       # 19 ESM subpath exports in 0.3.1 (`keyflower`, `keyflower/handshake`, `keyflower/identity`, `keyflower/tunnel/relay`, ...)
+npm install keyflower       # 30 ESM subpath exports in 0.4.0 (`keyflower`, `keyflower/handshake`, `keyflower/identity`, `keyflower/tunnel/relay`, ...)
 ```
 
 For AI agents: see [SKILL.md](./SKILL.md) (Agent Skills format, live at [keyf1ower.netlify.app/SKILL.md](https://keyf1ower.netlify.app/SKILL.md)) and [site/llms.txt](./site/llms.txt) (live at [keyf1ower.netlify.app/llms.txt](https://keyf1ower.netlify.app/llms.txt)). For self-hosting a blind zero-trust WebSocket relay (Docker / Fly.io), see [relay/README.md](./relay/README.md).
@@ -108,7 +108,7 @@ Documented in [tunnel/README.md](./tunnel/README.md), [tunnel/PRODUCTION-GATES.m
 - **M2 — Concurrent `stdio` MCP bridge & local E2E harness (done):** `tunnel/mcp-bridge.mjs` wraps local `stdio` MCP servers and host pipes with concurrent bidirectional pumps over the M1 actor, backpressure, pre-`JSON.parse` line bounds, and strict `stderr` log isolation; `test/mcp-ratchet.mjs` exercises `initialize`, `tools/list`, rapid `tools/call` bursts, bidirectional notifications, pure v2 + `--hybrid` KEM steps, out-of-order `MAX_SKIP`, tampering, and identity pinning.
 - **M3 — Reconnect & chain-loss recovery (done):** `tunnel/reliable-frame.mjs` adds a bounded `msg`/`ack`/`rekey` envelope above the M1 actor with AEAD-checkpointed unacked ciphertext replay (zero key reuse, zero plaintext on disk), `(epoch, header.pub, header.n)` duplicate suppression with GCM tag verification, and ML-DSA-87 authenticated 3-way `rekey` on dropped initial chains or gaps exceeding `MAX_SKIP` (1,024); `tunnel/mcp-bridge.mjs` adds reconnectable `startReliableHostBridge`/`startReliableResponderBridge` verified by `test/reliable-frame.mjs` and fault-injection sections 8–12 of `test/mcp-ratchet.mjs`.
 - **M4 — Local/LAN network adapters (`kf tunnel` / `kf mcp`) (done):** `tunnel/net-transport.mjs` provides a zero-dependency Unix domain socket (`0600`) and TCP (`node:net`) adapter with optional outer TLS/mTLS hook, bounded `line` or 4-byte uint32BE `length` framing, idle timeouts, and immediate disconnect + sliding-window rate limiting on invalid frames (mitigating pre-AEAD `MAX_SKIP` probing); wired into `cli.mjs` as `kf tunnel listen|connect`, `kf mcp serve|connect`, and `kf pollen --prekey` / `kf pollinate --own`, verified by two-process TCP/UDS E2E tests in `test/net-transport.mjs` (`npm run test:net`).
-- **M5 — Policy boundary, key lifecycle & pre-production gates (done; external gates 1–3 remain open):** `tunnel/mcp-policy.mjs` enforces deny-by-default MCP tool/resource/prompt authorization keyed off verified ML-DSA-87 `identityFingerprint` (post-verification, pre-execution, `--policy` requiring `--expect`); `tunnel/padding.mjs` adds optional fixed-bucket inner frame padding (`--pad-bucket`); `tunnel/lifecycle.mjs` wires `kf grow --task --tenant --retire-session` epoch isolation and session retirement (`npm run test:policy`); and [tunnel/PRODUCTION-GATES.md](./tunnel/PRODUCTION-GATES.md) documents the remaining external pre-production prerequisites (independent crypto audit, real FIPS 140-3 host `npm run test:fips`, and operational key-hygiene review; Gate 4 signed release publication is closed via `v0.1.0`, `v0.2.0`, and `v0.3.1` + live npm publish).
+- **M5 — Policy boundary, key lifecycle & pre-production gates (done; external gates 1–3 remain open):** `tunnel/mcp-policy.mjs` enforces deny-by-default MCP tool/resource/prompt authorization keyed off verified ML-DSA-87 `identityFingerprint` (post-verification, pre-execution, `--policy` requiring `--expect`); `tunnel/padding.mjs` adds optional fixed-bucket inner frame padding (`--pad-bucket`); `tunnel/lifecycle.mjs` wires `kf grow --task --tenant --retire-session` epoch isolation and session retirement (`npm run test:policy`); and [tunnel/PRODUCTION-GATES.md](./tunnel/PRODUCTION-GATES.md) documents the remaining external pre-production prerequisites (independent crypto audit, real FIPS 140-3 host `npm run test:fips`, and operational key-hygiene review; Gate 4 signed release publication is closed via `v0.1.0`, `v0.2.0`, `v0.3.1`, and `v0.4.0` + live npm publish).
 
 ### Explicit non-goals
 - **Not a login/SSO or PKI system:** No OIDC/SAML/WebAuthn, user accounts, or multi-device fan-out.
@@ -212,7 +212,7 @@ kf mcp connect --relay wss://relay.example.com --room auto --expect @bob   --pad
 # Air-gapped pairing (no server) & self-healing chat
 kf pollen -o me.pollen.json                    # export signed 0600 pollen (offline/air-gap only)
 kf pollinate --peer them.pollen.json --expect "<their fingerprint>"
-kf chat start --role responder --invite bob.invite.json
+kf chat start --role responder --invite bob.invite.json --expect "<Alice's fingerprint>"
 kf chat start --role initiator --invite bob.invite.json --expect "<Bob's fingerprint>"
 kf chat send --text "hello bob" -o m1.kfmsg && kf chat recv m1.kfmsg
 kf chat live                                   # line-oriented REPL (one in-memory session)
@@ -283,7 +283,7 @@ lives at `~/.keyflower/default.flower`; override with `-f`.
 
 ### Programmatic ESM exports
 
-The npm release `keyflower@0.3.1` has 19 of these; `keyflower/hwkey` and `keyflower/tunnel/lifecycle` are on `main` and ship in the next release.
+The npm release `keyflower@0.4.0` has all of these, plus nine `keyflower/agent/*` modules for the on-chain previews, which are unaudited (30 in all).
 
 | Subpath | Module | Role |
 |---|---|---|
@@ -321,7 +321,7 @@ the file (it is a file — it can be copied):
   *are* used — ML-KEM for online pairing (`handshake.mjs`) and the self-healing
   root ratchet (`ratchet.mjs`), and ML-DSA for signing pollen, prekey bundles,
   identity/CRL artifacts, handshake phases, releases, and ERC-3643 agent intents/approvals
-  (19 disjoint domains in suite v2) — they are standardized post-quantum lattice algorithms (FIPS 203
+  (21 disjoint domains in suite v2) — they are standardized post-quantum lattice algorithms (FIPS 203
   ML-KEM-1024 and FIPS 204 ML-DSA-87), never RSA or classical ECC/DH.
 
 The optional **X25519 + ML-KEM hybrid** (`kf chat start --hybrid`) concatenates

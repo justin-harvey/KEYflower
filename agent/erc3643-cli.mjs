@@ -160,7 +160,7 @@ export async function runErc3643(sub, { opts, pos, file, home, loadFlower, promp
         intentId: v.digest, pqAttestation: v.pqAttestation, eventMatched: matched, submitCalldata: calldata,
       };
       if (opts.json) { console.log(JSON.stringify(out, null, 2)); return; }
-      ok(`valid ${out.action} intent signed by ${out.signer} at ${out.issuedAt}`);
+      ok(`valid ${out.action} intent signed by ${out.signer} at ${out.issuedAt}${expect ? " (pinned)" : " (signer NOT pinned: pass --expect)"}`);
       console.log(`  reason:         ${out.reason || "(none)"}`);
       console.log(`  intent id:      ${out.intentId}`);
       console.log(`  pqAttestation:  ${out.pqAttestation}`);
@@ -309,7 +309,7 @@ export async function runErc3643(sub, { opts, pos, file, home, loadFlower, promp
         approveBySigCalldata,
       };
       if (opts.json) { console.log(JSON.stringify(out, null, 2)); return; }
-      ok(`valid ${out.decision} approval signed by guardian ${out.signer} at ${out.issuedAt}`);
+      ok(`valid ${out.decision} approval signed by guardian ${out.signer} at ${out.issuedAt}${expect ? " (pinned)" : " (signer NOT pinned: pass --expect)"}`);
       console.log(`  intent id:             ${out.intentId}`);
       console.log(`  reason:                ${out.reason || "(none)"}`);
       console.log(`  pqApprovalAttestation: ${out.pqApprovalAttestation}`);

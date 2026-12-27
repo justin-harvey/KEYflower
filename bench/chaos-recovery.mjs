@@ -306,7 +306,7 @@ async function runLossReorderRekey({ quick }) {
   pollinate(alice, pA, pB, { expectPeerFingerprint: bobFp });
   pollinate(bob, pB, pA, { expectPeerFingerprint: aliceFp });
 
-  const resp = createResponderBridgeSession({ flower: bob, hybrid: false });
+  const resp = createResponderBridgeSession({ flower: bob, expectPeerFingerprint: aliceFp, hybrid: false });
   const init = createInitiatorBridgeSession({ flower: alice, invite: resp.invite, expectPeerFingerprint: bobFp });
   const relA = createReliableSession({ actor: init.actor, role: "initiator", flower: alice, expectPeerFingerprint: bobFp });
   const relB = createReliableSession({ actor: resp.actor, role: "responder", flower: bob, expectPeerFingerprint: aliceFp });

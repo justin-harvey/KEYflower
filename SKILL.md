@@ -23,9 +23,9 @@ Zero-dependency post-quantum cryptography CLI (`kf`) and ESM library built on No
 ## Critical Security Rules for Agents
 
 1. **Never transmit `*.pollen` (`0600`) over an untrusted network or public relay.** Pollen grains carry secret root/genome material meant for offline/air-gapped channels (QR, acoustic GGwave, USB). For online agents, ALWAYS use `kf pair` (authenticated ephemeral ML-KEM-1024 handshake) instead.
-2. **Never skip `--expect <FPR|@alias>`.** Always pin the remote peer's ML-DSA-87 identity card (`*.id.json`, safe to share publicly) in `trusted.json` via `kf id trust` before pairing or opening tunnels. Silent TOFU is refused by design.
-3. **Check revocations fail-closed.** Import any peer `*.revoke.json` into the local CRL (`kf id crl import`); revoked fingerprints override `trusted.json`, `garden.json`, and `--expect` everywhere.
-4. **Always enforce `--policy` on exposed MCP servers.** `kf mcp serve --policy policy.json --expect @client` applies deny-by-default method/tool/resource/prompt authorization keyed off the verified ML-DSA-87 peer identity.
+2. **Never skip `--expect <FPR|@alias>`.** Always pin the remote peer's ML-DSA-87 identity card (`*.id.json`, safe to share publicly) in `trusted.json` via `kf id trust` before pairing or opening tunnels. Commands that connect to a peer, or wait for one, refuse without it. Never pass `--allow-unpinned` unless a person told you to for this peer.
+3. **Check revocations fail-closed.** Import any peer `*.revoke.json` into the local CRL (`kf id crl import`); revoked fingerprints override `trusted.json`, `garden.json`, and `--expect`, and end tunnels that are already running. A list named with `--crl` has to exist.
+4. **Always enforce `--policy` on exposed MCP servers.** `kf mcp serve --policy policy.json --expect @client` applies deny-by-default method/tool/resource/prompt authorization for the ML-DSA-87 identity you name with `--expect`. The listener checks that identity on the first message, and closes a running tunnel when it is revoked.
 5. **Respect honest boundaries:** `ratchet.mjs` and `handshake.mjs` are unaudited implementations of known cryptographic patterns over OpenSSL 3.5 vetted primitives; stock Node 24 is not FIPS 140-3 validated; ciphertext length leaks unless `--pad-bucket <64..65536>` is set.
 
 ## Core Workflows
@@ -125,7 +125,7 @@ kf garden retire acme --scrub --emit-revocation acme.revoke.json --dir ./ops-gar
 
 ## Programmatic ESM Exports (Node 24+)
 
-The npm release `keyflower@0.3.1` has 19 subpath exports; `keyflower/hwkey` and `keyflower/tunnel/lifecycle` are on `main` and ship in the next release.
+The npm release `keyflower@0.4.0` has 30 subpath exports. The `keyflower/agent/*` ones are unaudited previews.
 
 ```js
 import { plant, encrypt, decrypt, identityFingerprint } from "keyflower";

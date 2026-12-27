@@ -395,11 +395,13 @@ export function renderGlossary(root) {
 // The subpaths in the newest npm release. test:wiki checks this list against
 // `git show v<version>:package.json` whenever the tag is available.
 export const RELEASED = {
-  version: "0.3.1",
-  exports: [".", "./handshake", "./ratchet", "./identity", "./session", "./living", "./storage",
-    "./migration", "./garden", "./suite", "./tunnel/session", "./tunnel/reliable", "./tunnel/net",
+  version: "0.4.0",
+  exports: [".", "./handshake", "./ratchet", "./identity", "./session", "./living", "./storage", "./migration",
+    "./garden", "./suite", "./hwkey", "./tunnel/session", "./tunnel/reliable", "./tunnel/net",
     "./tunnel/relay", "./tunnel/relay-server", "./tunnel/mcp", "./tunnel/policy", "./tunnel/padding",
-    "./package.json"],
+    "./tunnel/lifecycle", "./agent/intent-core", "./agent/wallet", "./agent/wallet-mcp",
+    "./agent/wallet-chain", "./agent/wallet-owner", "./agent/wallet-audit", "./agent/erc3643",
+    "./agent/erc3643-mcp", "./agent/erc3643-audit", "./package.json"],
 };
 
 /** Named exports of an ES module, read from its source (no import, no side effects). */
@@ -463,9 +465,11 @@ export function renderLibraryApi(root) {
   const md = [
     "## Every entry point",
     "",
-    `The package exports **${list.length}** subpaths on \`main\`; **${released}** of them are in the`,
-    `published npm release \`keyflower@${RELEASED.version}\`. The rest are on \`main\` only and will ship in`,
-    "the next release. The table and the sections below are generated from",
+    ...(released === list.length
+      ? [`The package exports **${list.length}** subpaths, all in the npm release`, `\`keyflower@${RELEASED.version}\`. The table and the sections below are generated from`]
+      : [`The package exports **${list.length}** subpaths on \`main\`; **${released}** of them are in the`,
+        `published npm release \`keyflower@${RELEASED.version}\`. The rest are on \`main\` only and will ship in`,
+        "the next release. The table and the sections below are generated from"]),
     "`package.json` and the module sources by `scripts/wiki-gen.mjs`, so they",
     "cannot drift from the code.",
     "",

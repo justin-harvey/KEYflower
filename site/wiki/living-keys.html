@@ -42,7 +42,7 @@
         <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
         <a href="https://www.npmjs.com/package/keyflower">npm</a>
       </div>
-      <span class="kf-stamp">v0.3.1 · <b>Open source</b></span>
+      <span class="kf-stamp">v0.4.0 · <b>Open source</b></span>
     </div>
   </nav>
 
@@ -268,8 +268,8 @@ kf pollinate --own alice.pollen.json --peer bob.pollen.json --expect &quot;&lt;b
 kf live --peer bob.pollen.json --prekey alice.prekey --expect &quot;&lt;bob fingerprint&gt;&quot; \
   --inbox ./from-bob --outbox ./to-bob</code></pre></div>
 <p>The side that turns out to be the responder must pass <code>--prekey</code>. Without
-<code>--expect</code>, KEYflower warns that the peer is not pinned. Revoked peers are
-refused (see <a href="identity.html">Identity</a>).</p>
+<code>--expect</code>, <code>kf live</code> refuses and shows the fingerprint to check with your peer.
+Revoked peers are refused too (see <a href="identity.html">Identity</a>).</p>
 <h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
 <ul>
 <li><strong>How the ratchet step works:</strong> <a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a>.</li>
@@ -291,7 +291,7 @@ to watch epochs advance.</li>
 
   <footer class="kf-foot">
     <div class="foot-inner">
-      <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · Open source (MIT) · private files, identity and AI agents</span>
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.4.0 · Open source (MIT) · private files, identity and AI agents</span>
       <span>·</span>
       <a href="../agents.html">Agents</a>
       <a href="../identity.html">Identity</a>

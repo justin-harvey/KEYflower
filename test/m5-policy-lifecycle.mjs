@@ -317,7 +317,7 @@ try {
 
     // Live ratchet + reliable-frame ciphertext length quantization proof
     const { alice, bob, aliceFp, bobFp } = makePollinatedPair();
-    const resp = createResponderBridgeSession({ flower: bob });
+    const resp = createResponderBridgeSession({ flower: bob, expectPeerFingerprint: aliceFp });
     const init = createInitiatorBridgeSession({ flower: alice, invite: resp.invite, expectPeerFingerprint: bobFp });
     const relA = createReliableSession({ actor: init.actor, role: "initiator", flower: alice, expectPeerFingerprint: bobFp, padBucket: 512 });
     const relB = createReliableSession({ actor: resp.actor, role: "responder", flower: bob, expectPeerFingerprint: aliceFp, padBucket: 512 });
@@ -373,7 +373,7 @@ try {
     const { alice, bob, aliceFp, bobFp } = makePollinatedPair();
     const auditLog = join(dir, "bridge-audit.jsonl");
 
-    const resp = createResponderBridgeSession({ flower: bob });
+    const resp = createResponderBridgeSession({ flower: bob, expectPeerFingerprint: aliceFp });
     const init = createInitiatorBridgeSession({ flower: alice, invite: resp.invite, expectPeerFingerprint: bobFp });
     const relA = createReliableSession({ actor: init.actor, role: "initiator", flower: alice, expectPeerFingerprint: bobFp, padBucket: 512 });
     const relB = createReliableSession({ actor: resp.actor, role: "responder", flower: bob, expectPeerFingerprint: aliceFp, padBucket: 512 });

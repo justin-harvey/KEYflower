@@ -15,6 +15,7 @@
 //
 //   node test/stego-robust-soak.mjs [--stalls 40] [--workers 8] [--conds a,b] [--out report.json]
 //
+// Each bouquet has the drawing limit the app uses (picture.mjs MAX_DRAWINGS).
 // Not part of any gate (hours); keep the report. Each worker runs its own
 // browser for the channel. A worker that dies is counted as a crash, its
 // stall is not retried, and the run stops after 3 crashes.
@@ -35,6 +36,7 @@ if (!isMainThread) {
   const { renderStallImage, stallPng } = await import("../site/flowers/lib/stall.mjs");
   const { revealFromRead } = await import("../site/flowers/lib/reader.mjs");
   const { readStallRobust } = await import("../site/flowers/lib/robust.mjs");
+  const { MAX_DRAWINGS } = await import("../site/lib/stego/picture.mjs");
   const { STALL_RULE } = await import("../site/flowers/lib/bouquet-pack.mjs");
   const { openChannel, CONDITIONS } = await import("./stego-channel.mjs");
   const renderer = await createStillRenderer(REGISTRY);
@@ -64,7 +66,7 @@ if (!isMainThread) {
     const pic = await ch.degrade(png, CONDITIONS[cond]);
     let res;
     try {
-      res = await readStallRobust(pic, { renderer, counts: STALL_RULE.bouquets, yieldEvery: 0 });
+      res = await readStallRobust(pic, { renderer, counts: STALL_RULE.bouquets, yieldEvery: 0, maxRenders: MAX_DRAWINGS.robust });
     } catch (e) {
       // not even registered: every bouquet lost
       parentPort.postMessage({ k, kind, cond, shape: st.shape, of: st.shape.length, exact: 0, wrong: 0, unregistered: String(e.message), opened: kind === "ordinary" ? null : false, falseReveal: false, perBouquet: st.shape.map((n) => ({ n, verdict: "miss", renders: 0 })), ms: 0, composition: comp });
@@ -86,7 +88,7 @@ if (!isMainThread) {
       k, kind, cond, shape: st.shape, of: st.shape.length,
       exact: verdicts.filter((v) => v === "exact").length, wrong: verdicts.filter((v) => v === "wrong").length,
       opened, repaired, falseReveal, ms: res.ms, renders: res.renders,
-      perBouquet: res.bouquets.map((b, i) => ({ n: st.shape[i], verdict: verdicts[i], renders: b.renders, ratio: +b.ratio.toFixed(4), at: b.at, start: b.start, stages: b.stages })),
+      perBouquet: res.bouquets.map((b, i) => ({ n: st.shape[i], verdict: verdicts[i], renders: b.renders, ratio: b.ratio === undefined ? null : +b.ratio.toFixed(4), at: b.at, start: b.start, stages: b.stages })),
       misses: want.map((w, i) => (verdicts[i] === "exact" ? null : { b: i, verdict: verdicts[i], want: w, got: res.bouquets[i].string, tries: res.bouquets[i].tries })).filter(Boolean),
       composition: verdicts.every((v) => v === "exact") ? undefined : comp,
     });

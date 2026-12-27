@@ -524,7 +524,8 @@ export function loadLivePolicyFile(filePath) {
 }
 
 // Build a standard JSON-RPC 2.0 error response for a denied request (returns
-// `null` for notifications which carry no `id`).
+// `null` for notifications, which carry no `id`, and for replies: answering a
+// refused reply with another reply makes two ends answer each other forever).
 export function buildPolicyDeniedResponse(lineOrObj, decision) {
   let parsed = lineOrObj;
   if (typeof lineOrObj === "string") {
@@ -532,6 +533,7 @@ export function buildPolicyDeniedResponse(lineOrObj, decision) {
   }
   if (!parsed || typeof parsed !== "object") return null;
 
+  const isReply = (m) => m.method === undefined && ("result" in m || "error" in m);
   const makeError = (id) => ({
     jsonrpc: "2.0",
     id,
@@ -551,13 +553,13 @@ export function buildPolicyDeniedResponse(lineOrObj, decision) {
   if (Array.isArray(parsed)) {
     const replies = [];
     for (const item of parsed) {
-      if (item && typeof item === "object" && item.id !== undefined && item.id !== null) {
+      if (item && typeof item === "object" && item.id !== undefined && item.id !== null && !isReply(item)) {
         replies.push(makeError(item.id));
       }
     }
     return replies.length > 0 ? replies : null;
   }
 
-  if (parsed.id === undefined || parsed.id === null) return null;
+  if (parsed.id === undefined || parsed.id === null || isReply(parsed)) return null;
   return makeError(parsed.id);
 }

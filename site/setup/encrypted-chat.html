@@ -42,7 +42,7 @@
         <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
         <a href="https://www.npmjs.com/package/keyflower">npm</a>
       </div>
-      <span class="kf-stamp">v0.3.1 · <b>Open source</b></span>
+      <span class="kf-stamp">v0.4.0 · <b>Open source</b></span>
     </div>
   </nav>
 
@@ -153,11 +153,13 @@ session heals after one clean round trip.</p>
 <li>Each knows the other's identity fingerprint (from <code>kf info</code>).</li>
 </ul>
 <h2 id="1-the-responder-starts-and-writes-an-invite">1. The responder starts and writes an invite<a class="anchor" href="#1-the-responder-starts-and-writes-an-invite" aria-label="Link to this section">#</a></h2>
-<div class="wiki-code" id="cmd-1"><button class="copy" type="button" data-copy-target="cmd-1">Copy</button><pre><code class="language-bash">kf chat start --role responder       # writes a signed invite next to the session file
+<div class="wiki-code" id="cmd-1"><button class="copy" type="button" data-copy-target="cmd-1">Copy</button><pre><code class="language-bash">kf chat start --role responder --expect &quot;&lt;alice fingerprint&gt;&quot;   # writes a signed invite next to the session file
 kf chat live                          # one long-lived session; pipe it anywhere</code></pre></div>
 <p>The invite (by default <code>~/.keyflower/default.session.invite.json</code>, or name it
 with <code>--invite bob.invite.json</code>) is a fresh one-time key signed by Bob's
 identity. It holds nothing secret; give it to Alice any way you like.</p>
+<p><code>--expect</code> says who may start the conversation. Alice's first message proves that
+it is from her; anything else is refused.</p>
 <h2 id="2-the-initiator-joins-pinned-to-the-responder">2. The initiator joins, pinned to the responder<a class="anchor" href="#2-the-initiator-joins-pinned-to-the-responder" aria-label="Link to this section">#</a></h2>
 <div class="wiki-code" id="cmd-2"><button class="copy" type="button" data-copy-target="cmd-2">Copy</button><pre><code class="language-bash">kf chat start --role initiator --invite bob.invite.json --expect &quot;&lt;bob fingerprint&gt;&quot;</code></pre></div>
 <p><code>--expect</code> checks the invite's signature against Bob's fingerprint (or an
@@ -192,7 +194,7 @@ traffic.</li>
 
   <footer class="kf-foot">
     <div class="foot-inner">
-      <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · Open source (MIT) · private files, identity and AI agents</span>
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.4.0 · Open source (MIT) · private files, identity and AI agents</span>
       <span>·</span>
       <a href="../agents.html">Agents</a>
       <a href="../identity.html">Identity</a>

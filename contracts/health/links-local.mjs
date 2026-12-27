@@ -316,7 +316,7 @@ export async function probeLocalLinks({ provider, request, log = () => {} } = {}
       pollinate(tunnelFlower, pb, pa, { expectPeerFingerprint: identityFingerprint(agentFlower) });
       const AGENT_FP = identityFingerprint(agentFlower);
       const tpol = createMcpPolicy({ v: 1, default: "deny", peers: { [AGENT_FP.replace(/ /g, "")]: { label: "agent", methods: ["initialize", "notifications/*", "tools/list", "tools/call", "ping"], tools: ["wallet_status", "wallet_pay"] } } });
-      const resp = createResponderBridgeSession({ flower: tunnelFlower, hybrid: true });
+      const resp = createResponderBridgeSession({ flower: tunnelFlower, expectPeerFingerprint: AGENT_FP, hybrid: true });
       const init = createInitiatorBridgeSession({ flower: agentFlower, invite: resp.invite, expectPeerFingerprint: resp.fingerprint });
       const hostIn = new PassThrough(), hostOut = new PassThrough(), h2r = new PassThrough(), r2h = new PassThrough(), toResp = new PassThrough(), toHost = new PassThrough();
       const wire = [];

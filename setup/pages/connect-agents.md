@@ -84,6 +84,9 @@ kf tunnel listen  --listen tcp://0.0.0.0:7700 --expect @alice -s ab.session
 kf tunnel connect --connect tcp://10.0.0.5:7700 --expect @bob -s ab.session
 ```
 
+The TCP listener is for a private network. On a public address, let only your
+peer through the firewall, or use the relay above.
+
 `kf tunnel` carries plain lines instead of MCP, for anything that reads and
 writes stdin and stdout.
 

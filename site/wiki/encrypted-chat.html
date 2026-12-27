@@ -42,7 +42,7 @@
         <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
         <a href="https://www.npmjs.com/package/keyflower">npm</a>
       </div>
-      <span class="kf-stamp">v0.3.1 · <b>Open source</b></span>
+      <span class="kf-stamp">v0.4.0 · <b>Open source</b></span>
     </div>
   </nav>
 
@@ -199,7 +199,7 @@ anything that moves a line: <code>ssh</code>, <code>nc</code>, a shared folder, 
 <div class="wiki-table"><table>
 <thead><tr><th>Step</th><th>Command</th><th>What it does</th></tr></thead>
 <tbody>
-<tr><td>Responder starts</td><td><code>kf chat start --role responder --invite bob.invite.json</code></td><td>Writes an invite: a fresh ML-KEM-1024 prekey signed by the responder's ML-DSA-87 identity (<code>--hybrid</code> adds an X25519 leg)</td></tr>
+<tr><td>Responder starts</td><td><code>kf chat start --role responder --invite bob.invite.json --expect @alice</code></td><td>Writes an invite: a fresh ML-KEM-1024 prekey signed by the responder's ML-DSA-87 identity (<code>--hybrid</code> adds an X25519 leg). <code>--expect</code> says who may open the conversation: the first message has to carry that identity's signature</td></tr>
 <tr><td>Initiator joins</td><td><code>kf chat start --role initiator --invite bob.invite.json --expect @bob</code></td><td>Checks the invite's signature against the pinned identity, refuses revoked keys, opens the session</td></tr>
 <tr><td>Send</td><td><code>kf chat send --text &quot;hello&quot;</code> (or a file name, or <code>-</code> for stdin)</td><td>Encrypts one message, advances the ratchet, prints one wire line (<code>-o FILE</code> to save it)</td></tr>
 <tr><td>Receive</td><td><code>kf chat recv msg.kfmsg</code> (or <code>-</code>)</td><td>Decrypts one wire line and advances the ratchet</td></tr>
@@ -380,6 +380,17 @@ that a prekey bundle was not modified after signing, <strong>not</strong> who ge
 If the initiator does not pin the responder's identity fingerprint out-of-band
 (<code>--expect</code> / <code>peerIdentity</code>), an active attacker who controls initial invite
 delivery can substitute their own signed prekey bundle.</li>
+<li><strong>Who speaks first (0.4.0).</strong> The shared root proves no identity: after an
+offline pairing it can be worked out from the two pollen grains. So the
+initiator signs its first ratchet key and KEM ciphertext, together with the
+responder's identity and prekey, under <code>keyflower/ratchet/v2/first-message</code>.
+The signature and its public key ride beside the header as <code>auth</code> on at most the
+first 16 messages, until the peer answers. A responder that was told whom to
+expect checks it before it decrypts anything. The same proof is required on a
+rekey <code>confirm</code>. It is in the clear, so whoever carries the first messages learns
+which identity starts the session, as with <code>kf pair</code> and rekeys. A peer older
+than 0.4.0 sends no proof and is refused unless <code>--allow-unpinned</code> is given; it
+ignores ours.</li>
 <li><strong>Unauthenticated skip-window CPU/memory probing (<code>MAX_SKIP</code>).</strong> Header fields
 (<code>pn</code>, <code>n</code>) are authenticated via the AES-GCM tag <em>after</em> <code>skipRecv</code> advances
 the receiving chain. A network sender delivering forged packets with large <code>n</code>
@@ -456,7 +467,7 @@ session fan-out/sync remains an explicit non-goal.</p>
 
   <footer class="kf-foot">
     <div class="foot-inner">
-      <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · Open source (MIT) · private files, identity and AI agents</span>
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.4.0 · Open source (MIT) · private files, identity and AI agents</span>
       <span>·</span>
       <a href="../agents.html">Agents</a>
       <a href="../identity.html">Identity</a>

@@ -42,7 +42,7 @@
         <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
         <a href="https://www.npmjs.com/package/keyflower">npm</a>
       </div>
-      <span class="kf-stamp">v0.3.1 · <b>Open source</b></span>
+      <span class="kf-stamp">v0.4.0 · <b>Open source</b></span>
     </div>
   </nav>
 
@@ -222,18 +222,18 @@ accepted, and a revoked key fails closed everywhere.</li>
 <p>Every ML-DSA-87 signature signs <code>&quot;&lt;domain&gt;\n&quot; + payload</code>. Each domain is a
 unique label, so a signature made for one job can never verify as another,
 even when two payloads happen to look alike.</p>
-<p>The core ships <strong>14</strong> domains:</p>
+<p>KEYflower ships <strong>22</strong> domains, 15 in the core and 7 in preview modules:</p>
 <div class="wiki-table"><table>
 <thead><tr><th>Area</th><th>Domains</th></tr></thead>
 <tbody>
 <tr><td>Keystore and release</td><td><code>keyflower/v2/pollen</code>, <code>keyflower/v2/migrant</code>, <code>keyflower/v2/release</code></td></tr>
-<tr><td>Ratchet</td><td><code>keyflower/ratchet/v2/prekey</code>, <code>keyflower/ratchet/v2/rekey</code></td></tr>
+<tr><td>Ratchet</td><td><code>keyflower/ratchet/v2/prekey</code>, <code>keyflower/ratchet/v2/rekey</code>, <code>keyflower/ratchet/v2/first-message</code></td></tr>
 <tr><td>Identity</td><td><code>id-card</code>, <code>id-sign</code>, <code>id-proof</code>, <code>id-revoke</code>, <code>id-rotate-old</code>, <code>id-rotate-new</code> (all under <code>keyflower/v2/</code>)</td></tr>
 <tr><td>Online handshake</td><td><code>online-hello</code>, <code>online-accept</code>, <code>online-confirm</code> (all under <code>keyflower/v2/</code>)</td></tr>
+<tr><td>Preview modules</td><td><code>erc3643-intent</code>, <code>erc3643-approval</code>, <code>erc3643-l1-intent</code>, <code>erc3643-l1-approval</code>, <code>agent-spend</code>, <code>agent-spend-approval</code>, <code>stego-pack</code> (all under <code>keyflower/v2/</code>)</td></tr>
 </tbody>
 </table></div>
-<p>The preview modules add five more (Agent Gateway intents and approvals, their
-on-chain variants, and Agent Wallet spends), 19 in all. The registry with
+<p>The registry with
 payloads and signers is in the
 <a href="identity.html#3-complete-repository-signature-domain-separation-registry">identity spec</a>
 and mirrored in <a href="cryptography.html">Cryptography at a glance</a>.</p>
@@ -286,7 +286,7 @@ flowers) or the <a href="../setup/pair.html">pollination demo</a> (bootstrap).</
 
   <footer class="kf-foot">
     <div class="foot-inner">
-      <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · Open source (MIT) · private files, identity and AI agents</span>
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.4.0 · Open source (MIT) · private files, identity and AI agents</span>
       <span>·</span>
       <a href="../agents.html">Agents</a>
       <a href="../identity.html">Identity</a>

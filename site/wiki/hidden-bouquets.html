@@ -43,7 +43,7 @@
         <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
         <a href="https://www.npmjs.com/package/keyflower">npm</a>
       </div>
-      <span class="kf-stamp">v0.3.1 · <b>Open source</b></span>
+      <span class="kf-stamp">v0.4.0 · <b>Open source</b></span>
     </div>
   </nav>
 
@@ -185,10 +185,11 @@
 </ul></nav>
 <div class="wiki-source" data-source="wiki/pages/hidden-bouquets.md">
 <blockquote>
-<p><strong>Preview, not audited.</strong> Hidden bouquets work in the repository and on the
-<a href="setup:hidden-bouquet">setup page</a>, but <code>kf bouquet</code> is not in the released npm
-package yet. The long soak and the signing of the finished rules are still
-open. Below is the full plan, with what was measured.</p>
+<p><strong>Preview, not audited.</strong> Hidden bouquets work on the
+<a href="setup:hidden-bouquet">setup page</a>, and <code>kf bouquet</code> is
+in the npm package since 0.4.0. The flower rules are finished and signed. Pictures made with the
+earlier draft rules (before the rules were signed) no longer open: make them
+again with the same key. Below is the full plan, with what was measured.</p>
 </blockquote>
 <h2 id="the-idea">The idea<a class="anchor" href="#the-idea" aria-label="Link to this section">#</a></h2>
 <p>Hidden bouquets put a short secret into <strong>what a bouquet picture shows and how
@@ -510,8 +511,8 @@ the first estimate of 10 to 15.</p>
 <tr><td>S3</td><td>Renderer: engine composition mode for every inventory feature, still frames, flower-stall layout, PNG export</td><td>2 to 3 sessions</td><td>Done (with the D13 size rule, ordinary stalls and the D1 switch, in one session)</td></tr>
 <tr><td>S4</td><td>Exact reader for untouched PNGs, end to end hide then reveal, both sharing modes</td><td>1 to 2 sessions</td><td>Done (on the D14 deterministic renderer; four soaks, findings F11 to F20)</td></tr>
 <tr><td>S5</td><td>Robust reader for screenshots, resizes and JPEG, measured per feature tier, with a go/no-go gate</td><td>3 to 5 sessions</td><td>Done (three soaks, findings F21 to F31; Justin accepted the two bouquets still unread, 2026-12-25)</td></tr>
-<tr><td>S6</td><td>CLI, portal guide and tool, MCP tools with owner-visible logging, signed pack format, agent skill bundle</td><td>2 to 3 sessions</td><td>Built (preview); the finished rules still need the release signature</td></tr>
-<tr><td>S7</td><td>Steganalysis and hardening, fuzzing, threat model review, wiki page goes live</td><td>1 to 2 sessions</td><td>In progress (look-alike tests, S6 review and fuzzing done, <code>STEGO-REVIEW.md</code>; long soak and the maintainer's review of the limits open)</td></tr>
+<tr><td>S6</td><td>CLI, portal guide and tool, MCP tools with owner-visible logging, signed pack format, agent skill bundle</td><td>2 to 3 sessions</td><td>Done (preview; rule pack v1 finished and signed with the release key)</td></tr>
+<tr><td>S7</td><td>Steganalysis and hardening, fuzzing, threat model review, wiki page goes live</td><td>1 to 2 sessions</td><td>In progress (look-alike tests, S6 review and fuzzing done, <code>STEGO-REVIEW.md</code>; rules finished; the maintainer's long soak and review of the limits open)</td></tr>
 </tbody>
 </table></div>
 <p>A <strong>minimum useful slice</strong> is S0 to S4 plus the S6 CLI and portal tool in
@@ -704,8 +705,9 @@ value on robust features; two 5-stem bouquets always do.</li>
 Some species only come in one hue family (the delphinium's five colorways are
 all blue), so a &quot;warm&quot; scheme would have to drop them from the pool and the
 pool sizes would stop being powers of two. v1 relies on each species' own
-hand-picked palette instead; S7's distinguisher suite revisits whether a
-scheme rule is needed for plausibility.</li>
+hand-picked palette instead. Settled in S7: no scheme rule. Hidden and
+ordinary pictures draw their colors the same way, so a scheme would change
+how pictures look and not how well a message hides.</li>
 <li><strong>Finding F5: the number of bouquets in a picture is a choice the encoder
 makes.</strong> Stem counts are drawn at random like an ordinary bouquet, but a long
 message needs more bouquets. Ordinary pictures should therefore also come as
@@ -1297,6 +1299,23 @@ All 3,610 messages tried opened with any one bouquet missing.</li>
 <p><code>npm run test:stego-pool</code> pins the drawings to fingerprints made with the old
 renderer and checks that every way of reading gives the same answer. Phones
 have not been measured.</p>
+<ul>
+<li><strong>Finding F32: a slow bouquet is nearly always a wrong first guess at the
+heights or the stem count.</strong> The robust reader used to finish every start,
+deep search included, before it tried another height. Now, when the best start
+fails, it looks at every other height and stem count with one cheap descent
+each (the height held fixed), finishes the three closest, and only then goes
+deep. On 44 shared pictures (321 bouquets, all 11 kinds of damage) nothing was
+misread either way, the same 319 bouquets read, and every one of them now
+takes under 15,000 drawings; four used to take 33,000 to 92,000.</li>
+<li><strong>Two of the 321 stay unread</strong>, as in S5 (4 of 672): one descent stuck two
+species away from the truth, one with every species right and a hidden detail
+wrong. They were in different pictures, and parity rebuilds one per picture.</li>
+<li><strong>Soak of the final reader and rules, two cores, 49 minutes:</strong> 86 new
+pictures over all 11 kinds of damage, 652 of 652 bouquets exact, 58 of 58
+messages opened, no false reveals. Slowest bouquet 13,718 drawings, 8.7 s each
+on average. The 99.9% goal needs thousands of pictures: that run is still open.</li>
+</ul>
 <h4 id="s6-decisions">S6 decisions<a class="anchor" href="#s6-decisions" aria-label="Link to this section">#</a></h4>
 <ul>
 <li><strong>Sharing a key.</strong> <code>kf pair</code> is the default: both sides work out a key used
@@ -1354,7 +1373,7 @@ a document will be disappointed; the wiki, the portal and the skill must say
 
   <footer class="kf-foot">
     <div class="foot-inner">
-      <span>KEY<b style="color:var(--gold)">flower</b> · v0.3.1 · Open source (MIT) · private files, identity and AI agents</span>
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.4.0 · Open source (MIT) · private files, identity and AI agents</span>
       <span>·</span>
       <a href="../agents.html">Agents</a>
       <a href="../identity.html">Identity</a>
