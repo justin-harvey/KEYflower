@@ -41,11 +41,11 @@
 //
 // Zero runtime dependencies; no node:crypto, no algorithm names.
 
-import { readFileSync, mkdirSync, existsSync, readdirSync } from "node:fs";
+import { readFileSync, mkdirSync, existsSync, readdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import { writeAtomic } from "../src/fs.mjs";
 import { identityFingerprint } from "../keyflower.mjs";
+import { answerMcp, serveMcpStdio } from "./mcp-stdio.mjs";
 import { normalizeFingerprint } from "../identity.mjs";
 import { evidenceDigest, fingerprintToBytes16, normalizeAddress, ZERO_ADDRESS, MAX_REASON_LEN } from "./intent-core.mjs";
 import {
@@ -70,8 +70,17 @@ const MAX_STATE_BUNDLES = 512;
 // signed spend document (an ML-DSA-87 signature plus up to 64 KiB of evidence).
 export const APPROVALS_PAGE_DEFAULT = 50;
 export const APPROVALS_PAGE_MAX = 100;
+// A page also ends at this size: one tunnel line holds 512 KiB, and an MCP answer
+// carries its content twice (text and structured).
+const PAGE_BYTES = 110 * 1024;
+const sizeOf = (o) => Buffer.byteLength(JSON.stringify(o), "utf8");
+
+// Bundle file names travel between machines: a plain name, never a path.
+export function isBundleName(kind, file) {
+  const suffix = kind === "spend" ? SPEND_BUNDLE_SUFFIX : kind === "decision" ? DECISION_BUNDLE_SUFFIX : null;
+  return suffix !== null && typeof file === "string" && file.length <= 200 && /^[\w-][\w.-]*$/.test(file) && file.endsWith(suffix);
+}
 const MAX_EVIDENCE_CONTENT = 64 * 1024;
-const MCP_PROTOCOL_VERSION = "2025-06-18";
 // Placeholder attestation for the pre-signing on-chain preview: the module only
 // checks that pqAttestation is non-zero, and the desk must not sign a doc it
 // may then refuse.
@@ -174,6 +183,32 @@ const OWNER_TOOLS = [
     },
   },
 ];
+const RELAYER_TOOLS = [
+  {
+    name: "wallet_relay_pull",
+    description: "For the relayer's peer only: the signed spends and owner decisions that wait to be submitted, a page at a time (pass the answer's next back as after; no next means this was the last page).",
+    inputSchema: { type: "object", properties: { after: { type: "string", description: "The next from the previous page" } }, additionalProperties: false },
+  },
+  {
+    name: "wallet_relay_report",
+    description: "For the relayer's peer only: what became of one pulled spend (executed, proposed, rejected) or owner decision (done, rejected).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        kind: { type: "string", enum: ["spend", "decision"] },
+        file: { type: "string", description: "The file name from wallet_relay_pull" },
+        status: { type: "string", enum: ["executed", "proposed", "done", "rejected"] },
+        txs: { type: "array", maxItems: 2, items: { type: "string" }, description: "Transaction hashes" },
+        reason: { type: "string", maxLength: 500, description: "Why it was rejected" },
+      },
+      required: ["kind", "file", "status"],
+      additionalProperties: false,
+    },
+  },
+];
+export const RELAYER_TOOL_NAMES = Object.freeze(RELAYER_TOOLS.map((t) => t.name));
+export const walletRelayerTools = () => JSON.parse(JSON.stringify(RELAYER_TOOLS));
+
 export const OWNER_TOOL_NAMES = Object.freeze(OWNER_TOOLS.map((t) => t.name));
 export function walletOwnerTools() {
   return OWNER_TOOLS.map((t) => ({ ...t, inputSchema: JSON.parse(JSON.stringify(t.inputSchema)) }));
@@ -206,6 +241,7 @@ export function createWalletDesk({
   chain = null,
   isRevoked = null,
   ownerFingerprint = null,
+  remoteRelayer = false, // also offer the relayer's tools (agent/wallet-remote.mjs)
   now = () => Date.now(),
 } = {}) {
   if (!flower) throw new Error("wallet desk needs the agent's flower");
@@ -546,7 +582,7 @@ export function createWalletDesk({
       .filter((b) => b.decision === "needs-approval" && (!after || cmp(key(b), after) > 0))
       .sort((x, y) => cmp(key(x), key(y)));
     const requests = [];
-    let more = false;
+    let more = false, bytes = 0;
     for (const b of candidates) {
       if (requests.length === limit) { more = true; break; }
       if (b.decision !== "needs-approval") continue;
@@ -557,9 +593,16 @@ export function createWalletDesk({
       if (onChainStatus === "Executed" || onChainStatus === "Rejected") continue;
       const ownerDecision = decisionStateOf(b);
       if (ownerDecision === "done") continue;
-      const request = readSpendBundle(b);
+      let request = readSpendBundle(b);
       if (!request) continue;
+      // Evidence the agent attached can be large. It is not signed itself (the
+      // document holds its digests), so a request that would not fit goes without.
+      const evidenceOmitted = sizeOf(request) > PAGE_BYTES;
+      if (evidenceOmitted) request = { ...request, evidenceContent: [] };
+      bytes += sizeOf(request);
+      if (requests.length && bytes > PAGE_BYTES) { more = true; break; }
       requests.push({
+        ...(evidenceOmitted ? { evidenceOmitted } : {}),
         intentId: b.intentId, nonce: b.nonce, action: b.action, asset: b.asset === NATIVE_ASSET ? "native" : b.asset, to: b.to, amount: b.amount,
         deadline: b.deadline, violations: request.violations, fate, ...(onChainStatus ? { onChainStatus } : {}), ...(ownerDecision ? { ownerDecision } : {}),
         request,
@@ -625,6 +668,71 @@ export function createWalletDesk({
     };
   }
 
+  // ------------------------------------------------------------- a relayer on another machine
+  // The relayer says what happened, and the desk files it as a relayer on this
+  // machine would have done. It is believed: like a local one, it could already
+  // decline to submit, and the module on the account enforces every limit itself.
+  const requireRelayer = () => {
+    if (!remoteRelayer) throw new Error("this desk serves no remote relayer (start it with --remote-relayer)");
+  };
+  const listed = (dir, suffix) => { try { return readdirSync(join(outbox, dir)).filter((n) => n.endsWith(suffix)).sort(); } catch { return []; } };
+  const slim = (path) => ({ ...JSON.parse(readFileSync(path, "utf8")), evidenceContent: [] }); // evidence is for people
+
+  function relayPull({ after = null } = {}) {
+    requireRelayer();
+    if (after !== null && !(typeof after === "string" && /^(spend|decision):[\w.-]{1,200}$/.test(after))) throw new Error("after must be the next of an earlier page");
+    const waiting = [
+      ...listed("", SPEND_BUNDLE_SUFFIX).map((file) => ({ kind: "spend", file })),
+      ...listed(DECISION_DIRS.queue, DECISION_BUNDLE_SUFFIX).map((file) => ({ kind: "decision", file })),
+    ];
+    const key = (x) => `${x.kind === "spend" ? 0 : 1}:${x.file}`;
+    const from = after && `${after.startsWith("spend:") ? 0 : 1}:${after.slice(after.indexOf(":") + 1)}`;
+    const tSec = nowSec();
+    const items = [];
+    let bytes = 0;
+    for (const x of waiting) {
+      if (from && key(x) <= from) continue;
+      let item;
+      if (x.kind === "spend") {
+        const bundle = slim(join(outbox, x.file));
+        if (BigInt(bundle.doc?.deadline ?? 0) < BigInt(tSec)) continue; // it can no longer land
+        item = { ...x, bundle };
+      } else {
+        const { evidenceContent, ...bundle } = slim(join(outbox, DECISION_DIRS.queue, x.file));
+        const spendFile = bundle.spendBundle;
+        if (!isBundleName("spend", spendFile) || existsSync(join(outbox, spendFile))) continue; // the spend goes first
+        const p = join(outbox, OUTBOX_DIRS.proposed, spendFile);
+        item = { ...x, bundle, ...(existsSync(p) ? { spend: { file: spendFile, bundle: slim(p) } } : {}) };
+      }
+      bytes += sizeOf(item);
+      if (items.length && bytes > PAGE_BYTES) { const last = items[items.length - 1]; return { items, next: `${last.kind}:${last.file}` }; }
+      items.push(item);
+    }
+    return { items };
+  }
+
+  function relayReport({ kind, file, status: became, txs = [], reason = "" } = {}) {
+    requireRelayer();
+    if (!isBundleName(kind, file)) throw new Error("file must be a name from wallet_relay_pull");
+    const dirs = kind === "spend"
+      ? { executed: OUTBOX_DIRS.sent, proposed: OUTBOX_DIRS.proposed, rejected: OUTBOX_DIRS.rejected }
+      : { done: DECISION_DIRS.done, rejected: DECISION_DIRS.rejected };
+    if (!Object.hasOwn(dirs, became)) throw new Error(`a ${kind} can be ${Object.keys(dirs).join(", ")}`);
+    if (!Array.isArray(txs) || txs.length > 2 || !txs.every((t) => typeof t === "string" && /^0x[0-9a-f]{64}$/i.test(t))) throw new Error("txs must be up to two transaction hashes");
+    if (typeof reason !== "string" || reason.length > 500) throw new Error("reason must be at most 500 characters");
+    const from = join(outbox, kind === "spend" ? "" : DECISION_DIRS.queue, file);
+    if (!existsSync(from)) {
+      const at = Object.keys(dirs).find((d) => existsSync(join(outbox, dirs[d], file)));
+      return { status: at === undefined ? "unknown" : at === became ? "recorded" : `already ${at}` };
+    }
+    const to = join(outbox, dirs[became]);
+    mkdirSync(to, { recursive: true });
+    if (became === "rejected") writeAtomic(join(to, `${file}.why`), `${reason.replace(/[^\x20-\x7e]+/g, " ") || "no reason given"}\n`, 0o644);
+    else if (txs.length) writeAtomic(join(to, `${file}.tx`), `${txs.join("\n")}\n`, 0o644);
+    renameSync(from, join(to, file));
+    return { status: "recorded" };
+  }
+
   function verify(doc, { expectFingerprint = fp } = {}) {
     const v = verifySpendIntent(doc, { expectFingerprint, expectChainId: pol.chainId, expectModule: pol.module, expectAccount: pol.account, expectAgent: pol.agent, isRevoked });
     return { valid: true, intentId: v.digest, pqAttestation: v.pqAttestation, fingerprint: v.fingerprint, intent: v.intent, reason: v.reason, evidence: v.evidence };
@@ -641,6 +749,12 @@ export function createWalletDesk({
       return approvals({ ...(args.limit !== undefined ? { limit: args.limit } : {}), ...(args.cursor !== undefined ? { cursor: args.cursor } : {}) });
     }
     if (name === "wallet_decide") return decide(args);
+    const relayerTool = RELAYER_TOOLS.find((t) => t.name === name);
+    if (relayerTool) {
+      if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error(`${name} arguments must be an object`);
+      for (const k of Object.keys(args)) if (!Object.hasOwn(relayerTool.inputSchema.properties, k)) throw new Error(`${name} does not take "${k}"`);
+      return name === "wallet_relay_pull" ? relayPull(args) : relayReport(args);
+    }
     const def = TOOL_DEFS[name];
     if (!def) throw new Error(`unknown tool "${name}"`);
     if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error(`${name} arguments must be an object`);
@@ -656,7 +770,7 @@ export function createWalletDesk({
     return spend(def.action, args);
   }
 
-  const tools = () => (ownerFp ? [...walletTools(), ...walletOwnerTools()] : walletTools());
+  const tools = () => [...walletTools(), ...(ownerFp ? walletOwnerTools() : []), ...(remoteRelayer ? walletRelayerTools() : [])];
   return { callTool, spend, status, approvals, decide, verify, tools, policy: pol, policyHash, fingerprint: fp, fingerprintBytes16: fp16, ownerFingerprint: ownerFp };
 }
 
@@ -664,56 +778,18 @@ export function createWalletDesk({
 // MCP over stdio (newline-delimited JSON-RPC 2.0); tool calls are async
 // ---------------------------------------------------------------------------
 
+const walletServer = (desk) => ({
+  name: WALLET_DESK_SERVER_NAME,
+  instructions: "Spend from the owner's smart account within the owner's limits. Call wallet_status first to see budgets, payees and allowed calls. Every spend needs a specific reason. Over-limit spends wait for the owner's approval; out-of-policy spends are refused.",
+  tools: () => (typeof desk.tools === "function" ? desk.tools() : walletTools()),
+  callTool: (name, args) => desk.callTool(name, args),
+  detail: (e) => (e?.verdict ? { decision: e.verdict.decision, violations: e.verdict.violations.map((v) => v.code) } : null),
+});
+
 export async function handleWalletRpc(desk, msg, { version = "0" } = {}) {
-  if (!msg || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
-    return msg && msg.id !== undefined ? { jsonrpc: "2.0", id: msg.id, error: { code: -32600, message: "invalid request" } } : null;
-  }
-  if (msg.id === undefined) return null; // notifications need no reply
-  const reply = (result) => ({ jsonrpc: "2.0", id: msg.id, result });
-  switch (msg.method) {
-    case "initialize":
-      return reply({
-        protocolVersion: typeof msg.params?.protocolVersion === "string" ? msg.params.protocolVersion : MCP_PROTOCOL_VERSION,
-        capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: WALLET_DESK_SERVER_NAME, version },
-        instructions: "Spend from the owner's smart account within the owner's limits. Call wallet_status first to see budgets, payees and allowed calls. Every spend needs a specific reason. Over-limit spends wait for the owner's approval; out-of-policy spends are refused.",
-      });
-    case "ping":
-      return reply({});
-    case "tools/list":
-      return reply({ tools: typeof desk.tools === "function" ? desk.tools() : walletTools() });
-    case "tools/call": {
-      const name = msg.params?.name;
-      try {
-        const out = await desk.callTool(name, msg.params?.arguments ?? {});
-        return reply({ content: [{ type: "text", text: JSON.stringify(out, null, 2) }], structuredContent: out, isError: false });
-      } catch (e) {
-        const verdict = e?.verdict ? { decision: e.verdict.decision, violations: e.verdict.violations.map((v) => v.code) } : undefined;
-        return reply({ content: [{ type: "text", text: `refused: ${e?.message ?? e}` }], ...(verdict ? { structuredContent: verdict } : {}), isError: true });
-      }
-    }
-    default:
-      return { jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: `method not found: ${msg.method}` } };
-  }
+  return answerMcp(walletServer(desk), msg, { version });
 }
 
-// Requests are answered strictly in arrival order (one at a time), so two
-// concurrent spends can never race for the same nonce.
-export function serveWalletStdio(desk, { input = process.stdin, output = process.stdout, version = "0" } = {}) {
-  const rl = createInterface({ input, crlfDelay: Infinity });
-  let queue = Promise.resolve();
-  rl.on("line", (raw) => {
-    const line = raw.trim();
-    if (!line) return;
-    queue = queue.then(async () => {
-      let msg;
-      try { msg = JSON.parse(line); } catch {
-        output.write(`${JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } })}\n`);
-        return;
-      }
-      const res = await handleWalletRpc(desk, msg, { version });
-      if (res) output.write(`${JSON.stringify(res)}\n`);
-    });
-  });
-  return new Promise((resolveDone) => rl.on("close", () => queue.then(resolveDone)));
+export function serveWalletStdio(desk, { version = "0", ...streams } = {}) {
+  return serveMcpStdio((msg) => handleWalletRpc(desk, msg, { version }), streams);
 }

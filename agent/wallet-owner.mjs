@@ -24,10 +24,10 @@ import { createInterface } from "node:readline";
 import { normalizeFingerprint } from "../identity.mjs";
 import { identityFingerprint } from "../keyflower.mjs";
 import { verifySpendIntent, signSpendApproval, SPEND_DECISIONS, NATIVE_ASSET } from "./wallet.mjs";
+import { MCP_PROTOCOL_VERSION } from "./mcp-stdio.mjs";
 import { SPEND_BUNDLE_KIND } from "./wallet-mcp.mjs";
 
 export const DEFAULT_DECISION_TTL_SEC = 600;
-const MCP_PROTOCOL_VERSION = "2025-06-18";
 
 // Accepts a spend bundle, or one entry of wallet_approvals (`{ request: bundle }`).
 export function verifyApprovalRequest(input, { expectAgentFingerprint, isRevoked = null, now = Date.now() } = {}) {
@@ -106,11 +106,13 @@ export function mcpClientFromStreams({ input, output, clientName = "kf-wallet-ow
     pending.delete(msg.id);
     p.resolve(msg);
   });
-  rl.on("close", () => {
+  const fail = (why) => {
     closed = true;
-    for (const p of pending.values()) p.reject(new Error("the MCP connection closed before replying"));
+    for (const p of pending.values()) p.reject(new Error(why));
     pending.clear();
-  });
+  };
+  rl.on("close", () => fail("the MCP connection closed before replying"));
+  output.on("error", (e) => fail(`the MCP connection broke: ${e.message}`));
   const request = (method, params = {}) => new Promise((resolve, reject) => {
     if (closed) { reject(new Error("the MCP connection is closed")); return; }
     const id = nextId++;
@@ -131,6 +133,8 @@ export function mcpClientFromStreams({ input, output, clientName = "kf-wallet-ow
       return r.result?.structuredContent ?? JSON.parse(r.result?.content?.[0]?.text ?? "null");
     },
     request,
+    fail,
+    get closed() { return closed; },
     close() { output.end(); },
   };
 }
@@ -138,6 +142,103 @@ export function mcpClientFromStreams({ input, output, clientName = "kf-wallet-ow
 export function spawnMcpClient(command, args = [], { env = process.env, stderr = "inherit" } = {}) {
   const child = spawn(command, args, { env, stdio: ["pipe", "pipe", stderr] });
   const client = mcpClientFromStreams({ input: child.stdout, output: child.stdin });
+  child.on("error", (e) => client.fail(`cannot run ${command}: ${e.message}`));
   const exited = new Promise((resolve) => child.on("close", (code) => resolve(code)));
-  return { ...client, child, exited, close: () => { child.stdin.end(); return exited; } };
+  return {
+    initialize: client.initialize, callTool: client.callTool, request: client.request, get closed() { return client.closed; },
+    child, exited, close: () => { child.stdin.end(); return exited; },
+  };
+}
+
+// The same, for a program that keeps running: when the command has ended or stops
+// answering, the call fails, and the next call starts the command again.
+export function lastingMcpClient(command, args = [], { timeoutMs = 60_000, ...options } = {}) {
+  let current = null;
+  const drop = (c) => {
+    if (current === c) current = null;
+    c.child.stdin.end();
+    setTimeout(() => c.child.kill("SIGKILL"), 3000).unref();
+  };
+  return {
+    async callTool(name, toolArgs = {}) {
+      const fresh = current === null;
+      const c = current ??= spawnMcpClient(command, args, options);
+      let timer;
+      const late = new Promise((_, reject) => { timer = setTimeout(() => { drop(c); reject(new Error(`no answer within ${timeoutMs / 1000} s`)); }, timeoutMs); });
+      const call = (async () => { if (fresh) await c.initialize(); return c.callTool(name, toolArgs); })();
+      try { return await Promise.race([call, late]); }
+      catch (e) { if (c.closed || fresh) drop(c); throw e; }
+      finally { clearTimeout(timer); call.catch(() => {}); }
+    },
+    async close() { const c = current; current = null; if (c) await c.close(); },
+  };
+}
+
+// Every request that waits for the owner: wallet_approvals is paged.
+export async function pendingApprovals(client) {
+  const list = await client.callTool("wallet_approvals");
+  const seen = new Set();
+  for (let page = list; page.nextCursor;) {
+    if (seen.has(page.nextCursor)) throw new Error("the desk repeated a wallet_approvals cursor; refusing to loop");
+    seen.add(page.nextCursor);
+    page = await client.callTool("wallet_approvals", { cursor: page.nextCursor });
+    list.requests.push(...page.requests);
+  }
+  return list;
+}
+
+// Runs the owner's own program for one request, which it gets as JSON on its
+// standard input. No shell, and nothing the agent wrote is in the arguments.
+export function runOwnerProgram(program, request, { timeoutMs = 30_000 } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(program, [], { stdio: ["pipe", 2, 2] }); // stdout is for the caller's own output
+    const timer = setTimeout(() => { child.kill("SIGKILL"); reject(new Error(`${program} did not finish within ${timeoutMs / 1000} s`)); }, timeoutMs);
+    child.on("error", (e) => { clearTimeout(timer); reject(new Error(`cannot run ${program}: ${e.message}`)); });
+    child.on("close", (code) => { clearTimeout(timer); if (code === 0) resolve(); else reject(new Error(`${program} ended with ${code}`)); });
+    child.stdin.on("error", () => {}); // it may not read its input
+    child.stdin.end(`${JSON.stringify(request)}\n`);
+  });
+}
+
+/**
+ * Watches the desk and calls tell(event) for each new request, once:
+ *   { event: "request", intentId, what, reason, violations, deadline, … }  verified
+ *   { event: "unverified", intentId, error }     not signed by the pinned desk
+ *   { event: "unreachable", error } / { event: "reachable" }   once per outage
+ * A request whose tell() fails is told again, three times at most.
+ */
+export function watchApprovals({ client, expectAgentFingerprint, isRevoked = null, tell, intervalMs = 10_000, error = () => {} }) {
+  if (!expectAgentFingerprint) throw new Error("pin the agent desk's identity (--expect) before reviewing its requests");
+  const told = new Map(); // intentId -> tries, Infinity when done
+  let stopped = false, away = false, timer = null;
+  async function look() {
+    let list;
+    try { list = await pendingApprovals(client); }
+    catch (e) {
+      if (!away && !stopped) await tell({ event: "unreachable", error: e.message });
+      away = true;
+      return;
+    }
+    if (away) { away = false; await tell({ event: "reachable" }); }
+    const open = new Set(list.requests.map((q) => q.intentId));
+    for (const id of told.keys()) if (!open.has(id)) told.delete(id);
+    for (const q of list.requests) {
+      const tries = told.get(q.intentId) ?? 0;
+      if (q.ownerDecision || tries >= 3) continue;
+      let event;
+      try {
+        const v = verifyApprovalRequest(q, { expectAgentFingerprint, isRevoked });
+        if (v.digest !== q.intentId) throw new Error("the request's id is not the signed document's");
+        event = { event: "request", ...describeRequest(v), violations: q.violations ?? [] };
+      } catch (e) { event = { event: "unverified", intentId: String(q.intentId).slice(0, 80), error: e.message }; }
+      try { await tell(event); told.set(q.intentId, Infinity); }
+      catch (e) { told.set(q.intentId, tries + 1); error(e.message); }
+    }
+  }
+  const loop = async () => {
+    await look().catch((e) => error(e.message));
+    if (!stopped) timer = setTimeout(loop, intervalMs);
+  };
+  const running = loop();
+  return { running, stop() { stopped = true; clearTimeout(timer); } };
 }

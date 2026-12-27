@@ -23,9 +23,9 @@
 
 import { readFileSync, mkdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import { writeAtomic } from "../src/fs.mjs";
 import { identityFingerprint } from "../keyflower.mjs";
+import { answerMcp, serveMcpStdio } from "./mcp-stdio.mjs";
 import {
   ACTIONS, ZERO_ADDRESS, actionByName, normalizeAddress, normalizeIntentFields, signAgentIntent,
   verifyAgentIntent, preflight, evidenceDigest, fingerprintToBytes16, identityPqKeyDigest, INTENT_TYPEHASH, MAX_REASON_LEN,
@@ -36,7 +36,6 @@ export const DESK_STATE_KIND = "keyflower/erc3643-desk-state/v1";
 export const BUNDLE_KIND = "keyflower/erc3643-bundle/v1";
 export const DEFAULT_TTL_SEC = 300;
 export const MAX_TTL_SEC = 86_400;
-const MCP_PROTOCOL_VERSION = "2025-06-18";
 const MAX_EVIDENCE_CONTENT = 64 * 1024;
 
 const TIER_TEXT = {
@@ -216,50 +215,17 @@ export function createIntentDesk({
 // MCP over stdio (newline-delimited JSON-RPC 2.0)
 // ---------------------------------------------------------------------------
 
+const deskServer = (desk) => ({
+  name: DESK_SERVER_NAME,
+  instructions: "Each tool asks the KEYflower Agent Gateway for one ERC-3643 action. Always give a specific reason and evidence. Containment acts immediately; release and value actions wait for human guardians.",
+  tools: deskTools,
+  callTool: (name, args) => desk.callTool(name, args),
+});
+
 export function handleRpc(desk, msg, { version = "0" } = {}) {
-  if (!msg || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
-    return msg && msg.id !== undefined ? { jsonrpc: "2.0", id: msg.id, error: { code: -32600, message: "invalid request" } } : null;
-  }
-  if (msg.id === undefined) return null; // notifications need no reply
-  const reply = (result) => ({ jsonrpc: "2.0", id: msg.id, result });
-  switch (msg.method) {
-    case "initialize":
-      return reply({
-        protocolVersion: typeof msg.params?.protocolVersion === "string" ? msg.params.protocolVersion : MCP_PROTOCOL_VERSION,
-        capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: DESK_SERVER_NAME, version },
-        instructions: "Each tool asks the KEYflower Agent Gateway for one ERC-3643 action. Always give a specific reason and evidence. Containment acts immediately; release and value actions wait for human guardians.",
-      });
-    case "ping":
-      return reply({});
-    case "tools/list":
-      return reply({ tools: deskTools() });
-    case "tools/call": {
-      const name = msg.params?.name;
-      try {
-        const out = desk.callTool(name, msg.params?.arguments ?? {});
-        return reply({ content: [{ type: "text", text: JSON.stringify(out, null, 2) }], structuredContent: out, isError: false });
-      } catch (e) {
-        return reply({ content: [{ type: "text", text: `refused: ${e?.message ?? e}` }], isError: true });
-      }
-    }
-    default:
-      return { jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: `method not found: ${msg.method}` } };
-  }
+  return answerMcp(deskServer(desk), msg, { version });
 }
 
-export function serveStdio(desk, { input = process.stdin, output = process.stdout, version = "0" } = {}) {
-  const rl = createInterface({ input, crlfDelay: Infinity });
-  rl.on("line", (raw) => {
-    const line = raw.trim();
-    if (!line) return;
-    let msg;
-    try { msg = JSON.parse(line); } catch {
-      output.write(`${JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } })}\n`);
-      return;
-    }
-    const res = handleRpc(desk, msg, { version });
-    if (res) output.write(`${JSON.stringify(res)}\n`);
-  });
-  return new Promise((resolveDone) => rl.on("close", resolveDone));
+export function serveStdio(desk, { version = "0", ...streams } = {}) {
+  return serveMcpStdio((msg) => handleRpc(desk, msg, { version }), streams);
 }

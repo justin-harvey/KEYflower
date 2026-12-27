@@ -455,6 +455,23 @@ section("6a. F3: a sponsored agent UserOp, only through a paymaster the owner al
     "the account paid only the 0.01 AVAX; the sponsor's deposit paid the gas");
   const again = await kfAsync(relayArgs, "", { SESSION_KEY: sessionKey.privateKey, RELAYER_KEY: gasPayer.privateKey });
   check(again.status === 0 && JSON.parse(again.stdout).spends.length === 0, "a second pass finds nothing queued (exit 0)");
+
+  // The same relayer with the desk on another machine: it reaches the desk only
+  // through its MCP tools. It tells it about the spend above, and fetches a new one.
+  const c = await tool("wallet_pay", { to: P[0], amount: E(0.01).toString(), reason: "relayed from another machine" });
+  const deskCmd = [process.execPath, CLI, "wallet", "serve", "--policy", policyFile, "--rpc", RPC_URL, "-f", deskFlowerFile, "--state", STATE, "--outbox", OUTBOX];
+  const far = ["wallet", "relay", "--rpc", RPC_URL, "--policy", policyFile, "--expect", DESK_FP, "--outbox", relayOut, "--json", "--"];
+  const keys = { SESSION_KEY: sessionKey.privateKey, RELAYER_KEY: gasPayer.privateKey };
+  const off = await kfAsync([...far, ...deskCmd], "", keys);
+  check(off.status === 1 && /no remote relayer/.test(off.stderr), "a desk without --remote-relayer refuses a remote relayer");
+  const farRun = await kfAsync([...far, ...deskCmd, "--remote-relayer"], "", keys);
+  const farOut = JSON.parse(farRun.stdout || "{}");
+  // Bundles that the tests above submitted by hand still lie in the desk's outbox.
+  const spent = (farOut.spends ?? []).find((x) => x.intentId === c.intentId), old = (farOut.spends ?? []).filter((x) => x !== spent);
+  check(spent?.status === "executed" && !farOut.spends.some((x) => x.file === basename(b.bundlePath)) && old.every((x) => x.status === "rejected" && /expects nonce/.test(x.reason)),
+    `kf wallet relay -- <mcp cmd>: the new spend executes; nothing is submitted twice${spent ? "" : ` (${farRun.stderr.trim() || farRun.stdout.trim()})`}`);
+  check([b, c].every((x) => existsSync(join(OUTBOX, OUTBOX_DIRS.sent, basename(x.bundlePath)))) && readFileSync(join(OUTBOX, OUTBOX_DIRS.sent, `${basename(c.bundlePath)}.tx`), "utf8").trim() === spent?.txHash,
+    "the desk's own outbox shows both as sent, with the transaction");
   await ownerModule("setAgentPaymaster", [PM, false]);
 }
 

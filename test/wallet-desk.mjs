@@ -23,10 +23,11 @@ import {
 } from "../agent/wallet.mjs";
 import {
   createWalletDesk, walletTools, handleWalletRpc, SPEND_BUNDLE_KIND, OUTBOX_DIRS, WALLET_DESK_SERVER_NAME,
-  DECISION_BUNDLE_KIND, DECISION_DIRS, OWNER_TOOL_NAMES,
+  DECISION_BUNDLE_KIND, DECISION_DIRS, OWNER_TOOL_NAMES, RELAYER_TOOL_NAMES,
 } from "../agent/wallet-mcp.mjs";
 import { signSpendApproval, verifySpendApproval, APPROVAL_KIND } from "../agent/wallet.mjs";
-import { signOwnerDecision, verifyApprovalRequest, mcpClientFromStreams } from "../agent/wallet-owner.mjs";
+import { remoteOutbox } from "../agent/wallet-remote.mjs";
+import { signOwnerDecision, verifyApprovalRequest, describeRequest, mcpClientFromStreams } from "../agent/wallet-owner.mjs";
 import { PassThrough } from "node:stream";
 import { createSpendModuleReader, READER_SELECTORS } from "../agent/wallet-chain.mjs";
 import { eip712Digest, eip712DomainSeparator, eip712StructHash } from "../agent/intent-core.mjs";
@@ -645,6 +646,146 @@ section("13. wallet_approvals paging + the desk never trims a spend still waitin
   check(after.length === 512 + 5 && !after.some((b) => b.file === "pad-0.spend.json"), "everything else beyond the newest 512 is trimmed, incl. old expired needs-approval entries");
   const live = await desk.callTool("wallet_approvals");
   check(ids.every((id) => live.requests.some((r) => r.intentId === id)), "and wallet_approvals still offers them");
+}
+
+const waitFor = async (what, ms = 20_000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await what()) return true; await new Promise((r) => setTimeout(r, 50)); } return false; };
+const answerSize = async (desk, name, args = {}) => Buffer.byteLength(JSON.stringify(await handleWalletRpc(desk, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })));
+
+section("14. Pages fit through a tunnel (one line holds 512 KiB)");
+{
+  clockMs = T0 * 1000;
+  const desk = newDesk("d14", { ownerFingerprint: OWNER_FP, remoteRelayer: true });
+  const ids = [];
+  for (let i = 0; i < 40; i++) ids.push((await desk.callTool("wallet_pay", { to: STRANGER, amount: String(11 + i), reason: `request ${i}` })).intentId);
+  // Hostile evidence: as much as is allowed, of a character that JSON writes as six.
+  const big = await desk.callTool("wallet_pay", { to: STRANGER, amount: "77", reason: "a very long invoice", evidence: Array.from({ length: 16 }, (_, i) => ({ label: `part-${i}`, content: "\u0001".repeat(64 * 1024) })) });
+  ids.push(big.intentId);
+  const got = [], sizes = [];
+  let cursor;
+  do {
+    const args = cursor ? { cursor } : {};
+    sizes.push(await answerSize(desk, "wallet_approvals", args));
+    const page = await desk.callTool("wallet_approvals", args);
+    got.push(...page.requests); cursor = page.nextCursor;
+  } while (cursor);
+  check(Math.max(...sizes) < 500 * 1024, `41 requests, one with 1 MiB of evidence: no page is over the limit (${sizes.length} pages, largest ${Math.round(Math.max(...sizes) / 1024)} KiB)`);
+  check(got.map((r) => r.intentId).join() === ids.join(), "and every request is there, once, in order");
+  const last = got.at(-1);
+  check(last.evidenceOmitted === true && describeRequest(verifyApprovalRequest(last, { expectAgentFingerprint: FP, now: now() })).evidence.length === 16, "the big one comes without its evidence, says so, and still verifies");
+  const pulled = [], psizes = [];
+  let after;
+  do { const args = after ? { after } : {}; psizes.push(await answerSize(desk, "wallet_relay_pull", args)); const p = await desk.callTool("wallet_relay_pull", args); pulled.push(...p.items); after = p.next; } while (after);
+  check(pulled.length === 41 && new Set(pulled.map((x) => x.file)).size === 41 && Math.max(...psizes) < 500 * 1024, `the relayer's pages too (${psizes.length} pages, largest ${Math.round(Math.max(...psizes) / 1024)} KiB)`);
+  const long = await handleWalletRpc({ tools: () => [], callTool: async () => ({ x: "y".repeat(600 * 1024) }) }, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "x" } });
+  check(long.result.isError && /too long to send/.test(long.result.content[0].text), "an answer that would still be too long is refused, not sent");
+}
+
+section("15. A relayer on another machine");
+{
+  clockMs = T0 * 1000;
+  const desk = newDesk("d15", { ownerFingerprint: OWNER_FP, remoteRelayer: true });
+  const plain = newDesk("d15p", { ownerFingerprint: OWNER_FP });
+  check(RELAYER_TOOL_NAMES.join() === "wallet_relay_pull,wallet_relay_report" && desk.tools().length === 8 && !plain.tools().some((t) => RELAYER_TOOL_NAMES.includes(t.name)), "the relayer's two tools are only there with --remote-relayer");
+  await rejects(() => plain.callTool("wallet_relay_pull"), /no remote relayer/, "and refused without it");
+  const deskOut = join(dir, "d15", "outbox"), relayOut = join(dir, "r15");
+  let down = false;
+  const client = { callTool: async (n, a) => { if (down) throw new Error("the tunnel is down"); return desk.callTool(n, a); } };
+  const errors = [];
+  const remote = remoteOutbox({ client, outbox: relayOut, error: (m) => errors.push(m) });
+  const relayed = (file, to, tx) => { mkdirSync(join(relayOut, to), { recursive: true }); renameSync(join(relayOut, to.startsWith("decisions") ? "decisions" : "", file), join(relayOut, to, file)); if (tx) writeFileSync(join(relayOut, to, `${file}.tx`), `${tx}\n`); };
+  const H = (n) => `0x${n.repeat(64)}`;
+
+  const one = await desk.callTool("wallet_pay", { to: PAYEE1, amount: "5", reason: "allowed", evidence: [{ label: "invoice", content: "private" }] });
+  const two = await desk.callTool("wallet_pay", { to: STRANGER, amount: "6", reason: "new payee" });
+  const three = await desk.callTool("wallet_pay", { to: PAYEE1, amount: "7", reason: "will fail" });
+  const [f1, f2, f3] = [one, two, three].map((r) => basename(r.bundlePath));
+  check(await remote.pull() === 3 && await remote.pull() === 0, "it copies the three spends, once");
+  const copy = readBundle(join(relayOut, f1));
+  check(copy.evidenceContent.length === 0 && verifySpendIntent(copy.doc, { expectFingerprint: FP }).digest === one.intentId, "each still verifies; the evidence stays at the desk");
+  relayed(f1, OUTBOX_DIRS.sent, H("a")); relayed(f2, OUTBOX_DIRS.proposed, H("b")); relayed(f3, OUTBOX_DIRS.rejected);
+  writeFileSync(join(relayOut, OUTBOX_DIRS.rejected, `${f3}.why`), "bad \u001b[31mnonce\n");
+  // The relayer stops here, before it could report: nothing may be submitted twice.
+  check(await remote.pull() === 0 && !existsSync(join(relayOut, f1)), "stopped before it could report, it does not fetch them again");
+  check(await remote.report() === 3 && await remote.report() === 0, "it reports each result once");
+  const st = await desk.callTool("wallet_status");
+  check(st.recent.map((r) => r.fate).join() === "executed,proposed,rejected", "the desk knows what became of each");
+  check(readFileSync(join(deskOut, OUTBOX_DIRS.sent, `${f1}.tx`), "utf8") === `${H("a")}\n` && readFileSync(join(deskOut, OUTBOX_DIRS.rejected, `${f3}.why`), "utf8") === "bad  [31mnonce\n", "with the transaction, and the reason without control characters");
+
+  // The owner approves: the decision takes the same road, with its spend.
+  const req = (await desk.callTool("wallet_approvals")).requests[0];
+  await desk.callTool("wallet_decide", { approval: signOwnerDecision({ flower: ownerFlower, request: req, decision: "APPROVE", expectAgentFingerprint: FP, now: now() }).approval });
+  const newFolder = join(dir, "r15b"), again = remoteOutbox({ client, outbox: newFolder });
+  const df = f2.replace(".spend.json", ".decision.json");
+  check(await again.pull() === 1 && existsSync(join(newFolder, "decisions", df)) && existsSync(join(newFolder, OUTBOX_DIRS.proposed, f2)), "a decision comes with its spend, also to a relayer with a new folder");
+  check(await again.report() === 0, "which reports nothing it did not do itself");
+  await remote.pull(); relayed(df, DECISION_DIRS.done, `${H("c")}\n${H("d")}`); await remote.report();
+  check((await desk.callTool("wallet_approvals")).requests.length === 0 && readFileSync(join(deskOut, DECISION_DIRS.done, `${df}.tx`), "utf8").trim().split("\n").length === 2, "once done, the request leaves the owner's list");
+
+  await desk.callTool("wallet_pay", { to: STRANGER, amount: "8", reason: "decided early" });
+  const early = (await desk.callTool("wallet_approvals")).requests[0];
+  await desk.callTool("wallet_decide", { approval: signOwnerDecision({ flower: ownerFlower, request: early, decision: "DENY", expectAgentFingerprint: FP, now: now() }).approval });
+  check((await desk.callTool("wallet_relay_pull")).items.every((x) => x.kind === "spend"), "a decision waits until its spend has been relayed");
+  clockMs += 4000 * 1000;
+  check((await desk.callTool("wallet_relay_pull")).items.length === 0, "a spend past its deadline is not handed out");
+  clockMs = T0 * 1000;
+
+  for (const [args, re, what] of [
+    [{ kind: "spend", file: "../state.json", status: "executed" }, /must be a name/, "a path instead of a name"],
+    [{ kind: "spend", file: "..spend.json/../x.spend.json", status: "executed" }, /must be a name/, "a path that ends well"],
+    [{ kind: "decision", file: f1, status: "done" }, /must be a name/, "a spend as a decision"],
+    [{ kind: "spend", file: f1, status: "done" }, /can be executed, proposed, rejected/, "a result that a spend can't have"],
+    [{ kind: "spend", file: f1, status: "executed", txs: ["x"] }, /transaction hashes/, "something that is no transaction"],
+    [{ kind: "spend", file: f1, status: "executed", to: "x" }, /does not take/, "an unknown argument"],
+  ]) await rejects(() => desk.callTool("wallet_relay_report", args), re, `refused: ${what}`);
+  check((await desk.callTool("wallet_relay_report", { kind: "spend", file: f1, status: "rejected" })).status === "already executed" && existsSync(join(deskOut, OUTBOX_DIRS.sent, f1)), "a result can't be changed afterwards");
+  check((await desk.callTool("wallet_relay_report", { kind: "spend", file: "9-pay-0.spend.json", status: "executed" })).status === "unknown", "one it never had is unknown");
+  const liar = remoteOutbox({ client: { callTool: async () => ({ items: [{ kind: "spend", file: "../../x.spend.json", bundle: {} }] }) }, outbox: join(dir, "r15c") });
+  await rejects(() => liar.pull(), /bad file name/, "a desk can't make the relayer write outside its folder");
+  down = true;
+  await rejects(() => remote.pull(), /tunnel is down/, "with the tunnel down, the pass fails and says why");
+}
+
+section("16. The owner is told when a request arrives: kf wallet review --watch");
+{
+  const home = join(dir, "home16"), env = { ...process.env, KEYFLOWER_PASSPHRASE: "wallet watch test passphrase", KEYFLOWER_HOME: home, KEYFLOWER_NEW_PASSPHRASE: undefined };
+  const kf = (...args) => spawnSync(process.execPath, [CLI, ...args], { env, encoding: "utf8" });
+  const af = join(dir, "agent16.flower"), pf = join(dir, "policy16.json"), st = join(dir, "s16.json"), ob = join(dir, "o16");
+  kf("plant", "-f", af, "--label", "agent16");
+  const AFP = JSON.parse(kf("wallet", "info", "-f", af, "--json").stdout).pqFingerprint;
+  writeFileSync(pf, JSON.stringify({ ...policy, expiresAt: String(Math.floor(Date.now() / 1000) + 86400) }));
+  const serve = [process.execPath, CLI, "wallet", "serve", "--policy", pf, "-f", af, "--state", st, "--outbox", ob, "--owner", OWNER_FP];
+  const ask = (amount, reason) => JSON.parse(spawnSync(serve[0], serve.slice(1), { env, encoding: "utf8", input: `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "wallet_pay", arguments: { to: STRANGER, amount, reason } } })}\n` }).stdout).result.structuredContent;
+  // The way to the desk fails while this file exists.
+  const cut = join(dir, "cut16"), notes = join(dir, "notes16"), prog = join(dir, "notify16.mjs"), road = join(dir, "road16.mjs");
+  writeFileSync(prog, `#!${process.execPath}\nimport { appendFileSync, readFileSync, existsSync, writeFileSync } from "node:fs";\nconst t = readFileSync(0, "utf8");\nif (!existsSync(${JSON.stringify(`${notes}.once`)})) { writeFileSync(${JSON.stringify(`${notes}.once`)}, ""); process.exit(1); }\nconsole.log("the notifier's own output");\nappendFileSync(${JSON.stringify(notes)}, JSON.stringify({ args: process.argv.length, ...JSON.parse(t) }) + "\\n");\n`, { mode: 0o755 });
+  writeFileSync(road, `import { existsSync } from "node:fs"; import { spawn } from "node:child_process";\nif (existsSync(${JSON.stringify(cut)})) process.exit(1);\nconst c = spawn(${JSON.stringify(serve[0])}, ${JSON.stringify(serve.slice(1))}, { stdio: "inherit" });\nsetInterval(() => { if (existsSync(${JSON.stringify(cut)})) { c.kill("SIGKILL"); process.exit(1); } }, 50); c.on("close", () => process.exit(0));\n`);
+  const first = ask("7", "there before the watch");
+  const w = spawn(process.execPath, [CLI, "wallet", "review", "--expect", AFP, "--watch", "--interval", "1", "--on-request", prog, "--json", "--", process.execPath, road], { env, stdio: ["ignore", "pipe", "pipe"] });
+  let out = "", err = "";
+  w.stdout.on("data", (d) => { out += d; }); w.stderr.on("data", (d) => { err += d; });
+  const events = () => out.split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return { event: "not json" }; } });
+  const has = (event, id) => events().filter((e) => e.event === event && (!id || e.intentId === id));
+  const noted = () => { try { return readFileSync(notes, "utf8").trim().split("\n").map((l) => JSON.parse(l)); } catch { return []; } };
+  check(await waitFor(() => has("request", first.intentId).length === 1), "a request that was waiting is told at once");
+  check(await waitFor(() => noted().length === 1) && noted()[0].intentId === first.intentId && noted()[0].args === 2 && noted()[0].reason === "there before the watch" && /ended with 1/.test(err), "the owner's program gets it as JSON, tried again after a failure, with nothing in its arguments");
+  const second = ask("8", "came later");
+  check(await waitFor(() => has("request", second.intentId).length === 1 && noted().length === 2), "a new one is told when it arrives");
+  writeFileSync(cut, "");
+  check(await waitFor(() => has("unreachable").length === 1), "when the desk can't be reached, the owner is told, once");
+  const third = ask("9", "during the outage");
+  await new Promise((r) => setTimeout(r, 2500));
+  rmSync(cut);
+  check(await waitFor(() => has("reachable").length === 1 && has("request", third.intentId).length === 1), "when it can be again, the watch goes on and tells what came meanwhile");
+  check(has("unreachable").length === 1 && has("request").length === 3 && has("not json").length === 0, "nothing is told twice, and standard output holds only JSON");
+  w.kill("SIGKILL");
+  const wrong = spawn(process.execPath, [CLI, "wallet", "review", "--expect", OWNER_FP, "--watch", "--interval", "1", "--on-request", prog, "--json", "--", ...serve], { env, stdio: ["ignore", "pipe", "ignore"] });
+  out = ""; wrong.stdout.on("data", (d) => { out += d; });
+  check(await waitFor(() => has("unverified").length === 3) && has("request").length === 0 && noted().length === 3, "a desk that is not the pinned one: told as unverified, and the program does not run");
+  wrong.kill("SIGKILL");
+  const both = kf("wallet", "review", "--expect", AFP, "--watch", "--interactive", "--", ...serve), alone = kf("wallet", "review", "--expect", AFP, "--on-request", prog, "--", ...serve);
+  check(both.status === 1 && /at most one/.test(both.stderr) && alone.status === 1 && /goes with --watch/.test(alone.stderr), "--watch goes alone, and --on-request only with it");
+  const gone = kf("wallet", "review", "--expect", AFP, "--", join(dir, "no-such-program"));
+  check(gone.status === 1 && /cannot run/.test(gone.stderr), "a command that can't be run: a plain error");
 }
 
 rmSync(dir, { recursive: true, force: true });
