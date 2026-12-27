@@ -266,5 +266,16 @@ console.log("\n5. Tool policy builder");
   check("builder has no network, storage or crypto calls", !/\bfetch\(|XMLHttpRequest|localStorage|sessionStorage|crypto\.(subtle|getRandomValues|randomUUID)|WebSocket|sendBeacon/.test(read("site/setup/policy-builder.mjs")));
 }
 
+console.log("\n6. Sitemap and robots.txt");
+{
+  const { buildSitemap, ORIGIN } = await import("../scripts/build-sitemap.mjs");
+  const { files, urls, hidden } = buildSitemap();
+  check("site/sitemap.xml and site/robots.txt are up to date", [...files].every(([f, text]) => read(`site/${f}`) === text), "run npm run wiki:build");
+  check(`the map has the start page, the wiki and the guides (${urls.length} pages)`, ["/", "/wiki/", "/setup/", "/wiki/cli", "/setup/install", "/agents"].every((p) => urls.includes(ORIGIN + p)) && urls.length > 40 && new Set(urls).size === urls.length, urls.join(" "));
+  check(`pages marked noindex are not in it (${hidden.length})`, ["/agent-wallet", "/agent-gateway", "/setup/hidden-bouquet"].every((p) => hidden.includes(ORIGIN + p)) && !hidden.some((u) => read("site/sitemap.xml").includes(`<loc>${u}</loc>`)), hidden.join(" "));
+  check("robots.txt points at the map and blocks nothing", /^Sitemap: https:\/\/\S+\/sitemap\.xml$/m.test(read("site/robots.txt")) && !/Disallow/.test(read("site/robots.txt")));
+  for (const f of ["README.md", "SKILL.md"]) check(`${f} points at the wiki and the setup guides`, read(f).includes(`${ORIGIN}/wiki/`) && read(f).includes(`${ORIGIN}/setup/`));
+}
+
 console.log(`\nsetup-build: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

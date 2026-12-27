@@ -571,10 +571,11 @@ export function walletArtifact(name) {
 // spend outbox (and, with an owner pin, the decision outbox) once, or every
 // `intervalMs` with `watch`. Keys come from `keys` (hex private keys):
 // session (required), relayer (pays gas; default the session key), coSigner
-// (F4) or owner (legacy, discouraged). Returns { passes, stop }.
+// (F4) or owner (legacy, discouraged). `remote` is a desk on another machine
+// (remoteOutbox in agent/wallet-remote.mjs). Returns { passes, stop }.
 export async function runRelayer({
   rpc, module, expectFingerprint, outbox, mode = "relayer", entryPoint = null, paymaster = null, estimateGas = false,
-  policy = null, ownerFingerprint = null, isRevoked = null, keys = {}, watch = false, intervalMs = 3000,
+  policy = null, ownerFingerprint = null, isRevoked = null, keys = {}, remote = null, watch = false, intervalMs = 3000,
   log = console.log, error = console.error,
 }) {
   if (!rpc || !module || !expectFingerprint || !outbox) throw new Error("runRelayer needs rpc, module, expectFingerprint and outbox");
@@ -599,11 +600,14 @@ export async function runRelayer({
     if (running) return null;
     running = true;
     try {
+      // A desk on another machine: tell it what an earlier run left unsaid, then fetch.
+      if (remote) { await remote.report(); await remote.pull(); }
       const spends = await processWalletOutbox({ outbox, sessionSigner, sender, chainId: chainId.toString(), module, expectFingerprint, mode, entryPoint, paymaster, estimateGas, policy, isRevoked, log, error });
       // M4: owner decisions, only with a pinned owner identity.
       const decisions = ownerFingerprint
         ? await processDecisionOutbox({ outbox, sender, ownerSigner, coSigner, chainId: chainId.toString(), module, expectOwnerFingerprint: ownerFingerprint, expectAgentFingerprint: expectFingerprint, isRevoked, log, error })
         : [];
+      if (remote) await remote.report();
       const r = { at: new Date().toISOString(), spends, decisions };
       passes.push(r);
       return r;

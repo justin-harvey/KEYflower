@@ -144,6 +144,8 @@ import { getProvider } from "keyflower/hwkey";
 
 ## Canonical References
 
+- Setup guides, step by step (install, first key, pairing, connecting agents, tool policy): https://keyf1ower.netlify.app/setup/
+- Wiki (every command, the library, limits; start with "For AI agents"): https://keyf1ower.netlify.app/wiki/ and https://keyf1ower.netlify.app/wiki/for-ai-agents
 - Live site & offline visual tools: https://keyf1ower.netlify.app/
 - LLM discovery index: https://keyf1ower.netlify.app/llms.txt
 - Source repository & audit specs (`CRYPTO.md`, `CRYPTO-INVENTORY.md`, `WIRE-FORMAT.md`, `relay/README.md`, `bench/README.md`): https://github.com/justin-harvey/KEYflower

@@ -8,8 +8,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createOnlineInitiator, createOnlineResponder } from "../handshake.mjs";
-import { identityFingerprint, plant } from "../keyflower.mjs";
-import { responderPrekey } from "../ratchet.mjs";
+import { identityFingerprint, plant, pollen, pollinate } from "../keyflower.mjs";
+import { LivingFlower } from "../living.mjs";
+import { Migration, isInitiator, memoryTransportPair } from "../migration.mjs";
+import { prekeyBundle, responderPrekey } from "../ratchet.mjs";
 import { openSession, sealSession } from "../session.mjs";
 import { createTunnelActor } from "../src/tunnel-session.mjs";
 import { createInitiatorBridgeSession, createResponderBridgeSession } from "../tunnel/mcp-bridge.mjs";
@@ -114,7 +116,49 @@ try {
     check("the notes hold no secret and are private", readdirSync(F("used")).length === 3 && readdirSync(F("used")).every((n) => /^[0-9a-f]{64}$/.test(n) && /^[0-9a-f]{32}$/.test(readFileSync(join(F("used"), n), "utf8"))));
   }
 
-  console.log("\n3. Revoking a peer while a flower or a garden is live");
+  console.log("\n3. Live migration survives restarts and recordings");
+  {
+    const settle = () => new Promise((r) => setImmediate(r));
+    const world = () => {
+      let a = plant({ label: "a" }), b = plant({ label: "b" });
+      if (!isInitiator(a.identity.pub, b.identity.pub)) [a, b] = [b, a]; // a starts
+      const pre = { a: responderPrekey(2), b: responderPrekey(2) };
+      const pa = pollen(a, { prekey: prekeyBundle(a.identity, pre.a) }), pb = pollen(b, { prekey: prekeyBundle(b.identity, pre.b) });
+      const root = Buffer.from(pollinate(a, pa, pb, { expectPeerFingerprint: identityFingerprint(b) }));
+      const [ta, tb] = memoryTransportPair(), wire = []; ta.tap((m) => wire.push(m));
+      const start = (f, ownPrekey, peer, transport, onFirstMessage) => {
+        const m = new Migration({ living: new LivingFlower({ ...f, rootKey: Buffer.from(f.rootKey) }, { intervalMs: 1e9 }), sharedRoot: root, ownPrekey, peerBundle: peer.prekey, peerIdentity: peer.identity, transport, onFirstMessage });
+        m.log = []; for (const e of ["rejected", "restarted"]) m.on(e, (x) => m.log.push([e, x.why ?? x])); return m;
+      };
+      const log = usedMessageLog(mkdtempSync(join(dir, "used-")));
+      return { ta, tb, wire, a: () => start(a, pre.a, pb, ta, null), b: () => start(b, pre.b, pa, tb, log) };
+    };
+    const run = async (x, y, n) => { const from = [x.received, y.received]; for (let i = 0; i < n; i++) { x.step(); await settle(); y.step(); await settle(); } return Math.min(x.received - from[0], y.received - from[1]); };
+    {
+      const w = world(), a = w.a(), b = w.b(); await run(a, b, 5);
+      for (const m of w.wire.slice(0, 4)) { w.ta.send(m); await settle(); }
+      check("old recordings sent into a running migration are refused and change nothing", b.log.filter(([e]) => e === "rejected").length === 4 && await run(a, b, 5) === 5, JSON.stringify(b.log));
+      const a2 = w.a();
+      check("the starting side is restarted: they go on at once", await run(a2, b, 5) === 5 && b.log.at(-1)[1] === "peer");
+      const b2 = w.b();
+      check("the other side is restarted: they go on after some intervals", await run(a2, b2, 20) >= 8 && a2.log.some(([e, why]) => e === "restarted" && why === "no-answer"), JSON.stringify(a2.log));
+      const b3 = w.b(), first = w.wire[0]; w.ta.send(first); await settle();
+      check("a recorded start does not catch a restarted side", b3.received === 0 && /used before/.test(b3.log.at(-1)[1]));
+      check("which then goes on with the real one", await run(a2, b3, 20) >= 8);
+    }
+    {
+      // A slow road: every migrant takes 30 intervals.
+      const w = world(), a = w.a(), b = w.b(), road = [];
+      let now = 0; w.ta.drop((m) => { if (m.late) return false; road.push([now + 30, w.ta, m]); return true; }); w.tb.drop((m) => { if (m.late) return false; road.push([now + 30, w.tb, m]); return true; });
+      // deliver by hand: the drop hook above holds everything back
+      const deliver = async () => { for (const r of road.filter(([at]) => at <= now)) { road.splice(road.indexOf(r), 1); const [, from, m] = r; from.drop(() => false); from.send(m); from.drop((x) => { road.push([now + 30, from, x]); return true; }); await settle(); } };
+      let half = null;
+      for (now = 0; now < 1500; now++) { a.step(); b.step(); await settle(); await deliver(); if (now === 900) half = [a.received, b.received]; }
+      check("on a slow road they still find each other and keep going", a.received - half[0] >= 5 && b.received - half[1] >= 5, JSON.stringify([half, a.received, b.received]));
+    }
+  }
+
+  console.log("\n4. Revoking a peer while a flower or a garden is live");
   const env = { ...process.env, KEYFLOWER_HOME: dir, KEYFLOWER_PASSPHRASE: PASS };
   const must = (...a) => { const r = spawnSync(process.execPath, [CLI, ...a], { encoding: "utf8", env, input: "" }); if (r.status !== 0) throw new Error(`${a.join(" ")}: ${r.stderr}`); return r.stdout; };
   const run = (args) => {

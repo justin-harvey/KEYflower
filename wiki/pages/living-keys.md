@@ -82,6 +82,11 @@ living root.
   new step, which is always safe.
 - A thief holding a full snapshot can follow for at most one round, about two
   migration intervals.
+- When one side is restarted, the two **start over** by themselves: at once if it
+  was the side that starts, otherwise after nine intervals without an answer. Both
+  print it (`restarted` with `--json`). A recorded old migrant is refused, also
+  after a restart: `kf live` keeps a hash of each start it accepted in a folder next
+  to the prekey (`alice.prekey.used/`, no secrets). Keep it with the prekey.
 - Migrants travel through two **file-drop folders**, an inbox and an outbox
   (folders `0700`, files `0600`, written atomically, polled every second by
   default, `--poll-ms`). Any way of moving files between the machines works,

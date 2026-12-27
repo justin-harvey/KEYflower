@@ -99,6 +99,26 @@ an option is used in the code and missing from the help.
 
 Test: `npm run test:repair`.
 
+### Found, and fixed in a third round (2026-12-27, also in 0.4.0)
+
+- **SF-14. Live migration (`kf live`, gardens) stopped for good, without a word.**
+  *Seen:* when one side was restarted, neither could open what the other sent, ever
+  again. *Seen:* one old migrant sent again had the same effect, because the message
+  spoiled the session before it failed. *Seen:* a recorded first migrant was accepted
+  by a restarted side. Keys still grew on each side, but a stolen session no longer
+  healed. *Now:* a message that does not open changes nothing. A side that was
+  restarted starts over with its peer, at once or after nine intervals without an
+  answer, and both say so (`restarted`). A recorded start is refused, also after a
+  restart (hashes in `<prekey>.used/`).
+- **SF-15. The owner of an Agent Wallet could be cut off from the requests.** An
+  answer over 512 KiB ends a tunnel, and a page of waiting requests had no size
+  limit. *Seen:* 20 waiting requests, or one or two with long evidence, were enough,
+  so an agent could do it on purpose. Nothing could be spent that way: a request that
+  is not approved does nothing. *Now:* pages end at 110 KiB, evidence that does not
+  fit stays at the desk, and no desk sends an answer that is too long.
+
+Tests: `npm run test:repair` and `npm run test:wallet-desk`.
+
 ### Looked at, fine
 
 Unreadable or broken trust stores, revocation lists and policies refuse. A policy
@@ -106,6 +126,5 @@ that breaks while a tunnel runs refuses every call. Migration messages are each
 signed by the pinned peer. `kf pair` checks both identities. `kf wallet` relays and
 reviews need a pin.
 
-Not covered: the smart contracts, the site's JavaScript, timing, and whether
-`kf live` accepts recorded migration messages after a restart. This was a
+Not covered: the smart contracts, the site's JavaScript and timing. This was a
 search by the project for one kind of mistake, not an audit.

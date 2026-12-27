@@ -214,7 +214,8 @@ See <a href="hidden-bouquets.html">Hidden bouquets</a>.</p></li>
 ERC-4337 / ERC-7579 smart account within limits you set, with ML-DSA-87 signed
 spend intents, owner approvals over the tunnel (<code>kf wallet review</code>), a
 post-quantum attestation audit (<code>kf wallet audit</code>) and a relayer
-(<code>kf wallet relay</code>). See <a href="agent-wallet.html">Agent Wallet</a>.</p></li>
+(<code>kf wallet relay</code>), which can run on another machine than the desk.
+<code>kf wallet review --watch</code> tells you when a request arrives. See <a href="agent-wallet.html">Agent Wallet</a>.</p></li>
 <li><p><strong>ERC-3643 Agent Gateway</strong> (preview, roadmap items 1 to 5): agents request
 actions on permissioned tokens through dual-signed intents (<code>kf erc3643</code>), with
 post-quantum guardian approvals, Safe multisig support, an event indexer and
@@ -250,6 +251,10 @@ value or a check the command does not have stops the command.</li>
 <code>kf pair</code> or belong to a garden. Before, a failed repair left them stuck.</li>
 <li>A recorded first message no longer opens a new garden tunnel session. <code>kf live</code>
 stops, and <code>kf garden live</code> cuts the link, when a peer is revoked.</li>
+<li><strong>Live migration survives a restart.</strong> When one side of <code>kf live</code> or a garden
+link was restarted, or someone sent an old message again, the two stopped
+re-keying each other for good, without a word. Now they start over by
+themselves and say so, and a recorded start is refused. Update both ends.</li>
 <li><strong>Relay rooms can't be taken from you.</strong> With <code>--room auto</code>, whoever sits in your
 room without being one of the two peers is put out when you arrive. Update the
 relay and both peers. The relay's Docker image starts again, too.</li>

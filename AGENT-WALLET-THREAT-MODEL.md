@@ -100,8 +100,9 @@ This is the strongest on-chain adversary short of the owner key.
 ### A7. Owner-attention attacks
 
 - **Can:** A1 to A3 can create many over-limit proposals; each one is a request in the owner's queue.
+- **Could, until 2026-12-27:** cut the owner off, because a page of requests over 512 KiB ended the owner's tunnel (SF-15). Pages are now limited by size.
 - **Stopped by:** proposals cost the proposer gas (relayer path: the relayer; UserOp path: the gas allowance, C6); each needs a fresh nonce; the owner can suspend the agent.
-- **Residual:** no on-chain rate limit on proposals. Desk-side paging past 512 state bundles and push notifications are open M4 follow-ups. An owner who approves without reading defeats C7.
+- **Residual:** no on-chain rate limit on proposals. `kf wallet review --watch --on-request` tells the owner about each verified request once, so many requests mean many messages. An owner who approves without reading defeats C7.
 
 ### A8. A compromised owner device or owner key
 

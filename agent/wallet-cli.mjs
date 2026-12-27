@@ -12,7 +12,8 @@ import {
   normalizeSpendPolicy, spendPolicyHash, spendSessionConfig, verifySpendIntent, verifySpendApproval,
 } from "./wallet.mjs";
 import { createWalletDesk, serveWalletStdio, DEFAULT_TTL_SEC, SPEND_BUNDLE_KIND, DECISION_BUNDLE_KIND } from "./wallet-mcp.mjs";
-import { signOwnerDecision, verifyApprovalRequest, describeRequest, spawnMcpClient, DEFAULT_DECISION_TTL_SEC } from "./wallet-owner.mjs";
+import { signOwnerDecision, verifyApprovalRequest, describeRequest, spawnMcpClient, lastingMcpClient, pendingApprovals, watchApprovals, runOwnerProgram, DEFAULT_DECISION_TTL_SEC } from "./wallet-owner.mjs";
+import { remoteOutbox } from "./wallet-remote.mjs";
 import { createSpendModuleReader } from "./wallet-chain.mjs";
 import { runWalletAudit, defaultAuditStorePath } from "./wallet-audit.mjs";
 
@@ -23,12 +24,15 @@ Agent Wallet (an AI agent spends from your ERC-4337 / ERC-7579 smart account, wi
                                                             validate a spend policy; print its policyHash and the
                                                             exact setSession(agent, config) arguments for the owner
   kf wallet serve --policy FILE [--rpc URL] [--state FILE] [--outbox DIR] [--ttl SEC] [-f FLOWER] [--crl FILE]
-                  [--owner FPR|@alias]
+                  [--owner FPR|@alias] [--remote-relayer]
                                                             stdio MCP "wallet desk": wallet_pay, wallet_transfer,
                                                             wallet_call, wallet_status (+ wallet_approvals and
                                                             wallet_decide with --owner, the owner's pinned identity);
                                                             run it behind:
                                                             kf mcp serve --policy … -- kf wallet serve …
+                                                            (--remote-relayer: also wallet_relay_pull and
+                                                            wallet_relay_report, for a relayer on another machine;
+                                                            allow them to the relayer's peer only)
                                                             (--rpc: refuse unless the on-chain session binds this
                                                             flower + policy; nonce, budgets from the chain)
   kf wallet status --policy FILE [--rpc URL] [--state FILE] [--outbox DIR] [-f FLOWER] [--json]
@@ -42,6 +46,7 @@ Agent Wallet (an AI agent spends from your ERC-4337 / ERC-7579 smart account, wi
   kf wallet relay --rpc URL --policy FILE --expect FPR|@alias [--outbox DIR] [--owner FPR|@alias]
                   [--mode relayer|userop --entry-point 0x.. [--paymaster 0x.. [--paymaster-data 0x..]
                   [--paymaster-gas V,P]] [--estimate-gas]] [--crl FILE] [--watch [--interval SEC]] [--json]
+                  [-- <mcp cmd…>]
                                                             the PQ-gated relayer: verify each queued ML-DSA-87
                                                             bundle against the pinned desk + the on-chain session,
                                                             then submit it (and, with --owner, the owner's
@@ -51,7 +56,10 @@ Agent Wallet (an AI agent spends from your ERC-4337 / ERC-7579 smart account, wi
                                                             Keys from the environment only: SESSION_KEY (agent
                                                             session key), RELAYER_KEY (pays gas), CO_SIGNER_KEY (F4).
                                                             Needs the contracts/ EVM deps (cd contracts && npm i).
-                                                            One pass exits 1 if any bundle was rejected
+                                                            One pass exits 1 if any bundle was rejected.
+                                                            <mcp cmd> reaches a desk on another machine, e.g.
+                                                            -- kf mcp connect --connect … --session relay.kf2sess
+                                                            (own outbox folder: wallet-relay-outbox)
   kf wallet verify <bundle.json|doc.json> [--expect FPR|@alias] [--policy FILE] [--crl FILE] [--json]
                                                             verify an ML-DSA-87 spend intent or owner decision
                                                             (and its bundle header)
@@ -65,6 +73,10 @@ Owner approvals (over-limit spends wait for you; you sign with YOUR flower, on y
   kf wallet review -f OWNER --expect AGENT_FPR --interactive [--ttl SEC] -- <mcp cmd…>
                                                             step through every pending request: approve, deny,
                                                             skip or quit at each prompt (asks the passphrase once)
+  kf wallet review --expect AGENT_FPR --watch [--interval SEC] [--on-request PROGRAM] [--json] -- <mcp cmd…>
+                                                            stay connected and tell you when a request arrives;
+                                                            PROGRAM (your own notifier) runs once per verified
+                                                            request, with the request as JSON on its input
   kf wallet review --submit DECISION.json [--owner-signature 0x..] -- <mcp cmd…>
                                                             submit a decision signed earlier with approve|deny
   kf wallet approve|deny <request.json> -f OWNER --expect AGENT_FPR [--reason TEXT] [--ttl SEC] [-o FILE]
@@ -176,7 +188,7 @@ export async function runWallet(sub, { opts, pos, extra = [], file, home, loadFl
     const { isRevoked } = cliRevocationChecker(opts);
     const chain = opts.rpc ? guard(() => createSpendModuleReader({ module: policy.module, url: opts.rpc })) : null;
     const ownerFingerprint = opts.owner ? resolveCliExpect({ ...opts, expect: opts.owner }, "sign").fingerprint : null;
-    return guard(() => createWalletDesk({ flower, policy, statePath, outbox, ttlSec: ttl, chain, isRevoked, ownerFingerprint }));
+    return guard(() => createWalletDesk({ flower, policy, statePath, outbox, ttlSec: ttl, chain, isRevoked, ownerFingerprint, remoteRelayer: Boolean(opts["remote-relayer"]) }));
   };
   const decisionTtl = () => {
     const t = opts.ttl === undefined ? DEFAULT_DECISION_TTL_SEC : Number(opts.ttl);
@@ -304,8 +316,9 @@ export async function runWallet(sub, { opts, pos, extra = [], file, home, loadFl
     case "review": {
       if (extra.length === 0) die("wallet review needs the command that reaches the desk after -- (e.g. -- kf mcp connect --connect … --session …)");
       const { isRevoked } = cliRevocationChecker(opts);
-      const nActions = ["approve", "deny", "submit", "interactive"].filter((k) => opts[k] !== undefined).length;
-      if (nActions > 1) die("give at most one of --approve, --deny, --submit, --interactive");
+      const nActions = ["approve", "deny", "submit", "interactive", "watch"].filter((k) => opts[k] !== undefined).length;
+      if (nActions > 1) die("give at most one of --approve, --deny, --submit, --interactive, --watch");
+      if (opts["on-request"] !== undefined && !opts.watch) die("--on-request goes with --watch");
       if (opts.interactive && opts.json) die("--interactive prompts on the terminal, so it takes no --json");
       if (opts.interactive && (opts.reason !== undefined || opts["owner-signature"] !== undefined)) die("--interactive asks for a reason per request and takes no --reason / --owner-signature");
       let submit = null;
@@ -315,6 +328,30 @@ export async function runWallet(sub, { opts, pos, extra = [], file, home, loadFl
         if (!submit) die(`${opts.submit} is not a signed owner decision (from kf wallet approve|deny)`);
       }
       const agentFp = submit ? null : requireAgentPin();
+      if (opts.watch) {
+        const interval = opts.interval === undefined ? 10 : Number(opts.interval);
+        if (!Number.isFinite(interval) || interval < 1) die("--interval must be >= 1 second");
+        const say = (event, text) => console.log(opts.json ? JSON.stringify(event) : text);
+        if (!opts.json) ok(`watching for requests every ${interval}s (agent desk pinned to ${agentFp}; Ctrl-C to stop)`);
+        const told = new Set();
+        watchApprovals({
+          client: lastingMcpClient(extra[0], extra.slice(1)), expectAgentFingerprint: agentFp, intervalMs: interval * 1000,
+          isRevoked: (fp) => cliRevocationChecker(opts).isRevoked(fp),
+          error: (m) => console.error(`kf: ${m}`),
+          tell: async (e) => {
+            if (e.event === "unreachable") return say(e, `⚠  cannot reach the desk (${e.error}); trying again`);
+            if (e.event === "reachable") return say(e, "✓ reached the desk again");
+            if (e.event === "unverified") return say(e, `✗ ${e.intentId}  UNVERIFIED, do not approve: ${e.error}`);
+            if (!told.has(e.intentId)) {
+              told.add(e.intentId);
+              const left = Math.max(0, Math.round((Number(e.deadline) - Date.now() / 1000) / 60));
+              say(e, `${process.stdout.isTTY ? "\x07" : ""}● new request ${e.intentId}\n    ${e.what}  [${e.violations.join(", ")}]\n    reason: ${e.reason}\n    ${left} min left. To decide, run the same command with --interactive instead of --watch, and -f your flower`);
+            }
+            if (opts["on-request"]) await runOwnerProgram(resolve(opts["on-request"]), e);
+          },
+        });
+        await new Promise(() => {}); // until Ctrl-C
+      }
       let flower = null;
       if (opts.approve || opts.deny) flower = loadFlower(file, await promptHidden("Owner passphrase: "));
       const client = spawnMcpClient(extra[0], extra.slice(1));
@@ -326,15 +363,7 @@ export async function runWallet(sub, { opts, pos, extra = [], file, home, loadFl
           else ok(`${r.decision} for ${r.intentId} queued at the desk: ${r.next}`);
           return;
         }
-        // wallet_approvals is paged: follow nextCursor until the last page.
-        const list = await client.callTool("wallet_approvals");
-        const seen = new Set();
-        for (let page = list; page.nextCursor;) {
-          if (seen.has(page.nextCursor)) die("the desk repeated a wallet_approvals cursor; refusing to loop");
-          seen.add(page.nextCursor);
-          page = await client.callTool("wallet_approvals", { cursor: page.nextCursor });
-          list.requests.push(...page.requests);
-        }
+        const list = await pendingApprovals(client);
         const rows = list.requests.map((q) => {
           try { return { ...q, verified: describeRequest(verifyApprovalRequest(q, { expectAgentFingerprint: agentFp, isRevoked })), error: null }; } catch (e) { return { ...q, verified: null, error: e.message }; }
         });
@@ -393,20 +422,27 @@ export async function runWallet(sub, { opts, pos, extra = [], file, home, loadFl
       if (!Number.isFinite(interval) || interval < 1) die("--interval must be >= 1 second");
       const relay = await loadWalletRelayer(die);
       const quiet = Boolean(opts.json);
+      const log = quiet ? () => {} : (m) => console.log(m), error = quiet ? () => {} : (m) => console.error(m);
+      // The desk is elsewhere. The command that reaches it has no use for the keys.
+      const { SESSION_KEY, RELAYER_KEY, CO_SIGNER_KEY, OWNER_KEY, ...noKeys } = env;
+      const client = extra.length ? lastingMcpClient(extra[0], extra.slice(1), { env: noKeys }) : null;
+      const outbox = resolve(opts.outbox || `${home}/${client ? "wallet-relay-outbox" : "wallet-outbox"}`);
       const r = await relay.runRelayer({
+        remote: client && remoteOutbox({ client, outbox, log, error }),
         rpc: opts.rpc, module, expectFingerprint, outbox, mode, entryPoint: opts["entry-point"] ?? null,
         paymaster: guard(() => relay.paymasterFromFlags((k) => opts[k])), estimateGas: Boolean(opts["estimate-gas"]), policy, ownerFingerprint,
         // re-read the CRL on every check, so a long --watch run sees new revocations
         isRevoked: (fp) => cliRevocationChecker(opts).isRevoked(fp),
         keys: { session: env.SESSION_KEY, relayer: env.RELAYER_KEY, coSigner: env.CO_SIGNER_KEY, owner: env.OWNER_KEY },
         watch: Boolean(opts.watch), intervalMs: interval * 1000,
-        log: quiet ? () => {} : (m) => console.log(m), error: quiet ? () => {} : (m) => console.error(m),
+        log, error,
       }).catch((e) => die(`wallet relay: ${e?.message ?? e}`));
       if (opts.watch) {
         if (!quiet) ok(`relaying ${outbox} every ${interval}s (Ctrl-C to stop)`);
         return;
       }
       r.stop();
+      await client?.close();
       const p = r.passes[0];
       const rejected = [...p.spends, ...p.decisions].filter((x) => x.status === "rejected");
       if (opts.json) console.log(JSON.stringify({ chainId: r.chainId, module, outbox, mode, ...p }, null, 2));

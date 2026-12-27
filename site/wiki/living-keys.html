@@ -254,6 +254,11 @@ a side only steps after hearing from the peer. If a migrant seems lost
 new step, which is always safe.</li>
 <li>A thief holding a full snapshot can follow for at most one round, about two
 migration intervals.</li>
+<li>When one side is restarted, the two <strong>start over</strong> by themselves: at once if it
+was the side that starts, otherwise after nine intervals without an answer. Both
+print it (<code>restarted</code> with <code>--json</code>). A recorded old migrant is refused, also
+after a restart: <code>kf live</code> keeps a hash of each start it accepted in a folder next
+to the prekey (<code>alice.prekey.used/</code>, no secrets). Keep it with the prekey.</li>
 <li>Migrants travel through two <strong>file-drop folders</strong>, an inbox and an outbox
 (folders <code>0700</code>, files <code>0600</code>, written atomically, polled every second by
 default, <code>--poll-ms</code>). Any way of moving files between the machines works,

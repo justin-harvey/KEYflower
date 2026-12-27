@@ -366,8 +366,9 @@ key (held by the relayer, never the agent) and a relayer key that pays gas.</p>
 <h4 id="a7-owner-attention-attacks">A7. Owner-attention attacks<a class="anchor" href="#a7-owner-attention-attacks" aria-label="Link to this section">#</a></h4>
 <ul>
 <li><strong>Can:</strong> A1 to A3 can create many over-limit proposals; each one is a request in the owner's queue.</li>
+<li><strong>Could, until 2026-12-27:</strong> cut the owner off, because a page of requests over 512 KiB ended the owner's tunnel (SF-15). Pages are now limited by size.</li>
 <li><strong>Stopped by:</strong> proposals cost the proposer gas (relayer path: the relayer; UserOp path: the gas allowance, C6); each needs a fresh nonce; the owner can suspend the agent.</li>
-<li><strong>Residual:</strong> no on-chain rate limit on proposals. Desk-side paging past 512 state bundles and push notifications are open M4 follow-ups. An owner who approves without reading defeats C7.</li>
+<li><strong>Residual:</strong> no on-chain rate limit on proposals. <code>kf wallet review --watch --on-request</code> tells the owner about each verified request once, so many requests mean many messages. An owner who approves without reading defeats C7.</li>
 </ul>
 <h4 id="a8-a-compromised-owner-device-or-owner-key">A8. A compromised owner device or owner key<a class="anchor" href="#a8-a-compromised-owner-device-or-owner-key" aria-label="Link to this section">#</a></h4>
 <ul>

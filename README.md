@@ -4,7 +4,7 @@
 
 [![npm](https://img.shields.io/npm/v/keyflower)](https://www.npmjs.com/package/keyflower) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE) [![Node >=24](https://img.shields.io/badge/node-%3E%3D24-brightgreen.svg)](./package.json)
 
-**Live site & offline tools:** [keyf1ower.netlify.app](https://keyf1ower.netlify.app/) · **npm:** [keyflower](https://www.npmjs.com/package/keyflower) · **Signed Releases:** [GitHub Releases](https://github.com/justin-harvey/KEYflower/releases) · **AI Agents:** [SKILL.md](https://keyf1ower.netlify.app/SKILL.md) · [llms.txt](https://keyf1ower.netlify.app/llms.txt)
+**Start here:** [setup guides](https://keyf1ower.netlify.app/setup/) · [wiki](https://keyf1ower.netlify.app/wiki/) · **Live site & offline tools:** [keyf1ower.netlify.app](https://keyf1ower.netlify.app/) · **npm:** [keyflower](https://www.npmjs.com/package/keyflower) · **Signed Releases:** [GitHub Releases](https://github.com/justin-harvey/KEYflower/releases) · **AI Agents:** [SKILL.md](https://keyf1ower.netlify.app/SKILL.md) · [llms.txt](https://keyf1ower.netlify.app/llms.txt)
 
 KEYflower replaces a stack of separate security tools (GPG/age file encryption, SSH/PGP public-key sharing, mTLS/CA certificate setups for agent tunnels, and static long-lived secrets) with one zero-dependency CLI and ESM library built on Node 24's native **ML-KEM-1024**, **ML-DSA-87**, **HKDF-SHA384**, and **AES-256-GCM**. It works both **air-gapped** (QR/LAN/acoustic pollen, TPM 2.0 binding, RAM-only file-drop rotation) and **online behind NAT** (authenticated ephemeral ML-KEM-1024 pairing via `kf pair` + stateless blind WebSocket relay via `kf relay serve`). There is no cloud service, no certificate authority, and zero npm runtime dependencies.
 
@@ -46,21 +46,21 @@ npm install keyflower       # 30 ESM subpath exports in 0.4.0 (`keyflower`, `key
 For AI agents: see [SKILL.md](./SKILL.md) (Agent Skills format, live at [keyf1ower.netlify.app/SKILL.md](https://keyf1ower.netlify.app/SKILL.md)) and [site/llms.txt](./site/llms.txt) (live at [keyf1ower.netlify.app/llms.txt](https://keyf1ower.netlify.app/llms.txt)). For self-hosting a blind zero-trust WebSocket relay (Docker / Fly.io), see [relay/README.md](./relay/README.md).
 
 ```bash
-npm test                # full zero-dep gate (207 checks; §0 agility across 50 modules; KATs, CLI, chat, tunnels, L1-L7, ID1-ID5, online relay, fuzz, fountain skins)
+npm test                # full zero-dep gate (218 checks; §0 agility across the modules; KATs, CLI, chat, tunnels, L1-L7, ID1-ID5, online relay, fuzz, fountain skins)
 npm run test:cnsa-only  # full gate under KEYFLOWER_REQUIRE_CNSA2=1 (refuses legacy v1 everywhere)
-npm run test:online     # online ML-KEM-1024 handshake, blind WS relay, --room auto, CRL/pinning & encrypted MCP-over-relay E2E (55 checks)
-npm run test:fuzz       # deterministic fuzz & property suite: canonical(), AEAD, padding, ratchet, containers, ID1-ID5, fountain (43 checks)
-npm run test:net        # UDS/TCP/TLS transport E2E, framing bounds, MAX_SKIP mitigation & reconnect replay (65 checks)
-npm run test:live       # kf live CLI E2E: RAM-only ticks, --repl epoch keys, L4 mock, air-gapped file-drop migration (46 checks)
-npm run test:l5         # L5 deterministic view-tag rendering, cryptoperiod wilting & kf view (83 checks)
-npm run test:garden     # L6 multi-flower gardens: ring/star/mesh topologies, tenant isolation, kf garden CLI & site viewer (65 checks)
-npm run test:l7         # L7 garden-backed MCP/tunnel endpoints, per-plot passphrases & live policy revocation (55 checks)
-npm run test:erc3643    # ERC-3643 agent intents, PQ guardian approvals, Safe ERC-1271, Avalanche L1 PQ auth & 24-event indexer/zgres store (156 checks; also in npm test)
-npm run test:erc3643-evm # gateway contract + real Tokeny T-REX v4.1.6 + Avalanche L1 ML-DSA-87 precompile end to end on in-process EVM (dev deps in contracts/, 239 checks)
-npm run test:erc3643-trex # real Tokeny T-REX v4.1.6 + ONCHAINID v2.2.1 integration & Fuji deploy/verify suite (50 checks)
-npm run test:erc3643-l1 # permissioned Avalanche L1 on-chain ML-DSA-87 precompile (0x0300...0087) + T-REX v4.1.6 suite (49 checks)
-npm run test:id         # ID1-ID5 public ML-DSA-87 identity cards, trust store, @alias pinning, detached signing, proof of possession, rotation & local CRL (552 checks)
-npm run test:site       # headless Playwright run of the marketing pages, wiki, setup portal and tools, SVG topology geometry & redirects (142 checks)
+npm run test:online     # online ML-KEM-1024 handshake, blind WS relay, --room auto, CRL/pinning & encrypted MCP-over-relay E2E
+npm run test:fuzz       # deterministic fuzz & property suite: canonical(), AEAD, padding, ratchet, containers, ID1-ID5, fountain
+npm run test:net        # UDS/TCP/TLS transport E2E, framing bounds, MAX_SKIP mitigation & reconnect replay
+npm run test:live       # kf live CLI E2E: RAM-only ticks, --repl epoch keys, L4 mock, air-gapped file-drop migration
+npm run test:l5         # L5 deterministic view-tag rendering, cryptoperiod wilting & kf view
+npm run test:garden     # L6 multi-flower gardens: ring/star/mesh topologies, tenant isolation, kf garden CLI & site viewer
+npm run test:l7         # L7 garden-backed MCP/tunnel endpoints, per-plot passphrases & live policy revocation
+npm run test:erc3643    # ERC-3643 agent intents, PQ guardian approvals, Safe ERC-1271, Avalanche L1 PQ auth & 24-event indexer/zgres store
+npm run test:erc3643-evm # gateway contract + real Tokeny T-REX v4.1.6 + Avalanche L1 ML-DSA-87 precompile end to end on in-process EVM (dev deps in contracts/)
+npm run test:erc3643-trex # real Tokeny T-REX v4.1.6 + ONCHAINID v2.2.1 integration & Fuji deploy/verify suite
+npm run test:erc3643-l1 # permissioned Avalanche L1 on-chain ML-DSA-87 precompile (0x0300...0087) + T-REX v4.1.6 suite
+npm run test:id         # ID1-ID5 public ML-DSA-87 identity cards, trust store, @alias pinning, detached signing, proof of possession, rotation & local CRL
+npm run test:site       # headless Playwright run of the marketing pages, wiki, setup portal and tools, SVG topology geometry & redirects
 npm run fips:check      # FIPS 140-3 readiness probes (provider check, ML-KEM/ML-DSA, external AES-GCM IV)
 npm run bench:quick     # 4-pillar efficacy & benchmark harness (~15-25 s; `npm run bench` for full scorecard)
 node keyflower.mjs      # proves seed-replay resistance + HKDF-vs-raw-slice entropy
@@ -298,6 +298,8 @@ The npm release `keyflower@0.4.0` has all of these, plus nine `keyflower/agent/*
 
 ## Documentation map
 
+- **Step by step:** the [setup guides](https://keyf1ower.netlify.app/setup/) ([install](https://keyf1ower.netlify.app/setup/install), [first key](https://keyf1ower.netlify.app/setup/first-key), [pair two devices](https://keyf1ower.netlify.app/setup/pair-devices), [connect agents](https://keyf1ower.netlify.app/setup/connect-agents))
+- **How it works:** the [wiki](https://keyf1ower.netlify.app/wiki/) ([commands](https://keyf1ower.netlify.app/wiki/cli), [library](https://keyf1ower.netlify.app/wiki/library-api), [security model & limits](https://keyf1ower.netlify.app/wiki/security-model), [releases](https://keyf1ower.netlify.app/wiki/releases))
 - **Getting started & AI agents:** [README.md](./README.md) · [SKILL.md](./SKILL.md) · [site/llms.txt](./site/llms.txt) · [Live site](https://keyf1ower.netlify.app/)
 - **Cryptography & audit pack:** [CRYPTO.md](./CRYPTO.md) · [CRYPTO-INVENTORY.md](./CRYPTO-INVENTORY.md) · [WIRE-FORMAT.md](./WIRE-FORMAT.md) · [RATCHET-DESIGN.md](./RATCHET-DESIGN.md) · [ID-DESIGN.md](./ID-DESIGN.md)
 - **ERC-3643 agent gateway (tokenized assets):** [ERC3643-AGENT.md](./ERC3643-AGENT.md) · [contracts/README.md](./contracts/README.md) · [contracts/FUJI-RUNBOOK.md](./contracts/FUJI-RUNBOOK.md) · [contracts/AVALANCHE-L1-MLDSA87.md](./contracts/AVALANCHE-L1-MLDSA87.md)

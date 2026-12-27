@@ -31,7 +31,8 @@ the Avalanche Fuji testnet: do not use them with real funds.
   ERC-4337 / ERC-7579 smart account within limits you set, with ML-DSA-87 signed
   spend intents, owner approvals over the tunnel (`kf wallet review`), a
   post-quantum attestation audit (`kf wallet audit`) and a relayer
-  (`kf wallet relay`). See [Agent Wallet](agent-wallet.md).
+  (`kf wallet relay`), which can run on another machine than the desk.
+  `kf wallet review --watch` tells you when a request arrives. See [Agent Wallet](agent-wallet.md).
 - **ERC-3643 Agent Gateway** (preview, roadmap items 1 to 5): agents request
   actions on permissioned tokens through dual-signed intents (`kf erc3643`), with
   post-quantum guardian approvals, Safe multisig support, an event indexer and
@@ -67,6 +68,10 @@ the Avalanche Fuji testnet: do not use them with real funds.
     `kf pair` or belong to a garden. Before, a failed repair left them stuck.
   - A recorded first message no longer opens a new garden tunnel session. `kf live`
     stops, and `kf garden live` cuts the link, when a peer is revoked.
+  - **Live migration survives a restart.** When one side of `kf live` or a garden
+    link was restarted, or someone sent an old message again, the two stopped
+    re-keying each other for good, without a word. Now they start over by
+    themselves and say so, and a recorded start is refused. Update both ends.
   - **Relay rooms can't be taken from you.** With `--room auto`, whoever sits in your
     room without being one of the two peers is put out when you arrive. Update the
     relay and both peers. The relay's Docker image starts again, too.

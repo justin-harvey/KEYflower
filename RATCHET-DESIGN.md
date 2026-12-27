@@ -225,9 +225,9 @@ derived from it.
   Stale/replayed numbers (`header.n < st.Nr`) are rejected up front without
   advancing the chain, and buffered skipped keys are zeroed/deleted only after
   AEAD authentication succeeds (so forged probes cannot evict valid skipped
-  keys). In tunnel deployments, `src/tunnel-session.mjs` additionally clones and
-  rolls back ratchet state on any decrypt failure, while `tunnel/net-transport.mjs`
-  disconnects and rate-limits offending peers.
+  keys). Since 0.4.0 `ratchetDecrypt` works on a copy: a message that does not open
+  leaves the session exactly as it was (SF-14). In tunnel deployments,
+  `tunnel/net-transport.mjs` also disconnects and rate-limits offending peers.
 - **Single conversation, single device.** No multi-device fan-out. Sessions
   **are** now persisted between CLI invocations (`session.mjs` seals the live
   ratchet to disk under the same passphrase envelope as a flower, mode `0600`),
