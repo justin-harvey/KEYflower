@@ -42,6 +42,17 @@ session is bound to this flower and this exact policy.
 
 ## 3. Watch it, approve what waits for you
 
+Leave this running on your own machine. It tells you when a request arrives:
+
+```bash
+kf wallet review --watch --expect "<desk fingerprint>" --on-request ./notify.sh -- \
+  kf mcp connect --connect unix:///tmp/owner.sock -s owner.session
+```
+
+`--on-request` is optional: it runs your own program (a desktop notification, a text
+message) once for each request that verifies, with the request as JSON on its input.
+The agent wrote the `reason` in it, so show it, never run it.
+
 ```bash
 kf wallet status --policy policy.json          # budgets left, next nonce, pending approvals
 kf wallet review -f owner.flower --expect "<desk fingerprint>" -- kf mcp connect --connect unix:///tmp/owner.sock -s owner.session
@@ -52,6 +63,27 @@ kf wallet audit --rpc https://api.avax-test.network/ext/bc/C/rpc --policy policy
 desk; add `--approve ID` or `--deny ID` to sign your decision. `kf wallet
 audit` checks every on-chain spend against a signed document and exits 2 on
 any alert (a spend with no document means a leaked session key).
+
+## 4. The relayer, also on another machine
+
+The relayer holds the agent's session key and submits what the desk signed. On the
+desk's machine it only needs the same outbox folder:
+
+```bash
+SESSION_KEY=0x... kf wallet relay --rpc https://api.avax-test.network/ext/bc/C/rpc \
+  --policy policy.json --expect "<desk fingerprint>" --owner "<your fingerprint>" --watch
+```
+
+To keep that key away from the desk, run the relayer somewhere else. Start a desk for
+it with `--remote-relayer`, behind its own tunnel, with a tunnel policy that allows
+the relayer's peer `wallet_relay_pull` and `wallet_relay_report` and nothing else.
+Then add the way to reach it:
+
+```bash
+SESSION_KEY=0x... kf wallet relay --rpc https://api.avax-test.network/ext/bc/C/rpc \
+  --policy policy.json --expect "<desk fingerprint>" --owner "<your fingerprint>" --watch -- \
+  kf mcp connect --relay wss://relay.example.com --room "<room>" -s relay.session
+```
 
 ## Learn how it works
 

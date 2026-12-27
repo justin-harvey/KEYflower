@@ -264,6 +264,7 @@ matching document (the sign of a leaked session key).</p>
 <tr><td>The AI agent (LLM)</td><td>Nothing. It calls desk tools over the tunnel</td><td>Sign anything, choose its nonce, or reach the owner tools</td></tr>
 <tr><td>The wallet desk</td><td>The desk flower (ML-DSA-87): the identity bound on-chain as the session's <code>pqFingerprint</code></td><td>Pay gas or submit a transaction</td></tr>
 <tr><td>The relayer</td><td>The agent's EVM session key (<code>SESSION_KEY</code>, in a KMS or HSM in production) and the gas-paying key</td><td>Sign for a document it has not verified</td></tr>
+<tr><td>(The relayer may run on another machine)</td><td>It fetches signed bundles and reports results through two desk tools of its own, <code>wallet_relay_pull</code> and <code>wallet_relay_report</code> (<code>kf wallet serve --remote-relayer</code>)</td><td>Reach the agent's or the owner's tools, if the tunnel policy grants it only those two</td></tr>
 <tr><td>You (owner)</td><td>The account's owner key, and your own flower for signing decisions</td><td>(Sovereign over the account)</td></tr>
 </tbody>
 </table></div>
@@ -280,6 +281,9 @@ drops a request that is still waiting for you. You sign APPROVE or DENY with you
 <code>keyflower/agent-spend-approval/v1</code>). The desk and relayer verify it against
 your pinned fingerprint, and the chain records which signed decision settled
 the proposal (<code>ProposalDecided</code> carries its <code>pqApprovalAttestation</code>).</p>
+<p><code>kf wallet review --watch</code> stays connected and tells you when a request arrives. With
+<code>--on-request PROGRAM</code> it also runs your own notifier, once for each request that
+verifies.</p>
 <p>That ML-DSA-87 check on your decision happens at the desk and the relayer.
 On-chain, the authority is still your account's own owner key (ERC-1271), or a
 scoped decision co-signer you registered.</p>

@@ -405,9 +405,9 @@ and a bounded cache; it is a minor DoS surface, not a confidentiality break.
 Stale/replayed numbers (<code>header.n &lt; st.Nr</code>) are rejected up front without
 advancing the chain, and buffered skipped keys are zeroed/deleted only after
 AEAD authentication succeeds (so forged probes cannot evict valid skipped
-keys). In tunnel deployments, <code>src/tunnel-session.mjs</code> additionally clones and
-rolls back ratchet state on any decrypt failure, while <code>tunnel/net-transport.mjs</code>
-disconnects and rate-limits offending peers.</li>
+keys). Since 0.4.0 <code>ratchetDecrypt</code> works on a copy: a message that does not open
+leaves the session exactly as it was (SF-14). In tunnel deployments,
+<code>tunnel/net-transport.mjs</code> also disconnects and rate-limits offending peers.</li>
 <li><strong>Single conversation, single device.</strong> No multi-device fan-out. Sessions
 <strong>are</strong> now persisted between CLI invocations (<code>session.mjs</code> seals the live
 ratchet to disk under the same passphrase envelope as a flower, mode <code>0600</code>),

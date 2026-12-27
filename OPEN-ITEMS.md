@@ -25,13 +25,16 @@ flower animation library (D4); security headers on `setup/garden.html` and
 `bouquet.html` (D3); say what the tunnel listener does not do (C2); relay rooms
 that others can't take (C1); the contract tests and the precompile's Go tests in CI.
 
+Done on 2026-12-27: live migration survives a restart and old recordings (8b, it was a
+real fault: SF-14); the owner's request list can't be made too long for the tunnel
+(SF-15); sitemap, and links to the wiki and the guides (11, ends W9); Agent Wallet:
+the owner is told when a request arrives, the relayer can run on another machine, one
+MCP loop (12).
+
 ## 2. After the release
 
 | # | Item | Who |
 |---|---|---|
-| 8b | Does `kf live` accept recorded migration messages after a restart with the same `--prekey`? Not looked at in the search (`SECURITY-FINDINGS.md`) | Agent |
-| 11 | Finish W9: add a sitemap, and point `SKILL.md` and `README.md` at the wiki and the setup guides | Agent |
-| 12 | Agent Wallet: share one MCP stdio loop with the gateway desk; support a desk and relayer on different machines; tell the owner when a request arrives | Agent |
 | 13 | Agent Wallet: verify owner decisions on-chain on an Avalanche L1, as the gateway does; database sink and citation queries for the audit store | Agent |
 | 14 | Agent Wallet: hardware-wallet signing for owner operations; install on an audited account (Safe7579, Kernel or Nexus) instead of the test one | Agent |
 | 15 | Schedule the wallet health check | Agent |

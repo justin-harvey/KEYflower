@@ -496,7 +496,7 @@ SEO flip). W1 to W5 are independent of each other once W0 lands.
   Wallet/Gateway keep problem / rule / use cases / what it is not / 3-bullet
   limits with one "preview" line. **Done when:** same grep as W7 passes on
   these pages; Justin eyeballs.
-- [ ] **W9: Flip tests + SEO + machine docs.** Move the technical assertions
+- [x] **W9: Flip tests + SEO + machine docs.** Move the technical assertions
   in `test/site-browser.mjs` (`kf pair`, `MAX_SKIP`, `ID1-ID5`, `revoked.json`,
   `*.kfsig`, `--epoch`, `WIRE-FORMAT.md`, `test:fuzz`, `14 domains`, tooltip
   minimums 10/6/10) to the matching wiki/portal pages; add marketing

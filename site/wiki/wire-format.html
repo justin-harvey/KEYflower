@@ -420,6 +420,11 @@ invalid-attempt counter (default 3 failures per 60 s window).</li>
   &quot;msg&quot;: { &quot;...ratchet wire frame whose plaintext is {kind:'migrant', n, why}...&quot; },
   &quot;sig&quot;: &quot;&lt;ML-DSA-87 sig over 'keyflower/v2/migrant\\n' + canonical(body)&gt;&quot;
 }</code></pre></div>
+<p><code>why</code> is <code>step</code>, <code>resend</code> or, since 0.4.0, <code>restart</code>: the initiator began a new
+session, because it was restarted or had no answer for nine intervals (twice as long
+each further time). That needs no new field. A responder tries a migrant that does not
+open in its session as the start of a new one, and takes each start only once. An
+older responder does not: it has to be restarted too.</p>
 <h3 id="38-authenticated-online-ml-kem-1024-handshake-handshakemjs">3.8 Authenticated Online ML-KEM-1024 Handshake (<code>handshake.mjs</code>)<a class="anchor" href="#38-authenticated-online-ml-kem-1024-handshake-handshakemjs" aria-label="Link to this section">#</a></h3>
 <p>Used by online agents (<code>kf pair</code>) so secret <code>0600</code> pollen grains never cross an untrusted network or relay. Pre-<code>JSON.parse</code> ceiling: <code>HANDSHAKE_MAX_BYTES = 64 KiB</code>; suite v2+ only; fail-closed identity pinning (<code>expectPeerFingerprint</code> / <code>expectPeerIdentity</code>) and local CRL (<code>isRevoked</code>) enforcement.</p>
 <ul>

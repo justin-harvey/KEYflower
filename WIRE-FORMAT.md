@@ -269,6 +269,12 @@ Over Unix domain sockets (`0600`), TCP, or optional outer TLS/mTLS:
 }
 ```
 
+`why` is `step`, `resend` or, since 0.4.0, `restart`: the initiator began a new
+session, because it was restarted or had no answer for nine intervals (twice as long
+each further time). That needs no new field. A responder tries a migrant that does not
+open in its session as the start of a new one, and takes each start only once. An
+older responder does not: it has to be restarted too.
+
 ### 3.8 Authenticated Online ML-KEM-1024 Handshake (`handshake.mjs`)
 
 Used by online agents (`kf pair`) so secret `0600` pollen grains never cross an untrusted network or relay. Pre-`JSON.parse` ceiling: `HANDSHAKE_MAX_BYTES = 64 KiB`; suite v2+ only; fail-closed identity pinning (`expectPeerFingerprint` / `expectPeerIdentity`) and local CRL (`isRevoked`) enforcement.

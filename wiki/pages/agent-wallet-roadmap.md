@@ -16,5 +16,6 @@ The full plan, with what each one shipped, follows below.
 
 Several follow-ups shipped after the milestones they belong to: the wallet
 event indexer (`kf wallet audit`), the scoped decision co-signer, the
-paymaster allowlist for sponsored agent UserOps, and `kf wallet relay` in the
-main CLI. Each is described in the plan below.
+paymaster allowlist for sponsored agent UserOps, `kf wallet relay` in the main
+CLI, a watch that tells the owner when a request arrives, and a relayer on another
+machine than the desk. Each is described in the plan below.
