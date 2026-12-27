@@ -476,11 +476,29 @@ export function renderLibraryApi(root) {
     "| Import | File | In npm |",
     "|---|---|---|",
   ];
+  const checks = [
+    "## Checks you have to ask for",
+    "",
+    "The commands always check a peer and the revocation list. From code, some checks",
+    "refuse when you leave them out, and some only run when you ask:",
+    "",
+    "| Function | If you leave it out |",
+    "|---|---|",
+    "| `createInitiatorBridgeSession`, `createResponderBridgeSession`, `createOnlineInitiator`, `createOnlineResponder`, `pairExternalPeer`, `linkExternalInGarden` without a pin | throws, unless `allowUnpinned: true` |",
+    "| `pollinate` without `expectPeerFingerprint` | **accepts any signed pollen**; compare `identityFingerprint(peer)` yourself |",
+    "| `initResponder` without `peer` | **does not check who speaks first** |",
+    "| `verifyIdentityCard`, `verifyArtifact`, `verifyChallengeProof`, `verifyAgentIntent`, `verifySpendIntent` without `expectFingerprint` | **a good signature from anyone passes**; the result carries the fingerprint |",
+    "| `verifyChallengeProof` without `challenge` or `expectedNonce` | **a recorded proof passes** until it expires; `createChallengeVerifier` takes each nonce once |",
+    "| `isRevoked` anywhere, and `Garden` without `dropRevoked` | **revocations are not looked at**; use `createRevocationChecker(loadCrl(path))` |",
+    "| the bridges without `policy` | **every tool is open** to the peer |",
+    "| `createResponderBridgeSession` with a `prekey` you use again, without `onFirstMessage` | **a recorded first message opens a new session**; use `usedMessageLog(dir)` |",
+    "",
+  ];
   const anchor = (spec) => spec.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase();
   for (const e of list) {
     md.push(`| [\`${e.spec}\`](#${anchor(e.spec)}) | \`${e.path}\` | ${e.released ? RELEASED.version : "main only"} |`);
   }
-  md.push("");
+  md.push("", ...checks, "## The entry points one by one", "");
   for (const e of list) {
     md.push(`### ${e.spec}`, "");
     md.push(`\`import … from "${e.spec}"\` loads [\`${e.path}\`](../../${e.path}). ${e.released ? `In \`keyflower@${RELEASED.version}\`.` : "On `main` only, not yet in an npm release."}`, "");

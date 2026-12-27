@@ -92,7 +92,7 @@ export function responderPrekey(suiteId = CURRENT, { hybrid = false } = {}) {
 function newSession(s, fields) {
   return {
     suite: s.id, CKs: null, CKr: null, Ns: 0, Nr: 0, PN: 0, skipped: new Map(),
-    hybrid: false, peerDhPubWire: null, sendDhPub: null, peer: null, gate: null, auth: null, ...fields,
+    hybrid: false, peerDhPubWire: null, sendDhPub: null, peer: null, gate: null, auth: null, repair: null, ...fields,
   };
 }
 
@@ -151,6 +151,21 @@ export function sessionPeer(st) {
   return null;
 }
 
+// REPAIR. When too much is lost, a tunnel starts over from a fresh signed prekey
+// (rekey, tunnel/reliable-frame.mjs) and mixes in a secret both ends still hold.
+// That is `repair`, set apart from the shared root when the session starts and
+// kept until it ends. It used to be the flower's own root, which the two ends only
+// share after `kf pollinate`: after `kf pair`, or between garden plots, a repair
+// could never succeed. It opens no messages, and on its own it does not let anyone
+// repair: that takes the peer's signature and a new ML-KEM exchange.
+const repairSecret = (s, sharedRoot) => hkdf(s, sharedRoot, Buffer.alloc(0), "repair", 32);
+
+// The root for a repaired session, or null when this session has no repair secret
+// (v1, or made by a version before 0.4.0).
+export function repairRoot(st, salt, epoch) {
+  return st.repair ? hkdf(getSuite(st.suite), st.repair, salt, `repair/epoch/${epoch}`, 32) : null;
+}
+
 // Record a comparison made outside this file (kf pair, a pin given later).
 export function markPeerChecked(st, peerFingerprint) {
   if (st.peer && !sameFpr(st.peer.fingerprint, peerFingerprint)) {
@@ -201,6 +216,7 @@ export function initInitiator(sharedRoot, peerPrekey, { suite = CURRENT, peerIde
   const st = newSession(s, {
     rootKey: Buffer.from(sharedRoot), self: null, peerPubWire, peerPrekeyPriv: null, needSendStep: true,
     hybrid, peerDhPubWire,
+    ...(s.sig ? { repair: repairSecret(s, sharedRoot) } : {}),
   });
   if (!s.sig) return st;
   st.peer = { fingerprint: fingerprint(s, peerPrekey.identity), checked: peerIdentity != null || !!peerChecked };
@@ -225,7 +241,8 @@ export function initResponder(sharedRoot, prekeyKeypair, { suite = CURRENT, peer
   return newSession(s, {
     rootKey: Buffer.from(sharedRoot), self: prekeyKeypair, peerPubWire: null, peerPrekeyPriv: prekeyKeypair.privateKey, needSendStep: false,
     hybrid: !!prekeyKeypair.dh, // the X25519 half rides on the prekey (self.dh)
-    ...(s.sig && peer ? { gate: { self: peer.self, expect: peer.expect ?? null, required: peer.required !== false } } : {}),
+    ...(s.sig ? { repair: repairSecret(s, sharedRoot) } : {}),
+    ...(s.sig && peer ? { gate: { id: randomBytes(16).toString("hex"), self: peer.self, expect: peer.expect ?? null, required: peer.required !== false } } : {}),
   });
 }
 

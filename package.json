@@ -132,6 +132,7 @@
     "test:net": "node test/net-transport.mjs",
     "test:online": "node test/online-relay.mjs",
     "test:unpinned": "node test/unpinned-peers.mjs",
+    "test:repair": "node test/repair-replay.mjs",
     "test:checks": "node test/checks-run.mjs",
     "test:policy": "node test/m5-policy-lifecycle.mjs",
     "test:living": "node living.mjs",

@@ -54,6 +54,7 @@ export function serializeSession(st) {
     ...(st.peer ? { peer: st.peer } : {}),
     ...(st.gate ? { gate: st.gate } : {}),
     ...(st.auth ? { auth: st.auth } : {}),
+    ...(st.repair ? { repair: st.repair.toString("hex") } : {}), // secret, like rootKey
   };
 }
 
@@ -81,6 +82,7 @@ export function deserializeSession(o) {
     peer: o.peer ?? null,
     gate: o.gate ?? null,
     auth: o.auth ?? null,
+    repair: o.repair ? Buffer.from(o.repair, "hex") : null,
   };
 }
 

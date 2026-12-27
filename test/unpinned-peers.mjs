@@ -60,7 +60,7 @@ try {
   for (const [name, args] of Object.entries(COMMANDS)) {
     const r = kf(args, { input: "" });
     check(`${name} without --expect refuses and shows the fingerprint to check`, r.status === 1 && r.stdout === "" && r.stderr.includes(bobId) && /needs --expect/.test(r.stderr) && /--allow-unpinned/.test(r.stderr), r.stderr);
-    if (name === "kf garden link") { check("kf garden link adds no link", !/bob/.test(readFileSync(F("garden/garden.json"), "utf8"))); continue; }
+    if (name === "kf garden link") { check("kf garden link adds no link", JSON.parse(readFileSync(F("garden/garden.json"), "utf8")).edges.length === 0); continue; }
     const s = args[args.indexOf("-s") + 1];
     check(`${name} leaves no session behind`, !args.includes("-s") || (!existsSync(s) && !existsSync(`${s}.ckpt`)));
   }

@@ -14,7 +14,7 @@
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { suite as getSuite, stretch, seal, open, randomBytes } from "./suite.mjs";
-import { ratchetEncrypt, ratchetDecrypt, sessionPeer, markPeerChecked } from "../ratchet.mjs";
+import { ratchetEncrypt, ratchetDecrypt, sessionPeer, markPeerChecked, repairRoot } from "../ratchet.mjs";
 import {
   serializeSession, deserializeSession, sealSession, openSession,
 } from "../session.mjs";
@@ -36,6 +36,7 @@ function cloneSessionState(st) {
     rootKey: Buffer.from(st.rootKey),
     CKs: st.CKs ? Buffer.from(st.CKs) : null,
     CKr: st.CKr ? Buffer.from(st.CKr) : null,
+    repair: st.repair ? Buffer.from(st.repair) : null,
     self: st.self ? { ...st.self } : null,
     skipped: new Map(st.skipped),
   };
@@ -50,6 +51,7 @@ function wipeSessionState(st) {
   zeroBuffer(st.rootKey);
   zeroBuffer(st.CKs);
   zeroBuffer(st.CKr);
+  zeroBuffer(st.repair);
   if (st.skipped instanceof Map) {
     for (const v of st.skipped.values()) zeroBuffer(v);
     st.skipped.clear();
@@ -207,6 +209,7 @@ export function createTunnelActor({
   maxFrameBytes = DEFAULT_MAX_FRAME_BYTES,
   checkpointContext = null,
   initialMeta = null,
+  onFirstMessage = null, // called once, before the message that opens a waiting session is accepted; throw to refuse
 } = {}) {
   if (!initialState || typeof initialState !== "object") {
     throw new TypeError("createTunnelActor requires an initial session state");
@@ -308,6 +311,7 @@ export function createTunnelActor({
         const candidate = cloneSessionState(state);
         const plain = ratchetDecrypt(candidate, msg);
         const isTurn = candidate.peerPubWire !== state.peerPubWire;
+        if (state.gate && onFirstMessage) onFirstMessage(msg.header.pub, state.gate.id ?? null);
         if (opts && typeof opts.onDecrypted === "function") {
           const nextMeta = opts.onDecrypted(plain, msg);
           if (nextMeta !== undefined) meta = nextMeta;
@@ -341,8 +345,11 @@ export function createTunnelActor({
       return enqueue(async () => {
         ensureOpen();
         if (freshState) {
+          const next = cloneSessionState(freshState);
+          // a repaired session keeps the repair secret it started with
+          if (opts?.keepRepair && state.repair) next.repair = Buffer.from(state.repair);
           wipeSessionState(state);
-          state = cloneSessionState(freshState);
+          state = next;
           if (opts && "meta" in opts) meta = opts.meta ?? null;
           zeroBuffer(ckptCtx?.wrapKey);
           ckptCtx = null;
@@ -361,6 +368,11 @@ export function createTunnelActor({
         ckptCtx = loaded.context;
         opsSinceCheckpoint = 0;
       });
+    },
+
+    // The root for a repair (rekey), or null if this session can't make one.
+    repairRoot(salt, epoch) {
+      return enqueue(async () => { ensureOpen(); return repairRoot(state, salt, epoch); });
     },
 
     stats() {

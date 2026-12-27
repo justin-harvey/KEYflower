@@ -56,9 +56,16 @@ function rekeySignPayload(s, body) {
   return Buffer.from(`${s.ratchetDomain}/rekey\n${canonical(body)}`, "utf8");
 }
 
-function deriveRekeyRoot(s, rootKey, saltB64, epoch) {
+function rekeySalt(saltB64) {
   const salt = Buffer.from(saltB64, "base64");
   if (salt.length !== 32) throw new Error("rekey salt must decode to 32 bytes");
+  return salt;
+}
+
+// How versions before 0.4.0 derive it: from the flower's own root. Only used when
+// the offer does not say `root: "session"`.
+function deriveRekeyRoot(s, rootKey, saltB64, epoch) {
+  const salt = rekeySalt(saltB64);
   return hkdf(s, rootKey, salt, `rekey/epoch/${epoch}`, 32, s.ratchetDomain);
 }
 
@@ -441,7 +448,7 @@ export function createReliableSession({
     return pendingRekeyChallenge;
   };
 
-  const buildRekeyOffer = (targetEpoch, challenge = null) => {
+  const buildRekeyOffer = async (targetEpoch, challenge = null) => {
     const s = getSuite(sessionSuiteId);
     if (!canRekey()) throw new Error("authenticated rekey is not configured for this session");
     if (pendingRekey && pendingRekey.epoch >= targetEpoch && pendingRekey.challenge === challenge) {
@@ -450,7 +457,8 @@ export function createReliableSession({
     const prekey = responderPrekey(s.id, { hybrid: !!sessionHybrid });
     const bundle = prekeyBundle(flower.identity, prekey, s.id, { hybrid: !!sessionHybrid });
     const salt = randomBytes(32).toString("base64");
-    const rekeyRoot = deriveRekeyRoot(s, flower.rootKey, salt, targetEpoch);
+    const ownRoot = await actor.repairRoot?.(rekeySalt(salt), targetEpoch) ?? null;
+    const rekeyRoot = ownRoot ?? deriveRekeyRoot(s, flower.rootKey, salt, targetEpoch);
     const body = {
       v: ENVELOPE_VERSION,
       type: "rekey",
@@ -459,6 +467,7 @@ export function createReliableSession({
       salt,
       challenge,
       hybrid: !!sessionHybrid,
+      ...(ownRoot ? { root: "session" } : {}), // which secret `salt` goes with; signed
       bundle,
       identity: flower.identity.pub,
     };
@@ -489,7 +498,7 @@ export function createReliableSession({
       if (env.epoch > epoch + MAX_EPOCH_JUMP) {
         throw new Error("rekey request epoch jump out of bounds");
       }
-      const offer = buildRekeyOffer(env.epoch, env.challenge);
+      const offer = await buildRekeyOffer(env.epoch, env.challenge);
       return { kind: "rekey_offer", epoch: offer.epoch, outboundLines: [offer.offerLine] };
     }
 
@@ -525,7 +534,15 @@ export function createReliableSession({
         throw new Error("rekey offer challenge does not match pending request");
       }
 
-      const rekeyRoot = deriveRekeyRoot(s, flower.rootKey, env.salt, env.epoch);
+      let rekeyRoot;
+      if (env.root === "session") {
+        rekeyRoot = await actor.repairRoot?.(rekeySalt(env.salt), env.epoch) ?? null;
+        if (!rekeyRoot) throw new Error("this session was made by a KEYflower before 0.4.0 and can't be repaired; pair again");
+      } else if (env.root === undefined) {
+        rekeyRoot = deriveRekeyRoot(s, flower.rootKey, env.salt, env.epoch);
+      } else {
+        throw new Error("rekey offer names an unknown root");
+      }
       const freshState = initInitiator(rekeyRoot, env.bundle, {
         suite: s.id,
         peerIdentity: env.identity,
@@ -534,7 +551,7 @@ export function createReliableSession({
       const savedPlaintexts = resetEpochState(env.epoch);
       pendingRekeyChallenge = null;
 
-      await actor.reload(freshState, { meta: exportMeta() });
+      await actor.reload(freshState, { meta: exportMeta(), keepRepair: true });
 
       // Encrypt an authenticated confirmation frame inside the new epoch's ratchet
       // so the responder advances recvStep immediately and cryptographically confirms
@@ -608,7 +625,7 @@ export function createReliableSession({
 
       const savedPlaintexts = resetEpochState(pendingRekey.epoch);
       pendingRekey = null;
-      await actor.reload(candidate, { meta: exportMeta() });
+      await actor.reload(candidate, { meta: exportMeta(), keepRepair: true });
       rekeysCompleted++;
 
       const outboundLines = [makeAckLine()];
@@ -656,7 +673,7 @@ export function createReliableSession({
             if (canRekey() && autoRekeyOnChainLoss) {
               const nextEpoch = Math.max(epoch, env.epoch) + 1;
               if (role === "responder") {
-                const offer = buildRekeyOffer(nextEpoch, null);
+                const offer = await buildRekeyOffer(nextEpoch, null);
                 return { kind: "rekey_triggered", reason: "epoch_mismatch", epoch, outboundLines: [offer.offerLine] };
               }
               const req = buildRekeyRequest(nextEpoch);
@@ -684,7 +701,7 @@ export function createReliableSession({
           if (canRekey() && autoRekeyOnChainLoss) {
             const nextEpoch = Math.max(epoch, env.epoch) + 1;
             if (role === "responder") {
-              const offer = buildRekeyOffer(nextEpoch, null);
+              const offer = await buildRekeyOffer(nextEpoch, null);
               return { kind: "rekey_triggered", reason: "epoch_mismatch", epoch, outboundLines: [offer.offerLine] };
             }
             const req = buildRekeyRequest(nextEpoch);
@@ -737,7 +754,7 @@ export function createReliableSession({
           if (isMaxSkip && canRekey() && autoRekeyOnChainLoss) {
             const targetEpoch = epoch + 1;
             if (role === "responder") {
-              const offer = buildRekeyOffer(targetEpoch, null);
+              const offer = await buildRekeyOffer(targetEpoch, null);
               return {
                 kind: "rekey_triggered",
                 reason: "max_skip_exceeded",
@@ -771,7 +788,7 @@ export function createReliableSession({
         await hydrateFromActor();
         const targetEpoch = epoch + 1;
         if (role === "responder") {
-          const offer = buildRekeyOffer(targetEpoch, null);
+          const offer = await buildRekeyOffer(targetEpoch, null);
           return { line: offer.offerLine, envelope: offer.offerEnv, epoch: offer.epoch, reason };
         }
         const req = buildRekeyRequest(targetEpoch);

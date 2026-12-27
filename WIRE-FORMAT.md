@@ -101,6 +101,7 @@ Binary layout:
 Shared authenticated base64 envelope format for three distinct prefixes:
 - `kf2sess:`: persisted double-ratchet session (`*.session`, mode `0600`); since 0.4.0 it
   also holds `peer` (whose session it is, and whether that was checked)
+  and `repair` (the secret for a rekey)
 - `kf2pre:`: persisted responder ML-KEM prekey pair (`*.prekey`, mode `0600`)
 - `kf2edge:`: persisted garden edge link (`edges/*.link`, mode `0600`; `mode: "local" | "endpoint" | "external"`)
 
@@ -236,7 +237,9 @@ checked before `JSON.parse`:
   `"keyflower/ratchet/v2/rekey\n" + canonical(body)`), pinned to
   `expectPeerFingerprint` and enforcing no hybrid downgrade:
   - `phase: "request"`: `{ v: 1, type: "rekey", phase: "request", epoch, challenge, hybrid, identity, sig }`
-  - `phase: "offer"`: `{ v: 1, type: "rekey", phase: "offer", epoch, salt, challenge, hybrid, bundle, identity, sig }`
+  - `phase: "offer"`: `{ v: 1, type: "rekey", phase: "offer", epoch, salt, challenge, hybrid, [root], bundle, identity, sig }`;
+    `root: "session"` (since 0.4.0) says that `salt` goes with the session's repair secret.
+    Without it, with the flower's own root, as before
   - `phase: "confirm"`: `{ v: 1, type: "rekey", phase: "confirm", epoch, salt, frame }`; `frame` is
     the first message of the new epoch and carries `auth` (§3.3). Before 0.4.0 it did not,
     though this file said the confirm was signed

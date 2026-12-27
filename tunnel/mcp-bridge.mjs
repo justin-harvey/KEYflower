@@ -55,7 +55,7 @@ export function createResponderBridgeSession({
   hybrid = false,
   expectPeerFingerprint = null,
   allowUnpinned = false,
-  ...actorOpts
+  ...actorOpts // also onFirstMessage (tunnel/lifecycle.mjs, usedMessageLog): give it when `prekey` is used again
 } = {}) {
   if (!flower || !Buffer.isBuffer(flower.rootKey)) {
     throw new TypeError("createResponderBridgeSession requires a pollinated flower");

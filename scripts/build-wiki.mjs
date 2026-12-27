@@ -98,7 +98,13 @@ export function makeResolver(sourcePath, manifest, linkMap = buildLinkMap(manife
   const base = `${manifest.repo}`;
   const branch = manifest.branch || "main";
   function resolve(href) {
-    if (!href || href.startsWith("#") || /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//")) return href;
+    if (!href || href.startsWith("#") || href.startsWith("//")) return href;
+    const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(href)?.[1].toLowerCase();
+    if (scheme) {
+      // setup:SLUG only means something in the setup guides (build-setup.mjs)
+      if (!["https", "http", "mailto"].includes(scheme)) broken.push(href);
+      return href;
+    }
     const hashAt = href.indexOf("#");
     const path = hashAt < 0 ? href : href.slice(0, hashAt);
     const hash = hashAt < 0 ? "" : href.slice(hashAt);
