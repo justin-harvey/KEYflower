@@ -142,6 +142,7 @@ import {
   DEFAULT_RELAY_MAX_CONNS_PER_IP,
   DEFAULT_RELAY_IDLE_TIMEOUT_MS,
 } from "./tunnel/relay-server.mjs";
+import { createRelayClaimer } from "./tunnel/relay-claim.mjs";
 import {
   isRelayEndpoint,
   parseRelayEndpoint,
@@ -1136,8 +1137,13 @@ function resolveRelayOption(opts, endpointFlagValue, flower, expectFp) {
     if (!expectFp) die("--room auto requires --expect <FPR|@alias>");
     room = deriveRelayRoom(myFp, expectFp, { topic: opts.topic || "default", suite: flower.suite });
   }
+  const topic = opts.topic || "default";
   try {
-    return parseRelayEndpoint(rawSpec, { room });
+    const ep = parseRelayEndpoint(rawSpec, { room });
+    // Answers the relay if somebody else sits in our room (tunnel/relay-claim.mjs).
+    const claim = createRelayClaimer({ flower, peerFingerprint: expectFp, topic, room: ep.room });
+    if (!claim) note(true, `room "${ep.room}" is a name anyone can use: whoever knows it can take a place and keep your peer out (they can't read or join). --room auto --topic NAME is yours alone`);
+    return { ...ep, claim, topic };
   } catch (e) {
     die(e?.message || String(e));
   }
@@ -1237,6 +1243,7 @@ async function runNetListenerCmd({
       idleTimeoutMs,
       tls: tlsOpts,
       authToken,
+      claim: relayEp.claim,
       reconnect: reconnectable,
       label,
       stderr: process.stderr,
@@ -1372,6 +1379,7 @@ async function runNetClientCmd({
         idleTimeoutMs,
         tls: tlsOpts,
         authToken,
+        claim: relayEp.claim,
         reconnect,
         label,
         stderr: process.stderr,
@@ -2453,6 +2461,7 @@ async function main() {
           endpoint: relayEp.url,
           expectPeerFingerprint: resolvedExpect.fingerprint,
           expectPeerIdentity: resolvedExpect.identity ?? null,
+          topic: relayEp.topic,
           isRevoked,
           hybrid: !!opts.hybrid,
           tls: tlsOpts,

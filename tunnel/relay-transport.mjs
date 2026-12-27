@@ -35,6 +35,7 @@ import {
   encodeWsClose,
   createWsFrameParser,
 } from "./ws-frame.mjs";
+import { RELAY_CLAIM, RELAY_CLAIM_HEADER, RELAY_PEER_CHANGED, createRelayClaimer } from "./relay-claim.mjs";
 import {
   createOnlineInitiator,
   createOnlineResponder,
@@ -138,6 +139,8 @@ export function openRelaySocket(endpointSpec, {
   connectTimeoutMs = DEFAULT_CONNECT_TIMEOUT_MS,
   tls: tlsOpts = null,
   authToken = null,
+  claim = null, // from createRelayClaimer: answers the relay when the room is full
+  onPeerChanged = null,
 } = {}) {
   const ep = typeof endpointSpec === "object" && endpointSpec?.kind === "relay"
     ? endpointSpec
@@ -190,6 +193,7 @@ export function openRelaySocket(endpointSpec, {
         `Sec-WebSocket-Key: ${wsKey}`,
         `Sec-WebSocket-Version: 13`,
       ];
+      if (claim) lines.push(`${RELAY_CLAIM_HEADER}: 1`);
       if (authToken) lines.push(`Authorization: Bearer ${authToken}`);
       sock.write(lines.join("\r\n") + "\r\n\r\n");
     });
@@ -309,6 +313,11 @@ export function openRelaySocket(endpointSpec, {
           onPing(payload) {
             if (!sock.destroyed && !sock.writableEnded) {
               try { sock.write(encodeWsFrame(WS_OP_PONG, payload, { mask: true })); } catch {}
+              const ask = claim ? payload.toString("utf8") : "";
+              if (ask === RELAY_PEER_CHANGED) onPeerChanged?.();
+              if (ask.startsWith(RELAY_CLAIM) && /^[0-9a-f]{64}$/.test(ask.slice(RELAY_CLAIM.length))) {
+                try { wsHandle.sendText(claim({ nonce: ask.slice(RELAY_CLAIM.length), relay: ep.hostHeader })); } catch {}
+              }
             }
           },
           onClose(code, reason) {
@@ -450,6 +459,7 @@ export function createRelayClient({
   connectTimeoutMs = DEFAULT_CONNECT_TIMEOUT_MS,
   tls: tlsOpts = null,
   authToken = null,
+  claim = null,
   reconnect = true,
   reconnectBaseMs = DEFAULT_RECONNECT_BASE_MS,
   reconnectMaxMs = DEFAULT_RECONNECT_MAX_MS,
@@ -487,6 +497,8 @@ export function createRelayClient({
       connectTimeoutMs,
       tls: tlsOpts,
       authToken,
+      claim,
+      onPeerChanged: reconnect ? () => active?.close() : null, // comes back and replays
     });
     if (closed) {
       ws.close(1000, "closed");
@@ -568,6 +580,7 @@ export async function runOnlineHandshakeOverRelay({
   allowUnpinned = false,
   isRevoked,
   hybrid = false,
+  topic = "default", // what `--room auto` was derived with
   tls: tlsOpts = null,
   authToken = null,
   maxFrameBytes = DEFAULT_MAX_FRAME_BYTES,
@@ -609,6 +622,7 @@ export async function runOnlineHandshakeOverRelay({
     connectTimeoutMs: Math.min(timeoutMs, DEFAULT_CONNECT_TIMEOUT_MS),
     tls: tlsOpts,
     authToken,
+    claim: createRelayClaimer({ flower, peerFingerprint: expectPeerFingerprint, topic, room: ep.room }),
   });
 
   return await new Promise((resolve, reject) => {

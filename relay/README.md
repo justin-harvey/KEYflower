@@ -6,6 +6,7 @@ A stateless, zero-dependency WebSocket (`ws://` / `wss://`) blind ciphertext for
 
 - **Zero secrets on the relay:** The relay holds no keys, writes nothing to disk, and never inspects frame contents.
 - **No secret pollen over the wire:** Online agents pair with `kf pair` (3-message ML-DSA-87 authenticated ephemeral ML-KEM-1024 handshake with fail-closed identity pinning and local CRL checks), then run `kf tunnel` or `kf mcp` over the same relay using the resulting double-ratchet session.
+- **Rooms belong to their peers:** when a `--room auto` room is full, a newcomer that proves (ML-DSA-87) to be one of the two identities the room is named after gets in, and occupants that can't prove it are put out. Only then does the relay learn the two fingerprints. Rooms with a name of their own stay first come, first served.
 - **Abuse controls:** 2-peer room cap, max rooms (`--max-rooms`), per-IP connection cap (`--max-conns-per-ip`), pre-buffer frame ceiling (`--max-frame`), per-connection frame rate limit, bounded pending buffer for startup races, and optional `Authorization: Bearer <token>` gating via `--auth-token` or `KEYFLOWER_RELAY_TOKEN`.
 
 ## Run Locally (Node 24+)

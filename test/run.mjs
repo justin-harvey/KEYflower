@@ -716,5 +716,10 @@ section("23. Online agent handshake, zero-trust WS relay & package exports");
   check(r.status === 0, "test/repair-replay.mjs exits clean");
   if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
 }
+{
+  const r = spawnSync(process.execPath, [join(ROOT, "test", "relay-rooms.mjs")], { encoding: "utf8" });
+  check(r.status === 0, "test/relay-rooms.mjs exits clean");
+  if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));
+}
 
 console.log(`\n${fail ? "✗" : "✓"} ${pass} passed, ${fail} failed.`);

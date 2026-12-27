@@ -22,14 +22,14 @@ Done on 2026-12-26: refuse unverified peers unless `--allow-unpinned` is given (
 listeners check who connects, sessions know whose they are, and the search for
 similar gaps, with twelve more fixed (`SECURITY-FINDINGS.md`); integrity hash on the
 flower animation library (D4); security headers on `setup/garden.html` and
-`bouquet.html` (D3); say what the tunnel listener does not do (C2).
+`bouquet.html` (D3); say what the tunnel listener does not do (C2); relay rooms
+that others can't take (C1).
 
 ## 2. After the release
 
 | # | Item | Who |
 |---|---|---|
 | 8b | Does `kf live` accept recorded migration messages after a restart with the same `--prekey`? Not looked at in the search (`SECURITY-FINDINGS.md`) | Agent |
-| 9 | **Relay rooms can be squatted.** Anyone who knows a fixed room name can take one of its two places and block the real peer. `--room auto` is not guessable. Needs a signed claim on the room. (C1) | Agent |
 | 10 | **Contracts and Go tests in CI.** Neither runs there today. GitHub can fetch what the Avalanche precompile's Go tests need, so they no longer need a person. | Agent |
 | 11 | Finish W9: add a sitemap, and point `SKILL.md` and `README.md` at the wiki and the setup guides | Agent |
 | 12 | Agent Wallet: share one MCP stdio loop with the gateway desk; support a desk and relayer on different machines; tell the owner when a request arrives | Agent |

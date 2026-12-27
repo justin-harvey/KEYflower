@@ -8,6 +8,8 @@
 //   - All authenticity, confidentiality, replay defense, revocation (CRL), and
 //     post-quantum forward secrecy remain 100% end-to-end in `handshake.mjs`,
 //     `ratchet.mjs`, `tunnel/reliable-frame.mjs`, and `tunnel/mcp-policy.mjs`.
+//   - A full `--room auto` room goes to the two identities it is named after
+//     (relay-claim.mjs), so nobody else can keep them out of it.
 //   - Hard DoS & resource bounds: 2-peer room cap (default), max rooms, max
 //     connections per IP, pre-buffer `maxFrameBytes`, per-connection sliding
 //     window rate limit, bounded pending queue (so peer A can send before peer B
@@ -18,7 +20,9 @@
 
 import http from "node:http";
 import https from "node:https";
+import { randomBytes } from "../src/suite.mjs";
 import { DEFAULT_MAX_FRAME_BYTES } from "../src/tunnel-session.mjs";
+import { RELAY_CLAIM, RELAY_CLAIM_HEADER, RELAY_PEER_CHANGED, isClaimableRoom, verifyRelayClaim } from "./relay-claim.mjs";
 import {
   WS_OP_TEXT,
   WS_OP_BIN,
@@ -40,7 +44,11 @@ export const DEFAULT_RELAY_MAX_FRAMES_PER_SEC = 120;
 export const DEFAULT_RELAY_MAX_PENDING_FRAMES = 16;
 export const DEFAULT_RELAY_MAX_PENDING_BYTES = 256 * 1024;
 export const DEFAULT_RELAY_PENDING_TTL_MS = 30_000;
+export const DEFAULT_RELAY_CLAIM_TIMEOUT_MS = 5_000;
+const MAX_WAITING_PER_ROOM = 8;
+const MAX_WAITING_PER_IP = 4;
 
+const CLAIM_PREFIX = Buffer.from(RELAY_CLAIM, "utf8");
 const ROOM_ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 
 function constantTimeEqualStr(a, b) {
@@ -102,6 +110,7 @@ export function createRelayServer({
   maxPendingFrames = DEFAULT_RELAY_MAX_PENDING_FRAMES,
   maxPendingBytes = DEFAULT_RELAY_MAX_PENDING_BYTES,
   pendingTtlMs = DEFAULT_RELAY_PENDING_TTL_MS,
+  claimTimeoutMs = DEFAULT_RELAY_CLAIM_TIMEOUT_MS,
   label = "relay",
   stderr = null,
 } = {}) {
@@ -156,7 +165,7 @@ export function createRelayServer({
 
   function cleanupRoomIfEmpty(roomId) {
     const room = rooms.get(roomId);
-    if (room && room.peers.size === 0) {
+    if (room && room.peers.size === 0 && room.waiting.size === 0) {
       room.pending.length = 0;
       room.pendingBytes = 0;
       rooms.delete(roomId);
@@ -166,6 +175,7 @@ export function createRelayServer({
   function removeClient(client) {
     if (client.removed) return;
     client.removed = true;
+    clearTimeout(client.claimTimer);
     allClients.delete(client);
     const prev = ipCounts.get(client.ip) || 0;
     if (prev <= 1) ipCounts.delete(client.ip);
@@ -174,6 +184,7 @@ export function createRelayServer({
     const room = rooms.get(client.roomId);
     if (room) {
       room.peers.delete(client);
+      room.waiting.delete(client);
       // Drop any queued frames authored by the departed client.
       for (let i = room.pending.length - 1; i >= 0; i--) {
         if (room.pending[i].from === client) {
@@ -181,6 +192,7 @@ export function createRelayServer({
           room.pending.splice(i, 1);
         }
       }
+      settleRoom(room);
       cleanupRoomIfEmpty(client.roomId);
     }
   }
@@ -202,6 +214,99 @@ export function createRelayServer({
     }
     try { client.socket.destroy(); } catch {}
     removeClient(client);
+  }
+
+  // Ask a client which of the room's two identities it is (relay-claim.mjs).
+  function askClaim(client) {
+    if (client.nonce) return;
+    client.nonce = randomBytes(32).toString("hex");
+    sendFrame(client, WS_OP_PING, Buffer.from(RELAY_CLAIM + client.nonce, "utf8"));
+    client.claimTimer = setTimeout(() => {
+      client.claimFailed = true;
+      const room = rooms.get(client.roomId);
+      if (room?.waiting.has(client)) closeClient(client, 1008, "room is full");
+      else if (room) settleRoom(room);
+    }, claimTimeoutMs);
+    client.claimTimer.unref?.();
+  }
+
+  function onClaim(client, text) {
+    if (!client.nonce || client.owner || client.claimFailed) return; // not asked, or answered
+    clearTimeout(client.claimTimer);
+    const room = rooms.get(client.roomId);
+    client.owner = verifyRelayClaim(text, { relay: client.relayHost, room: client.roomId, nonce: client.nonce });
+    if (!client.owner) client.claimFailed = true;
+    if (!room) return;
+    if (room.waiting.has(client) && !client.owner) { closeClient(client, 1008, "room is full"); return; }
+    settleRoom(room);
+  }
+
+  // Somebody outside has proven a place. Ask those inside, put out who can't answer
+  // (and an earlier connection of the same identity), then let the owner in.
+  function settleRoom(room) {
+    if (room.settling) return;
+    room.settling = true;
+    const full = () => room.peers.size >= maxPeersPerRoom;
+    let putOut = 0;
+    const evict = (test, reason) => {
+      for (const peer of [...room.peers]) {
+        if (!full()) return;
+        if (test(peer)) { closeClient(peer, 1008, reason); putOut++; }
+      }
+    };
+    try {
+      for (const next of [...room.waiting]) {
+        if (!next.owner) continue;
+        putOut = 0;
+        evict((p) => p.owner === next.owner, "replaced by a newer connection");
+        evict((p) => p.claimFailed, "this room belongs to others");
+        if (full()) {
+          const unsure = [...room.peers].filter((p) => p.canClaim && !p.owner);
+          unsure.forEach(askClaim);
+          if (unsure.length > 0) continue; // until they answer, or their time is up
+          evict((p) => !p.owner, "this room belongs to others"); // too old to be asked
+        }
+        if (full()) continue;
+        room.waiting.delete(next);
+        // What the other peer sent so far may have gone to the one who left.
+        if (putOut > 0) for (const p of room.peers) sendFrame(p, WS_OP_PING, Buffer.from(RELAY_PEER_CHANGED, "utf8"));
+        admit(room, next);
+      }
+    } finally {
+      room.settling = false;
+    }
+  }
+
+  function admit(room, client) {
+    room.peers.add(client);
+    // Frames queued by a peer that was alone in the room.
+    pruneExpiredPending(room, Date.now());
+    const mine = room.pending.filter((item) => item.from === client);
+    for (const item of room.pending) if (item.from !== client) sendFrame(client, item.opcode, item.payload);
+    room.pending = mine;
+    room.pendingBytes = mine.reduce((n, item) => n + item.payload.length, 0);
+    for (const item of client.early.splice(0)) forward(client, item.opcode, item.payload);
+  }
+
+  function forward(client, opcode, payload) {
+    const room = rooms.get(client.roomId);
+    if (!room) return;
+    const ts = Date.now();
+    let delivered = 0;
+    for (const peer of room.peers) {
+      if (peer === client) continue;
+      if (sendFrame(peer, opcode, payload)) delivered += 1;
+    }
+    if (delivered === 0 && maxPendingFrames > 0 && payload.length <= maxPendingBytes) {
+      pruneExpiredPending(room, ts);
+      while (room.pending.length >= maxPendingFrames || room.pendingBytes + payload.length > maxPendingBytes) {
+        const oldest = room.pending.shift();
+        if (!oldest) break;
+        room.pendingBytes -= oldest.payload.length;
+      }
+      room.pending.push({ from: client, opcode, payload, ts });
+      room.pendingBytes += payload.length;
+    }
   }
 
   server.on("upgrade", (req, socket, head) => {
@@ -246,11 +351,13 @@ export function createRelayServer({
         rejectUpgrade(socket, 503, "Service Unavailable", "relay room capacity reached\n");
         return;
       }
-      room = { peers: new Set(), pending: [], pendingBytes: 0 };
+      room = { peers: new Set(), waiting: new Set(), pending: [], pendingBytes: 0, settling: false };
       rooms.set(roomId, room);
     }
 
-    if (maxPeersPerRoom > 0 && room.peers.size >= maxPeersPerRoom) {
+    const canClaim = req.headers[RELAY_CLAIM_HEADER] === "1" && isClaimableRoom(roomId);
+    const full = maxPeersPerRoom > 0 && room.peers.size >= maxPeersPerRoom;
+    if (full && (!canClaim || room.waiting.size >= MAX_WAITING_PER_ROOM || [...room.waiting].filter((c) => c.ip === ip).length >= MAX_WAITING_PER_IP)) {
       rejectUpgrade(socket, 409, "Conflict", "room is full\n");
       return;
     }
@@ -275,8 +382,15 @@ export function createRelayServer({
       lastSeen: Date.now(),
       windowStart: Date.now(),
       windowFrames: 0,
+      relayHost: String(req.headers.host || ""),
+      canClaim,
+      nonce: null,        // set once this client was asked
+      owner: null,        // the fingerprint it has proven
+      claimFailed: false,
+      claimTimer: null,
+      early: [],          // sent while waiting to be let in
     };
-    room.peers.add(client);
+    if (full) room.waiting.add(client);
     allClients.add(client);
     ipCounts.set(ip, ipCount + 1);
 
@@ -288,23 +402,8 @@ export function createRelayServer({
       `X-Keyflower-Relay: ${RELAY_PROTOCOL}\r\n\r\n`,
     );
 
-    // Flush any pending frames queued by a waiting peer in this room.
-    const now = Date.now();
-    pruneExpiredPending(room, now);
-    if (room.pending.length > 0) {
-      const remaining = [];
-      let remBytes = 0;
-      for (const item of room.pending) {
-        if (item.from !== client) {
-          sendFrame(client, item.opcode, item.payload);
-        } else {
-          remaining.push(item);
-          remBytes += item.payload.length;
-        }
-      }
-      room.pending = remaining;
-      room.pendingBytes = remBytes;
-    }
+    if (full) askClaim(client);
+    else admit(room, client);
 
     const parser = createWsFrameParser({
       maxFrameBytes,
@@ -327,27 +426,18 @@ export function createRelayServer({
           closeClient(client, 1003, "unsupported opcode");
           return;
         }
-        const activeRoom = rooms.get(roomId);
-        if (!activeRoom) return;
-
-        let delivered = 0;
-        for (const peer of activeRoom.peers) {
-          if (peer === client) continue;
-          if (sendFrame(peer, opcode, payload)) delivered += 1;
+        // An answer to the relay's own question: never passed on, asked for or not.
+        if (payload.length >= CLAIM_PREFIX.length && payload.subarray(0, CLAIM_PREFIX.length).equals(CLAIM_PREFIX)) {
+          onClaim(client, payload.toString("utf8"));
+          return;
         }
-        if (delivered === 0 && maxPendingFrames > 0 && payload.length <= maxPendingBytes) {
-          pruneExpiredPending(activeRoom, ts);
-          while (
-            activeRoom.pending.length >= maxPendingFrames ||
-            activeRoom.pendingBytes + payload.length > maxPendingBytes
-          ) {
-            const oldest = activeRoom.pending.shift();
-            if (!oldest) break;
-            activeRoom.pendingBytes -= oldest.payload.length;
-          }
-          activeRoom.pending.push({ from: client, opcode, payload, ts });
-          activeRoom.pendingBytes += payload.length;
+        if (rooms.get(roomId)?.waiting.has(client)) {
+          const bytes = client.early.reduce((n, item) => n + item.payload.length, payload.length);
+          if (client.early.length >= Math.max(1, maxPendingFrames) || bytes > maxPendingBytes) closeClient(client, 1008, "room is full");
+          else client.early.push({ opcode, payload });
+          return;
         }
+        forward(client, opcode, payload);
       },
       onPing(payload) {
         client.lastSeen = Date.now();

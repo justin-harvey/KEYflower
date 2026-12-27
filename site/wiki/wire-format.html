@@ -441,6 +441,18 @@ Initiator decapsulates <code>ss1</code>, encapsulates <code>ss2</code> (<code>ke
 <li>Strictly blind ciphertext forwarder: holds zero keys, writes nothing to disk, enforces 2-peer room cap (HTTP <code>409 Conflict</code> on 3rd peer), <code>401 Unauthorized</code> when <code>--auth-token</code> / <code>KEYFLOWER_RELAY_TOKEN</code> Bearer auth fails, <code>413</code> / close <code>1009</code> above <code>maxFrameBytes = 1 MiB</code>, <code>429 Too Many Requests</code> above per-IP connection cap (<code>32</code>) or max rooms (<code>1024</code>), per-connection frame rate limit (<code>120</code> frames/s), and a bounded pending queue (<code>16</code> frames / <code>256 KiB</code>, <code>30 s</code> TTL) for startup join races.</li>
 </ul>
 <hr />
+<ul>
+<li><strong>Room claims (since 0.4.0).</strong> A client that can prove its place in a <code>kf-&lt;32 hex&gt;</code>
+room sends <code>X-Keyflower-Claims: 1</code> with the upgrade. When the room is full the relay
+lets it wait instead of answering <code>409</code>, and sends a WebSocket ping
+<code>kf-claim/1 &lt;64 hex nonce&gt;</code>. The answer is a text message <code>kf-claim/1 </code> + JSON
+<code>{ v, relay, room, nonce, topic, peer, identity, sig }</code>, with <code>sig</code> over
+<code>&quot;keyflower/v2/relay-claim\n&quot; + canonical(body)</code>, <code>relay</code> = the <code>Host</code> header and
+<code>peer</code> = the other fingerprint (32 hex). The relay checks that the room name follows
+from <code>identity</code>, <code>peer</code> and <code>topic</code>, asks the occupants the same, closes those that
+don't answer within 5 seconds, and never forwards a message with that prefix. A
+remaining peer gets the ping <code>kf-peer-changed/1</code> and connects again.</li>
+</ul>
 <h2 id="4-peer-identity--pinning-artifacts-id1id5-identitymjs">4. Peer Identity &amp; Pinning Artifacts (ID1–ID5, <code>identity.mjs</code>)<a class="anchor" href="#4-peer-identity--pinning-artifacts-id1id5-identitymjs" aria-label="Link to this section">#</a></h2>
 <p>Full JSON schemas and validation rules are locked in <code>ID-DESIGN.md §4</code>. Summary:</p>
 <div class="wiki-table"><table>

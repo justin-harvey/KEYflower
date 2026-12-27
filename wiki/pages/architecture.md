@@ -43,14 +43,14 @@ Every ML-DSA-87 signature signs `"<domain>\n" + payload`. Each domain is a
 unique label, so a signature made for one job can never verify as another,
 even when two payloads happen to look alike.
 
-KEYflower ships **22** domains, 15 in the core and 7 in preview modules:
+KEYflower ships **23** domains, 16 in the core and 7 in preview modules:
 
 | Area | Domains |
 |---|---|
 | Keystore and release | `keyflower/v2/pollen`, `keyflower/v2/migrant`, `keyflower/v2/release` |
 | Ratchet | `keyflower/ratchet/v2/prekey`, `keyflower/ratchet/v2/rekey`, `keyflower/ratchet/v2/first-message` |
 | Identity | `id-card`, `id-sign`, `id-proof`, `id-revoke`, `id-rotate-old`, `id-rotate-new` (all under `keyflower/v2/`) |
-| Online handshake | `online-hello`, `online-accept`, `online-confirm` (all under `keyflower/v2/`) |
+| Online handshake and relay | `online-hello`, `online-accept`, `online-confirm`, `relay-claim` (all under `keyflower/v2/`) |
 | Preview modules | `erc3643-intent`, `erc3643-approval`, `erc3643-l1-intent`, `erc3643-l1-approval`, `agent-spend`, `agent-spend-approval`, `stego-pack` (all under `keyflower/v2/`) |
 
 The registry with

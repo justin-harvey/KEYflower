@@ -179,6 +179,7 @@
 <nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
   <li><a href="#what-the-relay-can-and-cannot-see">What the relay can and cannot see</a></li>
   <li><a href="#how-agents-use-it">How agents use it</a></li>
+  <li><a href="#nobody-can-sit-in-your-room">Nobody can sit in your room</a></li>
   <li><a href="#keyflower-zero-trust-rendezvous-relay">KEYflower Zero-Trust Rendezvous Relay</a></li>
   <li><a href="#where-next">Where next</a></li>
 </ul></nav>
@@ -197,7 +198,8 @@ their already-encrypted frames. It holds no keys and cannot read anything.</p>
 </tbody>
 </table></div>
 <p>It writes nothing to disk. By default a room holds two peers (<code>--max-peers</code>),
-so a third connection is refused. Self-host it, and set <code>--auth-token</code> (or
+so a third connection is refused, unless it can show that the room is its own (see
+below). Self-host it, and set <code>--auth-token</code> (or
 <code>KEYFLOWER_RELAY_TOKEN</code>) on the relay and both agents, to control who may use
 it.</p>
 <h2 id="how-agents-use-it">How agents use it<a class="anchor" href="#how-agents-use-it" aria-label="Link to this section">#</a></h2>
@@ -211,6 +213,16 @@ flags, using the session file the pairing saved.</li>
 sorted pair of pinned fingerprints, plus an optional <code>--topic</code>, so the URL
 never names either agent and two agents always meet in the same room. See
 <a href="agent-tunnels.html">Agent tunnels</a> for the handshake and the tunnel itself.</p>
+<h2 id="nobody-can-sit-in-your-room">Nobody can sit in your room<a class="anchor" href="#nobody-can-sit-in-your-room" aria-label="Link to this section">#</a></h2>
+<p>Anyone who knows both public ID cards can work out the name of a <code>--room auto</code> room
+and connect to it. They can't read or join anything, but they could take a place.
+So when such a room is full, the relay asks everyone in it, and the newcomer, to
+prove that they are one of the two identities it is named after. Whoever can't is
+put out. An older connection of the same identity makes way too, so a dropped link
+does not block its own return.</p>
+<p>Answering shows the relay both fingerprints, so it only happens when the room is
+full. A room with a name of your own (<code>--room team</code>) can't be checked: first come,
+first served, and <code>kf</code> says so. Use <code>--room auto --topic team</code> instead.</p>
 <p>The rest of this page is the relay's own README: running it locally, with
 Docker, and on Fly.io.</p>
 </div>
@@ -221,6 +233,7 @@ Docker, and on Fly.io.</p>
 <ul>
 <li><strong>Zero secrets on the relay:</strong> The relay holds no keys, writes nothing to disk, and never inspects frame contents.</li>
 <li><strong>No secret pollen over the wire:</strong> Online agents pair with <code>kf pair</code> (3-message ML-DSA-87 authenticated ephemeral ML-KEM-1024 handshake with fail-closed identity pinning and local CRL checks), then run <code>kf tunnel</code> or <code>kf mcp</code> over the same relay using the resulting double-ratchet session.</li>
+<li><strong>Rooms belong to their peers:</strong> when a <code>--room auto</code> room is full, a newcomer that proves (ML-DSA-87) to be one of the two identities the room is named after gets in, and occupants that can't prove it are put out. Only then does the relay learn the two fingerprints. Rooms with a name of their own stay first come, first served.</li>
 <li><strong>Abuse controls:</strong> 2-peer room cap, max rooms (<code>--max-rooms</code>), per-IP connection cap (<code>--max-conns-per-ip</code>), pre-buffer frame ceiling (<code>--max-frame</code>), per-connection frame rate limit, bounded pending buffer for startup races, and optional <code>Authorization: Bearer &lt;token&gt;</code> gating via <code>--auth-token</code> or <code>KEYFLOWER_RELAY_TOKEN</code>.</li>
 </ul>
 <h3 id="run-locally-node-24">Run Locally (Node 24+)<a class="anchor" href="#run-locally-node-24" aria-label="Link to this section">#</a></h3>
