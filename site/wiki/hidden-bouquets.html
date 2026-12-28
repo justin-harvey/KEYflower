@@ -220,7 +220,7 @@ follows below.</p>
 </div>
 <div class="wiki-source" data-source="STEGO-PLAN.md">
 <h2 id="keyflower-hidden-bouquets-semantic-steganography-milestone-plan">KEYflower Hidden Bouquets: semantic steganography (milestone plan)<a class="anchor" href="#keyflower-hidden-bouquets-semantic-steganography-milestone-plan" aria-label="Link to this section">#</a></h2>
-<p><em>Status (2026-12-25): S0 to S5 done and S6 built, as a preview that has not been audited. The exact reader (S4) read 1,003 of 1,003 untouched bouquets in its last soak. The robust reader (S5) read 1,134 of 1,141 bouquets from resized, JPEG-compressed and screenshotted pictures, none of them wrong, and opened all 103 hidden messages. S6 adds the <code>kf bouquet</code> commands, the setup portal page, picture keys from <code>kf pair</code>, seed packets, agent tools with an owner log, and the signing of rule packs. S7 has its look-alike tests and a first security review (<code>STEGO-REVIEW.md</code>). Still open: a soak in the thousands on the final reader, and signing the finished rules.</em></p>
+<p><em>Status (2026-12-25): S0 to S5 done and S6 built, as a preview that has not been audited. The exact reader (S4) read 1,003 of 1,003 untouched bouquets in its last soak. The robust reader (S5) read 1,134 of 1,141 bouquets from resized, JPEG-compressed and screenshotted pictures, none of them wrong, and opened all 103 hidden messages. S6 adds the <code>kf bouquet</code> commands, the setup portal page, picture keys from <code>kf pair</code>, seed packets, agent tools with an owner log, and the signing of rule packs. S7 has its look-alike tests and a first security review (<code>STEGO-REVIEW.md</code>). The long soak of the final reader (2026-12-27) opened 2,009 of 2,010 hidden messages in 3,000 damaged pictures, with no wrong bouquet and no false reveal. Still open: the maintainer's review of the limits, and signing the finished rules.</em></p>
 <h3 id="the-idea-in-one-line">The idea in one line<a class="anchor" href="#the-idea-in-one-line" aria-label="Link to this section">#</a></h3>
 <p>Hide a short secret in <strong>what a bouquet picture shows and how it is arranged</strong>
 (which flowers, in which order, in which colors, at which heights), never in
@@ -512,7 +512,7 @@ the first estimate of 10 to 15.</p>
 <tr><td>S4</td><td>Exact reader for untouched PNGs, end to end hide then reveal, both sharing modes</td><td>1 to 2 sessions</td><td>Done (on the D14 deterministic renderer; four soaks, findings F11 to F20)</td></tr>
 <tr><td>S5</td><td>Robust reader for screenshots, resizes and JPEG, measured per feature tier, with a go/no-go gate</td><td>3 to 5 sessions</td><td>Done (three soaks, findings F21 to F31; Justin accepted the two bouquets still unread, 2026-12-25)</td></tr>
 <tr><td>S6</td><td>CLI, portal guide and tool, MCP tools with owner-visible logging, signed pack format, agent skill bundle</td><td>2 to 3 sessions</td><td>Done (preview; rule pack v1 finished and signed with the release key)</td></tr>
-<tr><td>S7</td><td>Steganalysis and hardening, fuzzing, threat model review, wiki page goes live</td><td>1 to 2 sessions</td><td>In progress (look-alike tests, S6 review and fuzzing done, <code>STEGO-REVIEW.md</code>; rules finished; the maintainer's long soak and review of the limits open)</td></tr>
+<tr><td>S7</td><td>Steganalysis and hardening, fuzzing, threat model review, wiki page goes live</td><td>1 to 2 sessions</td><td>In progress (look-alike tests, S6 review and fuzzing done, <code>STEGO-REVIEW.md</code>; rules finished; long soak passed 2026-12-27; the maintainer's review of the limits open)</td></tr>
 </tbody>
 </table></div>
 <p>A <strong>minimum useful slice</strong> is S0 to S4 plus the S6 CLI and portal tool in
@@ -1268,8 +1268,8 @@ s each); the two three-feature misses (stall 35 b4 at 50%, stall 41 b5 at
 renders, never wrong. They are the next diagnosis targets.</li>
 <li><strong>Go/no-go: GO (Justin, 2026-12-25).</strong> Every soak met the bar of 99% of
 bouquets, every hidden stall opened, and no false reveals. The bar of 99.9% of
-stalls needs a soak in the thousands on the final reader (F31), which has not
-been run. It moves to S7.</li>
+stalls needs a soak in the thousands on the final reader (F31). It moved to S7
+and was met on 2026-12-27, see &quot;The long soak&quot; below.</li>
 </ul>
 <h4 id="reader-speed-2026-12-26">Reader speed (2026-12-26)<a class="anchor" href="#reader-speed-2026-12-26" aria-label="Link to this section">#</a></h4>
 <p>Reading was 100% drawing guesses, 7 to 9 ms each, one bouquet after another.
@@ -1314,7 +1314,34 @@ wrong. They were in different pictures, and parity rebuilds one per picture.</li
 <li><strong>Soak of the final reader and rules, two cores, 49 minutes:</strong> 86 new
 pictures over all 11 kinds of damage, 652 of 652 bouquets exact, 58 of 58
 messages opened, no false reveals. Slowest bouquet 13,718 drawings, 8.7 s each
-on average. The 99.9% goal needs thousands of pictures: that run is still open.</li>
+on average. The 99.9% goal needs thousands of pictures: see the next section.</li>
+</ul>
+<h4 id="the-long-soak-2026-12-27-go">The long soak (2026-12-27): GO<a class="anchor" href="#the-long-soak-2026-12-27-go" aria-label="Link to this section">#</a></h4>
+<p>3,000 new pictures over all 11 kinds of damage, on the reader and rules of 0.4.0. It
+ran as 15 parts side by side on GitHub's machines (<code>.github/workflows/soak.yml</code>, run
+52154837109), 94 hours of reading in a little over two hours.</p>
+<div class="wiki-table"><table>
+<thead><tr><th></th><th>Bar</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>Hidden messages opened</td><td>99.9%</td><td>2,009 of 2,010 (99.95%)</td></tr>
+<tr><td>Bouquets exact</td><td>99%</td><td>22,545 of 22,594 (99.8%)</td></tr>
+<tr><td>Bouquets read wrongly</td><td></td><td>0 (49 stayed unread)</td></tr>
+<tr><td>False reveals</td><td>0</td><td>0, also over 990 ordinary pictures</td></tr>
+<tr><td>Crashes</td><td>0</td><td>0</td></tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Parity earned its place:</strong> 32 messages opened with one unread bouquet rebuilt.</li>
+<li><strong>The one lost message</strong> was a screenshot saved again as JPEG 75: two of its seven
+bouquets stayed unread, and parity rebuilds one. The reader said &quot;nothing&quot; after
+26 minutes, the slowest picture of the run.</li>
+<li><strong>Unread bouquets come with every kind of damage</strong>, 3 to 8 per kind in about 2,000,
+also untouched PNGs read by the robust reader (4 in 2,171). A screenshot saved as
+JPEG had the most (8 in 2,024).</li>
+<li><strong>How sure:</strong> one miss in 2,010 fits a true rate of about 99.7% or better, so this
+meets the bar but does not prove 99.9%.</li>
+<li><strong>The script's rule was brought in line with the bar before the run.</strong> It used to
+fail a run of any length for one lost message, so this run would have failed it.</li>
 </ul>
 <h4 id="s6-decisions">S6 decisions<a class="anchor" href="#s6-decisions" aria-label="Link to this section">#</a></h4>
 <ul>

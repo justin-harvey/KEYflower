@@ -14,7 +14,6 @@ A version on npm can't be replaced, so these come first.
 | # | Item | Who |
 |---|---|---|
 | 5 | Read "Limits that stay" in `STEGO-REVIEW.md` and accept it (ends S7) | Justin |
-| 6 | Long soak, 7 workers or fewer: `npm run test:stego-robust-soak -- --stalls 3000 --workers 7 --out soak.json` | Justin |
 | 7 | Time one picture read on a real phone | Justin |
 | 8 | Sign the flower rules, sign the package, publish (`RELEASING.md`), then merge | Justin |
 
@@ -30,7 +29,8 @@ real fault: SF-14); the owner's request list can't be made too long for the tunn
 (SF-15); sitemap, and links to the wiki and the guides (11, ends W9); Agent Wallet:
 the owner is told when a request arrives, the relayer can run on another machine, one
 MCP loop (12); `kf pollinate` refuses without `--expect` (16b);
-`kf live` stops cleanly when it is stopped right after it says it started.
+`kf live` stops cleanly when it is stopped right after it says it started; the long
+soak passed, 2,009 of 2,010 messages opened and none wrong (6).
 
 ## 2. After the release
 

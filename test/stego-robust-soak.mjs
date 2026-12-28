@@ -197,5 +197,6 @@ if (!isMainThread) {
   // The bar above: 99.9% of hidden stalls, so none lost in a run with fewer than 1,000.
   const go = summary.exactShare >= 0.99 && lost * 1000 <= hidden.length && summary.falseReveals === 0 && crashes.length === 0 && !short;
   console.log(`\nS5 gate on this run: ${go ? "GO" : "NOT YET"} (bouquets ${summary.exact}/${summary.bouquets} exact, ${summary.wrong} wrong; hidden ${summary.hiddenOpened} opened; ${summary.falseReveals} false reveals)`);
-  process.exit(go ? 0 : 1);
+  // Exiting drops what a pipe has not taken yet, which cut off a long report.
+  process.stdout.write("", () => process.exit(go ? 0 : 1));
 }

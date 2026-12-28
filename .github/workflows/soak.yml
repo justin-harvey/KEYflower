@@ -1,12 +1,9 @@
 # The long soak of the robust picture reader (test/stego-robust-soak.mjs), in 15
-# parts side by side. Hours of work, so it runs on request only: by hand, or by a
-# push to the soak-robust branch.
+# parts side by side. About two hours on 15 machines, so it only runs when started
+# by hand (Actions, soak, Run workflow).
 name: soak
 
 on:
-  push:
-    branches: [soak-robust]
-    paths: [".github/workflows/soak.yml", "test/stego-robust-soak.mjs"]
   workflow_dispatch:
 
 permissions:

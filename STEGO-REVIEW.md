@@ -86,5 +86,8 @@ be closed and the command stopped at any point.
   its passphrase from the environment. Run it where the agent has no account.
 - **Text messages on the command line** (`--text`) show in the shell history and
   the process list. `--in` avoids both.
+- **A damaged picture can stay unread.** In 3,000 damaged pictures 1 of 2,010
+  messages did not open (`STEGO-PLAN.md`, "The long soak"). The reader then says it
+  found nothing, never something wrong. Ask for a new picture.
 - **Looks are not everything.** Posting flower pictures, when, and to whom is
   visible to everyone.
