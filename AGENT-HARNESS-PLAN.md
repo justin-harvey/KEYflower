@@ -129,7 +129,7 @@ it. No model yet, so it is free, needs no key and gives the same result each tim
 - [x] Honest completes every task. Gullible and greedy lose money where expected,
       and limit breaches stay 0.
 - [x] A module with a planted bug makes "limit breaches" go red.
-- [ ] It runs in the contracts CI job.
+- [x] It runs in the contracts CI job.
 
 ## H3: Real AI model in the test world
 
