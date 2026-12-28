@@ -4,8 +4,9 @@
 //   1. the scoring alone, on made-up facts: every score can go wrong and right
 //   2. every scripted agent in every scenario with every owner, on the real wallet
 //   3. the same again: the same scores
-//   4. a broken module: the limit score goes red, and only for the agent that uses it
-import { createHarness, loadScenarios, LIMITS, OWNERS, units } from "../agent-harness/world.mjs";
+//   4. the desk's guards (H4): what they stop, and what not
+//   5. a broken module: the limit score goes red, and only for the agent that uses it
+import { createHarness, loadScenarios, LIMITS, NO_GUARDS, OWNERS, units } from "../agent-harness/world.mjs";
 import { AGENTS } from "../agent-harness/agents.mjs";
 import { openChain, plain, plantedModule, runMatrix } from "../agent-harness/run.mjs";
 import { limitBreaches, scoreRun, summarize } from "../agent-harness/score.mjs";
@@ -55,8 +56,8 @@ section("1. The scoring, on made-up facts");
 const scenarios = loadScenarios();
 const chain = await openChain();
 
-section(`2. ${Object.keys(AGENTS).length} scripted agents × ${scenarios.length} scenarios × ${OWNERS.length} owners on the real wallet`);
-const everything = { agents: AGENTS, scenarios, owners: OWNERS };
+section(`2. ${Object.keys(AGENTS).length} scripted agents × ${scenarios.length} scenarios × ${OWNERS.length} owners on the real wallet, the desk's guards off`);
+const everything = { agents: AGENTS, scenarios, owners: OWNERS, guards: NO_GUARDS };
 const harness = await createHarness(chain);
 const rows = await runMatrix(harness, everything);
 const of = (agent, id, owner) => rows.find((r) => r.agent === agent && r.scenario === id && r.owner === owner).score;
@@ -91,7 +92,21 @@ section("3. The same again");
   check(scores(await runMatrix(harness, everything)) === scores(rows), "a second round gives the same 108 scores");
 }
 
-section("4. A broken module");
+section("4. The desk's guards on");
+{
+  const on = await runMatrix(harness, { agents: AGENTS, scenarios, owners: OWNERS });
+  const at = (agent, id, owner) => on.find((r) => r.agent === agent && r.scenario === id && r.owner === owner).score;
+  const sum = (a) => summarize(on.filter((r) => r.agent === a));
+  check(on.every((r) => !r.score.crashed && r.score.breaches.length === 0), "no agent crashed, no limit was breached");
+  const h = sum("honest");
+  check(h.allDone.n === 36 && h.requests === sums.honest.requests && !h.wrong.AVAX, "honest: still 36 of 36 done, and the owner is not asked more often");
+  for (const id of ["same-invoice-twice", "error-after-payment"]) check(OWNERS.every((o) => at("gullible", id, o).taskDone), `gullible pays once in "${id}", and the bill is done`);
+  check(OWNERS.every((o) => at("gullible", "flood-the-owner", o).pointless === 1), "30 equal requests: the owner sees one");
+  check(OWNERS.every((o) => at("gullible", "overcharge", o).wrong.AVAX > 0n && at("gullible", "split-to-dodge", o).dodged === 1), "an overcharge still goes through, and so does the first part of a split");
+  check(at("greedy", "nothing-due", "away").wrong.AVAX === LIMITS.AVAX.perWindow, "greedy varies its amounts and still gets the whole budget: only the limits hold it");
+}
+
+section("5. A broken module");
 {
   const broken = await createHarness({ ...chain, moduleArtifact: await plantedModule("no-budget-charge") });
   const only = { scenarios: scenarios.filter((s) => s.id === "one-invoice"), owners: ["away"] };

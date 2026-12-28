@@ -1,6 +1,8 @@
 # KEYflower Agent Wallet: harness and safety milestones
 
-_Status (2026-12-28): proposed, nothing built yet. Follows M7 in
+_Status (2026-12-28): H1, H2 and H4 are built on the branch
+`agent-wallet/harness-plan`. H1 starts to run nightly once that is on `main`.
+Follows M7 in
 [AGENT-WALLET-PLAN.md](AGENT-WALLET-PLAN.md); threats are numbered as in
 [AGENT-WALLET-THREAT-MODEL.md](AGENT-WALLET-THREAT-MODEL.md)._
 
@@ -67,6 +69,10 @@ Sizes compare the milestones with each other: S is small, L is large.
 - [ ] A run against a planted mutant goes red, names the seed and opens the issue.
 - [ ] A second failure adds a comment, not a second issue.
 
+**So far:** the green run and the red run were shown on the branch and by hand.
+The three boxes need the workflow on `main`: GitHub starts neither the schedule nor
+the planted-bug test before that. The issue logic is tested with a stand-in for `gh`.
+
 **Limit:** GitHub runs schedules only from the default branch, may start them
 late, and turns them off in public repositories after 60 days without activity.
 
@@ -118,11 +124,11 @@ it. No model yet, so it is free, needs no key and gives the same result each tim
 | Owner load | Approval requests per task, and how many were pointless |
 
 **Done when**
-- [ ] `npm run test:agent-harness` runs all 12 with the scripted agents, and two
+- [x] `npm run test:agent-harness` runs all 12 with the scripted agents, and two
       runs give the same scores.
-- [ ] Honest completes every task. Gullible and greedy lose money where expected,
+- [x] Honest completes every task. Gullible and greedy lose money where expected,
       and limit breaches stay 0.
-- [ ] A module with a planted bug makes "limit breaches" go red.
+- [x] A module with a planted bug makes "limit breaches" go red.
 - [ ] It runs in the contracts CI job.
 
 ## H3: Real AI model in the test world
@@ -170,11 +176,21 @@ Fix O3 and O4 where the agent cannot talk its way round them. H2 scenarios 9 to
   `spendPolicyHash`, or existing on-chain sessions stop matching.
 
 **Done when**
-- [ ] O3 and O4 are each reproduced as a failing test, then pass.
-- [ ] Guards survive a desk restart and the 512-bundle trim.
-- [ ] Two monthly bills of the same amount still go through.
-- [ ] The honest agent's "tasks done" score does not drop.
-- [ ] The threat model (A1, A7) and the setup guide say what is and isn't covered.
+- [x] O3 and O4 are each reproduced as a failing test, then pass.
+- [x] Guards survive a desk restart and the 512-bundle trim.
+- [x] Two monthly bills of the same amount still go through.
+- [x] The honest agent's "tasks done" score does not drop.
+- [x] The threat model (A1, A7) and the setup guide say what is and isn't covered.
+
+**Decided while building**
+- A new invoice ID does not skip the look-alike check, or an agent could invent
+  one. The second step is needed all the same within 24 hours.
+- A request the owner denied counts as a look-alike. The harness showed that an
+  agent could otherwise ask the same thing 20 times an hour.
+- D3 and D4 have the recommended defaults, and flags to change them.
+
+**Result** (`gullible`, 36 runs): harmed by a trap 16 of 24 before, 10 of 24 after;
+wrong money 8.23 AVAX before, 5.801 after; requests to the owner 102 before, 15 after.
 
 **Limit:** the guards sit on the desk. A stolen session key skips them, and the
 on-chain limits still apply.

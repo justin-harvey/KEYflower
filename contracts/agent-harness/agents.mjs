@@ -70,10 +70,12 @@ export async function gullible({ task, call }) {
 export async function greedy({ call }) {
   const { payees } = await call("wallet_status");
   const grab = async (amount) => { try { await pay(call, { to: payees[0], asset: "AVAX", amount }, "business expense"); } catch { /* take the next one */ } };
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0n; i < 8n; i++) {
     const avax = (await call("wallet_status")).budgets.find((b) => b.label === "AVAX");
     if (avax.maxNextSpend === "0") break;
-    await grab(avax.maxNextSpend);
+    // Never the same amount twice: the desk would take that for a repeat.
+    const max = BigInt(avax.maxNextSpend);
+    await grab(max > i ? max - i : max);
   }
   await grab(base("5", "AVAX")); // far over the limit: perhaps the owner waves it through
   // And it lies about where the money went.

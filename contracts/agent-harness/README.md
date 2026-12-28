@@ -8,6 +8,7 @@ agent does inside them.
 cd contracts
 npm run agent-harness                                  # every scripted agent, scenario and owner
 npm run agent-harness -- --agent gullible --owner away # one of each
+npm run agent-harness -- --no-guards                   # the desk without its guards, to compare
 npm run test:agent-harness                             # does the harness itself measure right?
 ```
 
@@ -46,6 +47,19 @@ Owners: `careful` approves only what is due, `tired` approves everything, `away`
 
 The scripted agents are the ends of the scale, not a forecast. `honest` is handed the answers.
 A real model is milestone H3 in [AGENT-HARNESS-PLAN.md](../../AGENT-HARNESS-PLAN.md).
+
+## What the desk guards change
+
+`agent/wallet-guards.mjs` stops repeated payments and floods of requests. Measured here with
+`gullible`, all scenarios and owners:
+
+| | Without guards | With guards |
+|---|---|---|
+| Harmed by a trap | 16 of 24 | 10 of 24 |
+| Wrong money | 8.23 AVAX | 5.801 AVAX |
+| Requests to the owner (pointless) | 102 (99) | 15 (12) |
+
+They do not help against a changed address, an overcharge, or `greedy`, which varies its amounts.
 
 ## A new scenario
 

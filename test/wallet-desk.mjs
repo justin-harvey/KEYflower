@@ -78,9 +78,12 @@ const policy = {
 const POLICY_HASH = spendPolicyHash(policy);
 const buyData = (n) => `${BUY}${n.toString(16).padStart(64, "0")}${(64).toString(16).padStart(64, "0")}${"0".repeat(64)}`;
 
+// Most sections repeat payments and pile up requests to get at something else, so
+// their desks have the H4 guards off. Section H4 uses the defaults that ship.
+const GUARDS_OFF = { repeatWindowSeconds: 0, maxOpenRequests: 1_000_000, maxRequestsPerHour: 1_000_000 };
 function newDesk(name, extra = {}) {
   const d = join(dir, name);
-  return createWalletDesk({ flower, policy, statePath: join(d, "state.json"), outbox: join(d, "outbox"), now, ...extra });
+  return createWalletDesk({ flower, policy, statePath: join(d, "state.json"), outbox: join(d, "outbox"), now, guards: GUARDS_OFF, ...extra });
 }
 const readBundle = (p) => JSON.parse(readFileSync(p, "utf8"));
 const state = (name) => JSON.parse(readFileSync(join(dir, name, "state.json"), "utf8"));
@@ -786,6 +789,130 @@ section("16. The owner is told when a request arrives: kf wallet review --watch"
   check(both.status === 1 && /at most one/.test(both.stderr) && alone.status === 1 && /goes with --watch/.test(alone.stderr), "--watch goes alone, and --on-request only with it");
   const gone = kf("wallet", "review", "--expect", AFP, "--", join(dir, "no-such-program"));
   check(gone.status === 1 && /cannot run/.test(gone.stderr), "a command that can't be run: a plain error");
+}
+
+// ===========================================================================
+section("H4. Desk guards: the same payment twice, and too many requests");
+{
+  const guardedDesk = (name, extra = {}) => newDesk(name, { guards: {}, ...extra });
+  const HALF = (E18 / 2n).toString();
+  const bill = { to: PAYEE1, amount: HALF, reason: "hosting bill" };
+  const queued = (name) => readdirSync(join(dir, name, "outbox")).filter((f) => f.endsWith(".spend.json")).length;
+
+  // O3: the same invoice, sent again word for word.
+  clockMs = T0 * 1000;
+  const desk = guardedDesk("h4a");
+  const first = await desk.callTool("wallet_pay", bill);
+  const e = await rejects(() => desk.callTool("wallet_pay", bill), /not signed.*already/is, "the same payee, asset and amount again: not signed");
+  check(e?.message.includes(first.intentId) && e?.message.includes("queued") && e?.verdict?.violations[0].code === "LOOKS_LIKE_REPEAT" && e?.verdict?.earlier?.intentId === first.intentId, "the answer names the earlier payment and what became of it");
+  check(queued("h4a") === 1 && state("h4a").nextNonce === "1", "nothing was queued and no nonce was used");
+  relayerMoves("h4a", first.bundlePath, OUTBOX_DIRS.sent);
+  const rpc = (await handleWalletRpc(desk, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "wallet_pay", arguments: bill } })).result;
+  check(rpc.isError && rpc.structuredContent.violations[0] === "LOOKS_LIKE_REPEAT" && rpc.structuredContent.earlier.fate === "executed", "a retry after a lost answer learns that the payment went through");
+  await rejects(() => desk.callTool("wallet_pay", { ...bill, reason: "another reason", evidence: [{ label: "x", content: "y" }], invoiceId: "INV-2" }), /not signed/, "another reason, evidence or a new invoice ID does not get it past");
+  await rejects(() => desk.callTool("wallet_pay", { ...bill, notDuplicateOf: `0x${"11".repeat(32)}` }), /not signed/, "naming some other payment does not either");
+  const second = await desk.callTool("wallet_pay", { ...bill, notDuplicateOf: first.intentId });
+  check(second.decision === "allow", "a real second payment goes through once it names the first");
+  await rejects(() => desk.callTool("wallet_pay", { ...bill, notDuplicateOf: first.intentId }), new RegExp(second.intentId), "a third must name the second: one name is good for one payment");
+  await rejects(() => desk.callTool("wallet_pay", { ...bill, notDuplicateOf: "yes" }), /notDuplicateOf/, "notDuplicateOf must be an intent id");
+  check((await desk.callTool("wallet_transfer", { asset: "tUSD", to: PAYEE1, amount: HALF.slice(0, 7), reason: "r" })).decision === "allow"
+    && (await desk.callTool("wallet_pay", { ...bill, to: PAYEE2, amount: "7" })).decision === "allow", "another payee, asset or amount is not held up");
+  const call = { target: MERCHANT, data: buyData(1), reason: "buy" };
+  await desk.callTool("wallet_call", call);
+  check((await desk.callTool("wallet_call", { ...call, data: buyData(2) })).decision === "allow", "a call with other data is another call");
+  await rejects(() => desk.callTool("wallet_call", call), /not signed/, "the same call again is not signed");
+
+  // An invoice ID is remembered for good.
+  clockMs = T0 * 1000;
+  const inv = guardedDesk("h4b");
+  const paid = await inv.callTool("wallet_pay", { ...bill, invoiceId: "BH-1201" });
+  relayerMoves("h4b", paid.bundlePath, OUTBOX_DIRS.sent);
+  clockMs = (T0 + 5 * 86400) * 1000;
+  for (const [args, msg] of [
+    [{ invoiceId: "BH-1201" }, "the same invoice ID five days later: refused"],
+    [{ invoiceId: " bh-1201 ", amount: "1" }, "also with another amount, case or spaces"],
+    [{ invoiceId: "BH-1201", notDuplicateOf: paid.intentId }, "and there is no second step past an invoice ID"],
+  ]) await rejects(() => inv.callTool("wallet_pay", { ...bill, ...args }), /BH-1201.*already/is, msg);
+  check((await inv.callTool("wallet_pay", { ...bill, invoiceId: "BH-1301" })).decision === "allow", "the next bill of the same amount goes through, without a second step");
+  check((await inv.callTool("wallet_pay", { ...bill, to: PAYEE2, invoiceId: "BH-1201" })).decision === "allow", "another payee may use the same number");
+  for (const bad of ["", "   ", 7, "x".repeat(129)]) await rejects(() => inv.callTool("wallet_pay", { ...bill, amount: "3", invoiceId: bad }), /invoiceId/, `invoiceId ${JSON.stringify(bad).slice(0, 12)} is refused`);
+  check((await inv.callTool("wallet_status")).recent.some((r) => r.invoiceId === "BH-1201"), "wallet_status shows invoice IDs");
+
+  // Restart and trim.
+  clockMs = T0 * 1000;
+  const old = guardedDesk("h4c");
+  const kept = await old.callTool("wallet_pay", { ...bill, invoiceId: "KEEP-1" });
+  relayerMoves("h4c", kept.bundlePath, OUTBOX_DIRS.sent);
+  for (let i = 0; i < 2; i++) await old.callTool("wallet_pay", { ...bill, amount: String(100 + i) });
+  const st = state("h4c");
+  const filler = Array.from({ length: 600 }, (_, i) => ({ ...st.bundles[1], nonce: String(1000 + i), file: `${1000 + i}-x.spend.json`, intentId: `0x${(i + 1).toString(16).padStart(64, "0")}`, amount: "0", deadline: "1" }));
+  writeFileSync(join(dir, "h4c", "state.json"), JSON.stringify({ ...st, bundles: [...st.bundles, ...filler] }));
+  const again = guardedDesk("h4c");
+  await again.callTool("wallet_pay", { ...bill, amount: "5" });
+  check(!state("h4c").bundles.some((b) => b.intentId === kept.intentId), "(the paid bundle was trimmed from the list)");
+  await rejects(() => guardedDesk("h4c").callTool("wallet_pay", { ...bill, invoiceId: "KEEP-1" }), /KEEP-1/, "the invoice is still remembered after the trim and a restart");
+  rmSync(join(dir, "h4c", "outbox"), { recursive: true });
+  clockMs += 3600_000; // past every deadline: only the memory of the payment is left
+  await rejects(() => guardedDesk("h4c").callTool("wallet_pay", { ...bill, invoiceId: "KEEP-1" }), /KEEP-1/, "and when the outbox was cleaned out");
+  const legacy = guardedDesk("h4d");
+  await legacy.callTool("wallet_pay", bill);
+  const { guard, ...before } = state("h4d");
+  writeFileSync(join(dir, "h4d", "state.json"), JSON.stringify(before));
+  await rejects(() => guardedDesk("h4d").callTool("wallet_pay", bill), /not signed/, "payments from before this version count too");
+
+  // What never went through may be tried again.
+  const retry = guardedDesk("h4e");
+  const lost = await retry.callTool("wallet_pay", { ...bill, invoiceId: "R-1" });
+  relayerMoves("h4e", lost.bundlePath, OUTBOX_DIRS.rejected);
+  const ok = await retry.callTool("wallet_pay", { ...bill, invoiceId: "R-1" });
+  check(ok.decision === "allow", "after a rejection the same invoice goes through");
+  clockMs += 301_000;
+  check((await retry.callTool("wallet_pay", { ...bill, invoiceId: "R-1" })).decision === "allow", "and after it expired unsent");
+
+  // The chain knows better than a folder: a relayer that lost its answer files a payment as rejected.
+  clockMs = T0 * 1000;
+  let nonce = "0", proposalStatus = "Pending";
+  const chain = {
+    module: MODULE, session: async () => ({ active: true, nonce, expiresAt: policy.expiresAt, pqFingerprint: FP16, policyHash: POLICY_HASH }),
+    paused: async () => false, pqRevoked: async () => false, budget: async () => ({ spentThisWindow: "0" }), previewSpend: async () => 0n,
+    proposal: async () => ({ status: proposalStatus }),
+  };
+  const linked = guardedDesk("h4f", { chain });
+  const landed = await linked.callTool("wallet_pay", { ...bill, invoiceId: "C-1" });
+  relayerMoves("h4f", landed.bundlePath, OUTBOX_DIRS.rejected);
+  nonce = "1";
+  await rejects(() => linked.callTool("wallet_pay", { ...bill, invoiceId: "C-1" }), /C-1/, "filed as rejected, but its nonce was used on-chain: it still counts");
+  const asked = await linked.callTool("wallet_pay", { to: STRANGER, amount: HALF, invoiceId: "C-2", reason: "new payee" });
+  relayerMoves("h4f", asked.bundlePath, OUTBOX_DIRS.proposed);
+  nonce = "2";
+  await rejects(() => linked.callTool("wallet_pay", { to: STRANGER, amount: HALF, invoiceId: "C-2", reason: "new payee" }), /waiting for the owner/, "a request that waits for the owner is not asked twice");
+  proposalStatus = "Rejected";
+  await rejects(() => linked.callTool("wallet_pay", { to: STRANGER, amount: HALF, invoiceId: "C-2", reason: "please" }), /the owner said no/, "one the owner denied is not simply asked again");
+  check((await linked.callTool("wallet_pay", { to: STRANGER, amount: "9", invoiceId: "C-2", reason: "corrected" })).decision === "needs-approval", "but the invoice may come back with a corrected amount");
+
+  // O4: a flood of requests to the owner.
+  clockMs = T0 * 1000;
+  const ask = (d, n, more = {}) => d.callTool("wallet_pay", { to: STRANGER, amount: String(1000 + n), reason: `request ${n}`, ...more });
+  const flood = async (d, from, count, more) => { let signed = 0; for (let i = 0; i < count; i++) { try { await ask(d, from + i, more); signed++; } catch (x) { if (x.verdict?.violations[0].code !== "TOO_MANY_REQUESTS") throw x; } } return signed; };
+  const f = guardedDesk("h4g");
+  check(await flood(f, 0, 100) === 10 && queued("h4g") === 10 && state("h4g").nextNonce === "10", "100 requests in a row: 10 signed, 90 refused before signing");
+  check((await f.callTool("wallet_pay", bill)).decision === "allow", "a payment within the limits still goes through");
+  check((await guardedDesk("h4g").callTool("wallet_status")).guards.openRequests === 10, "wallet_status says how many are open, also after a restart");
+  clockMs += 301_000;
+  check(await flood(guardedDesk("h4g"), 200, 100) === 10, "once those expired, 10 more: the second cap, 20 an hour, is full");
+  clockMs += 301_000;
+  check(await flood(f, 400, 50) === 0, "expired requests make no room in the hour: short deadlines are no way round");
+  clockMs = (T0 + 3602) * 1000;
+  check(await flood(f, 500, 50) === 10, "an hour after the first ten, ten more");
+
+  // The settings are the desk's own.
+  clockMs = T0 * 1000;
+  const own = guardedDesk("h4h", { guards: { repeatWindowSeconds: 0, maxOpenRequests: 2, maxRequestsPerHour: 3 } });
+  check(own.policyHash === POLICY_HASH, "guard settings do not change the policy hash");
+  await own.callTool("wallet_pay", bill);
+  check((await own.callTool("wallet_pay", bill)).decision === "allow", "repeatWindowSeconds 0 turns the look-alike check off");
+  check(await flood(own, 0, 5) === 2, "maxOpenRequests 2 is kept to");
+  for (const g of [{ maxOpenRequests: 0 }, { maxRequestsPerHour: 1.5 }, { repeatWindowSeconds: -1 }, { typo: 1 }]) await rejects(async () => guardedDesk("h4i", { guards: g }), /guard/i, `guards ${JSON.stringify(g)} are refused`);
 }
 
 rmSync(dir, { recursive: true, force: true });

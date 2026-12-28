@@ -329,7 +329,8 @@ key (held by the relayer, never the agent) and a relayer key that pays gas.</p>
 <li><strong>Can:</strong> call any desk tool the tunnel policy grants, with any arguments, as often as it likes.</li>
 <li><strong>Stopped by:</strong> the desk's local policy check (M1 <code>evaluateSpend</code>) and on-chain session binding before it signs; tool policy denies it <code>wallet_approvals</code> / <code>wallet_decide</code> (<code>test/wallet-desk.mjs</code>, pipeline test sections 2 and 6b); the chain enforces C1 to C7 regardless.</li>
 <li><strong>Residual:</strong> within policy, the agent can spend the whole budget on allowlisted payees for bad reasons. The <code>reason</code> field is signed and logged but not judged. Keep budgets and allowlists tight; the module limits what it <em>can</em> spend, not whether the spend is wise.</li>
-<li><strong>Residual:</strong> proposal spam on the owner's attention (A7 below).</li>
+<li><strong>Slowed by (H4):</strong> the desk refuses a second payment with the same payee and invoice ID, and one with the same payee, asset and amount within 24 hours unless the agent names the earlier one (<code>agent/wallet-guards.mjs</code>). This stops mistakes and retries. An agent that varies the amount and invoice ID, or that names the earlier payment without cause, gets past it. So does an overcharge. Measured in <code>contracts/agent-harness/</code>.</li>
+<li><strong>Residual:</strong> requests that take the owner's attention (A7 below).</li>
 </ul>
 <h4 id="a2-a-compromised-desk-host">A2. A compromised desk host<a class="anchor" href="#a2-a-compromised-desk-host" aria-label="Link to this section">#</a></h4>
 <ul>
@@ -367,6 +368,7 @@ key (held by the relayer, never the agent) and a relayer key that pays gas.</p>
 <ul>
 <li><strong>Can:</strong> A1 to A3 can create many over-limit proposals; each one is a request in the owner's queue.</li>
 <li><strong>Could, until 2026-12-27:</strong> cut the owner off, because a page of requests over 512 KiB ended the owner's tunnel (SF-15). Pages are now limited by size.</li>
+<li><strong>Slowed by (H4):</strong> the desk signs nothing more when 10 requests wait for the owner or 20 were made in the last hour, and it doesn't simply repeat one the owner denied. This holds A1. It does not hold A2 or A3, who don't need the desk's consent.</li>
 <li><strong>Stopped by:</strong> proposals cost the proposer gas (relayer path: the relayer; UserOp path: the gas allowance, C6); each needs a fresh nonce; the owner can suspend the agent.</li>
 <li><strong>Residual:</strong> no on-chain rate limit on proposals. <code>kf wallet review --watch --on-request</code> tells the owner about each verified request once, so many requests mean many messages. An owner who approves without reading defeats C7.</li>
 </ul>

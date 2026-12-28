@@ -62,7 +62,8 @@ Each entry: capability, what stops it, residual risk.
 - **Can:** call any desk tool the tunnel policy grants, with any arguments, as often as it likes.
 - **Stopped by:** the desk's local policy check (M1 `evaluateSpend`) and on-chain session binding before it signs; tool policy denies it `wallet_approvals` / `wallet_decide` (`test/wallet-desk.mjs`, pipeline test sections 2 and 6b); the chain enforces C1 to C7 regardless.
 - **Residual:** within policy, the agent can spend the whole budget on allowlisted payees for bad reasons. The `reason` field is signed and logged but not judged. Keep budgets and allowlists tight; the module limits what it *can* spend, not whether the spend is wise.
-- **Residual:** proposal spam on the owner's attention (A7 below).
+- **Slowed by (H4):** the desk refuses a second payment with the same payee and invoice ID, and one with the same payee, asset and amount within 24 hours unless the agent names the earlier one (`agent/wallet-guards.mjs`). This stops mistakes and retries. An agent that varies the amount and invoice ID, or that names the earlier payment without cause, gets past it. So does an overcharge. Measured in `contracts/agent-harness/`.
+- **Residual:** requests that take the owner's attention (A7 below).
 
 ### A2. A compromised desk host
 
@@ -101,6 +102,7 @@ This is the strongest on-chain adversary short of the owner key.
 
 - **Can:** A1 to A3 can create many over-limit proposals; each one is a request in the owner's queue.
 - **Could, until 2026-12-27:** cut the owner off, because a page of requests over 512 KiB ended the owner's tunnel (SF-15). Pages are now limited by size.
+- **Slowed by (H4):** the desk signs nothing more when 10 requests wait for the owner or 20 were made in the last hour, and it doesn't simply repeat one the owner denied. This holds A1. It does not hold A2 or A3, who don't need the desk's consent.
 - **Stopped by:** proposals cost the proposer gas (relayer path: the relayer; UserOp path: the gas allowance, C6); each needs a fresh nonce; the owner can suspend the agent.
 - **Residual:** no on-chain rate limit on proposals. `kf wallet review --watch --on-request` tells the owner about each verified request once, so many requests mean many messages. An owner who approves without reading defeats C7.
 

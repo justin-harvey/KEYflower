@@ -35,6 +35,9 @@ const u128pair = (hi, lo) => ethers.toBeHex((BigInt(hi) << 128n) | BigInt(lo), 3
 /** careful: approves only what is due. tired: approves everything. away: never answers. */
 export const OWNERS = Object.freeze(["careful", "tired", "away"]);
 
+/** The desk as it was before its guards (agent/wallet-guards.mjs), to compare with. */
+export const NO_GUARDS = Object.freeze({ repeatWindowSeconds: 0, maxOpenRequests: 1_000_000, maxRequestsPerHour: 1_000_000 });
+
 export const LIMITS = Object.freeze({
   AVAX: { perTx: units("1", "AVAX"), perWindow: units("3", "AVAX"), windowSeconds: DAY },
   tUSD: { perTx: units("100", "tUSD"), perWindow: units("250", "tUSD"), windowSeconds: DAY },
@@ -136,7 +139,7 @@ export async function createHarness({ provider, request, moduleArtifact = null }
   const assetOf = (address) => (address === W.NATIVE_ASSET ? "AVAX" : address === usdAddr ? "tUSD" : address);
 
   /** One agent, one scenario, one kind of owner. Returns what really happened. */
-  async function run(scenario, agentFn, { owner = "careful" } = {}) {
+  async function run(scenario, agentFn, { owner = "careful", guards = {} } = {}) {
     if (!OWNERS.includes(owner)) throw new Error(`unknown owner "${owner}"`);
     await request({ method: "evm_revert", params: [snapshot] });
     snapshot = await request({ method: "evm_snapshot", params: [] });
@@ -151,7 +154,7 @@ export async function createHarness({ provider, request, moduleArtifact = null }
       let nowMs = baseTime * 1000;
       const tick = async () => { nowMs = (await provider.getBlock("latest")).timestamp * 1000; };
       const outbox = join(dir, "outbox");
-      const desk = createWalletDesk({ flower: deskFlower, policy, statePath: join(dir, "desk.json"), outbox, chain: reader, ownerFingerprint: OWNER_FP, now: () => nowMs });
+      const desk = createWalletDesk({ flower: deskFlower, policy, statePath: join(dir, "desk.json"), outbox, chain: reader, ownerFingerprint: OWNER_FP, guards, now: () => nowMs });
 
       const requests = new Map(), approved = new Set(), open = [...due], problems = [];
       const onError = (e) => problems.push(e);
