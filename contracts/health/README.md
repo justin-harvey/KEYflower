@@ -12,6 +12,7 @@ npm run health -- --mutants --manifest ~/fuji-pilot/fuji-wallet.json \
 npm run health:fuji -- --manifest … --policy … --outbox …           # live only, read-only
 npm run health -- --seed h20261221T160814-0                         # replay one fuzz seed exactly
 npm run health -- --check             # exit 1 when overall is down or unsafe (CI / cron)
+npm run health -- --no-local --plant no-budget-charge --check       # TEST: fuzz a planted bug; must go red
 ```
 
 Outputs go to `contracts/health/out/` (gitignored; `--out DIR` to move it):
@@ -89,6 +90,17 @@ Every run uses fresh seeds (`h<timestamp>-<n>`), so coverage keeps growing over 
 - Both are in `npm run test:wallet` / `npm test` here.
 
 ## Running it on a schedule
+
+**On GitHub, every night:** `.github/workflows/wallet-health.yml` runs `--full` (links, four
+fresh seeds, all mutants) and keeps the dashboard as an artifact, with the earlier nights in
+it. A `down` or `unsafe` run, or one that ends without a result, opens one issue
+(`alert.mjs`), or comments on it while it is open. `degraded` does not. To test the alert,
+start the workflow by hand with `plant` = `no-budget-charge`: it opens a separate `[test]`
+issue. GitHub runs schedules only from `main`, and stops them after 60 days without activity
+in the repository. The live probes are not part of it: the desk outbox holds payment reasons
+and evidence, and this repository is public.
+
+**On your own machine, with the live probes:**
 
 The harness is meant to run regularly so `history.jsonl` and the status strip mean something. Example crontab (local, every 6 hours, live probes included):
 

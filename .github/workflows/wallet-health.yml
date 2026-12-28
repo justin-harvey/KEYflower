@@ -1,0 +1,97 @@
+# The Agent Wallet health check, every night: all links, four new fuzz seeds and
+# the planted bugs. A failure opens one issue, or comments on it if it is open.
+#
+# GitHub runs a schedule only from the default branch, may start it late, and
+# turns it off in a public repository after 60 days without activity.
+name: wallet-health
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+    inputs:
+      plant:
+        description: "Test the alert: fuzz a planted bug, e.g. no-budget-charge (empty: the normal check)"
+        default: ""
+  push:
+    paths: [".github/workflows/wallet-health.yml", "contracts/health/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wallet-health-${{ github.ref }}
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: contracts/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      # The earlier runs, so the dashboard shows a trend and not one night.
+      - uses: actions/cache/restore@v4
+        with:
+          path: contracts/health/out/history.jsonl
+          key: wallet-health-history-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: wallet-health-history-
+      - name: Health check
+        env:
+          PLANT: ${{ inputs.plant }}
+        run: |
+          if [ -n "$PLANT" ]; then
+            node health/run.mjs --no-local --steps 250 --seeds 3 --plant "$PLANT" --check
+          else
+            node health/run.mjs --full --label "$GITHUB_EVENT_NAME" --check
+          fi
+      - name: Summary
+        if: always()
+        run: if [ -f health/out/latest.md ]; then cat health/out/latest.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wallet-health
+          path: |
+            contracts/health/out/dashboard.html
+            contracts/health/out/latest.json
+            contracts/health/out/latest.md
+            contracts/health/out/history.jsonl
+      # A planted bug is no part of the wallet's history.
+      - uses: actions/cache/save@v4
+        if: always() && !inputs.plant && hashFiles('contracts/health/out/latest.json') != ''
+        with:
+          path: contracts/health/out/history.jsonl
+          key: wallet-health-history-${{ github.run_id }}-${{ github.run_attempt }}
+
+  # On its own, so the job that installs packages never holds a token that can write.
+  alert:
+    needs: health
+    if: always() && needs.health.result != 'success' && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: wallet-health
+          path: result
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TEST: ${{ inputs.plant && '--test' || '' }}
+        run: node contracts/health/alert.mjs --scorecard result/latest.json --repo "$GITHUB_REPOSITORY" --run-url "$RUN_URL" $TEST
