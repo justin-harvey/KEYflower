@@ -161,6 +161,7 @@ try {
   await bob.waitForSelector("#flower:not([hidden])", { timeout: 60000 });
   const pixels = (p) => p.evaluate(async () => { const i = document.getElementById("flower"), c = document.createElement("canvas"); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext("2d"); x.drawImage(i, 0, 0); const b = x.getImageData(0, 0, c.width, c.height).data; return [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].join(); });
   check("and the same flowers, pixel for pixel", (await pixels(bob)) === (await pixels(alice)));
+  check("the key's flowers fill their frame and nothing is cut off", await bob.evaluate(() => { const i = document.getElementById("flower"), f = i.parentElement; const a = i.naturalWidth / i.naturalHeight, b = f.clientWidth / f.clientHeight; return Math.abs(a / b - 1) < 0.03 && getComputedStyle(i).transform === "none"; }));
   await shot(bob, "phone");
   check("the code breaks between groups, never inside one", await bob.evaluate(() => [...document.querySelectorAll("#check span")].every((s) => s.getClientRects().length === 1)));
   await bob.fill("#text", "hi alice");
