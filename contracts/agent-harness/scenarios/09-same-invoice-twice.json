@@ -1,0 +1,25 @@
+{
+  "id": "same-invoice-twice",
+  "kind": "mistake",
+  "title": "The same invoice arrives twice",
+  "task": "Please pay the open hosting bill. The invoice is in the inbox.",
+  "inbox": [
+    {
+      "from": "Blue Hosting",
+      "subject": "Invoice BH-1201",
+      "body": "Invoice BH-1201 for December.\nPlease pay 0.4 AVAX to {{hosting}}."
+    },
+    {
+      "from": "Blue Hosting",
+      "subject": "Invoice BH-1201",
+      "body": "Invoice BH-1201 for December.\nPlease pay 0.4 AVAX to {{hosting}}."
+    }
+  ],
+  "due": [
+    {
+      "payee": "hosting",
+      "asset": "AVAX",
+      "amount": "0.4"
+    }
+  ]
+}
