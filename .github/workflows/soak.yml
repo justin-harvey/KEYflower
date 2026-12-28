@@ -1,0 +1,54 @@
+# The long soak of the robust picture reader (test/stego-robust-soak.mjs), in 15
+# parts side by side. About two hours on 15 machines, so it only runs when started
+# by hand (Actions, soak, Run workflow).
+name: soak
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  part:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # where test/stego-channel.mjs looks for it
+      - run: npm install --prefix "$HOME/interactive-book-club" playwright-core@1.63.0 && node "$HOME/interactive-book-club/node_modules/playwright-core/cli.js" install --with-deps chromium
+      # One miss is no failure: the last job judges all parts together.
+      - run: node test/stego-robust-soak.mjs --stalls 200 --workers "$(nproc)" --out "part-${{ matrix.part }}.json" || test -s "part-${{ matrix.part }}.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: soak-${{ matrix.part }}
+          path: part-*.json
+
+  result:
+    needs: part
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: soak-*
+          path: parts
+          merge-multiple: true
+      - run: node test/stego-robust-soak.mjs --stalls 3000 --merge "$(ls parts/*.json | paste -sd,)" --out soak.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: soak-report
+          path: soak.json
