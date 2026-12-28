@@ -229,7 +229,7 @@
         {
           "slug": "hidden-bouquets",
           "title": "Hidden bouquets: plan",
-          "summary": "The plan for hiding a short secret in the composition of a bouquet picture (semantic steganography): design, limits and milestones. Planned, not built.",
+          "summary": "The plan for hiding a short secret in the composition of a bouquet picture (semantic steganography): design, limits, milestones and what was measured. Built, as a preview.",
           "status": "live",
           "milestone": "S0",
           "noindex": true,

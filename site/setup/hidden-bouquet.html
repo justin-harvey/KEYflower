@@ -28,27 +28,57 @@
   .file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 
   .keycard { display: flex; gap: 18px; align-items: center; margin: 4px 0 14px; }
-  .keycard img, .keycard .blank { width: 132px; height: 132px; flex: 0 0 auto; border-radius: var(--r-sm); background: #000; border: 1px solid var(--hairline); object-fit: contain; }
-  .check { font-family: var(--font-mono); font-size: 17px; color: var(--ink); overflow-wrap: anywhere; }
+  .keycard .frame { width: 132px; height: 132px; flex: 0 0 auto; overflow: hidden; border-radius: var(--r-sm); background: #000; border: 1px solid var(--hairline); }
+  .keycard img { display: block; width: 100%; height: 100%; object-fit: contain; transform: scale(1.3); }
+  .check { font-family: var(--font-mono); font-size: clamp(14px, 4vw, 18px); color: var(--ink); }
+  .check span { white-space: nowrap; }
+  .step h2, .out, .message, #need a { scroll-margin-top: 84px; }
+  .step .todo { color: var(--gold); margin: 0 0 12px; }
+  .step .need { font-size: 14px; margin: 10px 0 0; }
+  #haskey { display: flex; flex-direction: column; }
+  #haskey .keycard { margin-bottom: 14px; }
+  #haskey .note { margin: 14px 0 0; }
+  #haskey.saved .note { margin-top: 0; }
+  #haskey.saved details { order: 1; }
+  .step .todo.done { color: var(--leaf); margin-bottom: 4px; }
+  #haskey:not(.saved) #keyopts { margin-top: 0; }
+  details { margin-top: 6px; color: var(--ink-muted); font-size: 14px; line-height: 1.55; }
+  summary { cursor: pointer; padding: 6px 0; color: var(--ink-body); }
+  details ul { margin: 4px 0 0; padding-left: 20px; }
+  details li { margin: 4px 0; }
+
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 26px; padding: 5px; border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); }
+  .tabs button { min-height: 46px; border: 0; border-radius: calc(var(--r-sm) - 2px); background: transparent; padding: 0 4px; color: var(--ink-body); font: 500 clamp(14px, 4.2vw, 16px)/1.2 var(--font-sans); cursor: pointer; }
+  .tabs button:hover { background: var(--surface-2); }
+  .tabs button[aria-selected="true"] { background: var(--surface-2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--gold); }
+  .tabs button:focus-visible, summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .tabs + .step, .tabs ~ .step { margin-top: 12px; }
 
   label.field { display: block; font-size: 14px; color: var(--ink-body); margin-bottom: 6px; }
   textarea { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; font: 16px/1.5 var(--font-sans); color: var(--ink); background: var(--bg-elev); border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); padding: 10px 12px; }
+  legend { padding: 0; }
   .count { font-size: 13px; color: var(--ink-muted); margin: 6px 0 14px; font-variant-numeric: tabular-nums; }
   .count.over { color: var(--bad); }
   fieldset { border: 0; padding: 0; margin: 0 0 14px; display: grid; gap: 8px; }
-  fieldset label { display: flex; gap: 10px; align-items: baseline; color: var(--ink-body); }
+  fieldset label { display: grid; grid-template-columns: 20px 1fr; gap: 0 10px; align-items: center; min-height: 48px; padding: 8px 12px; border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); color: var(--ink-body); cursor: pointer; }
+  fieldset label:has(input:checked) { border-color: var(--leaf); color: var(--ink); }
+  fieldset label:has(input:focus-visible) { outline: 2px solid var(--gold); outline-offset: 2px; }
+  fieldset input { margin: 0; width: 18px; height: 18px; accent-color: var(--leaf); }
+  fieldset small { grid-column: 2; font-size: 13px; color: var(--ink-muted); }
 
   .out { margin-top: 18px; }
-  .out img { display: block; width: 100%; height: auto; border-radius: var(--r-sm); background: #000; margin-bottom: 12px; }
+  .out img { display: block; max-width: 100%; max-height: 58vh; max-height: 58svh; width: auto; height: auto; margin: 0 auto 14px; border-radius: var(--r-sm); background: #000; }
   .step .note, .step .status { margin: 14px 0 0; }
   .step .status:empty { margin: 0; }
   .status.bad { color: var(--warn); }
   progress { width: 100%; height: 8px; accent-color: var(--leaf); }
-  .drop.over { border-color: var(--gold); background: var(--surface-2); }
+  .step.over { border-color: var(--gold); background: var(--surface-2); }
   .message { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 22px; line-height: 1.4; color: var(--ink); background: var(--bg-elev); border: 1px solid var(--hairline-leaf); border-radius: var(--r-sm); padding: 16px 18px; margin-top: 14px; }
   @media (max-width: 480px) {
     .step { padding: 18px 16px; }
-    .keycard img, .keycard .blank { width: 104px; height: 104px; }
+    .keycard { gap: 14px; }
+    .keycard .frame { width: 104px; height: 104px; }
+    .step .row .kf-btn, .step button.kf-btn { width: 100%; justify-content: center; text-align: center; }
   }
 </style>
 </head>
@@ -88,67 +118,86 @@
 
 <main>
   <h1>Hide a message in a flower picture</h1>
-  <p class="lead">Type a few words and get a picture of flowers. Only someone with the same key can read the words back. Everything happens on this page: your message, key and pictures are never sent anywhere.</p>
+  <p class="lead">Type a few words and get a picture of flowers. Only someone with the same key can read the words back. Everything happens on your device: this page never sends your message, key or pictures.</p>
   <p class="note">This is a preview and has not been audited. It hides the message, not the fact that you use KEYflower.</p>
 
-  <section class="step plate" aria-labelledby="h-key">
-    <h2 id="h-key">Your shared key</h2>
+  <section class="step plate" id="keydrop" aria-labelledby="h-key">
+    <h2 id="h-key" tabindex="-1">Your shared key</h2>
     <div id="nokey">
-      <p>You and the other person need the same key. One of you makes it, then gives it to the other as a file or as a picture of flowers.</p>
+      <p>You and the other person need the same key. One of you makes it and gives it to the other.</p>
       <div class="row">
         <button class="kf-btn primary" id="make" type="button">Make a new key</button>
-        <input class="file" id="keyfile" type="file" accept=".json,application/json,image/png,image/jpeg,image/webp" />
-        <label class="kf-btn" for="keyfile" id="keylabel">Open a key file or key picture</label>
+        <input class="file" id="keyfile" type="file" accept=".json,application/json,image/png,image/jpeg,image/webp" aria-label="Open a key you were given" />
+        <label class="kf-btn" for="keyfile" id="keylabel">Open a key you were given</label>
         <button class="kf-btn" id="keycancel" type="button" hidden>Stop reading</button>
       </div>
     </div>
     <div id="haskey" hidden>
       <div class="keycard">
-        <div class="blank" id="blank" aria-hidden="true"></div>
-        <img id="flower" alt="The flowers that stand for this key" hidden />
+        <div class="frame"><img id="flower" alt="The flowers that stand for this key" hidden /></div>
         <div>
-          <p style="margin:0 0 4px">You should both see these flowers and this code:</p>
+          <p style="margin:0 0 4px">You both see these flowers and this code:</p>
           <div class="check" id="check"></div>
         </div>
       </div>
+      <p class="todo" id="savefirst" role="status"></p>
+      <details id="keyopts" open>
+      <summary id="keyoptsname">Save it again, or change the key</summary>
       <div class="row">
-        <button class="kf-btn primary" id="save" type="button">Save the key file</button>
-        <button class="kf-btn" id="savepic" type="button">Save the key as a picture</button>
+        <button class="kf-btn primary" id="save" type="button">Save the key</button>
+        <button class="kf-btn" id="savepic" type="button">Save it as a picture</button>
         <button class="kf-btn" id="change" type="button">Use a different key</button>
       </div>
-      <p class="note" id="keynote">Give the key to the other person in person or through a different app than the one you use for messages. Anyone who has the key can read them. A key picture looks like any other when you send it, so don't post it by mistake. This page forgets the key when you close it.</p>
+      </details>
+      <p class="note" id="keynote">Give it to the other person face to face, or through a different app than your messages. Anyone who has the key can read them.</p>
+      <details>
+        <summary>More about keys</summary>
+        <ul>
+          <li>You need the saved key each time: this page forgets it when you close it.</li>
+          <li>The file opens at once. The picture takes a few minutes to open, but fits where only photos do.</li>
+          <li>A key picture looks like any other flower picture, so don't post it by mistake.</li>
+        </ul>
+      </details>
     </div>
     <p class="status" id="keystatus" role="status"></p>
     <progress id="keybar" max="1" value="0" hidden aria-label="Key reading progress"></progress>
   </section>
 
-  <section class="step plate" aria-labelledby="h-hide">
-    <h2 id="h-hide">Hide a message</h2>
+  <div class="tabs" role="tablist" aria-label="What do you want to do?">
+    <button type="button" role="tab" id="tab-hide" aria-controls="p-hide" aria-selected="true">Write a message</button>
+    <button type="button" role="tab" id="tab-read" aria-controls="p-read" aria-selected="false" tabindex="-1">Read a picture</button>
+  </div>
+
+  <section class="step plate" id="p-hide" role="tabpanel" aria-labelledby="tab-hide">
     <label class="field" for="text">Your message</label>
-    <textarea id="text" rows="2" autocomplete="off" autocapitalize="sentences" spellcheck="false" aria-describedby="count"></textarea>
+    <textarea id="text" rows="1" placeholder="see you 6pm" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="done" aria-describedby="count"></textarea>
     <p class="count" id="count"></p>
     <fieldset id="modes" hidden>
       <legend class="field">How will you send the picture?</legend>
-      <label><input type="radio" name="mode" value="social" checked /> Post it or send it as a photo</label>
-      <label><input type="radio" name="mode" value="file" /> Send the file itself, unchanged (fits a longer message)</label>
+      <label><input type="radio" name="mode" value="social" checked /> As a photo or a post <small id="fits-social"></small></label>
+      <label><input type="radio" name="mode" value="file" /> As an unchanged file <small id="fits-file"></small></label>
     </fieldset>
-    <button class="kf-btn grow" id="hide" type="button" disabled>Make the picture</button>
+    <button class="kf-btn grow" id="hide" type="button" disabled aria-describedby="need">Make the picture</button>
+    <p class="need" id="need"></p>
     <p class="status" id="hidestatus" role="status"></p>
     <div class="out" id="hideout" hidden>
       <img id="picture" alt="A flower stall picture carrying your message" />
-      <a class="kf-btn primary" id="download" download="flower-stall.png">Save the picture</a>
-      <p class="note" id="sendnote">Send it as a file or document, not as a photo. A longer message is only sure to survive in the unchanged file.</p>
+      <div class="row">
+        <button class="kf-btn primary" id="share" type="button" hidden>Send the picture</button>
+        <a class="kf-btn primary" id="download" download="flower-stall.png">Save the picture</a>
+      </div>
+      <p class="note" id="sendnote"></p>
     </div>
   </section>
 
-  <section class="step plate drop" id="drop" aria-labelledby="h-read">
-    <h2 id="h-read">Read a picture</h2>
-    <p id="readintro">Choose a flower picture someone sent you, or drop it here. Screenshots and shrunk copies work too, as long as the whole picture is there. Reading can take a few minutes, longer on a phone, so keep this page open.</p>
+  <section class="step plate drop" id="p-read" role="tabpanel" aria-labelledby="tab-read" hidden>
+    <p id="readintro">Choose a flower picture someone sent you. Screenshots and shrunk copies work too, as long as the whole picture is there.</p>
     <div class="row">
-      <input class="file" id="pick" type="file" accept="image/png,image/jpeg,image/webp" />
+      <input class="file" id="pick" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose a picture to read" />
       <label class="kf-btn grow" for="pick" id="picklabel">Choose a picture</label>
       <button class="kf-btn" id="cancel" type="button" hidden>Stop reading</button>
     </div>
+    <p class="note" id="slow">Reading can take a few minutes, longer on a phone.</p>
     <p class="status" id="readstatus" role="status"></p>
     <progress id="bar" max="1" value="0" hidden aria-label="Reading progress"></progress>
     <div class="message" id="message" hidden></div>
@@ -218,6 +267,48 @@
     if (!png) img.removeAttribute("src");
   }
 
+  /* ---- finding your way ---- */
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  const bring = (el) => el.scrollIntoView({ block: "nearest", behavior: calm.matches ? "auto" : "smooth" });
+  const TABS = ["hide", "read"];
+  function openTab(which, focus = false) {
+    for (const t of TABS) {
+      const on = t === which;
+      $(`tab-${t}`).setAttribute("aria-selected", on);
+      $(`tab-${t}`).tabIndex = on ? 0 : -1;
+      $(`p-${t}`).hidden = !on;
+    }
+    if (focus) $(`tab-${which}`).focus();
+  }
+  for (const t of TABS) {
+    $(`tab-${t}`).addEventListener("click", () => openTab(t));
+    $(`tab-${t}`).addEventListener("keydown", (e) => {
+      if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) { e.preventDefault(); openTab(TABS[1 - TABS.indexOf(t)], true); }
+    });
+  }
+
+  // A phone that locks its screen stops the reading, so ask it not to.
+  let lock = null, busy = 0;
+  async function stayAwake() {
+    if (!busy || lock || document.hidden) return;
+    try {
+      const l = await navigator.wakeLock?.request("screen");
+      if (!l) return;
+      if (!busy) { l.release(); return; }
+      lock = l;
+      l.addEventListener("release", () => { if (lock === l) lock = null; });
+    } catch { /* not allowed or not there: the page says to keep it open */ }
+  }
+  function setBusy(d) { busy += d; if (busy) stayAwake(); else { lock?.release(); lock = null; } }
+  document.addEventListener("visibilitychange", stayAwake);
+
+  // "about 2 minutes left", once there is something to go by
+  function timeLeft(began, bouquet, of) {
+    if (bouquet < 2) return "";
+    const s = (Date.now() - began) / 1000 / bouquet * (of - bouquet);
+    return s < 25 ? "" : s < 90 ? " About a minute left." : ` About ${Math.round(s / 60)} minutes left.`;
+  }
+
   /* ---- the key ---- */
   // Every way of getting a key ends in useKey(): the key file, or a key picture (seed packet).
   let shared = null;   // { key, check, view }
@@ -227,13 +318,15 @@
   async function useKey(k, { isSaved }) {
     shared = k;
     saved = isSaved;
-    say("keystatus", saved ? "" : "Save the key first. Without it, nobody can read your messages, including you.");
+    say("keystatus");
+    keySaved();
     $("nokey").hidden = true;
     $("haskey").hidden = false;
-    $("check").textContent = k.check;
+    $("check").replaceChildren(...[k.check.slice(0, 10), k.check.slice(10)].map((t) => Object.assign(document.createElement("span"), { textContent: t })));
+    $("check").children[0].after(document.createElement("wbr"));
     $("flower").hidden = true;
-    $("blank").hidden = false;
     $("save").classList.toggle("primary", !saved);
+    if (!saved) $("save").focus({ preventScroll: true });
     clearHidden();
     refresh();
     if (pictureRead) reveal();
@@ -242,12 +335,22 @@
       if (shared !== k) return;
       setImage($("flower"), png);
       $("flower").hidden = false;
-      $("blank").hidden = true;
     } catch (e) { say("keystatus", `The flowers could not be drawn: ${e.message}. The code still works.`, true); }
+  }
+
+  // Saved, the key has done its part: its buttons fold away, and what is next moves up.
+  function keySaved(justNow = false) {
+    $("savefirst").textContent = !saved ? "Save the key first. Without it, nobody can read your messages, including you." : justNow ? "Key saved." : "";
+    $("savefirst").classList.toggle("done", saved);
+    $("savefirst").hidden = saved && !justNow;
+    $("haskey").classList.toggle("saved", saved);
+    $("keyoptsname").hidden = !saved;
+    $("keyopts").open = !saved;
   }
 
   let keyReading = 0;   // counts up, so a stopped read can never report back
   function setKeyReading(on) {
+    if ($("keycancel").hidden === on) setBusy(on ? 1 : -1);
     for (const id of ["keybar", "keycancel"]) $(id).hidden = !on;
     $("keybar").removeAttribute("value");
     $("keylabel").hidden = on;
@@ -255,20 +358,20 @@
     $("keyfile").disabled = on;
   }
   async function openKeyPicture(file) {
-    const turn = ++keyReading;
+    const turn = ++keyReading, began = Date.now();
     setKeyReading(true);
     say("keystatus", "Reading the key picture. This can take a few minutes, so keep this page open.");
     try {
       const r = await keyReader.run("readkey", { bytes: await file.arrayBuffer() }, ({ bouquet, of }) => {
         if (keyReading !== turn) return;
-        say("keystatus", `Reading the key picture, bouquet ${bouquet + 1} of ${of}. Keep this page open.`);
+        say("keystatus", `Reading the key picture, bouquet ${bouquet + 1} of ${of}. Keep this page open.${timeLeft(began, bouquet, of)}`);
         $("keybar").max = of;
         $("keybar").value = bouquet;
       });
       if (keyReading !== turn) return;
       setKeyReading(false);
       if (r.status === "ok") await useKey(await describeKey(provider, r.key), { isSaved: true });
-      else if (r.status === "no-key") say("keystatus", "There is no key in this picture. If it is a message, open it under Read a picture.", true);
+      else if (r.status === "no-key") say("keystatus", "There is no key in this picture. If it is a message, choose it under Read a picture.", true);
       else say("keystatus", "There is no whole KEYflower flower picture here. If it was cropped, ask for it again.", true);
     } catch (e) {
       if (keyReading !== turn) return;
@@ -286,17 +389,16 @@
   const isPicture = async (f) => { const b = new Uint8Array(await f.slice(0, 4).arrayBuffer()); return b[0] === 0x89 || (b[0] === 0xff && b[1] === 0xd8) || (b[0] === 0x52 && b[1] === 0x49); };
 
   $("make").addEventListener("click", async () => useKey(await newSharedKey(provider), { isSaved: false }));
-  $("keyfile").addEventListener("change", async (ev) => {
-    const f = ev.target.files[0];
-    ev.target.value = "";
-    if (!f) return;
+  async function openKey(f) {
+    if (!f || !$("keycancel").hidden) return;
     try {
       if (await isPicture(f)) { await openKeyPicture(f); return; }
       if (f.size > KEY_FILE_MAX) throw new Error("This is not a KEYflower bouquet key file.");
       const k = await fromKeyFile(provider, await f.text());
       await useKey(k, { isSaved: true });
     } catch (e) { say("keystatus", e.message, true); }
-  });
+  }
+  $("keyfile").addEventListener("change", (ev) => { const f = ev.target.files[0]; ev.target.value = ""; openKey(f); });
   // Named as a key either way, so it is hard to send as a message by mistake.
   function saveKey(blob, ext) {
     const a = document.createElement("a");
@@ -306,6 +408,7 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     saved = true;
     $("save").classList.remove("primary");
+    keySaved(true);
     say("keystatus");
     refresh();
   }
@@ -340,10 +443,15 @@
   const mode = () => (READS_SHARED_PICTURES ? document.querySelector("input[name=mode]:checked").value : "file");
   const size = () => new TextEncoder().encode($("text").value).length;
   function refresh() {
-    const n = size(), room = ROOM[mode()], over = n > room;
-    $("count").textContent = over ? `Too long by ${n - room}. Shorten your message to fit.` : `${room - n} of ${room} letters left. Accents and emoji use more than one.`;
+    const n = size(), room = ROOM[mode()], over = n > room, plain = n === $("text").value.length;
+    const fits = mode() === "social" && over && n <= ROOM.file ? " It fits if you send it as an unchanged file." : "";
+    $("count").textContent = over ? `Too long by ${n - room}.${fits || " Shorten your message to fit."}` : `${n} of ${room} letters used.${plain ? "" : " Accents and emoji use more than one."}`;
     $("count").classList.toggle("over", over);
     $("hide").disabled = making || !shared || !saved || !n || over;
+    // Never a grey button without the reason next to it.
+    const why = !shared ? ["Make or open a key", " first."] : !saved ? ["Save your key", " first."] : !n ? [null, "Write a message first."] : null;
+    $("need").hidden = !why;
+    $("need").replaceChildren(...(why ? [...(why[0] ? [Object.assign(document.createElement("a"), { href: "#h-key", textContent: why[0] })] : []), why[1]] : []));
   }
   function clearHidden() {
     $("hideout").hidden = true;
@@ -351,6 +459,13 @@
     say("hidestatus");
   }
   $("text").addEventListener("input", () => { clearHidden(); refresh(); });
+  $("text").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    if (!$("hide").disabled) $("hide").click();
+  });
+  $("fits-social").textContent = `Survives shrinking and screenshots. Up to ${ROOM.social} letters.`;
+  $("fits-file").textContent = `By email or as a document. Up to ${ROOM.file} letters.`;
   $("modes").hidden = !READS_SHARED_PICTURES;
   $("modes").addEventListener("change", () => { clearHidden(); refresh(); });
   $("hide").addEventListener("click", async () => {
@@ -364,9 +479,19 @@
       if (shared === k && $("text").value === text && mode() === m) {
         setImage($("picture"), png);
         $("download").href = $("picture").src;
-        $("sendnote").hidden = READS_SHARED_PICTURES && m === "social";
+        // The phone's own share sheet. Not for files: many apps would shrink them.
+        const file = new File([png], "flower-stall.png", { type: "image/png" });
+        const canSend = m === "social" && matchMedia("(pointer: coarse)").matches && !!navigator.canShare?.({ files: [file] });
+        $("share").hidden = !canSend;
+        $("share").onclick = () => navigator.share({ files: [file] }).catch((e) => { if (e.name !== "AbortError") say("hidestatus", "Sending did not work. Save the picture and send it yourself.", true); });
+        $("download").classList.toggle("primary", !canSend);
+        $("sendnote").textContent = m === "social"
+          ? "The other person opens this page with the same key and chooses the picture under Read a picture."
+          : "Send it as a file or document, not as a photo: a longer message is only sure to survive in the unchanged file.";
         $("hideout").hidden = false;
         say("hidestatus");
+        await $("picture").decode().catch(() => {});
+        if (shared === k && !$("hideout").hidden) bring($("hideout"));
       }
     } catch (e) { say("hidestatus", `The picture could not be made: ${e.message}`, true); }
     making = false;
@@ -376,6 +501,8 @@
   /* ---- read ---- */
   let reading = 0;   // counts up, so a stopped read can never report back
   function setReading(on) {
+    if ($("cancel").hidden === on) setBusy(on ? 1 : -1);
+    $("slow").hidden = on;
     $("bar").hidden = !on;
     $("bar").removeAttribute("value");
     $("cancel").hidden = !on;
@@ -385,6 +512,7 @@
   function showMessage(text) {
     $("message").hidden = text == null;
     $("message").textContent = text ?? "";
+    if (text != null) { openTab("read"); bring($("message")); }
   }
   async function reveal() {
     const k = shared, turn = reading;
@@ -402,7 +530,8 @@
   }
   async function readFile(file) {
     if (!file || !$("cancel").hidden) return;
-    const turn = ++reading;
+    const turn = ++reading, began = Date.now();
+    openTab("read");
     pictureRead = false;
     showMessage(null);
     setReading(true);
@@ -410,7 +539,7 @@
     try {
       const r = await reader.run("read", { bytes: await file.arrayBuffer(), key: shared?.key }, ({ bouquet, of }) => {
         if (reading !== turn) return;
-        say("readstatus", `Reading bouquet ${bouquet + 1} of ${of}...`);
+        say("readstatus", `Reading bouquet ${bouquet + 1} of ${of}. Keep this page open.${shared ? timeLeft(began, bouquet, of) : " Meanwhile, open your key above."}`);
         $("bar").max = of;
         $("bar").value = bouquet;
       });
@@ -435,13 +564,22 @@
     setReading(false);
     say("readstatus", "Stopped.");
   });
-  const drop = $("drop");
-  // A picture dropped anywhere on the page must never navigate away from it.
-  for (const t of ["dragover", "drop"]) window.addEventListener(t, (e) => e.preventDefault());
-  drop.addEventListener("dragover", () => drop.classList.add("over"));
-  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
-  drop.addEventListener("drop", (e) => { drop.classList.remove("over"); readFile(e.dataTransfer.files[0]); });
+  // A file dropped anywhere on the page is opened, and never navigates away from it.
+  const zone = (e) => ($("keydrop").contains(e.target) ? $("keydrop") : $("p-read"));
+  const mark = (el) => { for (const id of ["keydrop", "p-read"]) $(id).classList.toggle("over", $(id) === el); };
+  window.addEventListener("dragover", (e) => { e.preventDefault(); mark(zone(e)); });
+  window.addEventListener("dragleave", (e) => { if (!e.relatedTarget) mark(null); });
+  window.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    mark(null);
+    const f = e.dataTransfer?.files[0];
+    if (!f) return;
+    if (zone(e) === $("p-read") && await isPicture(f)) { readFile(f); return; }
+    if (shared) { say("keystatus", "You already have a key open. Choose Use a different key first.", true); bring($("h-key")); return; }
+    openKey(f);
+  });
 
+  if (location.hash === "#read") openTab("read");
   refresh();
 </script>
 </body>

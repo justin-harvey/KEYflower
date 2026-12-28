@@ -75,13 +75,21 @@ try {
   console.log("2. Alice makes a key and a picture");
   const alice = await person();
   await alice.fill("#text", "hi bob");
+  check("before that it asks for a key", /^Make or open a key first/.test(await text(alice, "#need")));
+  check("one thing at a time: reading is a tap away, not further down", await alice.isHidden("#p-read") && await alice.isVisible("#tab-read"));
+  await alice.focus("#tab-hide"); await alice.keyboard.press("ArrowRight");
+  check("the two tabs work from the keyboard", await alice.isVisible("#p-read") && await alice.isHidden("#p-hide") && await alice.evaluate(() => document.activeElement.id === "tab-read" && document.activeElement.getAttribute("aria-selected") === "true"));
+  await alice.keyboard.press("ArrowLeft");
   check("nothing can be hidden without a key", await alice.isDisabled("#hide"));
   await shot(alice, "start");
   await alice.click("#make");
-  check("nor before a new key is saved", await alice.isDisabled("#hide") && /Save the key first/.test(await text(alice, "#keystatus")));
+  check("nor before a new key is saved", await alice.isDisabled("#hide") && /Save the key first/.test(await text(alice, "#savefirst")) && await alice.isVisible("#savefirst"));
+  check("the grey button says why, and where to go", /^Save your key first/.test(await text(alice, "#need")) && await alice.getAttribute("#need a", "href") === "#h-key");
   const key = await saveAs(alice, "#save", "key.json");
-  check("saving the key turns hiding on", !(await alice.isDisabled("#hide")));
+  check("saving the key turns hiding on, and says so", !(await alice.isDisabled("#hide")) && await alice.isHidden("#need") && (await text(alice, "#savefirst")) === "Key saved.");
   await alice.waitForSelector("#flower:not([hidden])", { timeout: 60000 });
+  check("a saved key folds its buttons away", await alice.isHidden("#savepic") && await alice.isVisible("#keyoptsname"));
+  await alice.click("#keyoptsname");
   const keyPic = await saveAs(alice, "#savepic", "key.png");
   check("the key also saves as a picture, named as a key", /^bouquet-key-\w{4}\.png$/.test(keyPic.name));
   check("it starts in the mode that survives posting, with room for 11", await alice.isChecked("input[value=social]") && /11 letters/.test(await (async () => { await alice.fill("#text", ""); return text(alice, "#count"); })()));
@@ -106,9 +114,11 @@ try {
   check("no request leaves the page while hiding", sent.length === 0, sent.join(", "));
   const pngBytes = readFileSync(pic.f);
   check("the file holds neither the message nor the key", !pngBytes.includes("meet at noon") && !pngBytes.includes(JSON.parse(readFileSync(key.f, "utf8")).key));
-  await alice.fill("#text", "see you 6pm");
   await alice.check("input[value=social]");
-  await alice.click("#hide");
+  await alice.fill("#text", "see you at 6");
+  check("a message that only fits as a file says so", /Too long by 1\. It fits if you send it as an unchanged file/.test(await text(alice, "#count")));
+  await alice.fill("#text", "see you 6pm");
+  await alice.press("#text", "Enter");
   await alice.waitForSelector("#hideout:not([hidden])", { timeout: 120000 });
   const posted = await saveAs(alice, "#download", "posted.png");
   // what a chat app does to it: half size, then JPEG
@@ -125,6 +135,14 @@ try {
 
   console.log("3. Bob, on a phone");
   const bob = await person({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  // what a phone has and this browser does not: a share sheet and a screen lock
+  await bob.evaluate(() => {
+    window.shared = []; window.locks = { asked: 0, open: 0 };
+    navigator.canShare = (d) => d.files?.length === 1;
+    navigator.share = async (d) => { window.shared.push({ keys: Object.keys(d).join(), name: d.files[0].name, type: d.files[0].type, size: d.files[0].size }); };
+    Object.defineProperty(navigator, "wakeLock", { value: { request: async () => { window.locks.asked++; window.locks.open++; const l = new EventTarget(); l.release = async () => { window.locks.open--; l.dispatchEvent(new Event("release")); }; return l; } } });
+  });
+  const inView = (id) => bob.waitForFunction((i) => { const r = document.getElementById(i).getBoundingClientRect(); return r.height > 0 && r.top >= 54 && r.bottom <= innerHeight; }, id, { timeout: 5000 }).then(() => true, () => false);
   const bobSent = [];
   bob.on("request", (r) => { if (!/^(blob|data):/.test(r.url())) bobSent.push(r.url()); });
   check("no sideways scroll on a phone", await bob.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
@@ -144,6 +162,20 @@ try {
   const pixels = (p) => p.evaluate(async () => { const i = document.getElementById("flower"), c = document.createElement("canvas"); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext("2d"); x.drawImage(i, 0, 0); const b = x.getImageData(0, 0, c.width, c.height).data; return [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].join(); });
   check("and the same flowers, pixel for pixel", (await pixels(bob)) === (await pixels(alice)));
   await shot(bob, "phone");
+  check("the code breaks between groups, never inside one", await bob.evaluate(() => [...document.querySelectorAll("#check span")].every((s) => s.getClientRects().length === 1)));
+  await bob.fill("#text", "hi alice");
+  await bob.tap("#hide");
+  await bob.waitForSelector("#hideout:not([hidden])", { timeout: 120000 });
+  check("the picture and its Send button are both on the screen", await inView("picture") && await inView("share"));
+  await shot(bob, "phone-made");
+  await bob.tap("#share");
+  await bob.waitForFunction(() => window.shared.length === 1);
+  const gave = await bob.evaluate(() => window.shared[0]);
+  check("Send hands over the picture and not one word more", gave.keys === "files" && gave.name === "flower-stall.png" && gave.type === "image/png" && gave.size > 10000, JSON.stringify(gave));
+  await bob.check("input[value=file]");
+  await bob.tap("#hide");
+  await bob.waitForSelector("#hideout:not([hidden])", { timeout: 120000 });
+  check("a file that must stay unchanged is saved, not sent through an app that shrinks it", await bob.isHidden("#share") && /not as a photo/.test(await text(bob, "#sendnote")));
 
   writeFileSync(join(dir, "notes.png"), "not a picture");
   await bob.setInputFiles("#pick", join(dir, "notes.png"));
@@ -153,6 +185,7 @@ try {
   await bob.waitForFunction(() => /Reading bouquet/.test(document.getElementById("readstatus").textContent), null, { timeout: 60000 });
   await bob.click("#cancel");
   check("reading can be stopped", (await text(bob, "#readstatus")) === "Stopped." && await bob.isVisible("#picklabel"));
+  check("the screen is kept on while reading, and only then", await bob.evaluate(() => window.locks.asked >= 2 && window.locks.open === 0), JSON.stringify(await bob.evaluate(() => window.locks)));
 
   if (process.env.KF_STEGO_SKIP_READ !== "1") {
     console.log("4. Bob reads the picture (minutes)");
@@ -164,6 +197,7 @@ try {
     await waitDone();
     await bob.waitForSelector("#message:not([hidden])", { timeout: 30000 }).catch(() => {});
     check(`Bob reads Alice's words (${Math.round((Date.now() - t0) / 1000)} s)`, (await text(bob, "#message")) === "meet at noon 🌼", await text(bob, "#readstatus"));
+    check("the words are on the screen without scrolling", await inView("message"));
     await shot(bob, "read");
     const helped = await bob.evaluate(() => window.answers.filter((a) => a.status === "read").map((a) => a.helpers));
     check(`several bouquets were read at once, under the page's own security rules (${helped} helpers)`, cpus().length < 2 ? helped[0] === 0 : helped[0] >= 2, helped);
@@ -180,12 +214,25 @@ try {
     console.log("5. Carol opens the key from its picture (minutes)");
     const carol = await person();
     const t1 = Date.now();
-    await carol.setInputFiles("#keyfile", keyPic.f);
+    // dropped on the key, not chosen
+    const dropOn = (p, where, f, name) => p.evaluate(async ([where, b64, name]) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], name));
+      document.querySelector(where).dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
+    }, [where, readFileSync(f).toString("base64"), name]);
+    await dropOn(carol, "#keydrop", keyPic.f, "a.png");
     await carol.waitForSelector("#haskey:not([hidden])", { timeout: 30 * 60000 });
     check(`Carol gets Alice's key (${Math.round((Date.now() - t1) / 1000)} s)`, (await text(carol, "#check")) === (await text(alice, "#check")));
     check("and can hide with it at once", await (async () => { await carol.fill("#text", "hi"); return !(await carol.isDisabled("#hide")); })());
 
+    await dropOn(carol, "h1", key.f, "key.json");
+    await carol.waitForFunction(() => /already have a key/.test(document.getElementById("keystatus").textContent));
+    await dropOn(carol, "h1", posted.f, "posted.png");
+    check("a picture dropped anywhere else is read", await carol.waitForSelector("#cancel:not([hidden])").then(() => true) && await carol.isVisible("#p-read"));
+    await carol.click("#cancel");
+
     writeFileSync(join(dir, "other.json"), toKeyFile(k));
+    await bob.click("#keyoptsname");
     await bob.click("#change");
     check("dropping the key hides the message", await bob.isHidden("#message"));
     await bob.setInputFiles("#keyfile", join(dir, "other.json"));

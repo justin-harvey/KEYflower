@@ -18,10 +18,15 @@ to everyone else it is a picture of flowers.
 
 ## In the browser
 
-Nothing to install. Open the [Hidden bouquet](setup:hidden-bouquet) page, make
-a key, and give it to the other person in person or through a different app than
-the one you use for messages. It saves as a small file or as a picture. Never send the key next to the
-picture: anyone who has both can read the message.
+Nothing to install. Open the [Hidden bouquet](setup:hidden-bouquet) page:
+
+1. **Make a key and save it.** It saves as a small file or as a picture. Give it to
+   the other person face to face, or through a different app than your messages.
+2. **Write a message** and make the picture. On a phone, **Send the picture** opens
+   your usual apps; everywhere else, save it and send it yourself.
+3. **They read it** on the same page: open the key, then **Read a picture**.
+
+Never send the key next to the picture: anyone who has both can read the message.
 
 ## With the kf command
 
