@@ -63,6 +63,28 @@ E6 ties the root to a TPM chip, which is as close as this gets to unclonable.
   remember the newest entry they saw (E5 does this for peers).
 - Random deaths (1 in 400 per tick) are an addition to the galapa-git rules.
 
+## Recovery with a picture
+
+Justin's idea: keep the key as a picture of flowers, on a phone or a USB stick.
+
+- **The picture** is a seed packet from Hidden bouquets: 256 random bits drawn as
+  seven bouquets. It holds a key, not the genome, which is about 400 KB.
+- **The kit** (`recovery.kfr`, about 0.5 MB) holds the whole flower, genomes
+  included, and all file keys, sealed.
+- **It takes the picture AND a passphrase to open the kit.** "Only KEYflower can read
+  it" is not protection: KEYflower is public, so anyone who sees the picture can read
+  its key. Phones also copy photos to the cloud by themselves.
+- **The flower keeps its kit current without the picture**, by sealing it to an
+  ML-KEM-1024 public key. Copies elsewhere only know what was there when copied.
+- **It is a fixed key.** Kit, picture and passphrase together give the flower as of
+  that kit, whatever the genome did since. That is the price of being able to recover.
+- **Pictures need signed flower rules.** The rules in this repo are not signed yet
+  (`OPEN-ITEMS.md` 8), so `picture` and `recover` refuse to run until they are.
+
+Measured on one 3360 x 2744 picture (2 cores): the original reads in about 16 s. A copy
+2048 wide (JPEG 85) and one 1600 wide (JPEG 75) read in under 40 s, after turning them
+back into PNG. A 1290-wide phone screenshot and a cropped picture are refused.
+
 ## Milestones
 
 | # | What | Done when | State |
@@ -71,16 +93,16 @@ E6 ties the root to a TPM chip, which is as close as this gets to unclonable.
 | E1 | **A population that evolves**, with no seed, saved exactly | Resuming matches never having stopped; two copies diverge; evolved genomes beat random ones | done |
 | E2 | **Checkpoints, keys and the signed trail** | Any change to a trail is caught; a trail reveals no key; a clone shows as a split; one checkpoint can be opened for an auditor | done |
 | E3 | **Files that follow the evolution**, stored safely on disk | Old files open after many checkpoints; an old root can't open today's locker; a crash at any step loses nothing | done |
-| E4 | `kf evolve` commands and a background mode; a recovery option | A full cycle from the terminal; the owner has chosen how backups work | |
+| E4 | **Commands and recovery.** `node evolve/cli.mjs` (apart from `kf` until reviewed), a background mode, a recovery kit that a flower picture opens | A full cycle from the terminal, with a real picture: folder deleted, everything recovered | done |
 | E5 | **Pairing and clone alerts.** Pair with ML-KEM-1024, never by sending a genome; peers keep each other's trail heads | Two flowers pair without either genome leaving; a peer spots a split | |
 | E6 | **Hardware.** Each checkpoint needs a secret in the TPM | A copied flower can't take another step on another machine | |
 | E7 | Pictures drawn from the genome, a lineage view, docs, outside review | The picture changes because the genome did | |
 
 ## Decisions for Justin
 
-1. **Backups (E4).** The key moves on and old lockers are deleted, so an old backup
-   can't open files added after it. Either accept that, or keep a passphrase-locked
-   recovery copy of the file keys, which is a fixed key again.
+1. **Backups (E4): decided 2026-12-30**, a flower picture holds the recovery key (see
+   "Recovery with a picture"). Off unless asked for. Still open: may the picture
+   work without a passphrase, for whoever accepts that anyone who sees it gets in?
 2. **Today's flowers.** Keep this as a separate kind of flower, or make it the
    default once it has been reviewed?
 3. **Pairing today.** `kf pollinate` still derives its shared key from pollen whose

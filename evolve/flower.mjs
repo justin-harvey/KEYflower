@@ -27,10 +27,10 @@ export function deriveRoot(previousRoot, tap, stateHash, n) {
 }
 
 export class EvolvingFlower {
-  #garden; #root; #identity; #blind; #entry; #genesis; #mark; #label;
+  #garden; #root; #identity; #blind; #entry; #genesis; #mark; #label; #recovery;
 
   constructor(parts) {
-    ({ garden: this.#garden, root: this.#root, identity: this.#identity, blind: this.#blind, entry: this.#entry, genesis: this.#genesis, mark: this.#mark, label: this.#label } = parts);
+    ({ garden: this.#garden, root: this.#root, identity: this.#identity, blind: this.#blind, entry: this.#entry, genesis: this.#genesis, mark: this.#mark, label: this.#label, recovery: this.#recovery = null } = parts);
   }
 
   static plant({ label = "flower" } = {}) {
@@ -48,6 +48,10 @@ export class EvolvingFlower {
   get id() { return this.#genesis; }
   get identity() { return fingerprint(S(), this.#identity.pub); }
   get entry() { return this.#entry; } // the newest trail entry, public
+  get recovery() { return this.#recovery; } // public half of the recovery kit's lock, or null (E4)
+  set recovery(r) { this.#recovery = r; }
+  // For the recovery kit, which the flower signs: never handed further.
+  withIdentity(use) { return use(this.#identity); }
   get stats() { return gardenStats(this.#garden); }
 
   // Let the garden live. Keys don't change until the next checkpoint.
@@ -95,7 +99,7 @@ export class EvolvingFlower {
   exportSecret() {
     const head = Buffer.from(JSON.stringify({
       label: this.#label, root: this.#root.toString("hex"), blind: this.#blind.toString("hex"),
-      identity: this.#identity, entry: this.#entry, genesis: this.#genesis, mark: this.#mark,
+      identity: this.#identity, entry: this.#entry, genesis: this.#genesis, mark: this.#mark, recovery: this.#recovery,
     }), "utf8");
     const len = Buffer.alloc(4); len.writeUInt32LE(head.length);
     return Buffer.concat([len, head, encodeState(this.#garden)]);
@@ -108,7 +112,7 @@ export class EvolvingFlower {
     try { h = JSON.parse(buf.subarray(4, 4 + len).toString("utf8")); } catch { throw new Error("not a valid evolving flower"); }
     const root = Buffer.from(h.root, "hex"), blind = Buffer.from(h.blind, "hex");
     if (root.length !== 32 || blind.length !== 32) throw new Error("not a valid evolving flower");
-    return new EvolvingFlower({ garden: decodeState(buf.subarray(4 + len), { rng: secureRng() }), root, blind, identity: h.identity, entry: h.entry, genesis: h.genesis, mark: h.mark, label: h.label });
+    return new EvolvingFlower({ garden: decodeState(buf.subarray(4 + len), { rng: secureRng() }), root, blind, identity: h.identity, entry: h.entry, genesis: h.genesis, mark: h.mark, label: h.label, recovery: h.recovery ?? null });
   }
 
   // Best effort: JavaScript can't promise that no copy is left in memory.

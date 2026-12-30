@@ -620,8 +620,9 @@ copyable file, so a **keyfile threat model**.
 ## 🧬 Evolving genome prototype (branch `evolving-genome`, 2026-12-30)
 
 The original idea, rebuilt so the genome is a source of the key: `EVOLUTION-PLAN.md`,
-code in `evolve/`, tests `npm run test:evolve`. E0 to E3 are done; E4 (commands and
-backups) is next and needs a decision from Justin. Not in the npm package.
+code in `evolve/`, tests `npm run test:evolve` and `npm run test:evolve-cli` (the second is not in CI). E0 to E4 are done (E4: commands, and a recovery kit
+opened by a flower picture plus a passphrase; it needs the signed flower rules).
+E5 (pairing and clone alerts) is next. Not in the npm package.
 
 ## ⏯ Resume here (next session)
 

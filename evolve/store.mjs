@@ -3,6 +3,7 @@
 //   <dir>/flower.kfe      the flower, sealed with your passphrase      SECRET
 //   <dir>/locker-<n>.json file keys, sealed with the key of checkpoint n
 //   <dir>/trail.jsonl     the signed trail, one entry per line         public
+//   <dir>/recovery.kfr    the recovery kit, if there is one (recovery.mjs)
 //   <dir>/lock            held while a program has the flower open
 //
 // CRASH SAFETY. A checkpoint replaces the only key that opens the locker, so the
@@ -10,7 +11,8 @@
 //   1. locker n+1   (new file; locker n is still there)
 //   2. flower n+1   (one atomic rename: this is the moment it moves on)
 //   3. trail        (the entry is inside the flower as well, so it can be re-added)
-//   4. delete locker n
+//   4. recovery kit (made again on the next open if this step is missed)
+//   5. delete locker n
 // Whatever step it stops at, the flower on disk has a locker that it can open.
 
 import { openSync, writeSync, fsyncSync, closeSync, renameSync, unlinkSync, mkdirSync, readFileSync, readdirSync, existsSync } from "node:fs";
@@ -18,6 +20,7 @@ import { join, dirname } from "node:path";
 import { suite as getSuite, seal, open, stretch, randomBytes } from "../src/suite.mjs";
 import { TRAIL_SUITE, verifyTrail, entryId } from "./trail.mjs";
 import { EvolvingFlower } from "./flower.mjs";
+import { setUpRecovery, sealKit, openKit } from "./recovery.mjs";
 import { sealFile, openFile, readFileHeader, sealLocker, openLocker } from "./files.mjs";
 
 const S = () => getSuite(TRAIL_SUITE);
@@ -98,6 +101,8 @@ function readTrail(file) {
   return { entries, torn };
 }
 
+function checkPassphrase(p) { if (typeof p !== "string" || p === "") throw new Error("a flower needs a passphrase"); }
+
 const line = (e) => JSON.stringify(e) + "\n";
 
 export class EvolvingStore {
@@ -106,7 +111,7 @@ export class EvolvingStore {
   constructor(parts) { ({ dir: this.#dir, flower: this.#flower, files: this.#files, wrap: this.#wrap, release: this.#release, io: this.#io } = parts); }
 
   static create(dir, passphrase, { label, io = diskIo } = {}) {
-    if (typeof passphrase !== "string" || passphrase === "") throw new Error("a flower needs a passphrase");
+    checkPassphrase(passphrase);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const release = takeLock(dir);
     try {
@@ -137,19 +142,64 @@ export class EvolvingStore {
       // old copy, and deleting it would lose files for good.
       for (const f of readdirSync(dir)) {
         const m = /^locker-(\d+)\.json$/.exec(f);
-        if ((m && Number(m[1]) < flower.n) || /^(flower\.kfe|trail\.jsonl|locker-\d+\.json)\.tmp-/.test(f)) io.remove(join(dir, f));
+        if ((m && Number(m[1]) < flower.n) || /^(flower\.kfe|trail\.jsonl|recovery\.kfr|locker-\d+\.json)\.tmp-/.test(f)) io.remove(join(dir, f));
       }
+      // Never from an old copy: its kit would replace a newer one.
+      if (!store.#trailProblem) store.#writeKit();
       return store;
     } catch (e) { release(); throw e; }
   }
 
+  // Bring a flower back from its recovery kit, into a new folder. `trail` is the
+  // text of its trail.jsonl if that still exists; without it the trail starts at the
+  // kit's checkpoint. Adds `newer`: how many entries of that trail came after the kit.
+  static recover(kit, { pictureKey, code, recoveryPassphrase, dir, passphrase, trail = null, io = diskIo }) {
+    checkPassphrase(passphrase);
+    const k = openKit(kit, { pictureKey, code, passphrase: recoveryPassphrase });
+    const flower = EvolvingFlower.importSecret(k.secret);
+    k.secret.fill(0);
+    if (flower.id !== k.flower || flower.n !== k.n || flower.withIdentity((i) => i.pub) !== k.identity) throw new Error("this recovery kit is damaged");
+    let entries = [flower.entry], newer = 0;
+    if (trail != null) {
+      let all;
+      try { all = trail.split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { throw new Error("the trail can't be read"); }
+      const v = verifyTrail(all, { expectIdentity: flower.identity, identity: k.identity });
+      if (!v.ok) throw new Error(`the trail is not valid: ${v.why}`);
+      const upTo = all.filter((e) => e.n <= flower.n);
+      if (!upTo.length || entryId(upTo.at(-1)) !== entryId(flower.entry)) throw new Error("this trail does not lead to this kit");
+      entries = upTo; newer = all.length - upTo.length;
+    }
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const release = takeLock(dir);
+    try {
+      if (existsSync(join(dir, "flower.kfe"))) throw new Error(`there is already a flower in ${dir}`);
+      const wrap = wrapKey(passphrase, randomBytes(SALT), S().stretch.iterations);
+      const store = new EvolvingStore({ dir, flower, files: k.files, wrap, release, io });
+      store.#writeLocker();
+      io.write(store.trailFile, entries.map(line).join(""));
+      store.#writeFlower();
+      store.#writeKit();
+      return { store, newer };
+    } catch (e) { release(); throw e; }
+  }
+
   get trailFile() { return join(this.#dir, "trail.jsonl"); }
-  get flower() { return { id: this.#flower.id, n: this.#flower.n, label: this.#flower.label, identity: this.#flower.identity, stats: this.#flower.stats, files: Object.keys(this.#files).length }; }
+  get flower() { return { id: this.#flower.id, n: this.#flower.n, label: this.#flower.label, identity: this.#flower.identity, stats: this.#flower.stats, files: Object.keys(this.#files).length, recovery: this.#flower.recovery?.picture ?? null }; }
   get trail() { return readTrail(this.trailFile).entries; }
   get trailProblem() { return this.#trailProblem; } // null when all is well
   #lockerFile(n) { return join(this.#dir, `locker-${n}.json`); }
   #writeLocker() { this.#io.write(this.#lockerFile(this.#flower.n), sealLocker(this.#flower.id, this.#flower.n, this.#flower.key("files"), this.#files)); }
   #writeFlower() { const secret = this.#flower.exportSecret(); try { this.#io.write(join(this.#dir, "flower.kfe"), sealFlower(this.#wrap, secret)); } finally { secret.fill(0); } }
+
+  get kitFile() { return join(this.#dir, "recovery.kfr"); }
+  #writeKit() {
+    const recovery = this.#flower.recovery;
+    if (!recovery) return;
+    const secret = this.#flower.exportSecret();
+    try {
+      this.#io.write(this.kitFile, this.#flower.withIdentity((identity) => sealKit({ recovery, flower: this.#flower.id, identity, n: this.#flower.n, secret, files: this.#files })));
+    } finally { secret.fill(0); }
+  }
 
   #checkTrail() {
     const { entries, torn } = readTrail(this.trailFile);
@@ -157,11 +207,12 @@ export class EvolvingStore {
     const problem = (why) => { this.#trailProblem = why; };
     if (!entries) return problem("trail.jsonl can't be read");
     let fixed = entries;
-    if (entries.length === mine.n && mine.n > 0) fixed = [...entries, mine]; // stopped between steps 2 and 3
-    const v = verifyTrail(fixed, { expectIdentity: this.#flower.identity });
+    if (entries.length && entries.at(-1)?.n === mine.n - 1) fixed = [...entries, mine]; // stopped between steps 2 and 3
+    const v = verifyTrail(fixed, { expectIdentity: this.#flower.identity, identity: this.#flower.withIdentity((i) => i.pub) });
     if (!v.ok) return problem(`trail.jsonl is not valid: ${v.why}`);
-    if (v.flower !== this.#flower.id) return problem("trail.jsonl belongs to another flower");
-    if (fixed.length > mine.n + 1) return problem(`flower.kfe is at checkpoint ${mine.n} but the trail goes on to ${fixed.length - 1}. This looks like a restored backup or a copy; going on from here would split the trail`);
+    if (v.from === 0 && v.flower !== this.#flower.id) return problem("trail.jsonl belongs to another flower");
+    const last = fixed.at(-1).n;
+    if (last > mine.n) return problem(`flower.kfe is at checkpoint ${mine.n} but the trail goes on to ${last}. This looks like a restored backup or a copy; going on from here would split the trail`);
     if (v.head !== entryId(mine)) return problem("trail.jsonl does not match this flower: they went separate ways");
     if (torn || fixed !== entries) this.#io.write(this.trailFile, fixed.map(line).join(""));
   }
@@ -188,6 +239,7 @@ export class EvolvingStore {
       this.#writeLocker();
       this.#writeFlower();
       this.#io.append(this.trailFile, line(entry));
+      this.#writeKit();
       this.#io.remove(this.#lockerFile(old));
     });
     return entry;
@@ -197,8 +249,22 @@ export class EvolvingStore {
   seal(plaintext) {
     this.#ready({ moving: true });
     const { id, key, sealed } = sealFile(this.#flower.id, Buffer.from(plaintext));
-    this.#careful(() => { this.#files[id] = key; this.#writeLocker(); });
+    this.#careful(() => { this.#files[id] = key; this.#writeLocker(); this.#writeKit(); });
     return sealed;
+  }
+
+  // Make a recovery kit that this picture and passphrase open, and keep it current
+  // from now on. A picture chosen before stops opening new kits; old copies of the
+  // kit still open with it.
+  turnOnRecovery({ pictureKey, code, passphrase }) {
+    this.#ready({ moving: true });
+    const recovery = setUpRecovery({ flower: this.#flower.id, identity: this.#flower.withIdentity((i) => i.pub), pictureKey, code, passphrase });
+    this.#careful(() => { this.#flower.recovery = recovery; this.#writeFlower(); this.#writeKit(); });
+  }
+
+  turnOffRecovery() {
+    this.#ready({ moving: true });
+    this.#careful(() => { this.#flower.recovery = null; this.#writeFlower(); this.#io.remove(this.kitFile); });
   }
 
   open(sealed) {

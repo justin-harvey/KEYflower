@@ -63,18 +63,22 @@ function checkShape(e) {
 //                   you learn that one key signed the trail, not whose key it is.
 //   expectHead      the newest entry id you saw before; a trail without it was cut
 //                   short or rewritten.
-export function verifyTrail(entries, { expectIdentity = null, expectHead = null } = {}) {
+//   identity        the owner's public key. Only needed for a trail whose first part
+//                   is missing; the steps that are there are then checked with it.
+export function verifyTrail(entries, { expectIdentity = null, expectHead = null, identity: known = null } = {}) {
   const no = (at, why) => ({ ok: false, at, why: at == null ? why : `entry ${at}: ${why}` });
   if (!Array.isArray(entries) || entries.length === 0) return no(null, "the trail is empty");
-  const pub = entries[0]?.identity;
+  const from = count(entries[0]?.n) ? entries[0].n : 0;
+  const pub = from === 0 ? entries[0]?.identity : known;
   let previous = null, seen = expectHead == null;
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i];
     const shape = checkShape(e);
     if (shape) return no(i, shape);
-    if (e.n !== i) return no(i, `it says it is number ${e.n}`);
+    if (e.n !== from + i) return no(i, `it says it is number ${e.n}`);
+    if (i === 0 && from > 0 && !pub) return no(null, `entries 0 to ${from - 1} are missing`);
     const id = entryId(e);
-    if (e.prev !== (previous ? previous.id : null)) return no(i, "it does not follow the entry before it");
+    if (i === 0 && from > 0 ? typeof e.prev !== "string" || !HEX(48).test(e.prev) : e.prev !== (previous ? previous.id : null)) return no(i, "it does not follow the entry before it");
     if (previous && e.time < previous.e.time) return no(i, "its time is before the entry before it");
     if (previous && ["tick", "births", "deaths", "founders"].some((k) => e.stats[k] < previous.e.stats[k])) return no(i, "its counts go backwards");
     // A new genome is a birth or, after a die-off, a new founder.
@@ -87,7 +91,7 @@ export function verifyTrail(entries, { expectIdentity = null, expectHead = null 
   const norm = (x) => String(x).replace(/\s+/g, "").toLowerCase();
   if (expectIdentity != null && norm(expectIdentity) !== norm(identity)) return no(null, `the trail is signed by ${identity}, not by ${expectIdentity}`);
   if (!seen) return no(null, "the trail does not contain the entry you saw before");
-  return { ok: true, flower: entryId(entries[0]), identity, length: entries.length, head: previous.id };
+  return { ok: true, flower: from === 0 ? entryId(entries[0]) : null, identity, from, length: entries.length, head: previous.id };
 }
 
 // Compare two trails that claim to be one flower. A split means the flower was used
