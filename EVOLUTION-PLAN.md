@@ -58,7 +58,7 @@ E6 ties the root to a TPM chip, which is as close as this gets to unclonable.
 |---|---|---|---|
 | E0 | This plan | Design and limits are written down | done |
 | E1 | **A population that evolves**, with no seed, saved exactly | Resuming matches never having stopped; two copies diverge; evolved genomes beat random ones | done |
-| E2 | **Checkpoints, keys and the signed trail** | Any change to a trail is caught; a trail reveals no key; a clone shows as a split; one checkpoint can be opened for an auditor | |
+| E2 | **Checkpoints, keys and the signed trail** | Any change to a trail is caught; a trail reveals no key; a clone shows as a split; one checkpoint can be opened for an auditor | done |
 | E3 | **Files that follow the evolution**, stored safely on disk | Old files open after many checkpoints; an old root can't open today's locker; a crash at any step loses nothing | |
 | E4 | `kf evolve` commands and a background mode; a recovery option | A full cycle from the terminal; the owner has chosen how backups work | |
 | E5 | **Pairing and clone alerts.** Pair with ML-KEM-1024, never by sending a genome; peers keep each other's trail heads | Two flowers pair without either genome leaving; a peer spots a split | |

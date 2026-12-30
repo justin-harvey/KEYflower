@@ -4,6 +4,8 @@
 
 import { makeRng } from "../src/rng.js";
 import { plantGarden, growGarden, encodeState, decodeState, secureRng, gardenStats, MIN_POP, GARDEN_CFG } from "../evolve/world.mjs";
+import { EvolvingFlower, deriveRoot } from "../evolve/flower.mjs";
+import { verifyTrail, compareTrails, entryId, checkOpening, stateDigest, makeEntry } from "../evolve/trail.mjs";
 
 let failed = 0;
 const section = (t) => console.log(`\n${t}`);
@@ -62,6 +64,74 @@ section("E1. A population that evolves, without a seed, saved exactly");
     try { decodeState(x); } catch (e) { if (!/not a valid garden state/.test(e.message)) { crashes++; console.log("    ", e.message); } }
   }
   ok(crashes === 0, "300 randomly damaged states either load or are refused cleanly");
+}
+
+section("E2. Checkpoints: a secret key and a public, signed trail");
+{
+  const f = EvolvingFlower.plant({ label: "a" });
+  const trail = [f.entry], keys = [f.key("session")];
+  for (let i = 0; i < 6; i++) { trail.push(f.checkpoint()); keys.push(f.key("session")); }
+  const v = verifyTrail(trail, { expectIdentity: f.identity });
+  ok(v.ok && v.length === 7 && v.flower === f.id && v.head === entryId(f.entry), "a trail of 7 checkpoints verifies with public information only");
+  ok(new Set(keys.map(String)).size === 7, "every checkpoint has its own key");
+  ok(!f.key("session").equals(f.key("files")), "different purposes get different keys");
+
+  // Tampering
+  const edit = (i, fn) => { const t = structuredClone(trail); fn(t[i], t); return t; };
+  const bad = {
+    "a changed count": edit(3, (e) => { e.stats.births++; }),
+    "a changed time": edit(3, (e) => { e.time++; }),
+    "a changed commitment": edit(3, (e) => { e.commit = "0".repeat(96); }),
+    "an extra field": edit(3, (e) => { e.note = "hi"; }),
+    "a removed entry": trail.filter((_, i) => i !== 3),
+    "swapped entries": edit(3, (_, t) => { [t[3], t[4]] = [t[4], t[3]]; }),
+    "a missing start": trail.slice(1),
+    "junk instead of an entry": edit(3, (_, t) => { t[3] = null; }),
+  };
+  for (const [name, t] of Object.entries(bad)) ok(!verifyTrail(t).ok, `${name} is caught (${verifyTrail(t).why})`);
+  // A forger with a key of their own who gets everything else about the entry right.
+  const forger = EvolvingFlower.plant(), stranger = [forger.entry];
+  const forgerKey = (() => { const b = forger.exportSecret(); return JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)).toString()).identity; })();
+  const forged = [...trail.slice(0, 6), makeEntry({ previous: trail[5], identity: forgerKey, commit: trail[6].commit, stats: trail[6].stats, time: trail[6].time })];
+  ok(/signature is not valid/.test(verifyTrail(forged).why), "an entry signed by someone else is caught");
+  ok(verifyTrail(stranger).ok && /is signed by/.test(verifyTrail(stranger, { expectIdentity: f.identity }).why), "someone else's trail is refused when the owner's fingerprint is known");
+  ok(verifyTrail(trail.slice(0, 4)).ok && !verifyTrail(trail.slice(0, 4), { expectHead: v.head }).ok, "a trail cut short is caught by someone who saw the newer entry (and only by them)");
+
+  // Nothing secret in the trail
+  const secret = f.exportSecret();
+  const head = JSON.parse(secret.subarray(4, 4 + secret.readUInt32LE(0)).toString());
+  const text = JSON.stringify(trail);
+  const open = f.openCheckpoint();
+  const leaks = [head.root, head.blind, head.identity.priv, stateDigest(open.state).toString("hex"), ...keys.map((k) => k.toString("hex"))];
+  ok(leaks.every((x) => !text.includes(x)), "the trail holds no root, key, blind, private key or bare state hash");
+
+  // Selective opening
+  ok(checkOpening(f.entry, open), "the owner can open one checkpoint and an auditor can check it");
+  const other = Buffer.from(open.state); other[other.length - 1] ^= 1;
+  ok(!checkOpening(f.entry, { ...open, state: other }) && !checkOpening(trail[5], open), "...but not with other genomes, or for another checkpoint");
+  f.grow(1);
+  ok(refuses(() => f.openCheckpoint(), /has grown/), "...and not once the garden has grown on");
+  ok(refuses(() => JSON.stringify(f), /never written out/), "a flower can't be turned into JSON by accident");
+
+  // Clones
+  const owner = EvolvingFlower.importSecret(secret), thief = EvolvingFlower.importSecret(secret);
+  ok(owner.key("session").equals(thief.key("session")), "a stolen copy has the current key (theft works at that moment)");
+  const ot = [...trail, owner.checkpoint()], tt = [...trail, thief.checkpoint()];
+  ok(!owner.key("session").equals(thief.key("session")), "...and a different key from the next checkpoint on");
+  const cmp = compareTrails(ot, tt);
+  ok(verifyTrail(ot).ok && verifyTrail(tt).ok && cmp.relation === "split" && cmp.at === 7, `two copies that both go on give two valid trails that split (at entry ${cmp.at})`);
+  ok(compareTrails(ot, trail).relation === "first is ahead" && compareTrails(ot, ot).relation === "same" && compareTrails(ot, stranger).relation === "different flowers", "an older or unrelated trail is not mistaken for a clone");
+
+  // Each source is enough alone
+  const zero = Buffer.alloc(32);
+  const g1 = EvolvingFlower.importSecret(secret), g2 = EvolvingFlower.importSecret(secret);
+  g1.checkpoint({ ticks: 1, tap: zero }); g2.checkpoint({ ticks: 1, tap: zero });
+  ok(!g1.key("session").equals(g2.key("session")), "with the tap switched off, evolution alone keeps a copy from following");
+  const h = stateDigest(open.state), r = Buffer.from(head.root, "hex");
+  ok(!deriveRoot(r, Buffer.alloc(32, 1), h, 7).equals(deriveRoot(r, Buffer.alloc(32, 2), h, 7)), "with the genome known, the tap alone keeps a copy from following");
+
+  const again = EvolvingFlower.importSecret(owner.exportSecret());
+  ok(again.key("session").equals(owner.key("session")) && verifyTrail([...ot, again.checkpoint()]).ok, "a saved flower keeps its key and carries its trail on");
 }
 
 console.log(failed ? `\n${failed} check(s) FAILED` : "\nall evolving-genome checks passed");
