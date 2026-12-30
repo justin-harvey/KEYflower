@@ -137,6 +137,8 @@
     "test:checks": "node test/checks-run.mjs",
     "test:policy": "node test/m5-policy-lifecycle.mjs",
     "test:living": "node living.mjs",
+    "test:evolve": "node test/evolve.mjs",
+    "test:evolve-selection": "node test/evolve-selection.mjs",
     "test:storage": "node storage.mjs",
     "test:migration": "node migration.mjs",
     "test:live": "node test/live-cli.mjs",

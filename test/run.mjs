@@ -49,7 +49,7 @@ section("0. Crypto agility (algorithm names only in src/suite.mjs)");
   const ALGO = /(["'`])(sha-?(256|384|512)|sha3-\d+|aes-\d+-gcm|ml-kem-\d+|ml-dsa-\d+|scrypt|pbkdf2|x25519|x448|ed25519|ecdh)\1/i;
   const CRYPTO_IMPORT = /from\s+["'](node:)?crypto["']|require\(\s*["'](node:)?crypto["']\s*\)/;
   const files = ["keyflower.mjs", "ratchet.mjs", "living.mjs", "storage.mjs", "migration.mjs", "garden.mjs", "identity.mjs", "handshake.mjs", "cli.mjs", "session.mjs", "stego.mjs", "stego-cli.mjs"];
-  for (const d of ["src", "scripts", "tunnel", "bench", "agent"]) {
+  for (const d of ["src", "scripts", "tunnel", "bench", "agent", "evolve"]) {
     if (existsSync(join(ROOT, d))) for (const f of readdirSync(join(ROOT, d))) if (f.endsWith(".mjs")) files.push(`${d}/${f}`);
   }
   for (const f of files) {
@@ -65,7 +65,7 @@ section("0. Crypto agility (algorithm names only in src/suite.mjs)");
 // ---------------------------------------------------------------------------
 
 section("1. Library, ratchet & living-flower self-tests, known-answer vectors (CRYPTO.md §6)");
-for (const f of ["keyflower.mjs", "ratchet.mjs", "living.mjs", "storage.mjs", "migration.mjs", "garden.mjs", "src/hwkey.mjs", "test/kat.mjs", "test/intent-core.mjs", "test/wallet-agent.mjs", "test/wallet-desk.mjs", "test/erc3643-agent.mjs"]) {
+for (const f of ["keyflower.mjs", "ratchet.mjs", "living.mjs", "storage.mjs", "migration.mjs", "garden.mjs", "src/hwkey.mjs", "test/kat.mjs", "test/evolve.mjs", "test/intent-core.mjs", "test/wallet-agent.mjs", "test/wallet-desk.mjs", "test/erc3643-agent.mjs"]) {
   const r = spawnSync(process.execPath, [join(ROOT, f)], { encoding: "utf8" });
   check(r.status === 0, `${f} exits clean`);
   if (r.status !== 0) process.stderr.write((r.stdout || "") + (r.stderr || ""));

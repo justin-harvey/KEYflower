@@ -2,10 +2,15 @@
 //
 //   node test/evolve.mjs
 
+import { mkdtempSync, rmSync, cpSync, readdirSync, readFileSync, writeFileSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { makeRng } from "../src/rng.js";
 import { plantGarden, growGarden, encodeState, decodeState, secureRng, gardenStats, MIN_POP, GARDEN_CFG } from "../evolve/world.mjs";
 import { EvolvingFlower, deriveRoot } from "../evolve/flower.mjs";
 import { verifyTrail, compareTrails, entryId, checkOpening, stateDigest, makeEntry } from "../evolve/trail.mjs";
+import { EvolvingStore, diskIo } from "../evolve/store.mjs";
+import { sealLocker, openLocker } from "../evolve/files.mjs";
 
 let failed = 0;
 const section = (t) => console.log(`\n${t}`);
@@ -132,6 +137,108 @@ section("E2. Checkpoints: a secret key and a public, signed trail");
 
   const again = EvolvingFlower.importSecret(owner.exportSecret());
   ok(again.key("session").equals(owner.key("session")) && verifyTrail([...ot, again.checkpoint()]).ok, "a saved flower keeps its key and carries its trail on");
+}
+
+section("E3. Files that follow the evolution, and survive a crash");
+{
+  const tmp = mkdtempSync(join(tmpdir(), "kf-evolve-"));
+  const PASS = "correct horse", dir = join(tmp, "a"), bak = join(tmp, "backup");
+  try {
+    let s = EvolvingStore.create(dir, PASS, { label: "a" });
+    const first = s.seal("planted on day one");
+    for (let i = 0; i < 5; i++) s.checkpoint();
+    const later = s.seal("written later");
+    ok(s.open(first).toString() === "planted on day one", "a file opens after 5 checkpoints, without being rewritten");
+    ok(refuses(() => EvolvingStore.open(dir, PASS), /already open/), "a second program can't open the same flower");
+    s.close();
+    s = EvolvingStore.open(dir, PASS);
+    ok(s.open(first).toString() === "planted on day one" && s.open(later).toString() === "written later" && s.flower.n === 5, "both files open after closing and opening the flower");
+    ok(readdirSync(dir).filter((f) => f.startsWith("locker")).join() === "locker-5.json", "only the newest locker is kept");
+    s.close();
+    ok(refuses(() => EvolvingStore.open(dir, "wrong"), /wrong passphrase/), "a wrong passphrase is refused");
+    ok(process.platform === "win32" || readdirSync(dir).every((f) => (statSync(join(dir, f)).mode & 0o077) === 0), "no file is readable by other users");
+
+    // A thief copies the whole folder and knows the passphrase.
+    cpSync(dir, bak, { recursive: true });
+    s = EvolvingStore.open(dir, PASS);
+    s.checkpoint();
+    const fresh = s.seal("after the theft");
+    s.checkpoint();
+    const thief = EvolvingStore.open(bak, PASS);
+    ok(thief.open(first).toString() === "planted on day one", "a thief with folder and passphrase keeps the files that were in it (honest limit)");
+    ok(refuses(() => thief.open(fresh), /no key for that file/), "...but can't open a file sealed after the theft");
+    thief.checkpoint(); thief.checkpoint();
+    ok(compareTrails(s.trail, thief.trail).relation === "split", "...and going on gives the clone away: the trails split");
+    ok(entryId(thief.trail.at(-1)) !== entryId(s.trail.at(-1)), "...even at the same checkpoint number");
+    thief.close();
+
+    // A stolen root against later lockers of the SAME flower
+    const own = EvolvingFlower.plant(), stolenKey = own.key("files"), stolenAt = own.n;
+    ok(openLocker(own.id, 0, stolenKey, sealLocker(own.id, 0, own.key("files"), { a: "b" })).a === "b", "a root stolen at checkpoint 0 opens the locker of checkpoint 0");
+    own.checkpoint();
+    const next = sealLocker(own.id, own.n, own.key("files"), { a: "b" });
+    ok(refuses(() => openLocker(own.id, own.n, stolenKey, next), /does not open/) && refuses(() => openLocker(own.id, stolenAt, stolenKey, next), /does not open/), "...but not the locker of checkpoint 1");
+    s.close();
+
+    // Damage
+    const cut = Buffer.from(first); cut[cut.length - 1] ^= 1;
+    const moved = Buffer.from(first); moved[60] ^= 1; // the file id
+    s = EvolvingStore.open(dir, PASS);
+    ok(refuses(() => s.open(cut), /changed or damaged/) && refuses(() => s.open(moved), /no key/), "a changed file is refused");
+    s.close();
+
+    // Putting back an old flower.kfe next to a newer trail
+    const early = join(tmp, "early");
+    {
+      const e = EvolvingStore.create(early, PASS);
+      cpSync(join(early, "flower.kfe"), join(tmp, "old.kfe"));
+      cpSync(join(early, "locker-0.json"), join(tmp, "old-locker.json"));
+      e.checkpoint(); e.checkpoint(); e.close();
+    }
+    cpSync(join(tmp, "old.kfe"), join(early, "flower.kfe"));
+    ok(refuses(() => EvolvingStore.open(early, PASS), /restored backup or a copy/), "an old flower put back beside a newer trail is recognised");
+    ok(readdirSync(early).includes("locker-2.json"), "...without deleting the newer locker");
+    cpSync(join(tmp, "old-locker.json"), join(early, "locker-0.json"));
+    { const e = EvolvingStore.open(early, PASS); ok(refuses(() => e.checkpoint(), /would split the trail/), "...and it won't go on and split the trail"); e.close(); }
+
+    // Stop at every write of a checkpoint and of a seal, also halfway through one.
+    const base = join(tmp, "base");
+    { const b = EvolvingStore.create(base, PASS); writeFileSync(join(tmp, "f1"), b.seal("keep me")); b.checkpoint(); b.close(); }
+    const keep = readFileSync(join(tmp, "f1"));
+    let runs = 0, good = 0;
+    for (const [action, writes] of [["checkpoint", 4], ["seal", 1]]) for (const torn of [false, true]) for (let stopAt = 0; stopAt < writes; stopAt++) {
+      const d = join(tmp, `crash-${runs}`);
+      cpSync(base, d, { recursive: true });
+      let step = 0, armed = false;
+      const io = {};
+      for (const k of Object.keys(diskIo)) io[k] = (file, data) => {
+        if (armed && step++ === stopAt) {
+          if (torn && k === "append") diskIo.append(file, data.slice(0, data.length >> 1));
+          if (torn && k === "write") writeFileSync(`${file}.tmp-crash`, data.slice(0, data.length >> 1));
+          throw new Error("power cut");
+        }
+        return diskIo[k](file, data);
+      };
+      const c = EvolvingStore.open(d, PASS, { io });
+      armed = true;
+      let stopped = false;
+      try { action === "seal" ? c.seal("new") : c.checkpoint(); } catch (e) { stopped = /power cut/.test(e.message); }
+      const blocked = stopped && refuses(() => c.checkpoint(), /open it again/);
+      c.close();
+      runs++;
+      try {
+        const again = EvolvingStore.open(d, PASS);
+        const alive = again.open(keep).toString() === "keep me";
+        again.checkpoint();
+        const v = verifyTrail(again.trail, { expectIdentity: again.flower.identity });
+        const tidy = !readdirSync(d).some((f) => f.includes(".tmp-")) && readdirSync(d).filter((f) => f.startsWith("locker")).length === 1;
+        if (alive && blocked && tidy && !again.trailProblem && v.ok && v.length === again.flower.n + 1 && again.open(keep).toString() === "keep me") good++;
+        else console.log("    ", action, torn, stopAt, again.trailProblem, v);
+        again.close();
+      } catch (e) { console.log("    ", action, torn, stopAt, e.message); }
+    }
+    ok(good === runs, `after a crash at any step, nothing is lost and the trail carries on (${good} of ${runs} cases)`);
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 
 console.log(failed ? `\n${failed} check(s) FAILED` : "\nall evolving-genome checks passed");

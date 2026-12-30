@@ -617,6 +617,12 @@ copyable file, so a **keyfile threat model**.
 - Spun out of the field sim (`~/field-sim`, repo `justin-harvey/galapa-git`) on
   2026-12-02, renamed from the old "PUF companion" to the botanical KEYflower.
 
+## 🧬 Evolving genome prototype (branch `evolving-genome`, 2026-12-30)
+
+The original idea, rebuilt so the genome is a source of the key: `EVOLUTION-PLAN.md`,
+code in `evolve/`, tests `npm run test:evolve`. E0 to E3 are done; E4 (commands and
+backups) is next and needs a decision from Justin. Not in the npm package.
+
 ## ⏯ Resume here (next session)
 
 **CNSA 2.0 milestones M0–M5 landed on branch `cnsa2` (2026-12-03)**, after NSA's
