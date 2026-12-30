@@ -13,7 +13,7 @@
 // history.jsonl (append-only) and dashboard.html.
 //
 // usage: node health/run.mjs [--quick | --full] [--no-local] [--no-fuzz] [--mutants]
-//          [--seed S]... [--seeds N] [--steps N]
+//          [--seed S]... [--seeds N] [--steps N] [--plant MUTANT_ID]
 //          [--manifest fuji-wallet.json [--policy policy.json] [--outbox DIR] [--rpc URL]]
 //          [--out DIR] [--label TEXT] [--check] [--json]
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
@@ -25,7 +25,7 @@ const CONTRACTS = dirname(dirname(fileURLToPath(import.meta.url)));
 const FUJI_DEFAULT_RPC = "https://api.avax-test.network/ext/bc/C/rpc";
 
 function parse(argv) {
-  const o = { local: true, fuzz: true, mutants: false, seeds: [], nSeeds: 2, steps: 150, manifest: null, policy: null, outbox: null, rpc: null, out: join(CONTRACTS, "health", "out"), label: null, check: false, json: false };
+  const o = { local: true, fuzz: true, mutants: false, plant: null, seeds: [], nSeeds: 2, steps: 150, manifest: null, policy: null, outbox: null, rpc: null, out: join(CONTRACTS, "health", "out"), label: null, check: false, json: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], v = () => argv[++i];
     if (a === "--quick") { o.nSeeds = 1; o.steps = 60; }
@@ -33,6 +33,7 @@ function parse(argv) {
     else if (a === "--no-local") o.local = false;
     else if (a === "--no-fuzz") o.fuzz = false;
     else if (a === "--mutants") o.mutants = true;
+    else if (a === "--plant") o.plant = v();
     else if (a === "--seed") o.seeds.push(v());
     else if (a === "--seeds") o.nSeeds = Number(v());
     else if (a === "--steps") o.steps = Number(v());
@@ -44,13 +45,16 @@ function parse(argv) {
     else if (a === "--label") o.label = v();
     else if (a === "--check") o.check = true;
     else if (a === "--json") o.json = true;
-    else if (a === "-h" || a === "--help") { console.log(readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").filter((l) => l.startsWith("//")).slice(0, 18).map((l) => l.slice(3)).join("\n")); process.exit(0); }
+    else if (a === "-h" || a === "--help") { console.log(readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").filter((l) => l.startsWith("//")).slice(0, 19).map((l) => l.slice(3)).join("\n")); process.exit(0); }
     else throw new Error(`unknown flag ${a}`);
   }
   return o;
 }
 
 const o = parse(process.argv.slice(2));
+// --plant: fuzz a deliberately broken module, to see that a real run goes red
+// and that whoever should hear about it does. The scorecard says so everywhere.
+if (o.plant) { o.fuzz = true; o.label = `TEST, planted bug: ${o.plant}`; }
 const say = o.json ? () => {} : (...a) => console.log(...a);
 const startedAt = new Date().toISOString();
 const git = (() => {
@@ -89,11 +93,19 @@ if (o.local) {
 const fuzzRuns = [];
 if (o.fuzz) {
   const { runWalletFuzz } = await import("./wallet-fuzz.mjs");
+  let moduleArtifact = null;
+  if (o.plant) {
+    const { MUTANTS, compileMutant } = await import("./mutants.mjs");
+    const m = MUTANTS.find((x) => x.id === o.plant);
+    if (!m) throw new Error(`unknown planted bug "${o.plant}" (one of ${MUTANTS.map((x) => x.id).join(", ")})`);
+    say(`▶ TEST: the fuzz runs against a planted bug: ${m.bug}`);
+    moduleArtifact = compileMutant(m);
+  }
   const stamp = startedAt.replace(/[-:]/g, "").slice(0, 15);
   const seeds = o.seeds.length ? o.seeds : Array.from({ length: o.nSeeds }, (_, i) => `h${stamp}-${i}`);
   for (const seed of seeds) {
     say(`▶ fuzz seed ${seed} (${o.steps} steps)`);
-    const r = await runWalletFuzz({ provider, seed, steps: o.steps });
+    const r = await runWalletFuzz({ provider, seed, steps: o.steps, moduleArtifact });
     fuzzRuns.push(r);
     say(`  ${r.passed ? "pass" : "FAIL"}  ${r.coverage.txs} txs, ${r.coverage.verdictBitsSeen.length}/${r.coverage.verdictBitsTotal} verdict bits, ${(r.ms / 1000).toFixed(1)} s${r.failures[0] ? `  first: [${r.failures[0].invariant}] ${r.failures[0].detail}` : ""}`);
   }

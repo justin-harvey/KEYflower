@@ -173,6 +173,18 @@ kf wallet policy policy.json -f agent.flower   # validate; prints the policyHash
 <p>The agent gets <code>wallet_pay</code>, <code>wallet_transfer</code>, <code>wallet_call</code> and
 <code>wallet_status</code>. With <code>--rpc</code>, the desk refuses to start unless the on-chain
 session is bound to this flower and this exact policy.</p>
+<p>The desk also has guards of its own, on from the start:</p>
+<div class="wiki-table"><table>
+<thead><tr><th>Guard</th><th>Default</th><th>Change it with</th></tr></thead>
+<tbody>
+<tr><td>The same payee and <code>invoiceId</code> is never paid twice</td><td>always</td><td></td></tr>
+<tr><td>The same payee, asset and amount again needs a second step: the agent must name the earlier payment</td><td>within 24 hours</td><td><code>--repeat-window SEC</code> (0 is off)</td></tr>
+<tr><td>Requests that wait for you</td><td>at most 10</td><td><code>--max-open-requests N</code></td></tr>
+<tr><td>New requests to you in an hour</td><td>at most 20</td><td><code>--max-requests-hour N</code></td></tr>
+</tbody>
+</table></div>
+<p>They catch honest mistakes and retries, not a clever cheat: an agent that changes the
+amount and the invoice number gets past them, and only your limits hold it then.</p>
 <h2 id="3-watch-it-approve-what-waits-for-you">3. Watch it, approve what waits for you<a class="anchor" href="#3-watch-it-approve-what-waits-for-you" aria-label="Link to this section">#</a></h2>
 <p>Leave this running on your own machine. It tells you when a request arrives:</p>
 <div class="wiki-code" id="cmd-3"><button class="copy" type="button" data-copy-target="cmd-3">Copy</button><pre><code class="language-bash">kf wallet review --watch --expect &quot;&lt;desk fingerprint&gt;&quot; --on-request ./notify.sh -- \

@@ -46,6 +46,7 @@ npm run test:l1     # permissioned Avalanche L1 on-chain ML-DSA-87 precompile (0
 | `scripts/deploy-wallet-fuji.mjs` | Agent Wallet M5 Fuji pilot CLI: `plan` · `deploy` · `install` · `policy-template` · `session` · `verify` · `sign-decision` · `kill-switch`; self-bundled owner UserOps, manifest `keyflower/agent-wallet-deployment/v1`, refuses mainnet `43114` |
 | `test/wallet-invariants.test.mjs` | Agent Wallet M7: fuzz / invariant gate over `health/wallet-fuzz.mjs` (shadow model + M1 JS verdict oracle); `--mutants` runs the detector self-test (`health/mutants.mjs`) |
 | `health/` | Agent Wallet health harness: link probes (local pipeline + read-only live pilot), fuzz, mutants, persistent history + dashboard ([health/README.md](health/README.md)) |
+| `agent-harness/` | Agent harness: scripted agents pay bills and meet traps on the real wallet, scored from chain events ([agent-harness/README.md](agent-harness/README.md)) |
 | `test/wallet-fuji-rehearsal.test.mjs` | Agent Wallet M5: runs the runbook's commands as child processes against `hardhat node` (deploy, install, policy, session, in-limit payment, over-limit approval with an owner-device signature, kill switch) |
 | `WALLET-FUJI-RUNBOOK.md` | Agent Wallet Avalanche Fuji pilot runbook (M5) |
 | `scripts/trex.mjs` | Real Tokeny T-REX v4.1.6 proxy suite + ONCHAINID v2.2.1 deployment & investor onboarding library |

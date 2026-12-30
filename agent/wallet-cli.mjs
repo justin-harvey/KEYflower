@@ -25,6 +25,7 @@ Agent Wallet (an AI agent spends from your ERC-4337 / ERC-7579 smart account, wi
                                                             exact setSession(agent, config) arguments for the owner
   kf wallet serve --policy FILE [--rpc URL] [--state FILE] [--outbox DIR] [--ttl SEC] [-f FLOWER] [--crl FILE]
                   [--owner FPR|@alias] [--remote-relayer]
+                  [--repeat-window SEC] [--max-open-requests N] [--max-requests-hour N]
                                                             stdio MCP "wallet desk": wallet_pay, wallet_transfer,
                                                             wallet_call, wallet_status (+ wallet_approvals and
                                                             wallet_decide with --owner, the owner's pinned identity);
@@ -33,6 +34,11 @@ Agent Wallet (an AI agent spends from your ERC-4337 / ERC-7579 smart account, wi
                                                             (--remote-relayer: also wallet_relay_pull and
                                                             wallet_relay_report, for a relayer on another machine;
                                                             allow them to the relayer's peer only)
+                                                            (guards, also on without these flags: the same payment
+                                                            within --repeat-window needs a second step, default
+                                                            86400, 0 = off; at most --max-open-requests wait for
+                                                            the owner, default 10, and --max-requests-hour new
+                                                            ones an hour, default 20)
                                                             (--rpc: refuse unless the on-chain session binds this
                                                             flower + policy; nonce, budgets from the chain)
   kf wallet status --policy FILE [--rpc URL] [--state FILE] [--outbox DIR] [-f FLOWER] [--json]
@@ -188,7 +194,11 @@ export async function runWallet(sub, { opts, pos, extra = [], file, home, loadFl
     const { isRevoked } = cliRevocationChecker(opts);
     const chain = opts.rpc ? guard(() => createSpendModuleReader({ module: policy.module, url: opts.rpc })) : null;
     const ownerFingerprint = opts.owner ? resolveCliExpect({ ...opts, expect: opts.owner }, "sign").fingerprint : null;
-    return guard(() => createWalletDesk({ flower, policy, statePath, outbox, ttlSec: ttl, chain, isRevoked, ownerFingerprint, remoteRelayer: Boolean(opts["remote-relayer"]) }));
+    const guards = {};
+    for (const [flag, key] of [["repeat-window", "repeatWindowSeconds"], ["max-open-requests", "maxOpenRequests"], ["max-requests-hour", "maxRequestsPerHour"]]) {
+      if (opts[flag] !== undefined) guards[key] = /^\d+$/.test(String(opts[flag])) ? Number(opts[flag]) : NaN;
+    }
+    return guard(() => createWalletDesk({ flower, policy, statePath, outbox, ttlSec: ttl, chain, isRevoked, ownerFingerprint, guards, remoteRelayer: Boolean(opts["remote-relayer"]) }));
   };
   const decisionTtl = () => {
     const t = opts.ttl === undefined ? DEFAULT_DECISION_TTL_SEC : Number(opts.ttl);

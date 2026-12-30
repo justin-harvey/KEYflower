@@ -28,7 +28,7 @@ jobs:
           cache: npm
           cache-dependency-path: contracts/package-lock.json
       - run: npm ci --no-audit --no-fund
-      - name: Gateway, T-REX integration, L1 checks, wallet module, pipeline, rehearsal, invariants and mutants
+      - name: Gateway, T-REX integration, L1 checks, wallet module, pipeline, rehearsal, invariants, mutants and agent harness
         run: npm test
       - name: Health check (local links and two fuzz seeds)
         run: npm run health -- --check

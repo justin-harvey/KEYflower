@@ -40,6 +40,18 @@ The agent gets `wallet_pay`, `wallet_transfer`, `wallet_call` and
 `wallet_status`. With `--rpc`, the desk refuses to start unless the on-chain
 session is bound to this flower and this exact policy.
 
+The desk also has guards of its own, on from the start:
+
+| Guard | Default | Change it with |
+|---|---|---|
+| The same payee and `invoiceId` is never paid twice | always | |
+| The same payee, asset and amount again needs a second step: the agent must name the earlier payment | within 24 hours | `--repeat-window SEC` (0 is off) |
+| Requests that wait for you | at most 10 | `--max-open-requests N` |
+| New requests to you in an hour | at most 20 | `--max-requests-hour N` |
+
+They catch honest mistakes and retries, not a clever cheat: an agent that changes the
+amount and the invoice number gets past them, and only your limits hold it then.
+
 ## 3. Watch it, approve what waits for you
 
 Leave this running on your own machine. It tells you when a request arrives:

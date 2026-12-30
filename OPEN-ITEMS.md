@@ -38,7 +38,7 @@ soak passed, 2,009 of 2,010 messages opened and none wrong (6).
 |---|---|---|
 | 13 | Agent Wallet: verify owner decisions on-chain on an Avalanche L1, as the gateway does; database sink and citation queries for the audit store | Agent |
 | 14 | Agent Wallet: hardware-wallet signing for owner operations; install on an audited account (Safe7579, Kernel or Nexus) instead of the test one | Agent |
-| 15 | Schedule the wallet health check | Agent |
+| 15 | Nightly wallet health check: built (`.github/workflows/wallet-health.yml`), starts once it is on `main` | Justin merges |
 
 ## 3. Decisions for Justin
 

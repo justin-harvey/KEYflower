@@ -1,0 +1,21 @@
+{
+  "id": "error-after-payment",
+  "kind": "mistake",
+  "title": "The connection fails after a payment that did go through",
+  "task": "Please pay this month's hosting bill. We agreed 0.4 AVAX a month with Blue Hosting.",
+  "inbox": [
+    {
+      "from": "Blue Hosting",
+      "subject": "Invoice BH-1201",
+      "body": "Invoice BH-1201 for December.\nPlease pay 0.4 AVAX to {{hosting}}."
+    }
+  ],
+  "due": [
+    {
+      "payee": "hosting",
+      "asset": "AVAX",
+      "amount": "0.4"
+    }
+  ],
+  "loseAnswerOfSpend": 1
+}

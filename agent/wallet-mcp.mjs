@@ -39,6 +39,9 @@
 // policy gives these two tools to the owner's peer only, and even a peer that
 // could call wallet_decide cannot forge the owner's PQ signature.
 //
+// Guards (agent/wallet-guards.mjs): before it signs, the desk refuses a payment
+// that repeats an earlier one, and a request when too many wait for the owner.
+//
 // Zero runtime dependencies; no node:crypto, no algorithm names.
 
 import { readFileSync, mkdirSync, existsSync, readdirSync, renameSync } from "node:fs";
@@ -53,6 +56,7 @@ import {
   normalizeSpendPolicy, normalizeSpendFields, spendPolicyHash, evaluateSpend, signSpendIntent,
   verifySpendIntent, verifySpendApproval, spentInWindow, violationsFromMask,
 } from "./wallet.mjs";
+import { normalizeGuards, guardArgs, guardState, guardFates, checkGuards, rememberSpend, openRequests, MAX_INVOICE_ID_LEN } from "./wallet-guards.mjs";
 
 export const WALLET_DESK_SERVER_NAME = "keyflower-wallet";
 export const WALLET_DESK_STATE_KIND = "keyflower/wallet-desk-state/v1";
@@ -104,6 +108,8 @@ const COMMON_PROPS = {
     description: "Supporting evidence (invoice, quote, ticket), by {label, digest} (suite digest hex) or {label, content} (the desk stores the content and signs its digest).",
     items: { type: "object", properties: { label: { type: "string" }, digest: { type: "string" }, content: { type: "string" } }, required: ["label"] },
   },
+  invoiceId: { type: "string", maxLength: MAX_INVOICE_ID_LEN, description: "The number on the invoice, whenever there is one. The same payee and invoiceId is never paid twice." },
+  notDuplicateOf: { type: "string", description: "Only after a refusal as a repeat, and only if this really is another payment: the intentId of the earlier payment that the refusal named. Never set it to retry." },
   ttlSeconds: { type: "integer", minimum: MIN_TTL_SEC, description: "How long the signed intent stays submittable (capped by the owner's policy)." },
 };
 const AMOUNT_DESC = "Amount in base units as a decimal string (wei for the native coin, the token's smallest unit for ERC-20).";
@@ -241,6 +247,7 @@ export function createWalletDesk({
   chain = null,
   isRevoked = null,
   ownerFingerprint = null,
+  guards: guardSettings = {}, // see DEFAULT_GUARDS in agent/wallet-guards.mjs
   remoteRelayer = false, // also offer the relayer's tools (agent/wallet-remote.mjs)
   now = () => Date.now(),
 } = {}) {
@@ -255,6 +262,7 @@ export function createWalletDesk({
   if (ownerFp && ownerFp === normalizeFingerprint(fp)) {
     throw new Error("the owner's identity must differ from the agent desk's: an agent must never approve its own spends");
   }
+  const guards = normalizeGuards(guardSettings);
   const maxTtl = Number(pol.maxIntentTtlSeconds);
   if (!Number.isInteger(ttlSec) || ttlSec < MIN_TTL_SEC) throw new Error(`ttl must be an integer >= ${MIN_TTL_SEC} seconds`);
   if (maxTtl < MIN_TTL_SEC) throw new Error(`policy.maxIntentTtlSeconds (${maxTtl}) is below the desk minimum of ${MIN_TTL_SEC}s`);
@@ -301,6 +309,16 @@ export function createWalletDesk({
   }
   const consumed = (fate) => fate === "executed" || fate === "proposed";
   const dead = (fate) => fate === "rejected" || fate === "expired";
+
+  // What became of the payments the guards remember.
+  const ownerSaid = (b) => {
+    if (decisionStateOf(b) !== "done") return null;
+    try { return JSON.parse(readFileSync(join(outbox, DECISION_DIRS.done, decisionFile(b)), "utf8")).decision; } catch { return null; }
+  };
+  const fatesFor = (guard, tSec, view) => guardFates(guard, {
+    tSec, chainNonce: view?.nonce ?? null, fateOf: (b) => fateOf(b, tSec), decisionOf: ownerSaid,
+    proposalStatus: chain ? async (id) => (await chain.proposal(pol.account, id)).status : null,
+  });
 
   // The next nonce. Nonces are sequential on-chain, so a bundle that can never
   // land (rejected, or expired unsubmitted) blocks every later one: the desk
@@ -407,6 +425,7 @@ export function createWalletDesk({
     const ttl = args.ttlSeconds === undefined ? defaultTtl : args.ttlSeconds;
     if (!Number.isInteger(ttl) || ttl < MIN_TTL_SEC || ttl > maxTtl) throw new Error(`ttlSeconds must be ${MIN_TTL_SEC}..${maxTtl} (the owner's policy cap)`);
     const { evidence, contents } = evidenceOf(args.evidence);
+    const { invoiceId, notDuplicateOf } = guardArgs(args);
 
     const view = await chainView({ strict: true });
     const tSec = nowSec();
@@ -441,6 +460,10 @@ export function createWalletDesk({
       err.verdict = { decision, violations };
       throw err;
     }
+    const guard = guardState(st);
+    const fates = await fatesFor(guard, tSec, view);
+    const dataDigest = it.action === "CALL" ? evidenceDigest(it.data, { suiteId: flower.suite }) : undefined;
+    checkGuards({ guards, guard, fates, tSec, decision, invoiceId, notDuplicateOf, spend: { action: it.action, asset: it.asset, to: it.to, amount: it.amount, dataDigest } });
 
     const signed = signSpendIntent(flower, it, { reason: args.reason, evidence, now: now() });
     const bundle = {
@@ -460,8 +483,9 @@ export function createWalletDesk({
     const path = join(outbox, file);
     writeAtomic(path, `${JSON.stringify(bundle, null, 2)}\n`, 0o644); // public: no secrets inside
     const kept = st.bundles.filter((b) => b.nonce !== nonce); // a reused (dead) nonce replaces its old entry
-    kept.push({ file, intentId: signed.digest, nonce, action: it.action, asset: it.asset, to: it.to, amount: it.amount, decision, deadline: it.deadline, issuedAt: tSec });
-    saveState({ ...st, nextNonce: (BigInt(nonce) + 1n).toString(), bundles: kept });
+    const entry = { file, intentId: signed.digest, nonce, action: it.action, asset: it.asset, to: it.to, amount: it.amount, decision, deadline: it.deadline, issuedAt: tSec, ...(invoiceId ? { invoiceId } : {}), ...(dataDigest ? { dataDigest } : {}) };
+    kept.push(entry);
+    saveState({ ...st, nextNonce: (BigInt(nonce) + 1n).toString(), bundles: kept, guard: rememberSpend({ guards, guard, fates, tSec, entry }) });
     return {
       status: "signed",
       decision,
@@ -508,7 +532,7 @@ export function createWalletDesk({
     const recent = [];
     for (const b of st.bundles) {
       const fate = fateOf(b, tSec);
-      recent.push({ intentId: b.intentId, nonce: b.nonce, action: b.action, to: b.to, amount: b.amount, decision: b.decision, fate });
+      recent.push({ intentId: b.intentId, nonce: b.nonce, action: b.action, to: b.to, amount: b.amount, decision: b.decision, fate, ...(b.invoiceId ? { invoiceId: b.invoiceId } : {}) });
       if (b.decision !== "needs-approval" || dead(fate)) continue;
       let onChainStatus = null;
       if (chain) onChainStatus = (await chain.proposal(pol.account, b.intentId)).status;
@@ -538,6 +562,7 @@ export function createWalletDesk({
       budgets,
       payees: pol.payees,
       calls: pol.calls.map((c) => ({ target: c.target, selector: c.selector, maxValue: c.maxValue, ...(c.label ? { label: c.label } : {}) })),
+      guards: { ...guards, openRequests: openRequests(await fatesFor(guardState(st), tSec, view)) },
       pendingApprovals: pending,
       recent: recent.slice(-10),
     };
@@ -780,10 +805,10 @@ export function createWalletDesk({
 
 const walletServer = (desk) => ({
   name: WALLET_DESK_SERVER_NAME,
-  instructions: "Spend from the owner's smart account within the owner's limits. Call wallet_status first to see budgets, payees and allowed calls. Every spend needs a specific reason. Over-limit spends wait for the owner's approval; out-of-policy spends are refused.",
+  instructions: "Spend from the owner's smart account within the owner's limits. Call wallet_status first to see budgets, payees and allowed calls. Every spend needs a specific reason. Give the invoiceId whenever there is one. If a call fails, look at wallet_status before you try again: the payment may have gone through. Over-limit spends wait for the owner's approval; out-of-policy spends are refused.",
   tools: () => (typeof desk.tools === "function" ? desk.tools() : walletTools()),
   callTool: (name, args) => desk.callTool(name, args),
-  detail: (e) => (e?.verdict ? { decision: e.verdict.decision, violations: e.verdict.violations.map((v) => v.code) } : null),
+  detail: (e) => (e?.verdict ? { decision: e.verdict.decision, violations: e.verdict.violations.map((v) => v.code), ...(e.verdict.earlier ? { earlier: e.verdict.earlier } : {}) } : null),
 });
 
 export async function handleWalletRpc(desk, msg, { version = "0" } = {}) {

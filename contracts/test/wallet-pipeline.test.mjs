@@ -413,13 +413,22 @@ section("6x. Per-bundle UserOp gas estimate (estimateGas / --estimate-gas)");
   await ownerModule("setGasAllowance", [agentAddr, allowanceBefore]);
 }
 
+// The same payment a second time, on purpose: the desk refuses it as a repeat (H4)
+// and takes it once it names the earlier one.
+async function payAgain(name, args) {
+  const r = await tool(name, args);
+  const earlier = r.verdict?.earlier?.intentId;
+  check(r.verdict?.violations?.[0] === "LOOKS_LIKE_REPEAT" && Boolean(earlier), `${name} again: refused as a repeat, naming the earlier payment`);
+  return tool(name, { ...args, notDuplicateOf: earlier });
+}
+
 // ===========================================================================
 section("6a. F3: a sponsored agent UserOp, only through a paymaster the owner allowed");
 {
   const sponsor = await deploy("MockSponsorPaymaster", [ep.target], deployer);
   await (await sponsor.deposit({ value: E(1) })).wait();
   const PM = sponsor.target.toLowerCase();
-  const b = await tool("wallet_pay", { to: P[0], amount: E(0.01).toString(), reason: "sponsored micro-payment" });
+  const b = await payAgain("wallet_pay", { to: P[0], amount: E(0.01).toString(), reason: "sponsored micro-payment" });
   check(b.decision === "allow" && existsSync(b.bundlePath), "wallet_pay 0.01 AVAX over the tunnel: allow, signed bundle");
   const bundle = JSON.parse(readFileSync(b.bundlePath, "utf8"));
   const opts = { sessionSigner: sessionKey, sender: bundler, chainId: CHAIN_ID.toString(), module: M, expectFingerprint: DESK_FP, mode: "userop", entryPoint: EP, paymaster: { address: PM } };
@@ -458,7 +467,7 @@ section("6a. F3: a sponsored agent UserOp, only through a paymaster the owner al
 
   // The same relayer with the desk on another machine: it reaches the desk only
   // through its MCP tools. It tells it about the spend above, and fetches a new one.
-  const c = await tool("wallet_pay", { to: P[0], amount: E(0.01).toString(), reason: "relayed from another machine" });
+  const c = await payAgain("wallet_pay", { to: P[0], amount: E(0.01).toString(), reason: "relayed from another machine" });
   const deskCmd = [process.execPath, CLI, "wallet", "serve", "--policy", policyFile, "--rpc", RPC_URL, "-f", deskFlowerFile, "--state", STATE, "--outbox", OUTBOX];
   const far = ["wallet", "relay", "--rpc", RPC_URL, "--policy", policyFile, "--expect", DESK_FP, "--outbox", relayOut, "--json", "--"];
   const keys = { SESSION_KEY: sessionKey.privateKey, RELAYER_KEY: gasPayer.privateKey };
@@ -615,7 +624,7 @@ section("6c. F4: the decision relayer uses a scoped co-signer, not an owner key"
   await ownerModule("setDecisionCoSigner", [coSigner.address, [ethers.ZeroAddress], [E(0.04)]]);
   const relayOpts = { sessionSigner: sessionKey, sender: relayer, chainId: CHAIN_ID.toString(), module: M, expectFingerprint: DESK_FP, mode: "relayer", policy, log: () => {}, error: () => {} };
   const req = await tool("wallet_pay", { to: P[2], amount: E(0.03).toString(), reason: "co-signed: one-off courier" });
-  const big = await tool("wallet_pay", { to: P[2], amount: E(0.05).toString(), reason: "co-signed: over the co-signer allowance" });
+  const big = await payAgain("wallet_pay", { to: P[2], amount: E(0.05).toString(), reason: "co-signed: over the co-signer allowance" });
   check(req.decision === "needs-approval" && big.decision === "needs-approval", "two PAYs to a new payee: needs-approval");
   const moved = await processWalletOutbox({ outbox: OUTBOX, ...relayOpts });
   check(moved.length === 2 && moved.every((x) => x.status === "proposed"), "both become on-chain proposals");
