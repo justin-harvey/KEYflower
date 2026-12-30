@@ -38,7 +38,7 @@ soak passed, 2,009 of 2,010 messages opened and none wrong (6).
 |---|---|---|
 | 13 | Agent Wallet: verify owner decisions on-chain on an Avalanche L1, as the gateway does; database sink and citation queries for the audit store | Agent |
 | 14 | Agent Wallet: hardware-wallet signing for owner operations; install on an audited account (Safe7579, Kernel or Nexus) instead of the test one | Agent |
-| 15 | Nightly wallet health check: built (`.github/workflows/wallet-health.yml`), starts once it is on `main` | Justin merges |
+| 15 | Nightly wallet health check: on `main` since 2026-12-30; done once the first scheduled run is green | Agent |
 
 ## 3. Decisions for Justin
 
@@ -56,7 +56,7 @@ soak passed, 2,009 of 2,010 messages opened and none wrong (6).
 | 20 | Audit of the smart contracts and the Go precompile, and a legal review, before any real value | Outside |
 | 21 | Run on a real FIPS 140-3 host: `npm run test:fips` (Gate 2) | Outside |
 | 22 | Operational review of key handling and hosts (Gate 3) | Outside |
-| 23 | One Fuji session with a Pimlico or Alchemy key: redeploy the current module, register a co-signer, allow a real paymaster, trace an agent operation through a public bundler | Justin |
+| 23 | One Fuji session with a Pimlico or Alchemy key: redeploy the current module, register a co-signer, set an account cap, allow a real paymaster, trace an agent operation through a public bundler | Justin |
 | 24 | Someone other than the author follows `contracts/WALLET-FUJI-RUNBOOK.md` alone | Outside |
 | 25 | Try the sound transfer on two real devices (`npm run phone-serve`) | Justin |
 

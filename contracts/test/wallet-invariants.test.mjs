@@ -81,6 +81,9 @@ if (!MUTANTS_ONLY) {
     [/^cosign:.*:NoCoSigner$/, "no live co-signer (never set, removed, or module reinstalled) means no co-signer decision"],
     ["coSet:register:wasAgent:refused", "an address that held a session cannot become the co-signer"],
     ["setSession:coSigner:refused", "the live co-signer cannot be given a session"],
+    ["cap:set:ok", "the owner caps what all agents of an account share"],
+    ["cap:bad:refused", "a malformed account cap is refused"],
+    [/^capRace:needs-approval:overCap$/, "a second spend past the shared cap needs the owner, also after a new session, a new amount or a reinstall"],
     [/^coRace:.*:refused$/, "a voided co-signer (replaced, removed, module reinstalled) never decides again"],
   ];
   const count = (k) => (typeof k === "string" ? outcomes[k] ?? 0 : Object.entries(outcomes).filter(([o]) => k.test(o)).reduce((s, [, v]) => s + v, 0));

@@ -32,6 +32,9 @@
 //                      current serial, PQ attestation, FSM, allowance); what one co-signer serial approved
 //                      per asset never exceeds the allowance it was granted; the on-chain co-signer and
 //                      allowance views == the model; no agent is ever both an agent and the co-signer
+//   ACCOUNT_CAP        what all agents of an account spend together without the owner never passes the
+//                      cap he set for that asset and window; the count survives a replaced session, an
+//                      uninstall and a new amount; every setAccountCap lands iff the model says it may
 //
 // Used by contracts/test/wallet-invariants.test.mjs (the M7 gate) and by the
 // health harness (contracts/health/run.mjs), which also runs it against
@@ -45,7 +48,7 @@ import * as W from "../../agent/wallet.mjs";
 const CONTRACTS = dirname(dirname(fileURLToPath(import.meta.url)));
 export const INVARIANTS = Object.freeze([
   "VERDICT_ORACLE", "BUDGET_CAP", "NO_DEAD_EXECUTION", "VALUE_CONSERVATION", "NONCE_MONOTONIC",
-  "PROPOSAL_FSM", "ACCOUNT_ISOLATION", "STATE_RECONCILE", "SIM_FIDELITY", "GAS_BOUND", "COSIGNER_BOUND",
+  "PROPOSAL_FSM", "ACCOUNT_ISOLATION", "STATE_RECONCILE", "SIM_FIDELITY", "GAS_BOUND", "COSIGNER_BOUND", "ACCOUNT_CAP",
 ]);
 const ON_CHAIN_BITS = W.SPEND_VIOLATIONS.filter((v) => v.onChain);
 const BIT = Object.fromEntries(W.SPEND_VIOLATIONS.map((v) => [v.code, 1n << BigInt(v.bit)]));
@@ -251,6 +254,7 @@ export async function runWalletFuzz({
     recipients: new Map(), // address -> expected native balance delta
     agentFp: new Map(w.agents.map((a) => [lc(a.address), R.bytes(16)])),
     tokenFail: { [lc(usd.target)]: false, [lc(usd2.target)]: false },
+    caps: new Map(), // `${account}|${asset}` -> { perWindow, windowSeconds, charges: [{amount, at}] }, all agents together
     sponsorDeposit: new Map(), // paymaster -> expected EntryPoint deposit
   };
   // F3: a paymaster is allowed iff the owner allowed it in the account's current generation.
@@ -344,6 +348,11 @@ export async function runWalletFuzz({
         if (l.name === "SpendExecuted") {
           ok("NO_DEAD_EXECUTION", live === 0n && at < s.expiresAt, () => `SpendExecuted for ${agent}@${account} while ${W.violationsFromMask(live).join(",") || `expired (now ${at} >= ${s.expiresAt})`}`);
           const b = budgetOf(account, s.serial, asset);
+          const cap = model.caps.get(`${account}|${asset}`);
+          if (cap && amount !== 0n) {
+            const before = usedAt(cap, at);
+            ok("ACCOUNT_CAP", before + amount <= cap.perWindow, () => `without the owner, the agents of ${account} spent ${before + amount} of ${asset.slice(0, 8)} together, the cap is ${cap.perWindow}`);
+          }
           if (amount !== 0n) {
             ok("BUDGET_CAP", b && amount <= b.perTx, () => `autonomous spend ${amount} > perTx ${b?.perTx ?? "(unbudgeted)"}`);
             const before = usedAt(b, at);
@@ -357,6 +366,7 @@ export async function runWalletFuzz({
         // charge the budget of the current serial, and move value
         const b = budgetOf(account, s.serial, asset);
         if (b && amount !== 0n) b.charges.push({ amount, at });
+        if (amount !== 0n) model.caps.get(`${account}|${asset}`)?.charges.push({ amount, at });
         const action = Number(l.args.action);
         if (action === 1) {
           const k = asset === lc(usd.target) ? "usd" : "usd2";
@@ -516,7 +526,9 @@ export async function runWalletFuzz({
       const [acc, ser, asset] = k.split("|");
       if (acc === acct.addr && BigInt(ser) === s.serial) for (const c of b.charges) spent.push({ asset, amount: c.amount.toString(), at: c.at.toString() });
     }
-    const js = W.evaluateSpend(fields, s.policy, { reason: "fuzz", spent, expectNonce: s.nonce.toString(), now: Number(ts) * 1000 });
+    const accountCaps = [...model.caps].filter(([k]) => k.startsWith(`${acct.addr}|`))
+      .map(([k, c]) => ({ asset: k.split("|")[1], perWindow: c.perWindow, windowSeconds: c.windowSeconds, spent: usedAt(c, ts) }));
+    const js = W.evaluateSpend(fields, s.policy, { reason: "fuzz", spent, accountCaps, expectNonce: s.nonce.toString(), now: Number(ts) * 1000 });
     let m = W.violationMask(js, { onChainOnly: true }) | live;
     if (att === ethers.ZeroHash) m |= BIT.PQ_ATTESTATION_MISSING;
     return m;
@@ -999,6 +1011,92 @@ export async function runWalletFuzz({
     return { acct };
   }
 
+  // The owner caps what all agents of an account spend together of one asset:
+  // tight enough that two agents within their own budgets run into it.
+  async function setAccountCap(force = {}) {
+    const acct = force.acct ?? R.pick(accts);
+    const a = model.acct[acct.addr];
+    const asset = force.asset ?? R.weighted([[ethers.ZeroAddress, 5], [lc(usd.target), 4], [lc(usd2.target), 1]]);
+    const key = `${acct.addr}|${asset}`;
+    const cur = model.caps.get(key);
+    const kind = force.kind ?? R.weighted([["set", 5], ["newAmount", cur ? 5 : 0], ["remove", 1], ["bad", 1]]);
+    curAction = `cap:${kind}`;
+    const amount = asset === ethers.ZeroAddress ? E(R.pick([0.1, 0.3, 0.8, 2])) : USD(R.pick([15, 60, 150]));
+    let perWindow = amount, windowSeconds = BigInt(R.pick([60, 300, 3600, 86400])), target = asset, valid = true;
+    if (kind === "newAmount") windowSeconds = cur.windowSeconds;
+    else if (kind === "remove") { perWindow = 0n; windowSeconds = 0n; }
+    else if (kind === "bad") {
+      valid = false;
+      const bad = R.pick(["zeroAmount", "shortWindow", "longWindow", "noWindow", "self", "module"]);
+      curAction = `cap:bad:${bad}`;
+      if (bad === "zeroAmount") perWindow = 0n;
+      else if (bad === "shortWindow") windowSeconds = 59n;
+      else if (bad === "longWindow") windowSeconds = 366n * 86400n + 1n;
+      else if (bad === "noWindow") windowSeconds = 0n;
+      else target = bad === "self" ? acct.addr : M;
+    }
+    const r = await ownerModule(acct, "setAccountCap", [target, perWindow, windowSeconds]);
+    const expect = a.initialized && valid;
+    ok("ACCOUNT_CAP", r.success === expect, () => `setAccountCap(${curAction}) expected ${expect ? "success" : "failure"}, got ${r.success ? "success" : errName(r.chain)}`);
+    bump(stats.outcomes, `cap:${kind}:${r.success ? "ok" : "refused"}`);
+    if (r.success && valid) {
+      if (kind === "remove") model.caps.delete(key);
+      else model.caps.set(key, { perWindow, windowSeconds, charges: cur && cur.windowSeconds === windowSeconds ? cur.charges : [] });
+    }
+    return { acct };
+  }
+
+  // Macro action: a leaked or greedy agent tries to get round the cap. It is set
+  // a little above what is spent, one agent uses it up, then another agent (or a
+  // fresh session, or a new amount, or a reinstall in between) spends within its
+  // own budget. Without the owner that must only ever make a proposal.
+  async function capRace() {
+    const live = livePairs().filter(({ acct, agent }) => budgetOf(acct.addr, sessionOf(acct.addr, agent.address).serial, ethers.ZeroAddress));
+    if (!live.length) return setAccountCap();
+    const { acct, agent } = R.pick(live);
+    const b = budgetOf(acct.addr, sessionOf(acct.addr, agent.address).serial, ethers.ZeroAddress);
+    const unit = b.perTx / 2n;
+    if (unit === 0n) return { acct };
+    curAction = "capRace:set";
+    const win = 3600n;
+    const r = await ownerModule(acct, "setAccountCap", [ethers.ZeroAddress, unit, win]);
+    if (!r.success) { ok("ACCOUNT_CAP", false, () => `setAccountCap failed: ${errName(r.chain)}`); return { acct }; }
+    const cur = model.caps.get(`${acct.addr}|${ethers.ZeroAddress}`);
+    model.caps.set(`${acct.addr}|${ethers.ZeroAddress}`, { perWindow: unit, windowSeconds: win, charges: cur && cur.windowSeconds === win ? cur.charges : [] });
+    await payWithin(acct, agent, unit);
+    const between = R.weighted([["none", 3], ["setSession", 2], ["newAmount", 2], ["reinstall", 1]]);
+    let second = R.pick(w.agents);
+    if (between === "setSession") await setSession(acct, second);
+    else if (between === "newAmount") {
+      const nr = await ownerModule(acct, "setAccountCap", [ethers.ZeroAddress, unit + 1n, win]);
+      if (nr.success) model.caps.get(`${acct.addr}|${ethers.ZeroAddress}`).perWindow = unit + 1n;
+    } else if (between === "reinstall") {
+      await killSwitch({ acct, kind: "uninstall" });
+      await killSwitch({ acct, kind: "install" });
+      await setSession(acct, second);
+    }
+    curAction = `capRace:${between}`;
+    if (liveMask(acct.addr, second.address) !== 0n) second = agent;
+    await payWithin(acct, second, unit);
+    return { acct };
+  }
+  // One PAY to a listed payee, checked against the oracle like any other spend.
+  async function payWithin(acct, agent, amount) {
+    const s = sessionOf(acct.addr, agent.address);
+    if (!s.policy || liveMask(acct.addr, agent.address) !== 0n || clock + 60n > s.expiresAt) return;
+    const fields = { chainId: chainId.toString(), module: M, account: acct.addr, agent: agent.address, action: "PAY", to: s.policy.payees[0], amount: amount.toString(), nonce: s.nonce.toString(), deadline: (clock + 60n).toString() };
+    const att = R.bytes(32);
+    const id = W.spendDigest(fields, att);
+    const ts = clock;
+    const mask = expectedMask(acct, agent, fields, att, ts);
+    const r = await simThenSend({ signer: relayer, from: await relayer.getAddress(), to: M, data: W.encodeExecuteSpendCalldata(fields, att, agent.signingKey.sign(id).serialized) }, "capRace");
+    const outcome = r.rcpt.status !== 1 ? errName(r.sim.chain) : r.logs.some((l) => l.name === "SpendExecuted") ? "allow" : "needs-approval";
+    ok("VERDICT_ORACLE", outcome === decisionOf(mask), () => `payment under a shared cap: outcome ${outcome}, oracle ${decisionOf(mask)} [${W.violationsFromMask(mask).join(",") || "-"}]`);
+    bump(stats.outcomes, `capRace:${outcome}${mask & BIT.OVER_ACCOUNT_WINDOW ? ":overCap" : ""}`);
+    applyEvents(r.logs, ts);
+    if (r.rcpt.status === 1) accepted(acct, agent, fields, id, outcome === "needs-approval", mask);
+  }
+
   function warp() {
     const kind = R.weighted([["small", 5], ["boundary", 3], ["big", 1]]);
     curAction = `warp:${kind}`;
@@ -1014,7 +1112,8 @@ export async function runWalletFuzz({
   // ---------------------------------------------------- reconciliation
   const ASSETS = [ethers.ZeroAddress, lc(usd.target), lc(usd2.target)];
   async function snapshot(acct, { all = false } = {}) {
-    const out = { a: [], s: [], b: [], p: [], bal: [], c: [] };
+    const out = { a: [], s: [], b: [], p: [], bal: [], c: [], cap: [] };
+    for (const as of ASSETS) out.cap.push(await mod.getAccountCap(acct.addr, as));
     out.a.push(await mod.isInitialized(acct.addr), await mod.accountGeneration(acct.addr), await mod.paused(acct.addr));
     const [cSigner, cSerial] = await mod.getCoSigner(acct.addr);
     out.c.push(lc(cSigner), cSerial, ...(await Promise.all(ASSETS.map((as) => mod.coSignerAllowance(acct.addr, as)))));
@@ -1031,7 +1130,7 @@ export async function runWalletFuzz({
     return out;
   }
   // Time-independent digest of one account's module storage view + balances (for isolation).
-  const isoDigest = (snap, ids) => JSON.stringify([snap.a, snap.c, snap.pm, snap.s, snap.b.map((b) => [b.perTx, b.perWindow, b.windowSeconds]), snap.p.filter(([id]) => ids.has(id)), snap.bal], (_, v) => (typeof v === "bigint" ? v.toString() : v));
+  const isoDigest = (snap, ids) => JSON.stringify([snap.a, snap.c, snap.cap.map((c) => [c.perWindow, c.windowSeconds]), snap.pm, snap.s, snap.b.map((b) => [b.perTx, b.perWindow, b.windowSeconds]), snap.p.filter(([id]) => ids.has(id)), snap.bal], (_, v) => (typeof v === "bigint" ? v.toString() : v));
 
   async function reconcile(acct, snap) {
     const a = model.acct[acct.addr];
@@ -1046,6 +1145,12 @@ export async function runWalletFuzz({
     if (cs) {
       const s = sessionOf(acct.addr, cs.signer);
       ok("COSIGNER_BOUND", !(s.serial !== 0n && s.generation === a.generation && a.initialized), () => `${acct.name}: ${cs.signer} is both the live co-signer and holds a live-generation session`);
+    }
+    for (const [i, as] of ASSETS.entries()) {
+      const m = model.caps.get(`${acct.addr}|${as}`);
+      const c = snap.cap[i], want = m ? [m.perWindow, m.windowSeconds, usedAt(m, lastTs)] : [0n, 0n, 0n];
+      ok("ACCOUNT_CAP", c.perWindow === want[0] && c.windowSeconds === want[1] && c.spentThisWindow === want[2],
+        () => `${acct.name} account cap ${as.slice(0, 8)} chain (${c.perWindow},${c.windowSeconds},${c.spentThisWindow}) model (${want})`);
     }
     const [native, tusd, tusd2] = snap.bal;
     ok("VALUE_CONSERVATION", native === a.native, () => `${acct.name} native+deposit ${native} != model ${a.native} (diff ${native - a.native})`);
@@ -1089,7 +1194,7 @@ export async function runWalletFuzz({
   for (const a of accts) await reconcile(a, snaps[a.addr]);
 
   for (stepNo = 1; stepNo <= steps; stepNo++) {
-    const kind = R.weighted([["spend", 50], ["decide", 9], ["execute", 7], ["kill", 12], ["warp", 14], ["replay", 3], ["malformed", 2], ["race", 3], ["cosign", 11], ["coSet", 2], ["coRace", 2]]);
+    const kind = R.weighted([["spend", 50], ["decide", 9], ["execute", 7], ["kill", 12], ["warp", 14], ["replay", 3], ["malformed", 2], ["race", 3], ["cosign", 11], ["coSet", 2], ["coRace", 2], ["cap", 4], ["capRace", 4]]);
     curAction = kind;
     bump(stats.actions, kind);
     const before = snaps;
@@ -1104,6 +1209,8 @@ export async function runWalletFuzz({
     else if (kind === "cosign") res = await coSignerDecide();
     else if (kind === "coSet") res = await setCoSigner();
     else if (kind === "coRace") res = await coRace();
+    else if (kind === "cap") res = await setAccountCap();
+    else if (kind === "capRace") res = await capRace();
     else res = warp();
 
     snaps = Object.fromEntries(await Promise.all(accts.map(async (a) => [a.addr, await snapshot(a)])));

@@ -216,7 +216,8 @@ function fakeChain(over = {}) {
     async paused() { return s.paused; },
     async pqRevoked(fp16) { calls.push(["pqRevoked", fp16]); return s.pqRevoked; },
     async budget(acct, agent, asset) { return { perTx: "0", perWindow: "0", windowSeconds: "0", spentThisWindow: s.spent[asset] ?? "0" }; },
-    async proposal(acct, id) { return { status: s.proposals[id] ?? "None" }; },
+    async accountCap(acct, asset) { return s.caps?.[asset] ?? null; },
+    async proposal(acct, id) { return { status: s.proposals[id] ?? "None", ...(s.proposalViolations ? { violations: s.proposalViolations } : {}) }; },
     async previewSpend(fields) { calls.push(["preview", fields.nonce]); return s.mask; },
   };
 }
@@ -290,6 +291,7 @@ section("8. JSON-RPC reader decoding + new wallet.mjs helpers");
     if (data.startsWith(`0x${READER_SELECTORS.getBudget}`)) return words("de0b6b3a7640000", "29a2241af62c0000", "e10", "6f05b59d3b20000");
     if (data.startsWith(`0x${READER_SELECTORS.getProposal}`)) return words("1", "0", "64", "3", AGENT.slice(2), "0", PAYEE1.slice(2), "5", "0", "1000");
     if (data.startsWith(`0x${READER_SELECTORS.paused}`)) return words("1");
+    if (data.startsWith(`0x${READER_SELECTORS.getAccountCap}`)) return data.endsWith(TOKEN.slice(2)) ? words("64", "15180", "a") : words("0", "0", "0");
     return words("0");
   };
   const rd = createSpendModuleReader({ module: MODULE, request });
@@ -303,6 +305,11 @@ section("8. JSON-RPC reader decoding + new wallet.mjs helpers");
   const p = await rd.proposal(ACCOUNT, `0x${"11".repeat(32)}`);
   check(p.status === "Pending" && p.agent === AGENT && p.to === PAYEE1 && p.amount === "5", "getProposal: status Pending, agent, payee, amount");
   check(await rd.paused(ACCOUNT) === true && await rd.pqRevoked(FP16, ACCOUNT) === false, "paused / pqRevoked booleans");
+  const cap = await rd.accountCap(ACCOUNT, TOKEN);
+  check(cap.perWindow === "100" && cap.windowSeconds === "86400" && cap.spentThisWindow === "10" && await rd.accountCap(ACCOUNT, NATIVE_ASSET) === null, "getAccountCap: the cap all agents share; null when none is set");
+  const failing = (message) => createSpendModuleReader({ module: MODULE, request: async () => { throw new Error(message); } }).accountCap(ACCOUNT, TOKEN);
+  check(await failing("RPC eth_call: execution reverted") === null, "a module from before account caps: no cap");
+  await rejects(() => failing("RPC eth_call: HTTP 502"), /502/, "a broken RPC is an error, never \"no cap\"");
   const bad = createSpendModuleReader({ module: MODULE, request: async () => "0x" });
   await rejects(() => bad.session(ACCOUNT, AGENT), /short or malformed/, "an empty eth_call result (no contract) is an error, not a zero session");
   let threw = null;
@@ -874,7 +881,7 @@ section("H4. Desk guards: the same payment twice, and too many requests");
   let nonce = "0", proposalStatus = "Pending";
   const chain = {
     module: MODULE, session: async () => ({ active: true, nonce, expiresAt: policy.expiresAt, pqFingerprint: FP16, policyHash: POLICY_HASH }),
-    paused: async () => false, pqRevoked: async () => false, budget: async () => ({ spentThisWindow: "0" }), previewSpend: async () => 0n,
+    paused: async () => false, pqRevoked: async () => false, budget: async () => ({ spentThisWindow: "0" }), accountCap: async () => null, previewSpend: async () => 0n,
     proposal: async () => ({ status: proposalStatus }),
   };
   const linked = guardedDesk("h4f", { chain });
@@ -893,7 +900,7 @@ section("H4. Desk guards: the same payment twice, and too many requests");
   // O4: a flood of requests to the owner.
   clockMs = T0 * 1000;
   const ask = (d, n, more = {}) => d.callTool("wallet_pay", { to: STRANGER, amount: String(1000 + n), reason: `request ${n}`, ...more });
-  const flood = async (d, from, count, more) => { let signed = 0; for (let i = 0; i < count; i++) { try { await ask(d, from + i, more); signed++; } catch (x) { if (x.verdict?.violations[0].code !== "TOO_MANY_REQUESTS") throw x; } } return signed; };
+  const flood = async (d, from, count, more = { ttlSeconds: 300 }) => { let signed = 0; for (let i = 0; i < count; i++) { try { await ask(d, from + i, more); signed++; } catch (x) { if (x.verdict?.violations[0].code !== "TOO_MANY_REQUESTS") throw x; } } return signed; };
   const f = guardedDesk("h4g");
   check(await flood(f, 0, 100) === 10 && queued("h4g") === 10 && state("h4g").nextNonce === "10", "100 requests in a row: 10 signed, 90 refused before signing");
   check((await f.callTool("wallet_pay", bill)).decision === "allow", "a payment within the limits still goes through");
@@ -913,6 +920,79 @@ section("H4. Desk guards: the same payment twice, and too many requests");
   check((await own.callTool("wallet_pay", bill)).decision === "allow", "repeatWindowSeconds 0 turns the look-alike check off");
   check(await flood(own, 0, 5) === 2, "maxOpenRequests 2 is kept to");
   for (const g of [{ maxOpenRequests: 0 }, { maxRequestsPerHour: 1.5 }, { repeatWindowSeconds: -1 }, { typo: 1 }]) await rejects(async () => guardedDesk("h4i", { guards: g }), /guard/i, `guards ${JSON.stringify(g)} are refused`);
+}
+
+// ===========================================================================
+section("13. A request to the owner stays open long enough to be answered");
+{
+  clockMs = T0 * 1000;
+  const HOUR = 3600, DAY = 86400;
+  const dayPolicy = { ...policy, maxIntentTtlSeconds: 7 * DAY };
+  const desk = newDesk("ttl1", { policy: dayPolicy, ownerFingerprint: OWNER_FP });
+  const small = await desk.callTool("wallet_pay", { to: PAYEE1, amount: "10", reason: "within the limits" });
+  const over = await desk.callTool("wallet_pay", { to: STRANGER, amount: "10", reason: "new supplier" });
+  check(BigInt(small.deadline) === BigInt(T0 + 300), "a payment within the limits still lapses after 5 minutes");
+  check(over.decision === "needs-approval" && BigInt(over.deadline) === BigInt(T0 + DAY), "one that needs the owner waits a day");
+  check((await desk.status()).approvalTtlSeconds === String(DAY), "wallet_status says how long that is");
+  clockMs += 20 * HOUR * 1000;
+  const open = await desk.callTool("wallet_approvals");
+  check(open.requests.length === 1 && open.requests[0].intentId === over.intentId, "20 hours later the owner still sees it (before: gone after 5 minutes)");
+  const yes = signOwnerDecision({ flower: ownerFlower, request: open.requests[0], decision: "APPROVE", expectAgentFingerprint: FP, now: now() });
+  check((await desk.callTool("wallet_decide", { approval: yes.approval })).status === "queued", "and can approve it");
+  clockMs = (T0 + DAY + 1) * 1000;
+  check((await desk.callTool("wallet_approvals")).requests.length === 0, "after a day it is gone");
+
+  clockMs = T0 * 1000;
+  const strict = newDesk("ttl2", { ownerFingerprint: OWNER_FP });
+  check(BigInt((await strict.callTool("wallet_pay", { to: STRANGER, amount: "10", reason: "x" })).deadline) === BigInt(T0 + 3600 - 60), "never past the owner's policy (1 hour here), less a minute for clocks that differ");
+  check(BigInt((await strict.callTool("wallet_pay", { to: STRANGER, amount: "11", reason: "quote ends soon", ttlSeconds: 120 })).deadline) === BigInt(T0 + 120), "an agent that names a time gets that time");
+  const tiny = newDesk("ttl3", { policy: { ...policy, maxIntentTtlSeconds: 45 } });
+  check(BigInt((await tiny.callTool("wallet_pay", { to: STRANGER, amount: "10", reason: "x" })).deadline) === BigInt(T0 + 45), "a policy shorter than the margin: the ordinary time, never less");
+  const ending = newDesk("ttl4", { policy: { ...dayPolicy, expiresAt: String(T0 + 2 * HOUR) } });
+  check(BigInt((await ending.callTool("wallet_pay", { to: STRANGER, amount: "10", reason: "x" })).deadline) === BigInt(T0 + 2 * HOUR), "nor past the end of the agent's session");
+  const set = newDesk("ttl5", { policy: dayPolicy, approvalTtlSec: 2 * HOUR });
+  check(BigInt((await set.callTool("wallet_pay", { to: STRANGER, amount: "10", reason: "x" })).deadline) === BigInt(T0 + 2 * HOUR), "--approval-ttl sets it");
+  for (const bad of [10, 1.5, NaN]) await rejects(async () => newDesk("ttl6", { approvalTtlSec: bad }), /approval ttl/, `approval ttl ${bad}: refused`);
+  check(spendPolicyHash(policy) === POLICY_HASH && spendPolicyHash(dayPolicy) !== POLICY_HASH, "the policy hash changes only when the owner changes the policy");
+
+  // A chain whose clock is so far behind that it refuses the later deadline.
+  const lag = fakeChain();
+  lag.previewSpend = async (f) => (BigInt(f.deadline) > BigInt(T0 + 600) ? 1n << BigInt(SPEND_VIOLATIONS.find((v) => v.code === "DEADLINE_TOO_FAR").bit) : 0n);
+  const behind = newDesk("ttl7", { chain: lag });
+  const kept = await behind.callTool("wallet_pay", { to: STRANGER, amount: "10", reason: "x" });
+  check(kept.decision === "needs-approval" && BigInt(kept.deadline) === BigInt(T0 + 300), "if the chain refuses the longer time, the request goes out with the short one instead of failing");
+}
+
+// ===========================================================================
+section("14. A cap that all agents of the account share");
+{
+  clockMs = T0 * 1000;
+  const chain = fakeChain({ caps: { [NATIVE_ASSET]: { perWindow: "1000", windowSeconds: "86400", spentThisWindow: "700" } } });
+  const desk = newDesk("cap1", { chain, ownerFingerprint: OWNER_FP });
+  const b = (await desk.status()).budgets.find((x) => x.asset === "native");
+  check(b.allAgents.perWindow === "1000" && b.allAgents.spent === "700" && b.allAgents.remaining === "300" && b.maxNextSpend === "300", "wallet_status: what all agents have left, and the next payment held to it");
+  check(!(await desk.status()).budgets.find((x) => x.asset !== "native").allAgents, "no cap on the stablecoin: none shown");
+  const one = await desk.callTool("wallet_pay", { to: PAYEE1, amount: "200", reason: "first" });
+  check(one.decision === "allow" && (await desk.status()).budgets[0].allAgents.remaining === "100", "200 of the 300 left: allowed, and counted before the chain has seen it");
+  const two = await desk.callTool("wallet_pay", { to: PAYEE1, amount: "101", reason: "second" });
+  check(two.decision === "needs-approval" && two.violations.join() === "OVER_ACCOUNT_WINDOW", "101 more: needs the owner [OVER_ACCOUNT_WINDOW], although this agent's own budget has room");
+  check(BigInt(two.deadline) > BigInt(T0 + 3000), "and that request waits for the owner too, not 5 minutes");
+  const broken = newDesk("cap2", { chain: { ...fakeChain(), accountCap: async () => { throw new Error("RPC eth_call: HTTP 502"); } } });
+  await rejects(() => broken.callTool("wallet_pay", { to: PAYEE1, amount: "1", reason: "x" }), /502/, "a cap that cannot be read: nothing is signed");
+
+  // The race: signed within every limit, but another agent used up the cap first.
+  const raced = newDesk("cap3", { chain, ownerFingerprint: OWNER_FP });
+  const p = await raced.callTool("wallet_pay", { to: PAYEE1, amount: "300", reason: "signed in time" });
+  check(p.decision === "allow" && (await raced.callTool("wallet_approvals")).requests.length === 0, "signed as within every limit: nothing for the owner yet");
+  relayerMoves("cap3", p.bundlePath, OUTBOX_DIRS.proposed); // the module made it a proposal
+  chain.s.session.nonce = "8";
+  chain.s.proposals[p.intentId] = "Pending";
+  chain.s.proposalViolations = String(1n << BigInt(SPEND_VIOLATIONS.find((v) => v.code === "OVER_ACCOUNT_WINDOW").bit));
+  const list = (await raced.callTool("wallet_approvals")).requests;
+  check(list.length === 1 && list[0].intentId === p.intentId && list[0].violations.join() === "OVER_ACCOUNT_WINDOW", "once the module made it a proposal the owner sees it, with the reason (before: hidden)");
+  check((await raced.status()).pendingApprovals.length === 1, "and the agent sees that it waits");
+  const ok = signOwnerDecision({ flower: ownerFlower, request: list[0], decision: "APPROVE", expectAgentFingerprint: FP, now: now() });
+  check((await raced.callTool("wallet_decide", { approval: ok.approval })).status === "queued", "the owner can approve it (before: \"needs no owner decision\")");
 }
 
 rmSync(dir, { recursive: true, force: true });

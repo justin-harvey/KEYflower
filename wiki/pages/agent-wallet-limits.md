@@ -17,11 +17,12 @@
   then again with the M7 module (module
   `0x9c272d0b253cb5b4fd8dae12624da4f4971d1e66`, account
   `0x7101afff0afa046434b28c0ae6609c0e2ac6b4a2`, chainId `43113`). The live
-  pilot module predates the scoped decision co-signer (F4) and the paymaster
-  allowlist (F3); those run only in the local suites until a redeploy.
-- **Hardening (M7):** a seeded stateful fuzzer with eleven invariants
+  pilot module predates the scoped decision co-signer (F4), the paymaster
+  allowlist (F3) and the account cap (F11); those run only in the local suites
+  until a redeploy.
+- **Hardening (M7):** a seeded stateful fuzzer with twelve invariants
   (budgets never exceeded, no execution after a kill switch, accounts
-  isolated, gas bounded, and more), fifteen realistic mutants of the module
+  isolated, gas bounded, and more), nineteen realistic mutants of the module
   that the fuzzer must catch, a health harness, and a written threat model
   (below). The fuzzer and the mutants found no module bug. Writing the threat
   model turned up a critical gas hole (F1), fixed in M7.
@@ -52,7 +53,9 @@
   module on an audited ERC-7579 account (Safe7579, Kernel, Nexus).
 - **Fixed windows.** Budgets use fixed, aligned windows, so an agent can
   spend up to twice the per-window budget across one window boundary
-  (documented since M1, accepted as F9).
+  (documented since M1, accepted as F9). The account cap has the same edge.
+- **The account cap is off until you set it.** Without `setAccountCap` each agent
+  is held only by its own budget, and the budgets add up.
 
 ## The Fuji pilot, in brief
 

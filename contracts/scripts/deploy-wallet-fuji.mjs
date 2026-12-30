@@ -14,6 +14,7 @@
 //   gas-allowance    OWNER_KEY: set the agent session's UserOp gas allowance (M7)
 //   co-signer        OWNER_KEY: register / rotate / remove the decision co-signer (F4): it can
 //                    deny any proposal and approve within a per-asset allowance, nothing else
+//   account-cap      OWNER_KEY: cap what all agents of the account together spend per window
 //   paymaster        OWNER_KEY: allow / disallow a sponsoring paymaster for agent UserOps (F3)
 //   kill-switch      OWNER_KEY: --suspend-agent 0x… | --pause | --unpause | --revoke-pq 0x<bytes16>
 //
@@ -304,6 +305,21 @@ export async function setDecisionCoSigner({ manifest, ownerSigner, submitter, si
   return ownerUserOp({ manifest, ownerSigner, submitter, callData: encodeModuleCall(manifest, "setDecisionCoSigner", [who, assets, amounts]) });
 }
 
+// Cap what all agents of the account together spend per window, of AVAX or the
+// stablecoin (`avax` or `stable` in whole units), or with remove, lift that cap.
+export async function setAccountCap({ manifest, ownerSigner, submitter, avax = null, stable = null, windowSeconds = 86400, remove = false }) {
+  await checkOwnerKey(manifest, ownerSigner);
+  if ((avax == null) === (stable == null)) throw new Error("account-cap: give either --avax or --stable (one cap per asset)");
+  const native = avax != null;
+  const amount = remove ? 0n : native ? ethers.parseEther(String(avax)) : ethers.parseUnits(String(stable), manifest.stablecoin.decimals ?? 6);
+  if (!remove && amount <= 0n) throw new Error("account-cap: the cap must be more than 0 (--remove lifts it, kill-switch --pause stops every agent)");
+  const seconds = remove ? 0 : Number(windowSeconds);
+  if (!remove && !(Number.isInteger(seconds) && seconds >= 60 && seconds <= 366 * 86400)) throw new Error("account-cap: --window must be 60 to 31622400 seconds");
+  const code = await submitter.provider.getCode(manifest.module);
+  if (!code.includes(moduleIface().getFunction("setAccountCap").selector.slice(2))) throw new Error("account-cap: this module was deployed before account caps existed; redeploy it first");
+  return ownerUserOp({ manifest, ownerSigner, submitter, callData: encodeModuleCall(manifest, "setAccountCap", [native ? ethers.ZeroAddress : manifest.stablecoin.address, amount, seconds]) });
+}
+
 // F3: allow (or with remove, disallow) a paymaster for the account's agent UserOps.
 // Allow only a pure sponsor: its postOp could otherwise charge the account.
 export async function setAgentPaymaster({ manifest, ownerSigner, submitter, paymaster, remove = false }) {
@@ -318,7 +334,7 @@ export async function setAgentPaymaster({ manifest, ownerSigner, submitter, paym
 // ------------------------------------------------------------------ policy template
 export async function policyTemplate(provider, manifest, {
   agent, payees = [], nativePerTx = "0.01", nativePerWindow = "0.03", nativeWindowSeconds = 3600,
-  usdPerTx = "10", usdPerWindow = "25", usdWindowSeconds = 86400, days = 7, maxIntentTtlSeconds = 3600,
+  usdPerTx = "10", usdPerWindow = "25", usdWindowSeconds = 86400, days = 7, maxIntentTtlSeconds = 86400, // a day: how long a request can wait for the owner
   gasAllowance = "0.05",
 }) {
   const now = BigInt((await provider.getBlock("latest")).timestamp);
@@ -400,6 +416,7 @@ const USAGE = `usage: node scripts/deploy-wallet-fuji.mjs <command> [options]   
   sign-decision   <decision.json> [--manifest M]                                   (OWNER_KEY)
   gas-allowance   --manifest M --agent 0x… --avax N [--rpc URL]                     (OWNER_KEY; sets, not adds, the session's UserOp gas allowance)
   co-signer       --manifest M --signer 0x… [--avax N] [--stable N] [--rpc URL]      (OWNER_KEY; F4 decision co-signer + approval allowance; --signer 0x000…0 removes)
+  account-cap     --manifest M (--avax N | --stable N) [--window SECONDS | --remove] [--rpc URL]   (OWNER_KEY; what all agents together may spend per window, default a day; --remove: give any amount)
   paymaster       --manifest M --address 0x… [--remove] [--rpc URL]                 (OWNER_KEY; F3 allow / disallow a sponsoring paymaster for agent UserOps)
   kill-switch     --manifest M (--suspend-agent 0x… | --pause | --unpause | --revoke-pq 0x<bytes16>) [--rpc URL]   (OWNER_KEY)
   common: [--allow-chain-id N] for a testnet other than Fuji; mainnet 43114 is always refused`;
@@ -513,6 +530,12 @@ async function cli() {
       const m = manifest();
       await chainGuard();
       out(await setDecisionCoSigner({ manifest: m, ownerSigner: owner(), submitter: submitter(), signer: env2("signer"), avax: opt("avax") ?? null, stable: opt("stable") ?? null }));
+      return;
+    }
+    case "account-cap": {
+      const m = manifest();
+      await chainGuard();
+      out(await setAccountCap({ manifest: m, ownerSigner: owner(), submitter: submitter(), avax: opt("avax") ?? null, stable: opt("stable") ?? null, windowSeconds: opt("window") ?? 86400, remove: has("remove") }));
       return;
     }
     case "paymaster": {

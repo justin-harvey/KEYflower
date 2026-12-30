@@ -69,6 +69,11 @@ export const DECISION_BUNDLE_SUFFIX = ".decision.json";
 export const DECISION_DIRS = Object.freeze({ queue: "decisions", done: "decisions/done", rejected: "decisions/rejected" });
 export const DEFAULT_TTL_SEC = 300;
 export const MIN_TTL_SEC = 30;
+// A request over a limit waits for a person, so it stays open longer than a payment
+// the relayer sends at once. The owner's policy (maxIntentTtlSeconds) is still the
+// upper bound, less a minute: the relayer's or the chain's clock may be behind.
+export const DEFAULT_APPROVAL_TTL_SEC = 24 * 3600;
+const CLOCK_MARGIN_SEC = 60;
 const MAX_STATE_BUNDLES = 512;
 // wallet_approvals pages its answer: every request carries the agent's full
 // signed spend document (an ML-DSA-87 signature plus up to 64 KiB of evidence).
@@ -110,7 +115,7 @@ const COMMON_PROPS = {
   },
   invoiceId: { type: "string", maxLength: MAX_INVOICE_ID_LEN, description: "The number on the invoice, whenever there is one. The same payee and invoiceId is never paid twice." },
   notDuplicateOf: { type: "string", description: "Only after a refusal as a repeat, and only if this really is another payment: the intentId of the earlier payment that the refusal named. Never set it to retry." },
-  ttlSeconds: { type: "integer", minimum: MIN_TTL_SEC, description: "How long the signed intent stays submittable (capped by the owner's policy)." },
+  ttlSeconds: { type: "integer", minimum: MIN_TTL_SEC, description: "How long the signed intent stays valid (capped by the owner's policy). Leave it out unless the payment must lapse at a certain time: a payment that needs the owner's approval then gets more time by itself." },
 };
 const AMOUNT_DESC = "Amount in base units as a decimal string (wei for the native coin, the token's smallest unit for ERC-20).";
 
@@ -244,6 +249,7 @@ export function createWalletDesk({
   statePath,
   outbox,
   ttlSec = DEFAULT_TTL_SEC,
+  approvalTtlSec = DEFAULT_APPROVAL_TTL_SEC, // for spends that wait for the owner
   chain = null,
   isRevoked = null,
   ownerFingerprint = null,
@@ -265,8 +271,10 @@ export function createWalletDesk({
   const guards = normalizeGuards(guardSettings);
   const maxTtl = Number(pol.maxIntentTtlSeconds);
   if (!Number.isInteger(ttlSec) || ttlSec < MIN_TTL_SEC) throw new Error(`ttl must be an integer >= ${MIN_TTL_SEC} seconds`);
+  if (!Number.isInteger(approvalTtlSec) || approvalTtlSec < MIN_TTL_SEC) throw new Error(`approval ttl must be an integer >= ${MIN_TTL_SEC} seconds`);
   if (maxTtl < MIN_TTL_SEC) throw new Error(`policy.maxIntentTtlSeconds (${maxTtl}) is below the desk minimum of ${MIN_TTL_SEC}s`);
   const defaultTtl = Math.min(ttlSec, maxTtl);
+  const approvalTtl = Math.max(defaultTtl, Math.min(approvalTtlSec, maxTtl - CLOCK_MARGIN_SEC));
   if (chain && chain.module !== pol.module) throw new Error(`chain reader is bound to module ${chain.module}, policy names ${pol.module}`);
   mkdirSync(outbox, { recursive: true });
   const nowSec = () => Math.floor(now() / 1000);
@@ -285,15 +293,19 @@ export function createWalletDesk({
     if (!Array.isArray(st.bundles)) st.bundles = [];
     return st;
   }
+  // Does the owner have to decide it? Also when the desk saw a spend within every
+  // limit but the module made it a proposal: another agent of the same account can
+  // use up the shared cap between the signature and the submission.
+  const needsOwner = (b, tSec) => b.decision === "needs-approval" || fateOf(b, tSec) === "proposed";
   // Keep the newest MAX_STATE_BUNDLES bundles, plus any older spend still
-  // waiting for the owner (needs-approval, deadline not passed): trimming one
+  // waiting for the owner (needsOwner, deadline not passed): trimming one
   // of those would hide it from wallet_approvals and make wallet_decide refuse
   // it while it can still land. The extra set is bounded by the policy's
   // maxIntentTtlSeconds, since a deadline can be at most that far ahead.
   const retainBundles = (bundles, tSec = nowSec()) => {
     if (bundles.length <= MAX_STATE_BUNDLES) return bundles;
     const cut = bundles.length - MAX_STATE_BUNDLES;
-    return bundles.filter((b, i) => i >= cut || (b.decision === "needs-approval" && BigInt(b.deadline) >= BigInt(tSec)));
+    return bundles.filter((b, i) => i >= cut || (BigInt(b.deadline) >= BigInt(tSec) && needsOwner(b, tSec)));
   };
   const saveState = (st) => writeAtomic(statePath, `${JSON.stringify({ ...st, bundles: retainBundles(st.bundles) }, null, 2)}\n`, 0o600);
 
@@ -379,15 +391,24 @@ export function createWalletDesk({
     const ledger = st.bundles
       .filter((b) => b.decision === "allow" && b.amount !== "0" && unseen(b))
       .map((b) => ({ asset: b.asset, amount: b.amount, at: String(b.issuedAt) }));
+    const queued = [...ledger];
     const onChain = new Map();
+    const accountCaps = [];
     if (view) {
       for (const a of pol.assets) {
         const bud = await chain.budget(pol.account, pol.agent, a.asset);
         onChain.set(a.asset, bud);
         if (bud.spentThisWindow !== "0") ledger.push({ asset: a.asset, amount: bud.spentThisWindow, at: String(tSec) });
+        // The cap all agents share: the module knows what the others spent, this
+        // desk adds what it queued itself.
+        const cap = await chain.accountCap(pol.account, a.asset);
+        if (cap) {
+          const spent = BigInt(cap.spentThisWindow) + spentInWindow(queued, a.asset, cap.windowSeconds, tSec);
+          accountCaps.push({ asset: a.asset, perWindow: cap.perWindow, windowSeconds: cap.windowSeconds, spent: spent.toString() });
+        }
       }
     }
-    return { ledger, onChain };
+    return { ledger, onChain, accountCaps };
   }
 
   // ------------------------------------------------------------- spend
@@ -442,19 +463,28 @@ export function createWalletDesk({
       if ((args.data.length - 2) / 2 > MAX_CALL_DATA_BYTES) throw new Error(`calldata exceeds ${MAX_CALL_DATA_BYTES} bytes`);
       fields = { ...base, action: "CALL", asset: NATIVE_ASSET, to: args.target, amount: args.value ?? "0", data: args.data };
     } else throw new Error(`unknown spend action "${actionName}"`);
-    const it = normalizeSpendFields(fields); // shape errors (zero amount, forbidden selector, …) throw here
+    let it = normalizeSpendFields(fields); // shape errors (zero amount, forbidden selector, …) throw here
 
-    const { ledger } = await spentLedger(st, tSec, view);
-    const local = evaluateSpend(it, pol, { reason: args.reason, spent: ledger, expectNonce: nonce, now: tSec * 1000 });
-    let onChainCodes = [];
-    if (view) {
-      // Preview at the chain's own nonce: bundles this desk queued but the
-      // relayer has not submitted yet are already counted in the local ledger.
-      const mask = await chain.previewSpend({ ...it, nonce: view.nonce }, PREVIEW_ATTESTATION);
-      onChainCodes = violationsFromMask(mask).map((code) => ({ code, message: "reported by the module (previewSpend)", approvable: APPROVABLE.has(code) }));
+    const { ledger, accountCaps } = await spentLedger(st, tSec, view);
+    const judge = async (candidate) => {
+      const local = evaluateSpend(candidate, pol, { reason: args.reason, spent: ledger, accountCaps, expectNonce: nonce, now: tSec * 1000 });
+      let onChainCodes = [];
+      if (view) {
+        // Preview at the chain's own nonce: bundles this desk queued but the
+        // relayer has not submitted yet are already counted in the local ledger.
+        const mask = await chain.previewSpend({ ...candidate, nonce: view.nonce }, PREVIEW_ATTESTATION);
+        onChainCodes = violationsFromMask(mask).map((code) => ({ code, message: "reported by the module (previewSpend)", approvable: APPROVABLE.has(code) }));
+      }
+      const violations = unionCodes(local.violations, onChainCodes);
+      return { violations, decision: decisionOf(violations) };
+    };
+    let { violations, decision } = await judge(it);
+    if (decision === "needs-approval" && args.ttlSeconds === undefined && approvalTtl > ttl) {
+      const longer = normalizeSpendFields({ ...fields, deadline: String(Math.min(tSec + approvalTtl, Number(pol.expiresAt))) });
+      const again = await judge(longer);
+      // Should the chain refuse the later deadline, the request keeps the short one.
+      if (again.decision === "needs-approval") { it = longer; violations = again.violations; }
     }
-    const violations = unionCodes(local.violations, onChainCodes);
-    const decision = decisionOf(violations);
     if (decision === "refuse") {
       const err = new Error(`spend refused: ${violations.map((v) => `${v.code} (${v.message})`).join("; ")}`);
       err.verdict = { decision, violations };
@@ -509,12 +539,19 @@ export function createWalletDesk({
     const tSec = nowSec();
     const st = loadState();
     const view = await chainView({ strict: false });
-    const { ledger, onChain } = await spentLedger(st, tSec, view);
+    const { ledger, onChain, accountCaps } = await spentLedger(st, tSec, view);
+    const capOf = new Map(accountCaps.map((c) => {
+      const w = BigInt(c.windowSeconds), left = BigInt(c.perWindow) - BigInt(c.spent);
+      return [c.asset, { ...c, remaining: (left > 0n ? left : 0n).toString(), windowEndsAt: ((BigInt(tSec) / w + 1n) * w).toString() }];
+    }));
     const budgets = pol.assets.map((a) => {
       const w = BigInt(a.windowSeconds);
       const start = (BigInt(tSec) / w) * w;
       const spent = spentInWindow(ledger, a.asset, a.windowSeconds, tSec);
       const remaining = spent >= BigInt(a.perWindow) ? 0n : BigInt(a.perWindow) - spent;
+      // What all agents of the account share, when the owner set a cap.
+      const { asset: _, ...sharedCap } = capOf.get(a.asset) ?? {};
+      const maxNext = [remaining, BigInt(a.perTx), ...(sharedCap.remaining ? [BigInt(sharedCap.remaining)] : [])].reduce((x, y) => (y < x ? y : x));
       return {
         asset: a.asset === NATIVE_ASSET ? "native" : a.asset,
         ...(a.label ? { label: a.label } : {}),
@@ -523,9 +560,10 @@ export function createWalletDesk({
         windowSeconds: a.windowSeconds,
         spent: spent.toString(),
         remaining: remaining.toString(),
-        maxNextSpend: (remaining < BigInt(a.perTx) ? remaining : BigInt(a.perTx)).toString(),
+        maxNextSpend: maxNext.toString(),
         windowEndsAt: (start + w).toString(),
         ...(onChain.has(a.asset) ? { onChainSpent: onChain.get(a.asset).spentThisWindow } : {}),
+        ...(sharedCap.remaining ? { allAgents: sharedCap } : {}),
       };
     });
     const pending = [];
@@ -533,7 +571,7 @@ export function createWalletDesk({
     for (const b of st.bundles) {
       const fate = fateOf(b, tSec);
       recent.push({ intentId: b.intentId, nonce: b.nonce, action: b.action, to: b.to, amount: b.amount, decision: b.decision, fate, ...(b.invoiceId ? { invoiceId: b.invoiceId } : {}) });
-      if (b.decision !== "needs-approval" || dead(fate)) continue;
+      if (dead(fate) || !needsOwner(b, tSec)) continue;
       let onChainStatus = null;
       if (chain) onChainStatus = (await chain.proposal(pol.account, b.intentId)).status;
       if (onChainStatus === "Executed" || onChainStatus === "Rejected") continue;
@@ -557,6 +595,7 @@ export function createWalletDesk({
       sessionExpiresAt: pol.expiresAt,
       sessionExpired: BigInt(tSec) >= BigInt(pol.expiresAt),
       maxIntentTtlSeconds: pol.maxIntentTtlSeconds,
+      approvalTtlSeconds: String(approvalTtl), // how long a request waits for the owner
       nextNonce,
       onChain: view,
       budgets,
@@ -604,17 +643,16 @@ export function createWalletDesk({
     const tSec = nowSec();
     const st = loadState();
     const candidates = st.bundles
-      .filter((b) => b.decision === "needs-approval" && (!after || cmp(key(b), after) > 0))
+      .filter((b) => (!after || cmp(key(b), after) > 0) && needsOwner(b, tSec))
       .sort((x, y) => cmp(key(x), key(y)));
     const requests = [];
     let more = false, bytes = 0;
     for (const b of candidates) {
       if (requests.length === limit) { more = true; break; }
-      if (b.decision !== "needs-approval") continue;
       const fate = fateOf(b, tSec);
       if (dead(fate) || BigInt(b.deadline) < BigInt(tSec)) continue;
-      let onChainStatus = null;
-      if (chain) onChainStatus = (await chain.proposal(pol.account, b.intentId)).status;
+      const onChain = chain ? await chain.proposal(pol.account, b.intentId) : null;
+      const onChainStatus = onChain?.status ?? null;
       if (onChainStatus === "Executed" || onChainStatus === "Rejected") continue;
       const ownerDecision = decisionStateOf(b);
       if (ownerDecision === "done") continue;
@@ -629,7 +667,10 @@ export function createWalletDesk({
       requests.push({
         ...(evidenceOmitted ? { evidenceOmitted } : {}),
         intentId: b.intentId, nonce: b.nonce, action: b.action, asset: b.asset === NATIVE_ASSET ? "native" : b.asset, to: b.to, amount: b.amount,
-        deadline: b.deadline, violations: request.violations, fate, ...(onChainStatus ? { onChainStatus } : {}), ...(ownerDecision ? { ownerDecision } : {}),
+        deadline: b.deadline,
+        // Within every limit when signed, a proposal by now: the module says why.
+        violations: b.decision !== "needs-approval" && onChain?.violations ? violationsFromMask(onChain.violations) : request.violations,
+        fate, ...(onChainStatus ? { onChainStatus } : {}), ...(ownerDecision ? { ownerDecision } : {}),
         request,
       });
     }
@@ -656,7 +697,7 @@ export function createWalletDesk({
     const st = loadState();
     const b = st.bundles.find((x) => x.intentId === ap.intentId);
     if (!b) throw new Error(`no spend ${ap.intentId} from this desk`);
-    if (b.decision !== "needs-approval") throw new Error(`spend ${ap.intentId} was ${b.decision}, it needs no owner decision`);
+    if (!needsOwner(b, tSec)) throw new Error(`spend ${ap.intentId} was ${b.decision}, it needs no owner decision`);
     const fate = fateOf(b, tSec);
     if (dead(fate)) throw new Error(`spend ${ap.intentId} can no longer land (${fate})`);
     const prior = decisionStateOf(b);

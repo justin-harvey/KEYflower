@@ -166,6 +166,10 @@ kf wallet info -f agent.flower                 # fingerprint (bytes16 for setSes
 kf wallet policy policy.json -f agent.flower   # validate; prints the policyHash and setSession arguments</code></pre></div>
 <p>You (the owner) register the session on-chain with the arguments
 <code>kf wallet policy</code> printed.</p>
+<p>Set <code>maxIntentTtlSeconds</code> to <code>86400</code> in <code>policy.json</code> if requests over a limit should
+wait for you for up to a day. Without it they lapse after an hour.</p>
+<p><strong>More than one agent?</strong> Their limits add up. Cap what they spend together with
+<code>setAccountCap</code> (the <a href="https://github.com/justin-harvey/KEYflower/blob/main/contracts/WALLET-FUJI-RUNBOOK.md" rel="noopener">runbook</a> has the command).</p>
 <h2 id="2-run-the-wallet-desk-behind-a-tunnel">2. Run the wallet desk behind a tunnel<a class="anchor" href="#2-run-the-wallet-desk-behind-a-tunnel" aria-label="Link to this section">#</a></h2>
 <div class="wiki-code" id="cmd-2"><button class="copy" type="button" data-copy-target="cmd-2">Copy</button><pre><code class="language-bash">kf mcp serve --relay wss://relay.example.com --room auto --expect @agent \
   --policy tunnel-policy.json -f hub.flower -s hub.session -- \

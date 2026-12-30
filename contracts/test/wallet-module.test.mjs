@@ -1083,5 +1083,92 @@ section("17. F3 paymaster allowlist: sponsored agent UserOps only through a paym
   check((await sponsor.sponsored()) === 1n && (await rogue.sponsored()) === 0n, "the sponsor validated exactly one op; the rogue paymaster none");
 }
 
+section("18. Account cap: what all agents of the account together may spend");
+{
+  const acctF = await deploy("TestERC7579Account", [ep.target, ownerB.address], deployer);
+  const F = acctF.target.toLowerCase();
+  OWNER[F] = ownerB;
+  await (await deployer.sendTransaction({ to: F, value: E(5) })).wait();
+  await (await usd.mint(F, USD(1000))).wait();
+  const NATIVE = ethers.ZeroAddress, DAY = 86400n;
+  const cap = async (asset = NATIVE) => (await mod.getAccountCap(F, asset)).toArray().map(String).join();
+  const badCap = (c) => c.some((e) => e.name === "InvalidAccountCap");
+  await rejects(() => ownerModule(F, "setAccountCap", [NATIVE, E(1), DAY]), "NotInitialized", "setAccountCap before the module is installed: NotInitialized");
+  for (const ty of [1, 2]) await ownerCall(F, acctA.interface.encodeFunctionData("installModule", [ty, M, "0x"]));
+
+  // Two agents, 0.1 a day each, on one account.
+  await setTime(((await now()) / DAY + 1n) * DAY + 100n);
+  const sess = async (agent, fp) => ownerModule(F, "setSession", [agent.address, W.spendSessionConfig({
+    kind: W.POLICY_KIND, chainId: CHAIN_ID.toString(), module: M, account: F, agent: agent.address, expiresAt: String((await now()) + 20n * DAY), maxIntentTtlSeconds: 86400,
+    gasAllowance: E(0.5).toString(), assets: [{ asset: "native", perTx: E(0.1).toString(), perWindow: E(0.1).toString(), windowSeconds: 86400 }, { asset: usd.target, perTx: "100000000", perWindow: "100000000", windowSeconds: 86400 }], payees: [P[0]],
+  }, { pqFingerprint: fp }).config]);
+  await sess(agent1, FP1); await sess(agent2, FP2);
+  const pay = async (agent, amount, o = {}) => relayerSpend(fieldsOf({ account: F, agent, to: P[0], amount, nonce: await nonceOf(F, agent), deadline: (await now()) + 3600n, ...o }), agent);
+  const outcome = (r) => (r.logs.some((l) => l.name === "SpendExecuted") ? "executed" : r.logs.some((l) => l.name === "SpendProposed") ? "proposed" : "?");
+
+  check(await cap() === "0,0,0", "no cap until the owner sets one");
+  check(outcome(await pay(agent1, E(0.1))) === "executed" && outcome(await pay(agent2, E(0.1))) === "executed", "without a cap both agents spend their own 0.1 the same day: 0.2 leaves the account (the gap)");
+
+  // The owner's control.
+  await rejects(() => ownerModule(F, "setAccountCap", [NATIVE, 0n, DAY]), badCap, "a cap of 0 with a window: InvalidAccountCap");
+  await rejects(() => ownerModule(F, "setAccountCap", [NATIVE, E(1), 0n]), badCap, "an amount without a window: InvalidAccountCap");
+  await rejects(() => ownerModule(F, "setAccountCap", [NATIVE, E(1), 59n]), badCap, "a window under a minute: InvalidAccountCap");
+  await rejects(() => ownerModule(F, "setAccountCap", [NATIVE, E(1), 366n * DAY + 1n]), badCap, "a window over 366 days: InvalidAccountCap");
+  await rejects(() => ownerModule(F, "setAccountCap", [F, E(1), DAY]), badCap, "the account as the asset: InvalidAccountCap");
+  await rejects(() => ownerModule(F, "setAccountCap", [M, E(1), DAY]), badCap, "the module as the asset: InvalidAccountCap");
+  await rejects(() => mod.connect(outsider).setAccountCap(NATIVE, E(1), DAY), "NotInitialized", "an outsider cannot set a cap");
+  await setTime(((await now()) / DAY + 1n) * DAY + 100n);
+  const { logs } = await ownerModule(F, "setAccountCap", [NATIVE, E(0.12), DAY]);
+  const ev = logs.find((l) => l.name === "AccountCapSet");
+  check(ev && ev.args.account.toLowerCase() === F && ev.args.asset === NATIVE && ev.args.perWindow === E(0.12) && ev.args.windowSeconds === DAY && await cap() === `${E(0.12)},${DAY},0`, "owner caps all agents at 0.12 AVAX a day; AccountCapSet emitted");
+  check(W.encodeSetAccountCapCalldata("native", E(0.12), DAY) === mod.interface.encodeFunctionData("setAccountCap", [NATIVE, E(0.12), DAY]), "JS encodeSetAccountCapCalldata == ABI encoding");
+  check((await mod.getAccountCap(A, NATIVE)).perWindow === 0n, "the cap is per account (account A has none)");
+
+  // Two agents under one cap.
+  check(outcome(await pay(agent1, E(0.1))) === "executed", "agent 1 spends 0.1");
+  const over = await pay(agent2, E(0.1));
+  const prop = over.logs.find((l) => l.name === "SpendProposed");
+  check(prop && prop.args.violations === bit("OVER_ACCOUNT_WINDOW"), "agent 2, inside its own budget, would make it 0.2: only a proposal [OVER_ACCOUNT_WINDOW], no money moves");
+  check(outcome(await pay(agent2, E(0.02))) === "executed" && await cap() === `${E(0.12)},${DAY},${E(0.12)}`, "exactly up to the cap: executed, 0.12 of 0.12 used");
+  check(outcome(await pay(agent2, 1n)) === "proposed", "one wei more: a proposal");
+  check(outcome(await pay(agent1, USD(50), { action: "TRANSFER", asset: usd.target })) === "executed", "the AVAX cap leaves the stablecoin alone");
+
+  // Same rule on the UserOp path.
+  const n = await nonceOf(F, agent2);
+  const op = await agentOp(fieldsOf({ account: F, agent: agent2, to: P[0], amount: E(0.01), nonce: n, deadline: (await now()) + 600n }), agent2);
+  const { logs: ol } = await handleOps([op.op]);
+  check(ol.some((l) => l.name === "SpendProposed" && (l.args.violations & bit("OVER_ACCOUNT_WINDOW")) !== 0n) && !ol.some((l) => l.name === "SpendExecuted"), "an agent UserOp over the cap becomes a proposal too");
+
+  // No way round it.
+  await sess(agent2, FP2);
+  check(outcome(await pay(agent2, E(0.01))) === "proposed" && (await cap()).endsWith(`,${E(0.12)}`), "a fresh session resets that agent's budget, not the shared count");
+  await ownerModule(F, "setAccountCap", [NATIVE, E(0.13), DAY]);
+  check(await cap() === `${E(0.13)},${DAY},${E(0.12)}`, "a new amount keeps the day's count");
+  for (const ty of [1, 2]) await ownerCall(F, acctA.interface.encodeFunctionData("uninstallModule", [ty, M, "0x"]));
+  for (const ty of [1, 2]) await ownerCall(F, acctA.interface.encodeFunctionData("installModule", [ty, M, "0x"]));
+  check(await cap() === `${E(0.13)},${DAY},${E(0.12)}`, "uninstalling and reinstalling the module neither lifts the cap nor resets the count");
+  await sess(agent1, FP1); await sess(agent2, FP2);
+
+  // The owner can still say yes; that payment counts.
+  const ask = await pay(agent2, E(0.1));
+  await ownerModule(F, "approveProposal", [ask.id]);
+  const done = await (await mod.connect(relayer).executeApproved(F, ask.id, "0x")).wait();
+  check(logsOf(done).some((l) => l.name === "ProposalExecuted") && await cap() === `${E(0.13)},${DAY},${E(0.22)}`, "a payment over the cap goes through once the owner approves it, and counts");
+  check(outcome(await pay(agent1, 1n)) === "proposed", "after that nothing more moves without the owner");
+
+  // A failed payment is not counted; the next day starts at 0; removing lifts it.
+  await ownerModule(F, "setAccountCap", [usd.target, USD(80), DAY]);
+  await (await usd.setFailMode(true)).wait();
+  await rejects(() => pay(agent1, USD(50), { action: "TRANSFER", asset: usd.target }), "TokenTransferFailed", "a token that fails: the payment reverts");
+  await (await usd.setFailMode(false)).wait();
+  check(await cap(usd.target) === `${USD(80)},${DAY},0`, "and is not counted");
+  check(outcome(await pay(agent1, USD(50), { action: "TRANSFER", asset: usd.target })) === "executed"
+    && outcome(await pay(agent2, USD(50), { action: "TRANSFER", asset: usd.target })) === "proposed", "a stablecoin cap holds both agents too: 50 goes, another 50 of 80 waits");
+  await setTime(((await now()) / DAY + 1n) * DAY + 100n);
+  check(await cap() === `${E(0.13)},${DAY},0` && outcome(await pay(agent1, E(0.1))) === "executed", "the next day the count starts at 0");
+  await ownerModule(F, "setAccountCap", [NATIVE, 0n, 0n]);
+  check(await cap() === "0,0,0" && outcome(await pay(agent2, E(0.1))) === "executed", "0 and 0 removes the cap");
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);

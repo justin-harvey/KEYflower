@@ -728,12 +728,12 @@ console.log("\n10. W5: module pages (preview)");
       && src("contracts/FUJI-RUNBOOK.md").includes(`all ${GATEWAY_EVENTS.length} \`KeyflowerAgentGateway\` events`));
   const fuzz = src("contracts/health/wallet-fuzz.mjs");
   const invariants = ["VERDICT_ORACLE", "BUDGET_CAP", "NO_DEAD_EXECUTION", "VALUE_CONSERVATION", "NONCE_MONOTONIC", "PROPOSAL_FSM",
-    "ACCOUNT_ISOLATION", "STATE_RECONCILE", "SIM_FIDELITY", "GAS_BOUND", "COSIGNER_BOUND"];
+    "ACCOUNT_ISOLATION", "STATE_RECONCILE", "SIM_FIDELITY", "GAS_BOUND", "COSIGNER_BOUND", "ACCOUNT_CAP"];
   const mutants = (src("contracts/health/mutants.mjs").match(/^\s*id: "/gm) || []).length;
   const limits = src("wiki/pages/agent-wallet-limits.md");
-  check(`limits page's eleven invariants and fifteen mutants match the fuzzer (${mutants} mutants)`,
-    invariants.every((i) => fuzz.includes(`"${i}"`)) && mutants === 15
-      && limits.includes("eleven invariants") && limits.includes("fifteen realistic mutants"));
+  check(`limits page's twelve invariants and nineteen mutants match the fuzzer (${mutants} mutants)`,
+    invariants.every((i) => fuzz.includes(`"${i}"`)) && mutants === 19
+      && limits.includes("twelve invariants") && limits.includes("nineteen realistic mutants"));
   const pilot = limits.match(/module\s+`(0x[0-9a-f]{40})`/)?.[1];
   check("limits page's Fuji pilot module is the one recorded in the backlog", !!pilot && src("BACKLOG.md").includes(pilot));
   const plan = src("AGENT-WALLET-PLAN.md");

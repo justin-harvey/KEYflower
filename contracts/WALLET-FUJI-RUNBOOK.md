@@ -88,7 +88,7 @@ node scripts/deploy-wallet-fuji.mjs policy-template --manifest fuji-wallet.json 
   --agent <SESSION address> --payees <a payee address you control> --out policy.json
 ```
 
-The template: 0.01 AVAX per tx and 0.03 per hour, 10 tUSD per tx and 25 per day, one allowlisted payee, no contract calls, expires in 7 days (`--days N`), and a **gas allowance** of 0.05 AVAX (`--gas-allowance N`): the most the agent's UserOps may ever cost the account in fees over the session (Agent Wallet M7; see [AGENT-WALLET-THREAT-MODEL.md](../AGENT-WALLET-THREAT-MODEL.md) section 6). Each UserOp is charged its worst case, `(verificationGasLimit + callGasLimit + preVerificationGas) × maxFeePerGas`. A policy without `gasAllowance` allows no agent UserOps at all (the relayer path still works). Edit `policy.json` if you want other limits, then check it:
+The template: 0.01 AVAX per tx and 0.03 per hour, 10 tUSD per tx and 25 per day, one allowlisted payee, no contract calls, expires in 7 days (`--days N`), signed requests valid for up to a day (`maxIntentTtlSeconds` 86400: how long an over-limit request can wait for you), and a **gas allowance** of 0.05 AVAX (`--gas-allowance N`): the most the agent's UserOps may ever cost the account in fees over the session (Agent Wallet M7; see [AGENT-WALLET-THREAT-MODEL.md](../AGENT-WALLET-THREAT-MODEL.md) section 6). Each UserOp is charged its worst case, `(verificationGasLimit + callGasLimit + preVerificationGas) × maxFeePerGas`. A policy without `gasAllowance` allows no agent UserOps at all (the relayer path still works). Edit `policy.json` if you want other limits, then check it:
 
 ```bash
 node ../cli.mjs wallet policy policy.json -f desk.flower --json > set-session.json
@@ -109,6 +109,14 @@ node scripts/deploy-wallet-fuji.mjs verify --manifest fuji-wallet.json --policy 
 ```bash
 OWNER_KEY=$OWNER_KEY DEPLOYER_KEY=$DEPLOYER_KEY node scripts/deploy-wallet-fuji.mjs gas-allowance --manifest fuji-wallet.json --agent <SESSION address> --avax 0.05
 ```
+
+With more than one agent on the account, also cap what they spend together. The per-agent limits add up otherwise:
+
+```bash
+OWNER_KEY=$OWNER_KEY DEPLOYER_KEY=$DEPLOYER_KEY node scripts/deploy-wallet-fuji.mjs account-cap --manifest fuji-wallet.json --avax 0.05
+```
+
+That is per day; `--window SECONDS` sets another window, `--stable N` caps the stablecoin, `--remove` lifts a cap.
 
 ## Step 7: One payment inside the limits
 

@@ -213,10 +213,15 @@ on-chain spend policy it cannot bypass.</p>
 <tr><td>Kill switches: suspend, revoke, remove</td><td>Suspend one agent, revoke its post-quantum fingerprint, pause every agent on the account, or uninstall the module</td><td>Take effect at once, including for proposals you already approved</td></tr>
 </tbody>
 </table></div>
-<p>Only four violations can become proposals: <code>OVER_PER_TX</code>, <code>OVER_WINDOW</code>,
-<code>PAYEE_NOT_ALLOWED</code> and <code>CALL_VALUE_OVER_MAX</code>. Anything else (wrong chain,
+<p>Only five violations can become proposals: <code>OVER_PER_TX</code>, <code>OVER_WINDOW</code>,
+<code>OVER_ACCOUNT_WINDOW</code>, <code>PAYEE_NOT_ALLOWED</code> and <code>CALL_VALUE_OVER_MAX</code>. Anything else (wrong chain,
 expired session, missing reason, an asset or call that is not allowlisted, a
 bad nonce) is refused outright and signs nothing.</p>
+<p>Each agent has its own limits, and they add up: two agents with 100 a day can
+spend 200. To hold them together, set an <strong>account cap</strong> (<code>setAccountCap</code>): what
+all agents of the account may spend of one asset per window. Past it, a payment
+waits for you, whatever is left in that agent's own budget. Giving an agent a new
+session or reinstalling the module does not reset the count.</p>
 <p>The kill switches are calls your smart account makes for itself
 (<code>suspendAgent</code>, <code>revokePqFingerprint</code>, <code>setPaused</code>, and uninstalling through
 <code>onUninstall</code>). The module has no separate guardian role: you, as the account
@@ -276,7 +281,9 @@ and deny them to the agent's. On your own
 machine, <code>kf wallet review</code> lists each request verified against the pinned
 desk, and <code>kf wallet review --interactive</code> walks you through them one at a
 time (approve, deny, skip or quit). The desk answers a page at a time and never
-drops a request that is still waiting for you. You sign APPROVE or DENY with your own flower
+drops a request that is still waiting for you. A request stays open for a day
+(<code>kf wallet serve --approval-ttl</code>), but never longer than the policy's
+<code>maxIntentTtlSeconds</code>, which is one hour unless you set it. You sign APPROVE or DENY with your own flower
 (<code>kf wallet approve</code> / <code>kf wallet deny</code>, kind
 <code>keyflower/agent-spend-approval/v1</code>). The desk and relayer verify it against
 your pinned fingerprint, and the chain records which signed decision settled

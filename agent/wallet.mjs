@@ -378,7 +378,7 @@ export const SPEND_VIOLATIONS = Object.freeze([
   ["OVER_PER_TX", true, true], ["OVER_WINDOW", true, true],
   ["NO_SESSION", false, true], ["SESSION_SUSPENDED", false, true],
   ["PQ_REVOKED", false, true], ["ACCOUNT_PAUSED", false, true],
-  ["PQ_ATTESTATION_MISSING", false, true],
+  ["PQ_ATTESTATION_MISSING", false, true], ["OVER_ACCOUNT_WINDOW", true, true],
 ].map(([code, approvable, onChain], bit) => Object.freeze({ bit, code, approvable, onChain })));
 const VIOLATION_BY_CODE = new Map(SPEND_VIOLATIONS.map((v) => [v.code, v]));
 export const APPROVABLE_VIOLATION_MASK = SPEND_VIOLATIONS
@@ -713,6 +713,12 @@ export function encodePaymasterAndData({ paymaster, verificationGasLimit, postOp
   const d = normalizeHexBytes(data, "paymasterData", { maxLen: MAX_CALL_DATA_BYTES });
   return `0x${normalizeAddress(paymaster, "paymaster").slice(2)}${u128(verificationGasLimit, "paymasterVerificationGasLimit")}${u128(postOpGasLimit, "paymasterPostOpGasLimit")}${d}`;
 }
+// The cap all agents of the account share for one asset; 0 and 0 removes it.
+export const SET_ACCOUNT_CAP_SIGNATURE = "setAccountCap(address,uint256,uint64)";
+export function encodeSetAccountCapCalldata(asset, perWindow, windowSeconds) {
+  return `0x${functionSelector(SET_ACCOUNT_CAP_SIGNATURE)}${addrWord(normalizeAsset(asset, "asset"))}`
+    + `${encodeEip712Word("uint256", normalizeUint(perWindow, "perWindow", UINT256_MAX), "perWindow")}${encodeEip712Word("uint64", normalizeUint(windowSeconds, "windowSeconds", UINT64_MAX), "windowSeconds")}`;
+}
 export const SET_AGENT_PAYMASTER_SIGNATURE = "setAgentPaymaster(address,bool)";
 export function encodeSetAgentPaymasterCalldata(paymaster, allowed) {
   return `0x${functionSelector(SET_AGENT_PAYMASTER_SIGNATURE)}${addrWord(normalizeAddress(paymaster, "paymaster"))}${encodeEip712Word("bool", Boolean(allowed), "allowed")}`;
@@ -972,7 +978,11 @@ export function spentInWindow(spent, asset, windowSeconds, atSec) {
 //                               owner-approved proposal (Agent Wallet M2/M4)
 //   decision "refuse"         — at least one hard violation (wrong session,
 //                               expired, unlisted asset or call, no reason…)
-export function evaluateSpend(fields, policy, { reason, spent = [], expectNonce = null, now = Date.now() } = {}) {
+//
+// `accountCaps` are the caps all agents of the account share. They live on-chain
+// (setAccountCap), not in this agent's policy: [{ asset, perWindow, windowSeconds,
+// spent }], with `spent` = what all agents spent in the current window.
+export function evaluateSpend(fields, policy, { reason, spent = [], accountCaps = [], expectNonce = null, now = Date.now() } = {}) {
   const it = normalizeSpendFields(fields);
   const pol = normalizeSpendPolicy(policy);
   const nowSec = nowSeconds(now);
@@ -1029,6 +1039,10 @@ export function evaluateSpend(fields, policy, { reason, spent = [], expectNonce 
       if (used + amount > BigInt(a.perWindow)) {
         soft("OVER_WINDOW", `amount ${charge.amount} would exceed the window cap ${a.perWindow} (spent ${used})`);
       }
+    }
+    const cap = accountCaps.find((c) => normalizeAsset(c.asset, "accountCaps.asset") === charge.asset);
+    if (cap && BigInt(cap.windowSeconds) !== 0n && BigInt(cap.spent) + BigInt(charge.amount) > BigInt(cap.perWindow)) {
+      soft("OVER_ACCOUNT_WINDOW", `amount ${charge.amount} would exceed the cap ${cap.perWindow} that all agents of this account share (spent ${cap.spent})`);
     }
   }
 
