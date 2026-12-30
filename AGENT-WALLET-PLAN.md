@@ -142,6 +142,6 @@ Each milestone is one PR with its own tests, kept green alongside `npm test`, `t
 
 ## Non-goals
 - Custody of anyone else's funds.
-- Fiat payment rails (a later adapter could call a payments API from the desk, same intent pattern).
+- Fiat payment rails (a later adapter could call a payments API from the desk, same intent pattern). Proposed as the Stripe Issuing card rail in `CARD-RAIL-PLAN.md` (parked).
 - Trading strategies or DEX swaps in v1 (deferred to M6). The agent decides what to pay; this only bounds what it *can* spend.
 - Making KEYflower core depend on any of this. It stays an optional module with dev-only EVM tooling, like `contracts/`.

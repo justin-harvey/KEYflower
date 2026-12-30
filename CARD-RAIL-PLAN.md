@@ -1,0 +1,224 @@
+# KEYflower Card Rail: the Wallet desk on Stripe Issuing (milestone plan)
+
+_Status (2026-12-30): C0 decisions answered by Justin, build not started, **parked** behind the stego S5 go/no-go (BACKLOG parked list). Written for handoff to a developer. Sandbox / test mode only. It extends the shipped Agent Wallet (`AGENT-WALLET-PLAN.md`, M0–M7) and is the "fiat payment rails" adapter that plan lists as a v1 non-goal ("a later adapter could call a payments API from the desk, same intent pattern")._
+
+## The idea in one line
+
+**One leash, two rails.** The same desk, policy, PQ-signed intents and owner approvals that govern the agent's on-chain spending now also govern **Stripe Issuing cards**. An approved spend gets a **single-use virtual card** capped to that spend, and a **real-time authorization webhook** that KEYflower owns approves or declines every charge against the signed intent.
+
+Why it fits: Stripe's "Issuing for agents" gives you cards, spend controls and a real-time authorization webhook, and says **"You own the authorization integration."** KEYflower already makes exactly that decision for the Fuji rail.
+
+## How this differs from the Fuji Agent Wallet
+
+Same front half, different back half. The agent, tunnel, desk, policy, verdicts and owner approvals are shared; what changes is where the money is and who enforces the limit.
+
+| | Fuji Agent Wallet (shipped, M0–M7) | Card Rail (this plan) |
+|---|---|---|
+| Money | AVAX + a test stablecoin in the owner's own ERC-4337 / ERC-7579 smart account | Dollars in a Stripe Issuing balance (test funds in the sandbox) |
+| Who can pay | Anyone on-chain: other contracts, wallets, anything that takes tokens | Any merchant that accepts Visa / Mastercard |
+| Limit enforced by | A smart contract (`KeyflowerSpendModule`); nobody can override it, not even KEYflower's own servers | Stripe's card controls + KEYflower's authorization webhook; Stripe can fall back to its timeout / Autopilot setting |
+| When the decision happens | Before the transaction, in validation (no time pressure) | At the moment of purchase, within **2 seconds** |
+| Over-limit approval | Proposal written on-chain; owner approves later and anyone executes it | No card exists until the owner approves (a person can't fit inside 2 s) |
+| What the agent spends with | Nothing it holds; the relayer submits for it | A single-use card number, valid for one purchase |
+| Settlement | Final in seconds; the amount is exact | Settles 1–2 days later; the amount can differ (tips, over-capture, force posts) |
+| After the fact | Audit: every on-chain spend must match a PQ document | Audit **plus** reconciliation and dispute drafts when the charge differs |
+| Reversibility | None: a transfer is final | Card disputes exist (110-day window) |
+| Trust root | The chain + the owner's account key | Stripe + the card networks + KEYflower's webhook |
+| Post-quantum coverage | Channel + intents + an on-chain attestation link | Channel + intents only; the card rails are classical |
+| Status | Shipped; piloted on Fuji testnet; unaudited | Proposal; sandbox only |
+
+In short, the Fuji wallet is **stronger enforcement but narrower reach** (only on-chain payees), and the card rail is **far wider reach but weaker enforcement** (a webhook and a company, not a contract). Holding both behind one policy and one audit log is the point.
+
+## How Stripe's side works (facts the design depends on, checked 2026-12-30)
+
+| Stripe fact | Consequence for this plan |
+|---|---|
+| "Issuing for agents" requires a **preview access request**. Cards are created with the standard Issuing APIs. | Build against a **sandbox** with standard Issuing. Request preview access in parallel. |
+| Real-time auth: Stripe sends `issuing_authorization.request`; you reply `200` + `Stripe-Version` header + JSON `{ "approved": true \| false }`. | Webhook = KEYflower's decision point. |
+| **No reply within 2 seconds** → Stripe uses the Dashboard **timeout setting** (or Autopilot, if configured). | Set timeout to **decline** (fail closed). No human can be in this loop, so owner approval happens **before** a card exists. |
+| `webhook_error` / `webhook_timeout` in `request_history.reason` means Stripe isn't getting your answers. Autopilot can **approve** during errors. | Monitor `issuing_authorization.created` / `.updated` and alert on these reasons. Never trust `approved` alone. |
+| Single-use card: `lifecycle_controls[cancel_after][payment_count]=1`. Approved auths > $1, captured ≤ $1 auths, and force posts count. A **force post can still land after cancellation** (network rules). | Single-use is the default. Reconciliation must catch a second payment on a canceled card. |
+| `spending_controls`: `allowed_categories`, `blocked_categories`, `spending_limits` (`per_authorization`, daily, weekly, monthly, yearly, all-time), merchant countries, card presence. Intervals start at **midnight UTC; weeks start Sunday**. Controls run **before** the webhook. | Map policy to Stripe controls as a **backstop**. The desk + webhook stay primary. |
+| Defaults: **$500/day per new card if no `spending_limits`**; an unconfigurable **$10,000 per authorization** cap. | Always set limits explicitly. |
+| Spend aggregation is **best effort, up to ~30 s delay**. Tips and fees can be **posted later and exceed limits** (over-capture). | Never rely on Stripe's aggregation for window caps. Reconcile at settlement. |
+| Merchant-ID spending controls are **private preview**. | Enforce the payee (merchant) allowlist in the webhook (`merchant_data.network_id` / name), not in Stripe controls. |
+| Card `metadata` comes back on every authorization and transaction. | Put `intent_id`, `agent_fpr`, `task_id` on the card. The webhook looks up the intent by metadata. |
+| Sandbox: `POST /v1/test_helpers/issuing/authorizations` creates a test authorization (with `merchant_data[...]`) and **fires the real-time webhook**. `.../capture` settles it into a transaction. Fund the test Issuing balance with a test top-up first. | Fully testable without real money. |
+| Disputes: `POST /v1/issuing/disputes` creates one, but **nothing goes to the network until `/submit`**; it expires 110 days after clearing. | KEYflower **drafts** disputes; the owner submits. |
+
+## Locked decisions (proposed; confirm in C0)
+
+1. **Rail:** Stripe Issuing, **virtual cards only**, **single-use by default**, USD only.
+2. **Environment:** **sandbox / test mode only** in v1. The issuer **refuses live keys** (`sk_live_`, `rk_live_`) at startup and on every call.
+3. **Packaging:** inside `keyflower` under `agent/`, **zero-dependency** (no Stripe SDK). Use Node 24 `fetch` with form encoding, and `node:crypto` HMAC for webhook signatures. Dev-only fixtures go under `test/`.
+4. **New ML-DSA-87 domains**, the next free ones, registered in `CRYPTO-INVENTORY.md`: `keyflower/v2/agent-card-spend` and `keyflower/v2/agent-card-approval`. Same reasoning as M4: a card signature must never be presentable as an on-chain spend or ERC-3643 signature, and vice versa.
+5. **Who holds what:** the LLM agent holds no key. The **desk** holds the agent's ML-DSA-87 identity (unchanged). A new **card issuer** holds a **restricted Stripe API key** (Issuing card + cardholder write, nothing else), the way the relayer holds the EVM session key. The **auth webhook** holds the webhook signing secret and read access to issued intents.
+6. **Verdicts are M1's** (`allow` / `needs-approval` / `refuse`). Same approvable set, plus card-specific hard violations (see C1).
+7. **Disputes are never auto-submitted.** Settlement mismatches create a draft; the owner submits.
+8. **Out of v1:** Shared Payment Tokens / MPP / UCP (programmatic checkout), agentic network tokens, "Cards for your platform", live mode.
+9. **Category miss = always refused** (Justin 2026-12-30). A purchase outside the policy's allowed Stripe categories is a hard violation; the owner cannot approve it through a card request. To allow a new category, the owner changes the policy.
+10. **One cardholder per agent** (Justin 2026-12-30). The agent's window cap lives on its cardholder, and suspending one agent never touches another agent's cards.
+11. **Pilot hosting: issuer, webhook and desk on one host** (Justin 2026-12-30), so the pilot doesn't need the remote worker pattern (`agent/wallet-remote.mjs`); it stays available if the issuer moves later. The webhook still needs a public HTTPS endpoint for Stripe (sandbox: `stripe listen` forwarding, or a tunnel such as a reverse proxy on the same host).
+12. **Card details never enter the model's context** (Justin approved 2026-12-30; see "Card handoff" under C4).
+
+## What already exists (reuse, don't rebuild)
+
+| Need | Already in KEYflower |
+|---|---|
+| Agent ↔ desk ↔ owner channel | Tunnels + MCP over tunnel (ML-KEM-1024 ratchet, pinned ML-DSA-87 peers, blind relay); `tunnel/mcp-policy.mjs` deny-by-default tools |
+| Sign / verify intent documents, relayer-style gate order | `agent/intent-core.mjs` (`signPqDocument`, `verifyPqDocument`, `verifyRelayerBundle`), live CRL |
+| Policy engine, verdicts, fixed aligned windows | `agent/wallet.mjs` (`evaluateSpend`, approvable set, `spendPolicyHash`) |
+| Desk + MCP loop, outbox, nonces | `agent/wallet-mcp.mjs`, `agent/mcp-stdio.mjs` |
+| Owner review / approve / deny over the tunnel | `agent/wallet-owner.mjs`, `kf wallet review [--watch \| --interactive]` |
+| Remote worker pattern (pull work, report results) | `agent/wallet-remote.mjs` (`wallet_relay_pull` / `wallet_relay_report`) |
+| Event audit with alerts, exit code 2 | `agent/wallet-audit.mjs`, `kf wallet audit` |
+| Kill switches, threat model, fuzz + mutants pattern | M7 |
+
+## Design sketch
+
+```
+ owner  ◄── tunnel: notices, over-limit approvals (PQ-signed) ──►  agent (no keys)
+                                                                     │ MCP: wallet_card_pay
+                                                                     ▼
+                                                  desk (agent ML-DSA-87 id, policy, nonces)
+                                                     │ signed card intent (allow / needs-approval)
+                                                     ▼
+                card issuer (restricted Stripe key) ── verify PQ doc, CRL, policy, nonce
+                     │ POST /v1/issuing/cards (single-use, per_authorization = intent amount,
+                     │   allowed_categories, metadata{intent_id, agent_fpr, task_id},
+                     │   Idempotency-Key = intent_id)
+                     ▼
+                  Stripe Issuing ──► merchant charge ──► issuing_authorization.request
+                                                               │ (≤ 2 s)
+                                                               ▼
+                auth webhook: HMAC check → intent lookup → amount / merchant / state checks → {approved}
+                     │
+                     ▼
+  issuing_transaction.created ─► reconcile vs intent ─► draft dispute ─► owner submits
+  everything ─► one hash-chained audit log across both rails (Fuji + card)
+```
+
+## Milestones
+
+Each milestone is one PR with its own tests, kept green alongside `npm test` and the wallet suites. Tests that need a real Stripe sandbox run only when `KEYFLOWER_STRIPE_TEST_KEY` is set and are skipped otherwise (like the hardware tests). The default CI path uses a local mock Stripe server with recorded fixtures.
+
+Relative size: **S** ≈ days, **M** ≈ 1–2 weeks, **L** ≈ 2–3 weeks for one developer familiar with the codebase. These are planning guesses, not commitments.
+
+### C0: Decisions + sandbox setup (S)
+- Confirm the locked decisions above and record them at the top of this file.
+- Request "Issuing for agents" preview access (doesn't block anything).
+- Sandbox: enable Issuing, fund the test Issuing balance with a test top-up, register the test authorization endpoint, **set the timeout behavior to decline**, and create a restricted key scoped to Issuing cards and cardholders.
+- **Done when:** `stripe listen --forward-to localhost:PORT/...` + `stripe trigger issuing_authorization.request` reaches a stub that declines, and a written note in this file records the sandbox settings (no secrets).
+
+### C1: Card intents + policy (JS only, zero-dep, no network) (M)
+- `agent/card.mjs`: intent kind `keyflower/agent-card-spend/v1`, fields `owner`, `agent` (fpr), `rail: "stripe-issuing"`, `amount` (minor units), `currency: "usd"`, `merchant { name, category, network_id? }`, `reason` (mandatory), `task_id`, `nonce`, `deadline`, `uses: 1`.
+- Policy schema: per-tx cap, per-window cap (window seconds), merchant allowlist, **allowed Stripe categories**, expiry, max intent TTL.
+- `evaluateCardSpend()` returns M1 verdicts. Approvable: `OVER_PER_TX`, `OVER_WINDOW`, `PAYEE_NOT_ALLOWED`. Hard refusals: `CATEGORY_NOT_ALLOWED`, non-USD, `uses ≠ 1`, missing reason, expired session or deadline, nonce mismatch, live-mode marker. A category miss is always refused (decision 9).
+- `toStripeSpendingControls(policy, intent)`: a pure function. Card: `per_authorization` = intent amount, `allowed_categories` = intent category. Cardholder: an interval limit = window cap **only** when the window equals a Stripe interval (day / week-from-Sunday / month, UTC). Otherwise there is no cardholder interval and the desk's own window is the only cap (documented).
+- Register both new domains in `CRYPTO-INVENTORY.md`.
+- **Done when:** pinned vectors; preflight refuses every out-of-policy case; domain-separation tests prove a card signature fails as an on-chain spend, an approval and an ERC-3643 doc, and the reverse; a mapping test shows the Stripe controls are never looser than the policy; tests in `npm test` (`npm run test:card`).
+
+### C2: Stripe client + card issuer (M)
+- `agent/card-stripe.mjs`: zero-dep REST client. Nested form encoding (`spending_controls[spending_limits][0][amount]`), pinned `Stripe-Version`, **`Idempotency-Key` = intent id** on card creation, retry on 429 / 5xx with the same key, timeouts, and **never logs the secret key, card number or CVC**.
+- **Live-key guard:** throws on `sk_live_` / `rk_live_`, checked at construction and before every request.
+- `agent/card-issuer.mjs`: gate order, all before any Stripe call: ML-DSA-87 doc vs the pinned agent fingerprint, live CRL, policy hash, nonce, deadline, verdict = `allow` (or `needs-approval` plus a verified owner APPROVE). Then create the single-use card (`lifecycle_controls[cancel_after][payment_count]=1`, controls from C1, metadata) and record intent → card.
+- One cardholder per agent (decision 10; the agent's window cap lives on the cardholder); created once and reused.
+- `kf wallet card issue|status` in `agent/wallet-cli.mjs`.
+- **Done when:** mock-server tests prove the request shape, the live-key guard and the gate order (a bad doc never reaches the network); a retry after a dropped response returns the **same** card (idempotency); the sandbox test (if the key is set) creates a card with the right controls and metadata.
+
+### C3: Real-time authorization webhook (L)
+- `agent/card-auth.mjs`: a `node:http` server.
+  1. Verify the `Stripe-Signature` header (HMAC-SHA256 over `t.payload`, timestamp tolerance, constant-time compare). Return 400 on failure.
+  2. Parse `issuing_authorization.request`.
+  3. Look up the intent by `card.metadata.intent_id`.
+  4. Approve only if **all** hold: the intent exists and was issued by this issuer; `pending_request.amount` ≤ intent amount; currency USD; the merchant matches the intent payee (`network_id` if pinned, else normalized name) and category; the card hasn't already been used; the intent hasn't expired, and the agent isn't suspended, PQ-revoked or paused.
+  5. Reply `200`, `Stripe-Version`, `{ "approved": bool }`, plus `metadata.reason` on a decline.
+- **Speed:** the decision is a pure, in-memory lookup (PQ checks already happened at issue time). Internal deadline 1.5 s → decline. Target p99 < 300 ms locally.
+- Never use partial approval (the `amount` field); always exact-or-decline.
+- Monitor `issuing_authorization.created` / `.updated`: alert on `request_history.reason` ∈ {`webhook_timeout`, `webhook_error`}, **especially with `approved: true`**.
+- Intent state machine: `issued → authorized → captured | declined | expired | canceled`.
+- **Done when:** sandbox test-helper scenarios pass: in-limit approve; wrong category declined (by Stripe's control); wrong merchant declined (by the webhook); amount above the intent declined; second authorization on a single-use card declined; suspended, revoked or expired declined; bad signature → 400; slow path → decline; the monitor raises a fallback alert in a forced-timeout test.
+
+### C4: Desk + MCP + owner approvals (M)
+- `agent/wallet-mcp.mjs`: new tool `wallet_card_pay` (merchant, amount, category, reason, task_id). `wallet_status` gains a card rail section (spent / remaining / pending / cards outstanding).
+- `allow` → the issuer creates the card. The agent's MCP response carries only a `card_ref`, the last 4 and the intent id; the card number and CVC never go to the agent (see Card handoff below). They are never written to the outbox, logs or audit.
+- `needs-approval` → the existing M4 flow with the `agent-card-approval` domain: `kf wallet review` shows card requests, and on a PQ-signed APPROVE the issuer creates the card. **No card exists before approval.**
+- Tunnel policy example: the agent's peer gets `wallet_card_pay` / `wallet_status`; the owner's peer gets the approvals tools only.
+- **Card handoff (decision 12, approved):** the model never sees the card number.
+  - Justin asked (2026-12-30) whether the number could be encrypted through the tunnel. The tunnel already encrypts everything it carries, but encryption only protects the trip: whoever decrypts it holds the number. If that is the agent, the number lands in the model's context (and any provider-side logs, transcripts or memory). So the rule is about the endpoint, not the wire.
+  - Design: a **desk-side checkout helper** on the desk host (decision 11) receives the number in memory from the issuer, fills the merchant's payment fields, and wipes it. The agent calls `wallet_card_checkout { card_ref, checkout_url }` and gets back a result (paid / declined / needs a human) and the masked last 4. Because issuer, desk and helper share one host, the number never crosses the tunnel at all, which is stronger than encrypting it across.
+  - If the helper ever runs on another host: seal the card details end to end to the **helper's own pinned identity** over a separate tunnel peer (not the agent's peer), so a relay, the agent host or the model can't read them.
+  - Flower pictures (hidden bouquets) are the wrong tool here: they hide *that* a message exists, they don't add encryption beyond the same keys, a picture is a lasting copy that can be saved, forwarded or shown to an image-reading model (the context we're keeping the number out of), and the reader takes tens of seconds per bouquet. Single-use cards already make a leaked number worth one capped purchase.
+  - The helper drives a browser (e.g. Playwright), so it is an optional module outside the zero-dep core, like `contracts/`. Retrieving the number from Stripe (`expand[]=number`, `expand[]=cvc`) is fine in the sandbox; live use brings PCI DSS scope (C7).
+- **Done when:** a full pipeline test (agent → tunnel → desk → issuer → mock Stripe → test authorization → webhook → approved) passes, plus over-limit → owner approve → card → approved, and owner deny → no card.
+
+### C5: Reconciliation, disputes, kill switches, audit (M)
+- `agent/card-recon.mjs`: on `issuing_transaction.created`, match by metadata and compare the settled amount with the intent and the authorization.
+  - Over the threshold → **draft** a dispute (`POST /v1/issuing/disputes`, evidence text generated from the signed intent). The owner submits it with `kf wallet card dispute submit <id>`. Nothing is auto-submitted.
+  - Flag a **second payment on a single-use card** (force post after cancellation).
+- Kill switches: suspend or revoke an agent → set all its open cards and its cardholder `inactive`; pause → same for every agent of the owner.
+- `agent/wallet-audit.mjs`: card events in the same hash-chained log, new alerts `UNATTESTED_CARD` (a card exists without a verified PQ doc), `AUTH_WITHOUT_INTENT`, `APPROVED_BY_FALLBACK`, `SETTLED_ABOVE_INTENT`, `SECOND_PAYMENT_ON_SINGLE_USE`; `kf wallet audit` exits 2 on any alert.
+- **Done when:** sandbox over-capture (capture above the authorization via the capture test helper) is caught and drafted; a card created outside the issuer is flagged; kill switches deactivate the cards; the audit is clean on the happy path and exits 2 on each alert.
+
+### C6: Sandbox pilot + runbook (S–M)
+- `CARD-RUNBOOK.md`, runnable step by step like `contracts/FUJI-RUNBOOK.md`; CI runs it against the mock server so the doc can't drift.
+- Four demo scenarios, recorded honestly:
+  1. In-limit purchase approved.
+  2. Wrong-category purchase declined, with the reason.
+  3. Over-limit purchase approved by the owner over the tunnel, then the card issued and used.
+  4. Settled amount above the intent caught, with a dispute drafted.
+- **Done when:** someone other than the author runs the runbook from scratch in a fresh sandbox, and the results (including anything that failed) are written into this file.
+
+### C7: Hardening (M)
+- Card threat model, added to the M7 threat model:
+  - leaked issuer key (restricted scopes, per-agent cardholder caps as backstop);
+  - leaked webhook secret;
+  - card number exposure to the LLM context or logs;
+  - Autopilot / timeout approvals during an outage;
+  - the 30 s aggregation delay;
+  - tips and over-capture; force posts;
+  - webhook event replay (dedupe by authorization id); clock skew.
+- Property / fuzz tests: for random policies and intents, the local verdict plus the Stripe controls are never looser than the policy; the webhook never approves without a matching issued intent. Mutants (for example: skip the amount check, skip the merchant check, accept an unsigned body, trust the `approved` field) must be killed.
+- **Before any live use (not in v1):** a PCI DSS scope review (raw card numbers), legal review, Stripe live access, and an independent review.
+- **Done when:** the threat model is written, the fuzz invariants run in `npm test`, and every mutant is killed.
+
+## Where credentials live (rule for every milestone)
+
+- **Store nothing reusable.** A single-use card exists for one spend and is canceled after it. The desk keeps only references: card id, last 4, intent id, status.
+- **Never put card numbers, CVCs or tokens in zgres** (or any agent memory). zgres notes are append-only by design, so a card number could never be removed; and zgres exists to feed context to a model, which is exactly where card numbers must not go. zgres may hold **non-secret** history: approved merchants, past owner rulings, receipt metadata.
+- Secrets that must persist (the restricted Stripe key, the webhook secret) live in the KEYflower keystore or the host's secret manager, never in the repo, the outbox or memory.
+- The industry is moving to **tokens instead of card numbers**: Visa Intelligent Commerce, Mastercard Agent Pay and Stripe's agentic network tokens keep the real card in a vault and give the agent a scoped token. Prefer those over raw card numbers as soon as access allows (see Later).
+
+## Later (out of v1)
+_The `builds.md #N` references below point at the build-ideas list kept outside this repo._
+- **Agentic network tokens** (Visa Intelligent Commerce, Mastercard Agent Pay; Stripe can create them from an Issuing card) as the default credential instead of raw single-use card numbers.
+- **AP2 mandates:** express a KEYflower spend intent / owner approval as Google's Agent Payments Protocol Intent and Cart Mandates (signed proofs of the user's instructions), so KEYflower-governed agents can pay AP2 merchants and wallets.
+- **Shared Payment Tokens** from the Issuing card for programmatic checkout (MPP / UCP); agentic network tokens.
+- **Cards for your platform:** Civic-Chain budget-code cards for agents (builds.md #2).
+- **Approvals that become memory** (builds.md #1), **email-to-pay** (builds.md #7), a **Lithic adapter**, one policy across rails (builds.md #11).
+
+## Non-goals
+- Live money, or handling real card numbers in production.
+- Custody of anyone else's funds.
+- Auto-submitting disputes.
+- Making KEYflower core depend on any of this. It stays an optional module, like the wallet and `contracts/`.
+
+## Honest limits (repeat these in any demo or write-up)
+- **Sandbox / test mode only.** "Issuing for agents" is a preview that needs access.
+- **The card network is classical.** Post-quantum protection covers the agent ↔ desk ↔ owner channel and the signed intents, **not** the card rails or Stripe's API.
+- Enforcement on this rail is **Stripe's controls + KEYflower's webhook**, not a smart contract. A Stripe-side fallback (timeout setting, Autopilot) can decide without KEYflower; the monitor detects that, it can't prevent it.
+- Stripe's limit aggregation lags (~30 s) and over-capture can exceed limits. Reconciliation catches these **after** the fact.
+
+## Open questions for Justin
+1. ~~Is a category miss approvable?~~ Always refused (decision 9).
+2. ~~May raw card details enter the LLM's context?~~ No; a desk-side checkout helper fills the form (decision 12, approved; Card handoff under C4).
+3. ~~Cardholder per agent or per owner?~~ Per agent (decision 10).
+4. ~~Where do issuer + webhook run (same host as the desk, or remote like `wallet-remote.mjs`)?~~ Same host as the desk (decision 11).
+5. ~~Open this as a PR on KEYflower now, or keep it in Autobot until a developer is chosen?~~ Added to KEYflower 2026-12-30 as a parked proposal; no build work until Justin schedules it.
+
+## Sources (Stripe docs, read 2026-12-30)
+- Issuing for agents: https://docs.stripe.com/issuing/agents
+- Real-time authorizations: https://docs.stripe.com/issuing/controls/real-time-authorizations
+- Spending controls: https://docs.stripe.com/issuing/controls/spending-controls
+- Lifecycle controls (single-use): https://docs.stripe.com/issuing/controls/lifecycle-controls
+- Testing Issuing: https://docs.stripe.com/issuing/testing
