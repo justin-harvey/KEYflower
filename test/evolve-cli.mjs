@@ -12,13 +12,14 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { identityKeypair, suite, CURRENT } from "../src/suite.mjs";
 import { signPack } from "../pack-signature.mjs";
+import { WORDS, newPhrase } from "../evolve/phrase.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const tmp = mkdtempSync(join(tmpdir(), "kf-evolve-cli-"));
 const app = join(tmp, "app"), at = (f) => join(tmp, f);
 let failed = 0;
 const ok = (c, m, r) => { console.log(`  ${c ? "✓" : "✗"} ${m}`); if (!c) { failed++; process.exitCode = 1; if (r) console.log(r.stdout, r.stderr); } };
-const env = { ...process.env, KEYFLOWER_PASSPHRASE: "flower pass", KEYFLOWER_RECOVERY_PASSPHRASE: "recovery pass" };
+const env = { ...process.env, KEYFLOWER_PASSPHRASE: "flower pass" };
 const run = (args, more = {}, cwd = app) => spawnSync(process.execPath, [join(cwd, "evolve/cli.mjs"), ...args], { env: { ...env, ...more }, encoding: "utf8" });
 
 try {
@@ -48,8 +49,9 @@ try {
   writeFileSync(join(app, "site/flowers/lib/bouquet-pack.sig.json"), JSON.stringify(signPack({ key: { suite: CURRENT, priv: k.priv }, pub })));
 
   r = run(["picture", F, "-o", at("key.png")]);
-  const code = r.stdout.trim();
+  const [six, code] = r.stdout.trim().split("\n");
   ok(r.status === 0 && /^(\w{4}-){3}\w{4}$/.test(code) && (statSync(at("key.png")).mode & 0o077) === 0, `picture draws a key (${code}) and checks that it reads back`, r);
+  ok(six.split(" ").length === 6 && six.split(" ").every((w) => WORDS.includes(w)) && !readFileSync(join(F, "recovery.kfr")).includes(six), "...and gives six words, which are stored nowhere");
   writeFileSync(at("two.txt"), "sealed after the picture was made");
   run(["seal", F, at("two.txt")]); run(["checkpoint", F]);
   cpSync(join(F, "recovery.kfr"), at("kit.kfr")); cpSync(join(F, "trail.jsonl"), at("trail.jsonl"));
@@ -57,10 +59,10 @@ try {
 
   rmSync(F, { recursive: true }); // the computer is gone
   const N = at("new");
-  r = run(["recover", at("kit.kfr"), "--picture", at("key.png"), "--to", N], { KEYFLOWER_RECOVERY_PASSPHRASE: "guess" });
-  ok(r.status === 1 && /wrong recovery passphrase/.test(r.stderr) && !existsSync(N), "the picture with a wrong passphrase recovers nothing", r);
-  r = run(["recover", at("kit.kfr"), "--picture", at("key.png"), "--to", N, "--trail", at("trail.jsonl")], { KEYFLOWER_PASSPHRASE: "new pass" });
-  ok(r.status === 0, "picture, kit and passphrase recover the flower", r);
+  r = run(["recover", at("kit.kfr"), "--picture", at("key.png"), "--to", N], { KEYFLOWER_RECOVERY_PHRASE: newPhrase() });
+  ok(r.status === 1 && /wrong recovery phrase/.test(r.stderr) && !existsSync(N), "the picture with six other words recovers nothing", r);
+  r = run(["recover", at("kit.kfr"), "--picture", at("key.png"), "--to", N, "--trail", at("trail.jsonl")], { KEYFLOWER_PASSPHRASE: "new pass", KEYFLOWER_RECOVERY_PHRASE: six.toUpperCase() });
+  ok(r.status === 0, "picture, kit and six words recover the flower", r);
   const E = { KEYFLOWER_PASSPHRASE: "new pass" };
   run(["open", N, at("note.txt.kfx"), "-o", at("b1")], E); run(["open", N, at("two.txt.kfx"), "-o", at("b2")], E);
   ok(readFileSync(at("b1"), "utf8") === "the note" && readFileSync(at("b2"), "utf8") === "sealed after the picture was made", "...with both files");

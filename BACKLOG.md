@@ -621,7 +621,7 @@ copyable file, so a **keyfile threat model**.
 
 The original idea, rebuilt so the genome is a source of the key: `EVOLUTION-PLAN.md`,
 code in `evolve/`, tests `npm run test:evolve` and `npm run test:evolve-cli` (the second is not in CI). E0 to E4 are done (E4: commands, and a recovery kit
-opened by a flower picture plus a passphrase; it needs the signed flower rules).
+opened by a flower picture plus six random words; it needs the signed flower rules).
 E5 (pairing and clone alerts) is next. Not in the npm package.
 
 ## ⏯ Resume here (next session)

@@ -5,7 +5,7 @@
 import { mkdtempSync, rmSync, cpSync, readdirSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { randomBytes } from "node:crypto";
+import { randomBytes, createHash } from "node:crypto";
 import { makeRng } from "../src/rng.js";
 import { plantGarden, growGarden, encodeState, decodeState, secureRng, gardenStats, MIN_POP, GARDEN_CFG } from "../evolve/world.mjs";
 import { EvolvingFlower, deriveRoot } from "../evolve/flower.mjs";
@@ -13,6 +13,7 @@ import { verifyTrail, compareTrails, entryId, checkOpening, stateDigest, makeEnt
 import { EvolvingStore, diskIo } from "../evolve/store.mjs";
 import { sealLocker, openLocker } from "../evolve/files.mjs";
 import { sealKit, openKit, describeKit } from "../evolve/recovery.mjs";
+import { newPhrase, parsePhrase, WORDS } from "../evolve/phrase.mjs";
 
 let failed = 0;
 const section = (t) => console.log(`\n${t}`);
@@ -151,7 +152,7 @@ section("E2. Checkpoints: a secret key and a public, signed trail");
 section("E3. Files that follow the evolution, and survive a crash");
 {
   const tmp = mkdtempSync(join(tmpdir(), "kf-evolve-"));
-  const PASS = "correct horse", dir = join(tmp, "a"), bak = join(tmp, "backup");
+  const PASS = "correct horse", SIX = newPhrase(), dir = join(tmp, "a"), bak = join(tmp, "backup");
   try {
     let s = EvolvingStore.create(dir, PASS, { label: "a" });
     const first = s.seal("planted on day one");
@@ -212,7 +213,7 @@ section("E3. Files that follow the evolution, and survive a crash");
 
     // Stop at every write of a checkpoint and of a seal, also halfway through one.
     const base = join(tmp, "base");
-    { const b = EvolvingStore.create(base, PASS); b.turnOnRecovery({ pictureKey: Buffer.alloc(32, 7), code: "x", passphrase: "r" }); writeFileSync(join(tmp, "f1"), b.seal("keep me")); b.checkpoint(); b.close(); }
+    { const b = EvolvingStore.create(base, PASS); b.turnOnRecovery({ pictureKey: Buffer.alloc(32, 7), code: "x", phrase: SIX }); writeFileSync(join(tmp, "f1"), b.seal("keep me")); b.checkpoint(); b.close(); }
     const keep = readFileSync(join(tmp, "f1"));
     let runs = 0, good = 0;
     for (const [action, writes] of [["checkpoint", 5], ["seal", 2]]) for (const torn of [false, true]) for (let stopAt = 0; stopAt < writes; stopAt++) {
@@ -237,7 +238,7 @@ section("E3. Files that follow the evolution, and survive a crash");
       runs++;
       try {
         const again = EvolvingStore.open(d, PASS);
-        const kit = openKit(readFileSync(join(d, "recovery.kfr")), { pictureKey: Buffer.alloc(32, 7), passphrase: "r" });
+        const kit = openKit(readFileSync(join(d, "recovery.kfr")), { pictureKey: Buffer.alloc(32, 7), phrase: SIX });
         const alive = again.open(keep).toString() === "keep me" && kit.n === again.flower.n && Object.keys(kit.files).length === again.flower.files;
         again.checkpoint();
         const v = verifyTrail(again.trail, { expectIdentity: again.flower.identity });
@@ -251,42 +252,49 @@ section("E3. Files that follow the evolution, and survive a crash");
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 
-section("E4. A recovery kit that a picture and a passphrase open");
+section("E4. A recovery kit that a picture and six words open");
 {
+  ok(createHash("sha384").update(readFileSync(new URL("../evolve/words.txt", import.meta.url))).digest("hex") === "ef4fbba826778123274fb468fe8ebbc5c62239fab749b3f6cc64a67defc135603de99285daf5e5385c51ad8ec4f3c3f8", "the word list is the EFF's, unchanged");
+  const many = Array.from({ length: 20000 }, newPhrase), used = new Set(many.flatMap((p) => p.split(" ")));
+  const counts = new Map(); for (const p of many) for (const w of p.split(" ")) counts.set(w, (counts.get(w) ?? 0) + 1);
+  const chi = WORDS.reduce((x, w) => x + ((counts.get(w) ?? 0) - 120000 / 7776) ** 2 / (120000 / 7776), 0);
+  ok(new Set(many).size === many.length && used.size > 7770 && Math.abs(chi - 7775) < 6 * Math.sqrt(2 * 7775), `phrases use every word equally often (chi-square ${chi.toFixed(0)}, expected about 7775)`);
+  ok(parsePhrase("  Abacus, ABDOMEN  t-shirt yo-yo\nzoom zesty ") === "abacus abdomen t-shirt yo-yo zoom zesty", "capitals, commas and spacing don't matter");
+  ok(refuses(() => parsePhrase("abacus abdomne zoom zesty zoom zoom"), /word 2 is not on the word list; did you mean abdomen/), "a typo is pointed out, with what it might have been");
   const tmp = mkdtempSync(join(tmpdir(), "kf-evolve-"));
-  const PASS = "correct horse", RP = "battery staple", pic = randomBytes(32), code = "aaaa-bbbb-cccc-dddd";
+  const PASS = "correct horse", RP = newPhrase(), OTHER = newPhrase(), pic = randomBytes(32), code = "aaaa-bbbb-cccc-dddd";
   const dir = join(tmp, "a");
   try {
     let s = EvolvingStore.create(dir, PASS, { label: "a" });
     const one = s.seal("before the kit");
     ok(!readdirSync(dir).includes("recovery.kfr"), "there is no kit unless you ask for one");
-    s.turnOnRecovery({ pictureKey: pic, code, passphrase: RP });
+    s.turnOnRecovery({ pictureKey: pic, code, phrase: RP });
     const early = readFileSync(s.kitFile);
     s.checkpoint(); s.checkpoint();
     const two = s.seal("after two more checkpoints");
     const kit = readFileSync(s.kitFile), trailText = readFileSync(s.trailFile, "utf8");
     ok(describeKit(kit).n === 2 && describeKit(kit).flower === s.flower.id && describeKit(kit).picture === code, "the kit keeps up with the flower without needing the picture");
 
-    const get = (o) => EvolvingStore.recover(kit, { pictureKey: pic, code, recoveryPassphrase: RP, passphrase: "new pass", dir: join(tmp, "r"), ...o });
-    ok(refuses(() => get({ recoveryPassphrase: "guess" }), /wrong recovery passphrase/), "the picture without the passphrase opens nothing");
-    ok(refuses(() => get({ pictureKey: randomBytes(32) }), /wrong recovery passphrase|tampered/), "the passphrase without the picture opens nothing");
+    const get = (o) => EvolvingStore.recover(kit, { pictureKey: pic, code, phrase: RP, passphrase: "new pass", dir: join(tmp, "r"), ...o });
+    ok(refuses(() => get({ phrase: OTHER }), /wrong recovery phrase/), "the picture without the right six words opens nothing");
+    ok(refuses(() => get({ pictureKey: randomBytes(32) }), /wrong recovery phrase/), "the six words without the picture open nothing");
     ok(refuses(() => get({ pictureKey: randomBytes(32), code: "zzzz-zzzz-zzzz-zzzz" }), /opens with picture aaaa/), "another picture is recognised by its code");
-    ok(refuses(() => get({ recoveryPassphrase: "" }), /as well as the picture/), "an empty recovery passphrase is refused");
+    ok(refuses(() => get({ phrase: "" }), /is 6 words/) && refuses(() => s.turnOnRecovery({ pictureKey: pic, code, phrase: "letmein" }), /is 6 words/), "a phrase of your own choosing is refused, on both ends");
     ok([pic, Buffer.from(RP)].every((x) => !kit.includes(x) && !kit.toString("latin1").includes(Buffer.from(x).toString("hex"))), "neither of them is in the kit");
     let swallowed = 0;
-    for (const at of [6, 40, 400, 3000, kit.length - 9000, kit.length - 1]) { const k = Buffer.from(kit); k[at] ^= 1; if (!refuses(() => openKit(k, { pictureKey: pic, passphrase: RP }))) swallowed++; }
-    ok(swallowed === 0 && refuses(() => openKit(kit.subarray(0, 100), { pictureKey: pic, passphrase: RP }), /not a recovery kit/), "a changed or cut kit is refused");
+    for (const at of [6, 40, 400, 3000, kit.length - 9000, kit.length - 1]) { const k = Buffer.from(kit); k[at] ^= 1; if (!refuses(() => openKit(k, { pictureKey: pic, phrase: RP }))) swallowed++; }
+    ok(swallowed === 0 && refuses(() => openKit(kit.subarray(0, 100), { pictureKey: pic, phrase: RP }), /not a recovery kit/), "a changed or cut kit is refused");
 
     // Someone else signs a kit of their own around our lock
     const evil = EvolvingFlower.plant(), mine = s.flower.id;
     const lockOfOurs = JSON.parse(kit.subarray(9, 9 + kit.readUInt32LE(5)).toString()).recovery;
     const swapped = evil.withIdentity((identity) => sealKit({ recovery: lockOfOurs, flower: mine, identity, n: 2, secret: evil.exportSecret(), files: {} }));
-    ok(refuses(() => openKit(swapped, { pictureKey: pic, passphrase: RP }), /tampered/), "a kit with someone else's flower swapped in is refused");
+    ok(refuses(() => openKit(swapped, { pictureKey: pic, phrase: RP }), /tampered/), "a kit with someone else's flower swapped in is refused");
     s.close();
 
-    // The computer is gone. Only kit, picture and passphrase are left.
+    // The computer is gone. Only kit, picture and words are left.
     const { store: r, newer } = get({});
-    ok(r.flower.id === mine && r.flower.n === 2 && newer === 0 && r.open(one).toString() === "before the kit" && r.open(two).toString() === "after two more checkpoints", "kit, picture and passphrase bring back the flower and every file");
+    ok(r.flower.id === mine && r.flower.n === 2 && newer === 0 && r.open(one).toString() === "before the kit" && r.open(two).toString() === "after two more checkpoints", "kit, picture and six words bring back the flower and every file");
     r.checkpoint();
     const three = r.seal("after recovery");
     ok(!r.trailProblem && r.trail[0].n === 2 && describeKit(readFileSync(r.kitFile)).n === 3, "...and it lives on: new checkpoints, a trail from there, a current kit");
@@ -300,16 +308,16 @@ section("E4. A recovery kit that a picture and a passphrase open");
     full.checkpoint();
     ok(verifyTrail(full.trail, { expectIdentity: full.flower.identity }).ok && full.trail.length === 4, "with the old trail at hand, the recovered trail is whole");
     full.close();
-    const stale = EvolvingStore.recover(early, { pictureKey: pic, code, recoveryPassphrase: RP, passphrase: "p", dir: join(tmp, "stale"), trail: trailText });
+    const stale = EvolvingStore.recover(early, { pictureKey: pic, code, phrase: RP, passphrase: "p", dir: join(tmp, "stale"), trail: trailText });
     ok(stale.newer === 2 && stale.store.open(one).toString() === "before the kit" && refuses(() => stale.store.open(two), /no key/), "an old kit brings back what it had, and says how far behind it is");
     stale.store.close();
 
     // A new picture, and turning it off
     s = EvolvingStore.open(dir, PASS);
     const pic2 = randomBytes(32);
-    s.turnOnRecovery({ pictureKey: pic2, code: "eeee-ffff-gggg-hhhh", passphrase: RP });
+    s.turnOnRecovery({ pictureKey: pic2, code: "eeee-ffff-gggg-hhhh", phrase: RP });
     const kit2 = readFileSync(s.kitFile);
-    ok(refuses(() => openKit(kit2, { pictureKey: pic, passphrase: RP })) && openKit(kit2, { pictureKey: pic2, passphrase: RP }).n === 2, "after a new picture is chosen, the old one opens no new kit");
+    ok(refuses(() => openKit(kit2, { pictureKey: pic, phrase: RP })) && openKit(kit2, { pictureKey: pic2, phrase: RP }).n === 2, "after a new picture is chosen, the old one opens no new kit");
     s.close(); rmSync(join(dir, "recovery.kfr")); s = EvolvingStore.open(dir, PASS);
     ok(readdirSync(dir).includes("recovery.kfr"), "a kit that was deleted or moved is made again");
     s.turnOffRecovery(); s.checkpoint(); s.close(); s = EvolvingStore.open(dir, PASS); s.close();

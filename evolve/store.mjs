@@ -153,9 +153,9 @@ export class EvolvingStore {
   // Bring a flower back from its recovery kit, into a new folder. `trail` is the
   // text of its trail.jsonl if that still exists; without it the trail starts at the
   // kit's checkpoint. Adds `newer`: how many entries of that trail came after the kit.
-  static recover(kit, { pictureKey, code, recoveryPassphrase, dir, passphrase, trail = null, io = diskIo }) {
+  static recover(kit, { pictureKey, code, phrase, dir, passphrase, trail = null, io = diskIo }) {
     checkPassphrase(passphrase);
-    const k = openKit(kit, { pictureKey, code, passphrase: recoveryPassphrase });
+    const k = openKit(kit, { pictureKey, code, phrase });
     const flower = EvolvingFlower.importSecret(k.secret);
     k.secret.fill(0);
     if (flower.id !== k.flower || flower.n !== k.n || flower.withIdentity((i) => i.pub) !== k.identity) throw new Error("this recovery kit is damaged");
@@ -253,12 +253,12 @@ export class EvolvingStore {
     return sealed;
   }
 
-  // Make a recovery kit that this picture and passphrase open, and keep it current
+  // Make a recovery kit that this picture and six-word phrase open, and keep it current
   // from now on. A picture chosen before stops opening new kits; old copies of the
   // kit still open with it.
-  turnOnRecovery({ pictureKey, code, passphrase }) {
+  turnOnRecovery({ pictureKey, code, phrase }) {
     this.#ready({ moving: true });
-    const recovery = setUpRecovery({ flower: this.#flower.id, identity: this.#flower.withIdentity((i) => i.pub), pictureKey, code, passphrase });
+    const recovery = setUpRecovery({ flower: this.#flower.id, identity: this.#flower.withIdentity((i) => i.pub), pictureKey, code, phrase });
     this.#careful(() => { this.#flower.recovery = recovery; this.#writeFlower(); this.#writeKit(); });
   }
 

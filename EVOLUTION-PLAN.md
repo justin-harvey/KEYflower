@@ -71,12 +71,17 @@ Justin's idea: keep the key as a picture of flowers, on a phone or a USB stick.
   seven bouquets. It holds a key, not the genome, which is about 400 KB.
 - **The kit** (`recovery.kfr`, about 0.5 MB) holds the whole flower, genomes
   included, and all file keys, sealed.
-- **It takes the picture AND a passphrase to open the kit.** "Only KEYflower can read
+- **It takes the picture AND six words to open the kit** (Justin, 2026-12-30). "Only KEYflower can read
   it" is not protection: KEYflower is public, so anyone who sees the picture can read
   its key. Phones also copy photos to the cloud by themselves.
+- **The six words are made, not chosen:** drawn at random from the EFF's 7,776-word
+  list, 77 bits. A phrase of someone's own is refused, since it is the only protection
+  left if picture and kit are both found. They are shown once and stored nowhere.
+- **Both layers open in one step.** If the words opened the picture on their own, a
+  thief with only the picture could test guesses on it. Now a guess needs the kit too.
 - **The flower keeps its kit current without the picture**, by sealing it to an
   ML-KEM-1024 public key. Copies elsewhere only know what was there when copied.
-- **It is a fixed key.** Kit, picture and passphrase together give the flower as of
+- **It is a fixed key.** Kit, picture and six words together give the flower as of
   that kit, whatever the genome did since. That is the price of being able to recover.
 - **Pictures need signed flower rules.** The rules in this repo are not signed yet
   (`OPEN-ITEMS.md` 8), so `picture` and `recover` refuse to run until they are.
@@ -101,8 +106,8 @@ back into PNG. A 1290-wide phone screenshot and a cropped picture are refused.
 ## Decisions for Justin
 
 1. **Backups (E4): decided 2026-12-30**, a flower picture holds the recovery key (see
-   "Recovery with a picture"). Off unless asked for. Still open: may the picture
-   work without a passphrase, for whoever accepts that anyone who sees it gets in?
+   "Recovery with a picture"), with six random words as the second layer. Off unless
+   asked for.
 2. **Today's flowers.** Keep this as a separate kind of flower, or make it the
    default once it has been reviewed?
 3. **Pairing today.** `kf pollinate` still derives its shared key from pollen whose

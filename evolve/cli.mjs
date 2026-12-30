@@ -10,6 +10,7 @@ import { pathToFileURL } from "node:url";
 import { EvolvingStore } from "./store.mjs";
 import { describeKit } from "./recovery.mjs";
 import { verifyTrail, compareTrails } from "./trail.mjs";
+import { newPhrase, parsePhrase } from "./phrase.mjs";
 
 const USAGE = `KEYflower evolving genome (prototype: not reviewed, not for real secrets)
 
@@ -20,7 +21,8 @@ const USAGE = `KEYflower evolving genome (prototype: not reviewed, not for real 
   seal DIR FILE [-o OUT]               lock a file with the flower (default FILE.kfx)
   open DIR FILE.kfx -o OUT             open it again
 
-  picture DIR -o KEY.png               make a recovery kit that a flower picture opens
+  picture DIR -o KEY.png               make a recovery kit; a flower picture and six
+                                       words (shown once) open it
   picture DIR --off                    stop keeping one
   recover KIT --picture KEY.png --to DIR [--trail trail.jsonl]
                                        bring a flower back from its kit
@@ -30,8 +32,9 @@ const USAGE = `KEYflower evolving genome (prototype: not reviewed, not for real 
   compare TRAIL TRAIL                  same flower, or a clone?
 
 The picture is a key: anyone who sees it can read it. It opens nothing without the
-recovery passphrase, so keep the two apart, and keep the picture apart from the kit.
-Scripts can set KEYFLOWER_PASSPHRASE and KEYFLOWER_RECOVERY_PASSPHRASE.`;
+six words that "picture" gives you, so keep the two apart, and keep both apart from
+the kit. Scripts can set KEYFLOWER_PASSPHRASE, and KEYFLOWER_RECOVERY_PHRASE for
+"recover".`;
 
 const OPTIONS = {
   plant: ["label"], status: [], checkpoint: ["times"], live: ["every"], seal: ["o"], open: ["o"],
@@ -61,7 +64,7 @@ function parse(argv) {
 
 function askHidden(query) {
   const { stdin } = process;
-  if (!stdin.isTTY) fail("no terminal to type a passphrase in; set KEYFLOWER_PASSPHRASE (and KEYFLOWER_RECOVERY_PASSPHRASE)");
+  if (!stdin.isTTY) fail("no terminal to type a passphrase in; set KEYFLOWER_PASSPHRASE (and KEYFLOWER_RECOVERY_PHRASE to recover)");
   return new Promise((resolve, reject) => {
     process.stderr.write(query);
     stdin.setRawMode(true); stdin.resume();
@@ -77,14 +80,21 @@ function askHidden(query) {
     stdin.on("data", onData);
   });
 }
-const VARS = { flower: "KEYFLOWER_PASSPHRASE", recovery: "KEYFLOWER_RECOVERY_PASSPHRASE" };
-async function passphrase(kind, { isNew = false } = {}) {
-  if (process.env[VARS[kind]] != null) return process.env[VARS[kind]];
-  const name = kind === "flower" ? "Passphrase" : "Recovery passphrase";
-  const p = await askHidden(`${isNew ? "New " : ""}${isNew ? name.toLowerCase() : name}: `);
+async function passphrase({ isNew = false } = {}) {
+  if (process.env.KEYFLOWER_PASSPHRASE != null) return process.env.KEYFLOWER_PASSPHRASE;
+  const p = await askHidden(isNew ? "New passphrase for the flower: " : "Passphrase: ");
   if (!p) fail("a passphrase can't be empty");
   if (isNew && (await askHidden("Again: ")) !== p) fail("those are not the same");
   return p;
+}
+async function typedPhrase(query, good = () => true) { // a slip of the finger gets another try
+  for (;;) {
+    try {
+      const p = parsePhrase(await askHidden(query));
+      if (good(p)) return p;
+      say("  those are not the six words shown");
+    } catch (e) { if (e.plain) throw e; say(`  ${e.message}`); }
+  }
 }
 
 const read = (f) => { try { return readFileSync(f); } catch (e) { return fail(`can't read ${f}: ${e.code}`); } };
@@ -106,7 +116,7 @@ async function pictureTools() {
 const progress = () => { let last = -1; return ({ bouquet, of }) => { if (bouquet > last) { last = bouquet; say(`  bouquet ${bouquet + 1} of ${of}`); } }; };
 
 async function withStore(dir, use) {
-  const s = EvolvingStore.open(dir, await passphrase("flower"));
+  const s = EvolvingStore.open(dir, await passphrase());
   try { return await use(s); } finally { s.close(); }
 }
 const about = (f) => `checkpoint ${f.n}, tick ${f.stats.tick}: ${f.stats.population} cells from ${f.stats.lineages} lineages, ${f.stats.births} births, ${f.stats.deaths} deaths`;
@@ -115,7 +125,7 @@ const commands = {
   help() { console.log(USAGE); },
 
   async plant([dir], { label }) {
-    const s = EvolvingStore.create(dir, await passphrase("flower", { isNew: true }), { label });
+    const s = EvolvingStore.create(dir, await passphrase({ isNew: true }), { label });
     say(`planted in ${dir}`);
     console.log(s.flower.identity);
     say("that is its fingerprint: others need it to check its trail");
@@ -162,21 +172,24 @@ const commands = {
     if (!o || !/\.png$/i.test(o)) fail("picture needs -o KEY.png");
     return withStore(dir, async (s) => {
       const { newPictureKey, readPictureKey } = await pictureTools();
-      const rp = await passphrase("recovery", { isNew: true });
       const { key, code, png } = await newPictureKey();
       writeNew(o, png);
       try {
         say("reading the picture back from the disk, to be sure that it works (this can take a minute)");
         const back = await readPictureKey(read(o), { onProgress: progress() });
         if (!Buffer.from(back.key).equals(Buffer.from(key))) fail("the picture did not read back correctly; nothing was changed, try again");
-        s.turnOnRecovery({ pictureKey: key, code, passphrase: rp });
+        const phrase = newPhrase();
+        say("\nYour six words. Write them on paper now: they are not saved and not shown again.\n");
+        console.log(phrase);
+        if (process.stdin.isTTY) { say(""); await typedPhrase("Type them to check your copy (nothing shows while you type): ", (p) => p === phrase); say("Correct. They are still on this screen: close the window when you are done."); }
+        s.turnOnRecovery({ pictureKey: key, code, phrase });
       } catch (e) { try { unlinkSync(o); } catch {} throw e; }
       console.log(code);
       say(`picture ${code} → ${o}\nrecovery kit → ${s.kitFile}\n`);
       say("Now: 1. Move the picture to your phone or a USB stick as a FILE. A screenshot may not work.");
       say("     2. Copy the kit somewhere else than this computer, and again now and then: a copy only");
       say("        knows the files that were there when you made it.");
-      say("     3. Don't keep the picture, the kit and the recovery passphrase in one place.");
+      say("     3. Keep the paper with the six words apart from the picture and the kit.");
     });
   },
 
@@ -187,9 +200,10 @@ const commands = {
     say(`this kit is from checkpoint ${about1.n} and opens with picture ${about1.picture}; reading yours`);
     const { key, code } = await readPictureKey(read(picture), { onProgress: progress() });
     if (code !== about1.picture) fail(`this is picture ${code}, and the kit opens with picture ${about1.picture}`);
+    const phrase = process.env.KEYFLOWER_RECOVERY_PHRASE ?? await typedPhrase("Your six words: ");
     const { store, newer } = EvolvingStore.recover(kit, {
-      pictureKey: key, code, recoveryPassphrase: await passphrase("recovery"), dir: to,
-      passphrase: await passphrase("flower", { isNew: true }), trail: trail ? read(trail).toString("utf8") : null,
+      pictureKey: key, code, phrase, dir: to,
+      passphrase: await passphrase({ isNew: true }), trail: trail ? read(trail).toString("utf8") : null,
     });
     say(`recovered into ${to}, with the keys of ${store.flower.files} files`);
     console.log(about(store.flower));
@@ -198,7 +212,7 @@ const commands = {
     store.close();
   },
 
-  kit([file]) { const k = describeKit(read(file)); console.log(`flower ${k.identity}\ncheckpoint ${k.n}\nopens with picture ${k.picture} and the recovery passphrase`); },
+  kit([file]) { const k = describeKit(read(file)); console.log(`flower ${k.identity}\ncheckpoint ${k.n}\nopens with picture ${k.picture} and its six words`); },
 
   trail([file], { owner, saw }) {
     const v = verifyTrail(readTrailFile(file), { expectIdentity: owner ?? null, expectHead: saw ?? null });
