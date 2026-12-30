@@ -7,10 +7,12 @@
 
 import { readFileSync, openSync, writeSync, fsyncSync, closeSync, unlinkSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { basename } from "node:path";
 import { EvolvingStore } from "./store.mjs";
 import { describeKit } from "./recovery.mjs";
 import { verifyTrail, compareTrails } from "./trail.mjs";
 import { newPhrase, parsePhrase } from "./phrase.mjs";
+import { verifyProof } from "./bonds.mjs";
 
 const USAGE = `KEYflower evolving genome (prototype: not reviewed, not for real secrets)
 
@@ -28,6 +30,15 @@ const USAGE = `KEYflower evolving genome (prototype: not reviewed, not for real 
                                        bring a flower back from its kit
   kit KIT                              what a recovery kit is for, without opening it
 
+  invite DIR NAME --expect FINGERPRINT -o INVITE    ask a friend's flower to pair
+  join DIR NAME INVITE --expect FINGERPRINT -o ANSWER   accept, and write the answer
+  send DIR NAME [FILE] -o MESSAGE      a message only that friend can open
+  receive DIR MESSAGE [-o OUT]         read a message, or the answer to an invite
+  friends DIR                          who you are paired with, and whether they were cloned
+  alert DIR NAME|me -o PROOF           save the proof of a clone, for others to check
+  proof PROOF                          check such a proof
+  forget DIR NAME                      end a pairing
+
   trail TRAIL [--owner FINGERPRINT] [--saw ENTRY]   check an audit trail
   compare TRAIL TRAIL                  same flower, or a clone?
 
@@ -39,8 +50,10 @@ the kit. Scripts can set KEYFLOWER_PASSPHRASE, and KEYFLOWER_RECOVERY_PHRASE for
 const OPTIONS = {
   plant: ["label"], status: [], checkpoint: ["times"], live: ["every"], seal: ["o"], open: ["o"],
   picture: ["o", "off"], recover: ["picture", "to", "trail"], kit: [], trail: ["owner", "saw"], compare: [], help: [],
+  invite: ["expect", "o"], join: ["expect", "o"], send: ["o"], receive: ["o"], friends: [], alert: ["o"], proof: [], forget: [],
 };
-const ARGS = { plant: 1, status: 1, checkpoint: 1, live: 1, seal: 2, open: 2, picture: 1, recover: 1, kit: 1, trail: 1, compare: 2, help: 0 };
+const ARGS = { plant: 1, status: 1, checkpoint: 1, live: 1, seal: 2, open: 2, picture: 1, recover: 1, kit: 1, trail: 1, compare: 2, help: 0,
+  invite: 2, join: 3, send: [2, 3], receive: 2, friends: 1, alert: 2, proof: 1, forget: 2 };
 
 const say = (m) => process.stderr.write(`${m}\n`);
 const fail = (m) => { throw Object.assign(new Error(m), { plain: true }); };
@@ -58,7 +71,8 @@ function parse(argv) {
     if (rest[i + 1] === undefined) fail(`${rest[i]} needs a value`);
     opts[k] = rest[++i];
   }
-  if (pos.length !== ARGS[cmd]) fail(`${cmd} takes ${ARGS[cmd]} argument${ARGS[cmd] === 1 ? "" : "s"} (see: help)`);
+  const want = [ARGS[cmd]].flat();
+  if (!want.includes(pos.length)) fail(`${cmd} takes ${want.join(" or ")} argument${want.at(-1) === 1 ? "" : "s"} (see: help)`);
   return { cmd, pos, opts };
 }
 
@@ -119,6 +133,13 @@ async function withStore(dir, use) {
   const s = EvolvingStore.open(dir, await passphrase());
   try { return await use(s); } finally { s.close(); }
 }
+const needOut = (cmd, o) => o ?? fail(`${cmd} needs -o FILE`);
+// A name or note from somebody else must not be able to drive this terminal.
+const clean = (t) => JSON.stringify(String(t).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "?").slice(0, 200));
+function warnCopied(a) {
+  say(`\n!! SOMEBODY ELSE HAS A COPY OF THIS FLOWER, or you went back to an old backup.\n   ${a.from} has seen its entry ${a.entry.n}, signed with this flower's key, and this flower never made it.\n   Stop using it for anything secret. Plant a new one, and tell your friends its fingerprint yourself.\n`);
+  process.exitCode = 1;
+}
 const about = (f) => `checkpoint ${f.n}, tick ${f.stats.tick}: ${f.stats.population} cells from ${f.stats.lineages} lineages, ${f.stats.births} births, ${f.stats.deaths} deaths`;
 
 const commands = {
@@ -140,6 +161,7 @@ const commands = {
       `trail        ${s.trailProblem ?? "fine"}`,
     ].join("\n"));
     if (s.trailProblem) process.exitCode = 1;
+    if (f.alarm) warnCopied(f.alarm);
   }),
 
   checkpoint: ([dir], { times = "1" }) => withStore(dir, (s) => {
@@ -213,6 +235,62 @@ const commands = {
   },
 
   kit([file]) { const k = describeKit(read(file)); console.log(`flower ${k.identity}\ncheckpoint ${k.n}\nopens with picture ${k.picture} and its six words`); },
+
+  invite: ([dir, name], { expect, o }) => withStore(dir, (s) => {
+    needOut("invite", o);
+    writeNew(o, s.invite(name, expect));
+    say(`invite → ${o}. Give it to ${name}, any way you like: it holds no secret.\n${name} needs your fingerprint too, in person or on a call: ${s.flower.identity}`);
+  }),
+
+  join: ([dir, name, invite], { expect, o }) => withStore(dir, (s) => {
+    needOut("join", o);
+    writeNew(o, s.join(name, read(invite), expect));
+    say(`answer → ${o}. Send it back to ${name}; when they have read it you are paired`);
+  }),
+
+  send: ([dir, name, file], { o }) => withStore(dir, (s) => {
+    needOut("send", o);
+    const data = file ? read(file) : null;
+    writeNew(o, s.send(name, data, file ? { name: basename(file) } : {}));
+    say(`${file ? `${file}, for ${name}` : `news for ${name}`} → ${o}`);
+  }),
+
+  receive: ([dir, file], { o }) => withStore(dir, (s) => {
+    let r;
+    try {
+      r = s.receive(read(file), { deliver({ from, info, data }) {
+        if (!info.file) return;
+        if (!o) fail(`${from} sent a file, ${clean(info.name ?? "without a name")}, ${data.length} bytes. Say where to save it: -o OUT`);
+        writeNew(o, data);
+      } });
+    } catch (e) { if (s.flower.alarm) warnCopied(s.flower.alarm); throw e; } // often the very message that shows it does not open
+    if (r.isNew) say(`you are paired with ${r.from}`);
+    console.log(r.info.file ? `from ${r.from}: ${clean(r.info.name ?? "a file")} → ${o}` : `from ${r.from}: news, now at checkpoint ${r.n}`);
+    if (r.alarm) warnCopied(r.alarm);
+  }),
+
+  friends: ([dir]) => withStore(dir, (s) => {
+    const all = s.friends;
+    if (!all.length) say("nobody yet (see: invite)");
+    for (const f of all) console.log(`${f.name.padEnd(12)} ${f.identity}  checkpoint ${f.n}, ${new Date(f.seen).toISOString().slice(0, 16).replace("T", " ")}  ${f.state === "split" ? "CLONED (see: alert)" : f.state}`);
+    if (all.some((f) => f.state === "split")) process.exitCode = 1;
+    if (s.flower.alarm) warnCopied(s.flower.alarm);
+  }),
+
+  alert: ([dir, name], { o }) => withStore(dir, (s) => {
+    needOut("alert", o);
+    writeNew(o, Buffer.from(`${JSON.stringify(s.proof(name))}\n`));
+    say(`proof → ${o}. It holds no secret; anyone can check it with: proof ${o}`);
+  }),
+
+  proof([file]) {
+    let p; try { p = JSON.parse(read(file).toString("utf8")); } catch (e) { fail(e.plain ? e.message : `${file} is not a proof`); }
+    const v = verifyProof(p);
+    if (!v.ok) { console.log(`NOT A PROOF: ${v.why}`); process.exitCode = 1; return; }
+    console.log(`PROVEN: flower ${v.identity} was used twice from checkpoint ${v.at}: a clone, or an old backup that was restored`);
+  },
+
+  forget: ([dir, name]) => withStore(dir, (s) => { s.forget(name); say(`forgot ${name}`); }),
 
   trail([file], { owner, saw }) {
     const v = verifyTrail(readTrailFile(file), { expectIdentity: owner ?? null, expectHead: saw ?? null });

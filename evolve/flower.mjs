@@ -27,10 +27,10 @@ export function deriveRoot(previousRoot, tap, stateHash, n) {
 }
 
 export class EvolvingFlower {
-  #garden; #root; #identity; #blind; #entry; #genesis; #mark; #label; #recovery;
+  #garden; #root; #identity; #blind; #entry; #genesis; #mark; #label; #recovery; #bonds;
 
   constructor(parts) {
-    ({ garden: this.#garden, root: this.#root, identity: this.#identity, blind: this.#blind, entry: this.#entry, genesis: this.#genesis, mark: this.#mark, label: this.#label, recovery: this.#recovery = null } = parts);
+    ({ garden: this.#garden, root: this.#root, identity: this.#identity, blind: this.#blind, entry: this.#entry, genesis: this.#genesis, mark: this.#mark, label: this.#label, recovery: this.#recovery = null, bonds: this.#bonds = null } = parts);
   }
 
   static plant({ label = "flower" } = {}) {
@@ -50,6 +50,8 @@ export class EvolvingFlower {
   get entry() { return this.#entry; } // the newest trail entry, public
   get recovery() { return this.#recovery; } // public half of the recovery kit's lock, or null (E4)
   set recovery(r) { this.#recovery = r; }
+  get bonds() { return this.#bonds; } // SECRET: friends and their sessions, or null (E5, bonds.mjs)
+  set bonds(b) { this.#bonds = b; }
   // For the recovery kit, which the flower signs: never handed further.
   withIdentity(use) { return use(this.#identity); }
   get stats() { return gardenStats(this.#garden); }
@@ -99,7 +101,7 @@ export class EvolvingFlower {
   exportSecret() {
     const head = Buffer.from(JSON.stringify({
       label: this.#label, root: this.#root.toString("hex"), blind: this.#blind.toString("hex"),
-      identity: this.#identity, entry: this.#entry, genesis: this.#genesis, mark: this.#mark, recovery: this.#recovery,
+      identity: this.#identity, entry: this.#entry, genesis: this.#genesis, mark: this.#mark, recovery: this.#recovery, bonds: this.#bonds,
     }), "utf8");
     const len = Buffer.alloc(4); len.writeUInt32LE(head.length);
     return Buffer.concat([len, head, encodeState(this.#garden)]);
@@ -112,13 +114,13 @@ export class EvolvingFlower {
     try { h = JSON.parse(buf.subarray(4, 4 + len).toString("utf8")); } catch { throw new Error("not a valid evolving flower"); }
     const root = Buffer.from(h.root, "hex"), blind = Buffer.from(h.blind, "hex");
     if (root.length !== 32 || blind.length !== 32) throw new Error("not a valid evolving flower");
-    return new EvolvingFlower({ garden: decodeState(buf.subarray(4 + len), { rng: secureRng() }), root, blind, identity: h.identity, entry: h.entry, genesis: h.genesis, mark: h.mark, label: h.label, recovery: h.recovery ?? null });
+    return new EvolvingFlower({ garden: decodeState(buf.subarray(4 + len), { rng: secureRng() }), root, blind, identity: h.identity, entry: h.entry, genesis: h.genesis, mark: h.mark, label: h.label, recovery: h.recovery ?? null, bonds: h.bonds ?? null });
   }
 
   // Best effort: JavaScript can't promise that no copy is left in memory.
   wipe() {
     this.#root.fill(0); this.#blind.fill(0);
-    this.#garden = null; this.#identity = { pub: this.#identity.pub, priv: null };
+    this.#garden = null; this.#bonds = null; this.#identity = { pub: this.#identity.pub, priv: null };
   }
 
   toJSON() { throw new Error("an evolving flower is never written out as JSON; use the store"); }

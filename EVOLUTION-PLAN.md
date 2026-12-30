@@ -60,7 +60,7 @@ E6 ties the root to a TPM chip, which is as close as this gets to unclonable.
 - Old lockers must really be gone. A synced folder that keeps past versions keeps
   them, and a restored old flower can't open files whose locker was deleted.
 - A trail can't show that its newest entries were left off. A reader has to
-  remember the newest entry they saw (E5 does this for peers).
+  remember the newest entry they saw (paired friends do, since E5).
 - Random deaths (1 in 400 per tick) are an addition to the galapa-git rules.
 
 ## Recovery with a picture
@@ -90,6 +90,35 @@ Measured on one 3360 x 2744 picture (2 cores): the original reads in about 16 s.
 2048 wide (JPEG 85) and one 1600 wide (JPEG 75) read in under 40 s, after turning them
 back into PNG. A 1290-wide phone screenshot and a cropped picture are refused.
 
+## Friends and clones (E5)
+
+**Pairing** is two files, an invite and an answer, over any channel. Each side must
+have the other's fingerprint first, in person or on a call. The secrecy comes from
+ML-KEM-1024 and the repo's own message ratchet, used unchanged; the genome gives each
+message's content key a second source and never leaves the flower.
+
+**How a clone shows.** Every message is sent from a checkpoint of its own, carries the
+sender's signed trail, and gives back the newest entry its sender saw of the receiver.
+
+| What happens | Who finds out |
+|---|---|
+| Original and copy both write to one friend | The friend, with a proof anyone can check |
+| Only the copy writes to a friend, and the friend writes back to the owner | The owner, from the friend's message |
+| A doctored copy sends without making a checkpoint | The friend, but it can't be proven to others |
+| The copy talks to nobody the owner talks to | **Nobody** |
+| The copy writes, and the owner and that friend never exchange another message | **Nobody** |
+
+**Limits**
+
+- Until the alert, a copy can write as the owner. The first such message gets through.
+- A split says "used twice", not who the thief is. Going back to an old backup looks
+  the same. After an alert: talk to each other, plant a new flower, pair again.
+- Messages show who writes to whom, and both trails' newest steps, to whoever carries
+  them. The content and file names are sealed; the size is not hidden.
+- Messages are files that people carry. There is no network transport yet.
+- After a recovery, friends have to pair again. This is so that no key is used twice.
+- Each message is about 30 KB plus its content, mostly signatures.
+
 ## Milestones
 
 | # | What | Done when | State |
@@ -99,7 +128,7 @@ back into PNG. A 1290-wide phone screenshot and a cropped picture are refused.
 | E2 | **Checkpoints, keys and the signed trail** | Any change to a trail is caught; a trail reveals no key; a clone shows as a split; one checkpoint can be opened for an auditor | done |
 | E3 | **Files that follow the evolution**, stored safely on disk | Old files open after many checkpoints; an old root can't open today's locker; a crash at any step loses nothing | done |
 | E4 | **Commands and recovery.** `node evolve/cli.mjs` (apart from `kf` until reviewed), a background mode, a recovery kit that a flower picture opens | A full cycle from the terminal, with a real picture: folder deleted, everything recovered | done |
-| E5 | **Pairing and clone alerts.** Pair with ML-KEM-1024, never by sending a genome; peers keep each other's trail heads | Two flowers pair without either genome leaving; a peer spots a split | |
+| E5 | **Pairing and clone alerts.** Pair with ML-KEM-1024, never by sending a genome; friends keep copies of each other's trails; files between friends | Two flowers pair without either genome leaving; a friend spots a split, and the owner is told | done |
 | E6 | **Hardware.** Each checkpoint needs a secret in the TPM | A copied flower can't take another step on another machine | |
 | E7 | Pictures drawn from the genome, a lineage view, docs, outside review | The picture changes because the genome did | |
 
@@ -112,8 +141,8 @@ back into PNG. A 1290-wide phone screenshot and a cropped picture are refused.
    default once it has been reviewed?
 3. **Pairing today.** `kf pollinate` still derives its shared key from pollen whose
    genome comes from a 32-bit seed: about 2^64 guesses with both public identity
-   keys known, about 2^32 if one pollen file leaks as well. E5 avoids this for new
-   flowers. Existing pairing needs its own fix (`OPEN-ITEMS.md` 16).
+   keys known, about 2^32 if one pollen file leaks as well. Pairing between evolving
+   flowers (E5) does not have this problem. Existing pairing needs its own fix (`OPEN-ITEMS.md` 16).
 
 ## Measurements
 

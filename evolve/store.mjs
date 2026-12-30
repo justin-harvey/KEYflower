@@ -4,6 +4,7 @@
 //   <dir>/locker-<n>.json file keys, sealed with the key of checkpoint n
 //   <dir>/trail.jsonl     the signed trail, one entry per line         public
 //   <dir>/recovery.kfr    the recovery kit, if there is one (recovery.mjs)
+//   <dir>/friend-<name>.jsonl  copies of friends' trails (bonds.mjs)             public
 //   <dir>/lock            held while a program has the flower open
 //
 // CRASH SAFETY. A checkpoint replaces the only key that opens the locker, so the
@@ -17,10 +18,11 @@
 
 import { openSync, writeSync, fsyncSync, closeSync, renameSync, unlinkSync, mkdirSync, readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
-import { suite as getSuite, seal, open, stretch, randomBytes } from "../src/suite.mjs";
+import { suite as getSuite, seal, open, stretch, randomBytes, fingerprint } from "../src/suite.mjs";
 import { TRAIL_SUITE, verifyTrail, entryId } from "./trail.mjs";
 import { EvolvingFlower } from "./flower.mjs";
 import { setUpRecovery, sealKit, openKit } from "./recovery.mjs";
+import { newBonds, makeInvite, takeInvite, checkName, follow, checkOwn, writeMessage, readHead, friendFromAnswer, openMessage, markUsed, dropSessions, sameFpr } from "./bonds.mjs";
 import { sealFile, openFile, readFileHeader, sealLocker, openLocker } from "./files.mjs";
 
 const S = () => getSuite(TRAIL_SUITE);
@@ -142,7 +144,7 @@ export class EvolvingStore {
       // old copy, and deleting it would lose files for good.
       for (const f of readdirSync(dir)) {
         const m = /^locker-(\d+)\.json$/.exec(f);
-        if ((m && Number(m[1]) < flower.n) || /^(flower\.kfe|trail\.jsonl|recovery\.kfr|locker-\d+\.json)\.tmp-/.test(f)) io.remove(join(dir, f));
+        if ((m && Number(m[1]) < flower.n) || /^(flower\.kfe|trail\.jsonl|recovery\.kfr|friend-[a-z0-9_-]+\.jsonl|locker-\d+\.json)\.tmp-/.test(f)) io.remove(join(dir, f));
       }
       // Never from an old copy: its kit would replace a newer one.
       if (!store.#trailProblem) store.#writeKit();
@@ -159,6 +161,7 @@ export class EvolvingStore {
     const flower = EvolvingFlower.importSecret(k.secret);
     k.secret.fill(0);
     if (flower.id !== k.flower || flower.n !== k.n || flower.withIdentity((i) => i.pub) !== k.identity) throw new Error("this recovery kit is damaged");
+    if (flower.bonds) dropSessions(flower.bonds);
     let entries = [flower.entry], newer = 0;
     if (trail != null) {
       let all;
@@ -184,7 +187,7 @@ export class EvolvingStore {
   }
 
   get trailFile() { return join(this.#dir, "trail.jsonl"); }
-  get flower() { return { id: this.#flower.id, n: this.#flower.n, label: this.#flower.label, identity: this.#flower.identity, stats: this.#flower.stats, files: Object.keys(this.#files).length, recovery: this.#flower.recovery?.picture ?? null }; }
+  get flower() { return { id: this.#flower.id, n: this.#flower.n, label: this.#flower.label, identity: this.#flower.identity, stats: this.#flower.stats, files: Object.keys(this.#files).length, recovery: this.#flower.recovery?.picture ?? null, alarm: this.#flower.bonds?.alarm ?? null }; }
   get trail() { return readTrail(this.trailFile).entries; }
   get trailProblem() { return this.#trailProblem; } // null when all is well
   #lockerFile(n) { return join(this.#dir, `locker-${n}.json`); }
@@ -265,6 +268,151 @@ export class EvolvingStore {
   turnOffRecovery() {
     this.#ready({ moving: true });
     this.#careful(() => { this.#flower.recovery = null; this.#writeFlower(); this.#io.remove(this.kitFile); });
+  }
+
+  // --- friends (E5) ---
+
+  #friendFile(name) { return join(this.#dir, `friend-${name}.jsonl`); }
+  #saveBonds() { this.#careful(() => { this.#writeFlower(); this.#writeKit(); }); }
+
+  // Our copy of a friend's trail. The sealed flower knows its newest entry, so a copy
+  // that was cut or changed is noticed, and we go on from that entry.
+  #copyOf(name, peer) {
+    const { entries, torn } = readTrail(this.#friendFile(name));
+    const upTo = Array.isArray(entries) ? entries.filter((e) => e?.n <= peer.head.n) : [];
+    const good = upTo.length && verifyTrail(upTo, { identity: peer.identity }).ok && entryId(upTo.at(-1)) === entryId(peer.head);
+    return { copy: good ? upTo : [peer.head], whole: !!good && !torn && upTo.length === entries.length };
+  }
+
+  #friend(name) {
+    const bonds = this.#flower.bonds;
+    if (!bonds || !Object.hasOwn(bonds.peers, checkName(name))) throw new Error(`you have no friend called "${name}"`);
+    return bonds.peers[name];
+  }
+
+  get friends() {
+    return Object.entries(this.#flower.bonds?.peers ?? {}).map(([name, p]) => ({
+      name, identity: this.#fpr(p.identity), n: p.head.n, seen: p.head.time,
+      state: p.split ? "split" : !p.session ? "pair again" : p.answers ? "waiting for a first reply" : "fine",
+    }));
+  }
+  #fpr(pub) { return fingerprint(S(), pub); }
+
+  invite(name, expect) {
+    this.#ready({ moving: true }); this.#calm();
+    const bonds = (this.#flower.bonds ??= newBonds());
+    const out = this.#flower.withIdentity((identity) => makeInvite(bonds, { name, expect, identity, entry: this.#flower.entry }));
+    this.#saveBonds();
+    return out;
+  }
+
+  // Take an invite and write the answer to it.
+  join(name, invite, expect) {
+    this.#ready({ moving: true }); this.#calm();
+    const bonds = (this.#flower.bonds ??= newBonds());
+    this.#flower.withIdentity((identity) => takeInvite(bonds, invite, { name, expect, identity }));
+    return this.send(name, null);
+  }
+
+  #calm() {
+    if (this.#flower.bonds?.alarm) throw new Error("somebody else is using a copy of this flower (see status). Plant a new one, and tell your friends its fingerprint yourself");
+  }
+
+  // Always from a new checkpoint: see "CLONES" in bonds.mjs.
+  send(name, data, info = {}) {
+    this.#ready({ moving: true }); this.#calm();
+    const peer = this.#friend(name);
+    if (peer.split) throw new Error(`"${name}" was cloned (see: alert). Talk to them, then forget them here and pair with their new flower`);
+    if (!peer.session) throw new Error(`pair with "${name}" again first (one of you was recovered from a kit): forget them, then invite them`);
+    this.checkpoint();
+    const petal = this.#flower.key("message");
+    const own = this.trail;
+    const out = this.#flower.withIdentity((identity) => writeMessage(peer, { own, petal, identity, info: { ...info, file: data != null }, data }));
+    petal.fill(0);
+    this.#saveBonds(); // before the message leaves, so that its key is never used again
+    return out;
+  }
+
+  // Read a message. `deliver({ from, info, data })` saves the content; only when it
+  // returns is the message counted as read. Throws with .clone set when it proves that
+  // the sender was cloned.
+  receive(buf, { deliver = () => {} } = {}) {
+    this.#ready({ moving: true });
+    const h = readHead(buf);
+    if (!sameFpr(h.to, this.#flower.identity)) throw new Error("this message is for another flower");
+    const bonds = (this.#flower.bonds ??= newBonds());
+    let found = Object.entries(bonds.peers).find(([, p]) => sameFpr(this.#fpr(p.identity), h.from));
+    let isNew = false, name, peer;
+    if (found) [name, peer] = found;
+    else {
+      const made = h.answers ? this.#flower.withIdentity((identity) => friendFromAnswer(bonds, h, identity)) : null;
+      if (!made) throw new Error(`this message is from a flower you are not paired with (${h.from.match(/.{1,4}/g).join(" ")})`);
+      ({ name, peer } = made); isNew = true;
+    }
+    if (peer.split) throw Object.assign(new Error(`"${name}" was cloned, so nothing from them is opened (see: alert)`), { clone: name });
+
+    // 1. Their trail, and 2. what they saw of ours. Both are signed entries, so they
+    // count even if the rest of the message was tampered with.
+    const { copy, whole } = isNew ? { copy: [h.trail[0]], whole: false } : this.#copyOf(name, peer);
+    const f = follow(copy, h.trail, peer.identity);
+    if (f.split) {
+      if (isNew) throw new Error("the sender's trail contradicts itself");
+      peer.split = f.split;
+      this.#saveBonds();
+      throw Object.assign(new Error(`"${name}" was cloned, or went back to an old backup: two trails split at entry ${f.split.b.n}. The message was not opened`), { clone: name });
+    }
+    if (h.saw) {
+      const c = checkOwn(this.trail, h.saw, this.#flower.withIdentity((i) => i.pub));
+      if (c.stranger && !bonds.alarm) { bonds.alarm = { from: name, at: Date.now(), ...c.stranger }; this.#saveBonds(); }
+    }
+
+    // 3. The content.
+    const m = openMessage(peer, h);
+    const sentFrom = h.trail.at(-1).n;
+    if (peer.used.includes(sentFrom)) {
+      // Our own program never sends twice from one checkpoint. A copy might.
+      peer.split = { identity: peer.identity, a: h.trail.at(-1), b: null };
+      this.#saveBonds();
+      throw Object.assign(new Error(`"${name}" sent two messages from checkpoint ${sentFrom}, which only a copy would do. The message was not opened`), { clone: name });
+    }
+    deliver({ from: name, info: m.info, data: m.data });
+
+    const before = copy.at(-1).n, trail = f.trail;
+    this.#careful(() => {
+      const fresh = trail.filter((e) => e.n > before);
+      if (!whole) this.#io.write(this.#friendFile(name), trail.map(line).join(""));
+      else if (fresh.length) this.#io.append(this.#friendFile(name), fresh.map(line).join(""));
+      if (isNew) { bonds.peers[name] = peer; delete bonds.invites[h.answers]; }
+      else peer.answers = null; // they have our answer: this is a reply
+      peer.session = m.session;
+      peer.head = trail.at(-1);
+      markUsed(peer, sentFrom);
+      if (h.saw && !bonds.alarm) peer.theyHave = Math.max(peer.theyHave ?? 0, h.saw.n);
+      this.#writeFlower(); this.#writeKit();
+    });
+    return { from: name, isNew, info: m.info, size: m.data.length, n: peer.head.n, alarm: bonds.alarm };
+  }
+
+  // Two signed entries that can't both be true, for anyone to check (verifyProof).
+  proof(name) {
+    if (name === "me") {
+      const a = this.#flower.bonds?.alarm;
+      if (!a) throw new Error("nobody has shown you a copy of this flower");
+      if (!a.mine) throw new Error(`the copy is ahead of this flower, so there is nothing to compare yet: ${a.from} saw its entry ${a.entry.n}`);
+      return { identity: this.#flower.withIdentity((i) => i.pub), a: a.mine, b: a.entry };
+    }
+    const { split } = this.#friend(name);
+    if (!split) throw new Error(`"${name}" shows no sign of a clone`);
+    if (!split.b) throw new Error(`"${name}" sent twice from checkpoint ${split.a.n}. That gives a copy away to you, but it can't be proven to others`);
+    return split;
+  }
+
+  forget(name) {
+    this.#ready({ moving: true });
+    this.#friend(name);
+    delete this.#flower.bonds.peers[name];
+    this.#saveBonds();
+    this.#io.remove(this.#friendFile(name));
   }
 
   open(sealed) {

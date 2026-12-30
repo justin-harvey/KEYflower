@@ -23,7 +23,7 @@ const env = { ...process.env, KEYFLOWER_PASSPHRASE: "flower pass" };
 const run = (args, more = {}, cwd = app) => spawnSync(process.execPath, [join(cwd, "evolve/cli.mjs"), ...args], { env: { ...env, ...more }, encoding: "utf8" });
 
 try {
-  for (const f of ["src", "evolve", "site/lib", "site/flowers", "keys", "keyflower.mjs", "storage.mjs", "stego.mjs", "stego-read-worker.mjs", "pack-signature.mjs", "package.json"]) cpSync(join(ROOT, f), join(app, f), { recursive: true });
+  for (const f of ["src", "evolve", "site/lib", "site/flowers", "keys", "keyflower.mjs", "storage.mjs", "ratchet.mjs", "session.mjs", "stego.mjs", "stego-read-worker.mjs", "pack-signature.mjs", "package.json"]) cpSync(join(ROOT, f), join(app, f), { recursive: true });
   const F = at("flower");
   let r = run(["plant", F, "--label", "demo"]);
   const fpr = r.stdout.trim();
@@ -39,6 +39,38 @@ try {
   ok(/recovery +off/.test(run(["status", F]).stdout), "status says that there is no recovery kit");
   ok(/wrong passphrase/.test(run(["status", F], { KEYFLOWER_PASSPHRASE: "x" }).stderr), "a wrong passphrase is refused");
   ok([["nope"], ["plant"], ["status", F, "--force"], ["checkpoint", F, "--times", "0"], ["picture", F], ["picture", F, "-o", "x.jpg"]].every((a) => run(a).status === 1), "mistyped commands are refused");
+
+  // Two friends, by files only
+  const [X, Y] = [at("x"), at("y")], fx = run(["plant", X]).stdout.trim(), fy = run(["plant", Y]).stdout.trim();
+  ok(run(["invite", X, "yan", "-o", at("inv")]).status === 1 && !existsSync(at("inv")), "no invite without a fingerprint");
+  r = run(["invite", X, "yan", "--expect", fy, "-o", at("inv")]);
+  ok(r.status === 0 && r.stderr.includes(fx), "invite writes a file and says which fingerprint to pass on", r);
+  r = run(["join", Y, "xia", at("inv"), "--expect", fx, "-o", at("ans")]);
+  ok(r.status === 0 && run(["receive", X, at("ans")]).stderr.includes("paired with yan"), "join answers, receive pairs", r);
+  writeFileSync(at("plan.txt"), "the plan");
+  run(["send", X, "yan", at("plan.txt"), "-o", at("m1")]);
+  r = run(["receive", Y, at("m1")]);
+  ok(r.status === 1 && /"plan.txt", 8 bytes/.test(r.stderr), "a file is not dropped just because -o was forgotten", r);
+  r = run(["receive", Y, at("m1"), "-o", at("plan2")]);
+  ok(r.status === 0 && readFileSync(at("plan2"), "utf8") === "the plan", "send and receive carry a file", r);
+  run(["send", Y, "xia", "-o", at("m2")]); run(["receive", X, at("m2")]);
+  cpSync(X, at("xcopy"), { recursive: true });
+  run(["send", at("xcopy"), "yan", "-o", at("m3")]); run(["send", X, "yan", "-o", at("m4")]);
+  ok(run(["receive", Y, at("m3")]).status === 0, "a copy gets one message through");
+  r = run(["receive", Y, at("m4")]);
+  ok(r.status === 1 && /"xia" was cloned/.test(r.stderr) && /CLONED/.test(run(["friends", Y]).stdout), "...and the next one from the original raises the alert", r);
+  run(["alert", Y, "xia", "-o", at("proof")]);
+  ok(/^PROVEN/.test(run(["proof", at("proof")]).stdout) && /^NOT A PROOF/.test(run(["proof", at("inv")]).stdout), "the proof can be checked by anyone");
+  ok(run(["forget", Y, "xia"]).status === 0 && run(["friends", Y]).stdout === "", "forget ends a pairing");
+  // the owner's side of it
+  const [V, W] = [at("v"), at("w")], fv = run(["plant", V]).stdout.trim(), fw = run(["plant", W]).stdout.trim();
+  run(["invite", V, "wim", "--expect", fw, "-o", at("i2")]); run(["join", W, "vic", at("i2"), "--expect", fv, "-o", at("a2")]); run(["receive", V, at("a2")]);
+  run(["send", V, "wim", "-o", at("b1m")]); run(["receive", W, at("b1m")]);
+  cpSync(W, at("wcopy"), { recursive: true });
+  run(["send", at("wcopy"), "vic", "-o", at("c1")]); run(["receive", V, at("c1")]); run(["send", V, "wim", "-o", at("c2")]);
+  const told = run(["receive", W, at("c2")]);
+  r = run(["status", W]);
+  ok(/SOMEBODY ELSE HAS A COPY/.test(told.stderr) && r.status === 1 && /SOMEBODY ELSE HAS A COPY/.test(r.stderr), "an owner whose flower was copied is told by a friend's message, at once and in status", told);
 
   // Rules that are not signed: no picture is made at all.
   rmSync(join(app, "site/flowers/lib/bouquet-pack.sig.json"), { force: true });

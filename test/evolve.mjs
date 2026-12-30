@@ -12,6 +12,10 @@ import { EvolvingFlower, deriveRoot } from "../evolve/flower.mjs";
 import { verifyTrail, compareTrails, entryId, checkOpening, stateDigest, makeEntry } from "../evolve/trail.mjs";
 import { EvolvingStore, diskIo } from "../evolve/store.mjs";
 import { sealLocker, openLocker } from "../evolve/files.mjs";
+import { verifyProof, writeMessage, follow } from "../evolve/bonds.mjs";
+import { suite, stretch, open, canonical } from "../src/suite.mjs";
+import { initInitiator } from "../ratchet.mjs";
+import { serializeSession } from "../session.mjs";
 import { sealKit, openKit, describeKit } from "../evolve/recovery.mjs";
 import { newPhrase, parsePhrase, WORDS } from "../evolve/phrase.mjs";
 
@@ -322,6 +326,180 @@ section("E4. A recovery kit that a picture and six words open");
     ok(readdirSync(dir).includes("recovery.kfr"), "a kit that was deleted or moved is made again");
     s.turnOffRecovery(); s.checkpoint(); s.close(); s = EvolvingStore.open(dir, PASS); s.close();
     ok(!readdirSync(dir).includes("recovery.kfr"), "recovery can be turned off");
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+}
+
+section("E5. Pairing without sending a genome, and friends who notice clones");
+{
+  const tmp = mkdtempSync(join(tmpdir(), "kf-evolve-"));
+  const P = "p", at = (n) => join(tmp, n);
+  const reopen = (n) => EvolvingStore.open(at(n), P);
+  const text = (r) => r.got?.toString();
+  const get = (s, m) => { let got = null; const r = s.receive(m, { deliver: ({ data }) => { got = data; } }); return { ...r, got }; };
+  const secretOf = (dir) => { // what a thief with folder and passphrase reads
+    const b = readFileSync(join(dir, "flower.kfe")), key = stretch(suite(2), P, b.subarray(9, 41), { ...suite(2).stretch, iterations: b.readUInt32LE(5) });
+    return open(suite(2), key, b.subarray(41, 53), b.subarray(69), b.subarray(53, 69), b.subarray(0, 53));
+  };
+  try {
+    let ann = EvolvingStore.create(at("ann"), P), bob = EvolvingStore.create(at("bob"), P), eve = EvolvingStore.create(at("eve"), P);
+    const A = ann.flower.identity, B = bob.flower.identity;
+    const invite = bob.invite("ann", A);
+    ok(refuses(() => bob.invite("ann"), /needs the other flower's fingerprint/) && refuses(() => ann.join("bob", invite), /needs the other flower's fingerprint/), "neither side can pair without the other's fingerprint");
+    ok(refuses(() => ann.join("bob", invite, eve.flower.identity), /not from the flower you expected/), "an invite from someone else is refused");
+    ok(refuses(() => eve.join("bob", invite, B), /for another flower/), "someone else can't use the invite");
+    const forgedInvite = JSON.parse(invite); forgedInvite.to = eve.flower.identity.replaceAll(" ", "");
+    ok(refuses(() => eve.join("bob", Buffer.from(JSON.stringify(forgedInvite)), B), /changed or damaged/), "a rewritten invite is refused");
+    const answer = ann.join("bob", invite, B);
+
+    // Eve has the invite (it is public) and her own key, and answers as herself, with a
+    // program that skips every check on her side.
+    const eves = secretOf(at("eve")), eveId = JSON.parse(eves.subarray(4, 4 + eves.readUInt32LE(0))).identity;
+    const inv = JSON.parse(invite), eveSide = { head: inv.entry, identity: inv.identity, answers: inv.id, used: [], theyHave: null };
+    eveSide.session = serializeSession(initInitiator(randomBytes(32), inv.prekey, { suite: 2, peerIdentity: inv.identity, identity: eveId }));
+    const intruder = writeMessage(eveSide, { own: eve.trail, petal: randomBytes(32), identity: eveId, info: {}, data: null });
+    ok(refuses(() => bob.receive(intruder), /not from the flower you invited/) && bob.friends.length === 0, "someone who intercepts the invite can't answer it");
+    // The same, but claiming to be Ann: her public key and her real, public trail.
+    const annPub = JSON.parse(readFileSync(ann.trailFile, "utf8").split("\n")[0]).identity;
+    const posing = { ...eveSide, session: serializeSession(initInitiator(randomBytes(32), inv.prekey, { suite: 2, peerIdentity: inv.identity, identity: eveId })) };
+    const posed = writeMessage(posing, { own: ann.trail, petal: randomBytes(32), identity: { pub: annPub, priv: eveId.priv }, info: {}, data: null });
+    ok(refuses(() => bob.receive(posed), /does not open.*expected/) && bob.friends.length === 0, "...not even by showing Ann's public key and her real trail");
+    ok(refuses(() => bob.receive(Buffer.concat([answer.subarray(0, answer.length - 1), Buffer.from([answer.at(-1) ^ 1])])), /changed on the way/) && bob.friends.length === 0, "a changed answer pairs nobody");
+
+    const paired = get(bob, answer);
+    ok(paired.isNew && paired.from === "ann" && bob.friends[0].identity === A && ann.friends[0].identity === B, "two files pair two flowers, each knowing who the other is");
+    ok(refuses(() => bob.receive(answer), /read before/), "the answer can't be used twice");
+
+    // No genome in anything that was sent
+    const genes = ["ann", "bob"].flatMap((n) => { const b = secretOf(at(n)); return EvolvingFlower.importSecret(b).openCheckpoint().state; });
+    const chunks = genes.flatMap((g) => Array.from({ length: 400 }, (_, i) => g.subarray(3000 + i * 640, 3008 + i * 640))).filter((c) => c.length === 8 && new Set(c).size > 4);
+    ok(chunks.length > 400 && [invite, answer].every((m) => chunks.every((c) => !m.includes(c) && !m.includes(c.toString("hex")) && !m.includes(c.toString("base64").slice(0, 10)))) && invite.length + answer.length < 80_000, `neither file holds any part of a genome (${invite.length >> 10} and ${answer.length >> 10} KB, against ${genes[0].length >> 10} KB for one garden)`);
+
+    // Talking
+    const m1 = bob.send("ann", Buffer.from("hello ann"));
+    ok(text(get(ann, m1)) === "hello ann" && !m1.includes("hello ann"), "a file sent to a friend opens for that friend");
+    ok(refuses(() => eve.receive(m1), /for another flower/), "...and for nobody else");
+    const m2 = ann.send("bob", Buffer.from("one")), m3 = ann.send("bob", Buffer.from("two")), m4 = ann.send("bob", Buffer.from("three"));
+    ok(text(get(bob, m4)) === "three" && text(get(bob, m2)) === "one", "messages may arrive out of order, or not at all");
+    void m3; // lost
+    ann.checkpoint(); ann.checkpoint(); ann.checkpoint();
+    ok(text(get(bob, ann.send("bob", Buffer.from("later")))) === "later", "...with many checkpoints between them");
+    ann.close(); bob.close(); ann = reopen("ann"); bob = reopen("bob");
+    ok(text(get(ann, bob.send("ann", Buffer.from("again")))) === "again", "and after both were closed and opened");
+    ok(verifyTrail(readFileSync(join(at("bob"), "friend-ann.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)), { identity: JSON.parse(readFileSync(ann.trailFile, "utf8").split("\n")[0]).identity }).ok, "Bob holds a checked copy of Ann's trail since they met");
+    const refusedFirst = ann.send("bob", Buffer.from("no room"));
+    ok(refuses(() => bob.receive(refusedFirst, { deliver() { throw new Error("disk full"); } }), /disk full/) && text(get(bob, refusedFirst)) === "no room", "a message that could not be saved can be read again");
+
+    // Tampering on the way
+    const cut = ann.send("bob", Buffer.from("x".repeat(500)));
+    const hl = cut.readUInt32LE(5), h = JSON.parse(cut.subarray(9, 9 + hl));
+    const rebuilt = (change) => { const c = structuredClone(h); change(c); const b = Buffer.from(canonical(c)); const l = Buffer.alloc(4); l.writeUInt32LE(b.length); return Buffer.concat([cut.subarray(0, 5), l, b, cut.subarray(9 + hl)]); };
+    ok(refuses(() => bob.receive(rebuilt((c) => { c.trail = c.trail.slice(0, 1); }))) && refuses(() => bob.receive(rebuilt((c) => { c.saw = null; })), /changed on the way/), "a message whose trail was shortened, or whose warning was removed, is refused");
+    ok(refuses(() => bob.receive(rebuilt((c) => { c.trail.at(-1).stats.births++; })), /signature is not valid/) && bob.friends.find((f) => f.name === "ann").state === "fine" && !bob.flower.alarm, "...and forged entries can't raise a false alarm");
+    let odd = 0;
+    for (let i = 0; i < 250; i++) {
+      const c = Buffer.from(cut); c[i % 2 ? (Math.random() * c.length) | 0 : 9 + ((Math.random() * hl) | 0)] ^= 1 << (i % 8);
+      try { bob.receive(c); odd++; } catch (e) { if (e.clone || e instanceof TypeError || e instanceof RangeError) { odd++; console.log("    ", e.stack.split("\n").slice(0, 3).join(" ")); } }
+    }
+    ok(odd === 0 && bob.friends.find((f) => f.name === "ann").state === "fine" && !bob.flower.alarm, "250 messages with one damaged bit are all refused, without crashes or alarms");
+    ok(get(bob, cut).size === 500, "the untouched message still opens after all that");
+
+    // CLONE 1: a thief copies Ann and writes to Bob; then the real Ann does.
+    get(ann, bob.send("ann", null)); // both up to date
+    ann.close(); cpSync(at("ann"), at("thief"), { recursive: true }); ann = reopen("ann");
+    let thief = reopen("thief");
+    ok(text(get(bob, thief.send("bob", Buffer.from("I am Ann")))) === "I am Ann", "a thief with a full copy can write as Ann, once (honest limit)");
+    const real = ann.send("bob", Buffer.from("this is Ann"));
+    let caught = null; try { bob.receive(real); } catch (e) { caught = e; }
+    ok(caught?.clone === "ann" && bob.friends.find((f) => f.name === "ann").state === "split", "when the real Ann writes, Bob sees two trails and is warned");
+    const proof = JSON.parse(JSON.stringify(bob.proof("ann")));
+    ok(verifyProof(proof).ok && verifyProof(proof).identity === A, "Bob has a proof that anyone can check");
+    ok(!verifyProof({ ...proof, b: proof.a }).ok && !verifyProof({ ...proof, identity: JSON.parse(invite).identity }).ok && !verifyProof({ identity: proof.identity, a: ann.trail[2], b: ann.trail[3] }).ok && !verifyProof(null).ok, "...and an honest trail can't be turned into one");
+    const t1 = ann.trail, t2 = thief.trail, k = t1.findIndex((e, i) => t2[i] && entryId(e) !== entryId(t2[i]));
+    thief.checkpoint();
+    const next = { identity: annPub, a: t1[k], b: thief.trail[k + 1] };
+    ok(verifyProof(next).ok && follow([t1[k - 1], t1[k]], [thief.trail[k + 1]], annPub).split && !verifyProof({ ...next, a: t2[k] }).ok, "two entries in a row that don't fit together are proof as well");
+    ok(refuses(() => bob.receive(thief.send("bob", Buffer.from("more"))), /was cloned/) && refuses(() => bob.send("ann", null), /was cloned/), "from then on Bob neither opens nor sends anything there");
+    bob.close(); bob = reopen("bob");
+    ok(bob.friends.find((f) => f.name === "ann").state === "split", "the warning survives a restart");
+
+    // CLONE 2: the owner finds out from the friend's reply.
+    const cat = EvolvingStore.create(at("cat"), P); let dan = EvolvingStore.create(at("dan"), P);
+    get(cat, dan.join("cat", cat.invite("dan", dan.flower.identity), cat.flower.identity)); get(dan, cat.send("dan", null));
+    dan.close(); cpSync(at("dan"), at("dan2"), { recursive: true }); dan = reopen("dan");
+    const copy = reopen("dan2"); get(cat, copy.send("cat", Buffer.from("from the copy")));
+    const reply = cat.send("dan", Buffer.from("thanks for the message"));
+    let r = null; try { r = get(dan, reply); } catch { /* expected: see below */ }
+    ok(dan.flower.alarm?.from === "cat" && dan.flower.alarm.ahead === true, `the owner learns of the copy from a friend's reply, ${r ? "and reads it" : "even though the reply itself does not open"}`);
+    ok(refuses(() => dan.send("cat", null), /somebody else is using a copy/) && refuses(() => dan.invite("zed", B), /somebody else/), "...and the flower refuses to write to anyone after that");
+    dan.checkpoint();
+    dan.close(); dan = reopen("dan");
+    ok(dan.flower.alarm !== null, "...also after a restart");
+
+    // CLONE 3: a doctored program that sends without making a checkpoint first.
+    const gil = EvolvingStore.create(at("gil"), P), hal = EvolvingStore.create(at("hal"), P);
+    get(gil, hal.join("gil", gil.invite("hal", hal.flower.identity), gil.flower.identity)); get(hal, gil.send("hal", null));
+    const first = hal.send("gil", Buffer.from("normal")); hal.close();
+    const raw = secretOf(at("hal")), f2 = EvolvingFlower.importSecret(raw);
+    const sneaky = f2.withIdentity((identity) => writeMessage(f2.bonds.peers.gil, { own: readFileSync(join(at("hal"), "trail.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)), petal: Buffer.alloc(32), identity, info: { file: true }, data: Buffer.from("sneaky") }));
+    get(gil, first);
+    caught = null; try { gil.receive(sneaky); } catch (e) { caught = e; }
+    ok(caught?.clone === "hal" && /two messages from checkpoint/.test(caught.message), "a copy that hides by not making a checkpoint is caught too");
+    ok(refuses(() => gil.proof("hal"), /can't be proven to others/), "...though that can't be proven to others, and it says so");
+    gil.forget("hal");
+    ok(gil.friends.length === 0 && !readdirSync(at("gil")).includes("friend-hal.jsonl"), "a friend can be forgotten, to pair again");
+
+    // Recovery: no session is ever used twice
+    const ivy = EvolvingStore.create(at("ivy"), P); const jo = EvolvingStore.create(at("jo"), P);
+    const pic = randomBytes(32), six = newPhrase();
+    ivy.turnOnRecovery({ pictureKey: pic, code: "c", phrase: six });
+    get(jo, ivy.join("jo", jo.invite("ivy", ivy.flower.identity), jo.flower.identity)); get(ivy, jo.send("ivy", null));
+    const kit = readFileSync(ivy.kitFile);
+    const back = EvolvingStore.recover(kit, { pictureKey: pic, phrase: six, dir: at("ivy2"), passphrase: P }).store;
+    ok(back.friends[0].state === "pair again" && refuses(() => back.send("jo", null), /again first/), "a recovered flower knows its friends but has to pair again");
+    back.forget("jo"); jo.forget("ivy");
+    get(jo, back.join("jo", jo.invite("ivy", back.flower.identity), jo.flower.identity));
+    ok(text(get(back, jo.send("ivy", Buffer.from("welcome back")))) === "welcome back", "...which works, under the same fingerprint");
+
+    // The same ratchet key used twice (a restored backup) never exposes content.
+    const kim = EvolvingStore.create(at("kim"), P); const lee = EvolvingStore.create(at("lee"), P);
+    get(kim, lee.join("kim", kim.invite("lee", lee.flower.identity), kim.flower.identity)); get(lee, kim.send("lee", null)); lee.close();
+    cpSync(at("lee"), at("lee2"), { recursive: true });
+    const l1 = reopen("lee"), l2 = reopen("lee2");
+    const kOf = (m) => { const x = JSON.parse(JSON.parse(m.subarray(9, 9 + m.readUInt32LE(5))).key); return x; };
+    l1.send("kim", null); l2.send("kim", null);
+    const same = Buffer.from("same words, same length"), s1 = l1.send("kim", same), s2 = l2.send("kim", same);
+    ok(!kOf(s1).ciphertext.includes(kOf(s2).ciphertext) && !s1.subarray(-same.length).equals(s2.subarray(-same.length)), "two copies that send the same thing give unrelated messages");
+
+    // A crash at any step of sending or reading
+    ann.close(); bob.close(); eve.close(); thief.close();
+    const x0 = EvolvingStore.create(at("x"), P), y0 = EvolvingStore.create(at("y"), P);
+    get(y0, x0.join("yy", y0.invite("xx", x0.flower.identity), y0.flower.identity)); get(x0, y0.send("xx", null));
+    x0.turnOnRecovery({ pictureKey: pic, code: "c", phrase: six }); y0.turnOnRecovery({ pictureKey: pic, code: "c", phrase: six });
+    const waiting = y0.send("xx", Buffer.from("waiting"));
+    x0.close(); y0.close();
+    let runs = 0, good = 0;
+    for (const [action, writes] of [["send", 7], ["receive", 3]]) for (let stopAt = 0; stopAt < writes; stopAt++) {
+      const dx = at(`x${runs}`), dy = at(`y${runs}`); cpSync(at("x"), dx, { recursive: true }); cpSync(at("y"), dy, { recursive: true });
+      let step = 0, armed = false; const io = {};
+      for (const k of Object.keys(diskIo)) io[k] = (file, data) => {
+        if (armed && step++ === stopAt) { if (k === "append") diskIo.append(file, data.slice(0, data.length >> 1)); throw new Error("power cut"); }
+        return diskIo[k](file, data);
+      };
+      const c = EvolvingStore.open(dx, P, { io }); armed = true;
+      let stopped = false, saved = null;
+      try { action === "send" ? c.send("yy", Buffer.from("lost")) : c.receive(waiting, { deliver: ({ data }) => { saved = data; } }); } catch (e) { stopped = /power cut/.test(e.message); }
+      c.close(); runs++;
+      try {
+        const xs = EvolvingStore.open(dx, P), ys = EvolvingStore.open(dy, P);
+        let read = action === "send" ? "waiting" : null;
+        if (action === "receive") { try { read = text(get(xs, waiting)); } catch (e) { if (/read before/.test(e.message)) read = saved?.toString(); } }
+        const there = text(get(ys, xs.send("yy", Buffer.from("after the crash")))), here = text(get(xs, ys.send("xx", Buffer.from("fine"))));
+        if (stopped && read === "waiting" && there === "after the crash" && here === "fine" && !xs.flower.alarm && ys.friends[0].state === "fine") good++;
+        else console.log("    ", action, stopAt, stopped, read, there, here);
+        xs.close(); ys.close();
+      } catch (e) { console.log("    ", action, stopAt, e.message); }
+    }
+    ok(good === runs, `after a crash at any step, no message is lost and nobody is called a clone (${good} of ${runs} cases)`);
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 
