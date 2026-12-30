@@ -117,6 +117,30 @@ export const MUTANTS = Object.freeze([
     apply: edit("            gas += uint128(bytes16(userOp.paymasterAndData[20:36])) + uint128(bytes16(userOp.paymasterAndData[36:52]));\n", ""),
   },
   {
+    id: "account-cap-not-charged",
+    bug: "executed spends never count towards the cap all agents share",
+    expect: ["ACCOUNT_CAP", "VERDICT_ORACLE"],
+    apply: edit("        _add(_accountCaps[asset][account], amount);\n", ""),
+  },
+  {
+    id: "account-cap-per-agent",
+    bug: "the shared cap is not enforced: each agent is held only by its own budget",
+    expect: ["ACCOUNT_CAP", "VERDICT_ORACLE"],
+    apply: edit("            if (_overWindow(_accountCaps[it.asset][it.account], it.amount)) v |= V_OVER_ACCOUNT_WINDOW;\n", ""),
+  },
+  {
+    id: "account-cap-reset-by-new-amount",
+    bug: "setting a new cap amount forgets what was already spent in the window",
+    expect: ["ACCOUNT_CAP"],
+    apply: edit("        if (cap.windowSeconds != windowSeconds) {\n", "        {\n"),
+  },
+  {
+    id: "account-cap-skips-approved",
+    bug: "a payment the owner approved does not count towards the shared cap",
+    expect: ["ACCOUNT_CAP", "VERDICT_ORACLE"],
+    apply: edit("        p.status = ProposalStatus.Executed;\n        _charge(account, p.serial, p.asset, p.amount);\n", "        p.status = ProposalStatus.Executed;\n        _add(_budgets[_key(p.serial, p.asset)][account], p.amount);\n"),
+  },
+  {
     id: "per-tx-cap-off-by-one",
     bug: "per-tx cap compares with >= perTx + 1 (allows perTx + 1)",
     expect: ["BUDGET_CAP", "VERDICT_ORACLE"],

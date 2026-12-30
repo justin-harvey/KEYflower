@@ -242,6 +242,30 @@ try {
   }
 
   // =========================================================================
+  section("6d. A cap that all agents of the account share");
+  {
+    const keys = { OWNER_KEY: OWNER.privateKey, DEPLOYER_KEY: DEPLOYER.privateKey };
+    const man = JSON.parse(readFileSync(f("manifest.json"), "utf8"));
+    const mod = new ethers.Contract(man.module, ["function getAccountCap(address,address) view returns (uint256 perWindow, uint64 windowSeconds, uint256 spentThisWindow)"], provider);
+    const capOf = async (asset) => (await mod.getAccountCap(man.account, asset)).toArray().slice(0, 2).map(String).join();
+    const cap = (...more) => pilot(["account-cap", "--manifest", f("manifest.json"), ...more], keys);
+    const both = await cap("--avax", "1", "--stable", "1");
+    check(both.status !== 0 && /either --avax or --stable/.test(both.stderr), "account-cap with two assets at once is refused before any UserOp");
+    const zero = await cap("--avax", "0");
+    check(zero.status !== 0 && /more than 0/.test(zero.stderr), "account-cap of 0 is refused (use the kill switch)");
+    const short = await cap("--avax", "1", "--window", "5");
+    check(short.status !== 0 && /--window must be/.test(short.stderr), "account-cap with a 5 second window is refused");
+    const on = await cap("--avax", "0.05");
+    check(on.status === 0 && await capOf(ethers.ZeroAddress) === `${ethers.parseEther("0.05")},86400`, `account-cap --avax 0.05: set, per day${on.status ? `: ${on.stderr}` : ""}`);
+    const st = await cap("--stable", "40", "--window", "3600");
+    check(st.status === 0 && await capOf(man.stablecoin.address) === "40000000,3600", "account-cap --stable 40 --window 3600: 40 tUSD an hour");
+    const status = await kf(["wallet", "status", "--policy", f("policy.json"), "--rpc", RPC, "-f", f("desk.flower"), "--state", f("desk-state.json"), "--outbox", f("outbox")]);
+    check(status.status === 0 && /all agents remaining \d+ of 50000000000000000/.test(status.stdout), `kf wallet status shows what all agents have left${status.status ? `: ${status.stderr}` : ""}`);
+    const off = await cap("--avax", "1", "--remove");
+    check(off.status === 0 && await capOf(ethers.ZeroAddress) === "0,0" && await capOf(man.stablecoin.address) === "40000000,3600", "account-cap --avax 1 --remove: lifted, the stablecoin cap stays");
+  }
+
+  // =========================================================================
   section("7. Runbook incident response: kill switch");
   {
     const k = await pilot(["kill-switch", "--manifest", f("manifest.json"), "--suspend-agent", SESSION.address], { OWNER_KEY: OWNER.privateKey, DEPLOYER_KEY: DEPLOYER.privateKey });

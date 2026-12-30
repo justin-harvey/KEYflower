@@ -11,7 +11,7 @@ import {
   SPEND_ACTIONS, SPEND_TYPEHASH, SPEND_USEROP_TYPEHASH, SPEND_APPROVAL_TYPEHASH, SPEND_DECISION_TYPEHASH, APPROVAL_KIND,
   normalizeSpendPolicy, spendPolicyHash, spendSessionConfig, verifySpendIntent, verifySpendApproval,
 } from "./wallet.mjs";
-import { createWalletDesk, serveWalletStdio, DEFAULT_TTL_SEC, SPEND_BUNDLE_KIND, DECISION_BUNDLE_KIND } from "./wallet-mcp.mjs";
+import { createWalletDesk, serveWalletStdio, DEFAULT_TTL_SEC, DEFAULT_APPROVAL_TTL_SEC, SPEND_BUNDLE_KIND, DECISION_BUNDLE_KIND } from "./wallet-mcp.mjs";
 import { signOwnerDecision, verifyApprovalRequest, describeRequest, spawnMcpClient, lastingMcpClient, pendingApprovals, watchApprovals, runOwnerProgram, DEFAULT_DECISION_TTL_SEC } from "./wallet-owner.mjs";
 import { remoteOutbox } from "./wallet-remote.mjs";
 import { createSpendModuleReader } from "./wallet-chain.mjs";
@@ -23,7 +23,8 @@ Agent Wallet (an AI agent spends from your ERC-4337 / ERC-7579 smart account, wi
   kf wallet policy <policy.json> (-f FLOWER | --pq-fingerprint 0x..) [--json]
                                                             validate a spend policy; print its policyHash and the
                                                             exact setSession(agent, config) arguments for the owner
-  kf wallet serve --policy FILE [--rpc URL] [--state FILE] [--outbox DIR] [--ttl SEC] [-f FLOWER] [--crl FILE]
+  kf wallet serve --policy FILE [--rpc URL] [--state FILE] [--outbox DIR] [--ttl SEC] [--approval-ttl SEC]
+                  [-f FLOWER] [--crl FILE]
                   [--owner FPR|@alias] [--remote-relayer]
                   [--repeat-window SEC] [--max-open-requests N] [--max-requests-hour N]
                                                             stdio MCP "wallet desk": wallet_pay, wallet_transfer,
@@ -39,6 +40,9 @@ Agent Wallet (an AI agent spends from your ERC-4337 / ERC-7579 smart account, wi
                                                             86400, 0 = off; at most --max-open-requests wait for
                                                             the owner, default 10, and --max-requests-hour new
                                                             ones an hour, default 20)
+                                                            (--approval-ttl: how long a spend over a limit
+                                                            waits for the owner, default 86400 = a day, never
+                                                            longer than the policy's maxIntentTtlSeconds)
                                                             (--rpc: refuse unless the on-chain session binds this
                                                             flower + policy; nonce, budgets from the chain)
   kf wallet status --policy FILE [--rpc URL] [--state FILE] [--outbox DIR] [-f FLOWER] [--json]
@@ -184,6 +188,7 @@ export async function runWallet(sub, { opts, pos, extra = [], file, home, loadFl
   const statePath = resolve(opts.state || `${home}/wallet-desk.state.json`);
   const outbox = resolve(opts.outbox || `${home}/wallet-outbox`);
   const ttl = opts.ttl === undefined ? DEFAULT_TTL_SEC : Number(opts.ttl);
+  const approvalTtl = opts["approval-ttl"] === undefined ? DEFAULT_APPROVAL_TTL_SEC : Number(opts["approval-ttl"]);
   const guard = (fn) => { try { return fn(); } catch (e) { return die(e?.message || String(e)); } };
   const loadPolicy = () => {
     if (!opts.policy) die(`wallet ${sub} needs --policy FILE (the owner's keyflower/agent-spend-policy/v1)`);
@@ -198,7 +203,7 @@ export async function runWallet(sub, { opts, pos, extra = [], file, home, loadFl
     for (const [flag, key] of [["repeat-window", "repeatWindowSeconds"], ["max-open-requests", "maxOpenRequests"], ["max-requests-hour", "maxRequestsPerHour"]]) {
       if (opts[flag] !== undefined) guards[key] = /^\d+$/.test(String(opts[flag])) ? Number(opts[flag]) : NaN;
     }
-    return guard(() => createWalletDesk({ flower, policy, statePath, outbox, ttlSec: ttl, chain, isRevoked, ownerFingerprint, guards, remoteRelayer: Boolean(opts["remote-relayer"]) }));
+    return guard(() => createWalletDesk({ flower, policy, statePath, outbox, ttlSec: ttl, approvalTtlSec: approvalTtl, chain, isRevoked, ownerFingerprint, guards, remoteRelayer: Boolean(opts["remote-relayer"]) }));
   };
   const decisionTtl = () => {
     const t = opts.ttl === undefined ? DEFAULT_DECISION_TTL_SEC : Number(opts.ttl);
@@ -295,7 +300,10 @@ export async function runWallet(sub, { opts, pos, extra = [], file, home, loadFl
         console.log(`  on-chain:     session ${c.active ? "active" : "INACTIVE"}, nonce ${c.nonce}, fingerprint ${c.fingerprintMatches ? "matches" : "MISMATCH"}, policy ${c.policyHashMatches ? "matches" : "MISMATCH"}${c.paused ? ", PAUSED" : ""}${c.pqRevoked ? ", PQ REVOKED" : ""}`);
       }
       console.log(`  next nonce:   ${st.nextNonce}   session expires ${st.sessionExpiresAt}${st.sessionExpired ? " (EXPIRED)" : ""}`);
-      for (const b of st.budgets) console.log(`  budget:       ${(b.label ?? b.asset).padEnd(10)} remaining ${b.remaining} of ${b.perWindow} (max next ${b.maxNextSpend}), window ends ${b.windowEndsAt}`);
+      for (const b of st.budgets) {
+        console.log(`  budget:       ${(b.label ?? b.asset).padEnd(10)} remaining ${b.remaining} of ${b.perWindow} (max next ${b.maxNextSpend}), window ends ${b.windowEndsAt}`);
+        if (b.allAgents) console.log(`                all agents remaining ${b.allAgents.remaining} of ${b.allAgents.perWindow}, window ends ${b.allAgents.windowEndsAt}`);
+      }
       console.log(`  pending approvals: ${st.pendingApprovals.length}`);
       for (const p of st.pendingApprovals) console.log(`    ${p.intentId}  ${p.action} ${p.amount} → ${p.to}  (${p.onChainStatus ?? p.fate})`);
       return;

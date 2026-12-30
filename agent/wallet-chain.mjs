@@ -28,6 +28,7 @@ const RPC_TIMEOUT_MS = 15_000;
 const SEL = Object.freeze({
   getSession: functionSelector("getSession(address,address)"),
   getBudget: functionSelector("getBudget(address,address,address)"),
+  getAccountCap: functionSelector("getAccountCap(address,address)"),
   getProposal: functionSelector("getProposal(address,bytes32)"),
   paused: functionSelector("paused(address)"),
   pqRevoked: functionSelector("pqRevoked(bytes16,address)"),
@@ -108,6 +109,19 @@ export function createSpendModuleReader({ module, request = null, url = null } =
     async budget(account, agent, asset) {
       const w = words(await call(`0x${SEL.getBudget}${addrWord(normalizeAddress(account, "account"))}${addrWord(normalizeAddress(agent, "agent"))}${addrWord(normalizeAddress(asset, "asset"))}`), 4, "getBudget");
       return { perTx: asUint(w[0]), perWindow: asUint(w[1]), windowSeconds: asUint(w[2]), spentThisWindow: asUint(w[3]) };
+    },
+
+    // The cap all agents of the account share for an asset, or null: none is set, or
+    // the module was deployed before caps existed (the call reverts there). Any
+    // other failure throws, so a broken RPC never reads as "no cap".
+    async accountCap(account, asset) {
+      let raw;
+      try { raw = await call(`0x${SEL.getAccountCap}${addrWord(normalizeAddress(account, "account"))}${addrWord(normalizeAddress(asset, "asset"))}`); }
+      catch (e) { if (/revert/i.test(e?.message ?? "")) return null; throw e; }
+      if (raw === "0x") return null;
+      const w = words(raw, 3, "getAccountCap");
+      const cap = { perWindow: asUint(w[0]), windowSeconds: asUint(w[1]), spentThisWindow: asUint(w[2]) };
+      return cap.windowSeconds === "0" ? null : cap;
     },
 
     async proposal(account, intentId) {

@@ -205,11 +205,12 @@ over-limit payment approved by the owner, first with the pre-M7 module and
 then again with the M7 module (module
 <code>0x9c272d0b253cb5b4fd8dae12624da4f4971d1e66</code>, account
 <code>0x7101afff0afa046434b28c0ae6609c0e2ac6b4a2</code>, chainId <code>43113</code>). The live
-pilot module predates the scoped decision co-signer (F4) and the paymaster
-allowlist (F3); those run only in the local suites until a redeploy.</li>
-<li><strong>Hardening (M7):</strong> a seeded stateful fuzzer with eleven invariants
+pilot module predates the scoped decision co-signer (F4), the paymaster
+allowlist (F3) and the account cap (F11); those run only in the local suites
+until a redeploy.</li>
+<li><strong>Hardening (M7):</strong> a seeded stateful fuzzer with twelve invariants
 (budgets never exceeded, no execution after a kill switch, accounts
-isolated, gas bounded, and more), fifteen realistic mutants of the module
+isolated, gas bounded, and more), nineteen realistic mutants of the module
 that the fuzzer must catch, a health harness, and a written threat model
 (below). The fuzzer and the mutants found no module bug. Writing the threat
 model turned up a critical gas hole (F1), fixed in M7.</li>
@@ -240,7 +241,9 @@ friendly.</li>
 module on an audited ERC-7579 account (Safe7579, Kernel, Nexus).</li>
 <li><strong>Fixed windows.</strong> Budgets use fixed, aligned windows, so an agent can
 spend up to twice the per-window budget across one window boundary
-(documented since M1, accepted as F9).</li>
+(documented since M1, accepted as F9). The account cap has the same edge.</li>
+<li><strong>The account cap is off until you set it.</strong> Without <code>setAccountCap</code> each agent
+is held only by its own budget, and the budgets add up.</li>
 </ul>
 <h2 id="the-fuji-pilot-in-brief">The Fuji pilot, in brief<a class="anchor" href="#the-fuji-pilot-in-brief" aria-label="Link to this section">#</a></h2>
 <p>The runbook, <a href="https://github.com/justin-harvey/KEYflower/blob/main/contracts/WALLET-FUJI-RUNBOOK.md" rel="noopener"><code>contracts/WALLET-FUJI-RUNBOOK.md</code></a>,
@@ -320,6 +323,7 @@ key (held by the relayer, never the agent) and a relayer key that pays gas.</p>
 <li><strong>C5 Isolation.</strong> One account's sessions, budgets, proposals and decisions never affect another's. Module test section 9, <code>ACCOUNT_ISOLATION</code>, mutants <code>budgets-not-account-scoped</code>, <code>owner-sig-unchecked</code>.</li>
 <li><strong>C6 Gas (new in M7).</strong> The session-key holder can make the account pay at most the session's <strong>gas allowance</strong> in UserOp fees, in total, whatever the gas fields say and whether the op executes, proposes or reverts. F3: a sponsored op (only through a paymaster the owner allowed) costs the account no gas, and still debits the allowance by the full prefund incl. the paymaster's gas limits, so the same bound caps what a leaked session key can burn from the sponsor. <code>GAS_BOUND</code>, module test sections 16-17, mutants <code>gas-allowance-not-debited</code>, <code>paymaster-gas-uncounted</code>.</li>
 <li><strong>C7 Over-limit = owner.</strong> Approvable violations (over a cap, new payee, call value over max) become write-once proposals; only the account (directly or by ERC-1271 signature) can approve or deny them. <code>PROPOSAL_FSM</code>.</li>
+<li><strong>C8 All agents together (2026-12-30).</strong> Once the owner sets an account cap (<code>setAccountCap</code>), the autonomous spends of all agents of the account together never push an aligned window past it (same 2 × edge as C1). A replaced session, a new cap amount or a reinstall does not reset the count; owner-approved spends count too. Off until set. Fuzz <code>ACCOUNT_CAP</code>, module test section 18, mutants <code>account-cap-not-charged</code>, <code>account-cap-per-agent</code>, <code>account-cap-reset-by-new-amount</code>, <code>account-cap-skips-approved</code>.</li>
 </ul>
 <p>What the module does <strong>not</strong> claim: that a spend was requested by the AI agent, or that an ML-DSA-87 document exists for it. On-chain, <code>pqAttestation</code> is only a non-zero commitment (section 4, A3).</p>
 <h3 id="4-adversaries">4. Adversaries<a class="anchor" href="#4-adversaries" aria-label="Link to this section">#</a></h3>
@@ -380,7 +384,7 @@ key (held by the relayer, never the agent) and a relayer key that pays gas.</p>
 </ul>
 <h4 id="a9-implementation-bugs-module-account-entrypoint">A9. Implementation bugs (module, account, EntryPoint)<a class="anchor" href="#a9-implementation-bugs-module-account-entrypoint" aria-label="Link to this section">#</a></h4>
 <ul>
-<li><strong>Mitigated by:</strong> the 267-check module suite against the real EntryPoint v0.7 and OpenZeppelin 5.4 <code>AccountERC7579</code>; the stateful fuzzer with eleven invariants (incl. F4 <code>COSIGNER_BOUND</code>, and F3 sponsored UserOps) and an independent shadow model (<code>contracts/health/wallet-fuzz.mjs</code>, 3 seeds × 250 steps per gate run); fifteen mutants of realistic bugs, all caught (up to 3 seeds each) (<code>npm run test:wallet-mutants</code>); the persistent health harness (<code>npm run health</code>).</li>
+<li><strong>Mitigated by:</strong> the 296-check module suite against the real EntryPoint v0.7 and OpenZeppelin 5.4 <code>AccountERC7579</code>; the stateful fuzzer with twelve invariants (incl. F4 <code>COSIGNER_BOUND</code>, and F3 sponsored UserOps) and an independent shadow model (<code>contracts/health/wallet-fuzz.mjs</code>, 3 seeds × 250 steps per gate run); nineteen mutants of realistic bugs, all caught (up to 3 seeds each) (<code>npm run test:wallet-mutants</code>); the persistent health harness (<code>npm run health</code>).</li>
 <li><strong>Residual:</strong> no third-party audit yet; <code>TestERC7579Account</code> is a test account, production needs an audited ERC-7579 account (Safe7579, Kernel, Nexus); a second, independent property engine (Foundry / Echidna) is optional and not done.</li>
 </ul>
 <h3 id="5-findings">5. Findings<a class="anchor" href="#5-findings" aria-label="Link to this section">#</a></h3>
@@ -394,9 +398,11 @@ key (held by the relayer, never the agent) and a relayer key that pays gas.</p>
 <tr><td>F5</td><td>On-chain enforcement does not verify ML-DSA-87; a leaked session key spends without any PQ document (A3).</td><td>Medium (by design today)</td><td><strong>Detected</strong> since 2026-12-21 (F8 indexer, <code>live-pq-attestation</code> health probe). Prevention still open: enforce on an Avalanche L1 with the ML-DSA-87 precompile</td></tr>
 <tr><td>F6</td><td>Owner UserOps sign the raw <code>userOpHash</code>; no hardware-wallet path.</td><td>Low</td><td>Open (M5 follow-up)</td></tr>
 <tr><td>F7</td><td>ERC-7562: the M7 allowance write in validation is to account-associated storage (<code>_sessions[agent][account]</code>, allowed by STO-021 for a deployed sender), but no public bundler has traced the module yet.</td><td>Medium (liveness)</td><td>Open: M5 public-bundler trace (needs a Pimlico / Alchemy key)</td></tr>
-<tr><td>F8</td><td>No wallet event indexer cross-checks <code>SpendExecuted.pqAttestation</code> against the desk outbox.</td><td>Low</td><td><strong>Fixed 2026-12-21</strong>: <code>agent/wallet-audit.mjs</code> + <code>kf wallet audit</code> (all 13 module events, append-only event cache, resumable adaptive-span scan; alerts <code>UNATTESTED_SPEND</code>, <code>ATTESTATION_MISMATCH</code>, <code>UNATTESTED_DECISION</code>, <code>DECISION_MISMATCH</code>, <code>EXECUTED_WITHOUT_APPROVAL</code>; warns on direct owner approvals with no PQ decision). Pipeline section 9 replays a leaked-key spend and catches it; live Fuji pilot audits 2/2 spends attested</td></tr>
+<tr><td>F8</td><td>No wallet event indexer cross-checks <code>SpendExecuted.pqAttestation</code> against the desk outbox.</td><td>Low</td><td><strong>Fixed 2026-12-21</strong>: <code>agent/wallet-audit.mjs</code> + <code>kf wallet audit</code> (all 13 module events of that day, append-only event cache, resumable adaptive-span scan; alerts <code>UNATTESTED_SPEND</code>, <code>ATTESTATION_MISMATCH</code>, <code>UNATTESTED_DECISION</code>, <code>DECISION_MISMATCH</code>, <code>EXECUTED_WITHOUT_APPROVAL</code>; warns on direct owner approvals with no PQ decision). Pipeline section 9 replays a leaked-key spend and catches it; live Fuji pilot audits 2/2 spends attested</td></tr>
 <tr><td>F9</td><td>Fixed aligned windows allow 2 × <code>perWindow</code> across one boundary.</td><td>Low (documented since M1)</td><td>Accepted</td></tr>
 <tr><td>F10</td><td>The first Fuji pilot module (<code>0x8e08…046a</code>, deployed 2026-12-21 before M7) has F1 and F2.</td><td>Testnet only</td><td><strong>Closed 2026-12-21</strong>: its agent session is suspended (tx <code>0x4a7060f4…</code>); the pilot was redeployed with the M7 module (<code>0x9c272d0b…1e66</code>) and re-run, see BACKLOG.md</td></tr>
+<tr><td>F11</td><td><strong>Budgets add up.</strong> Limits were per agent only: two agents with 100 a day each could move 200 of the account's money, and two leaked session keys likewise.</td><td>Medium</td><td><strong>Fixed 2026-12-30</strong> (local; not yet on the Fuji pilot, needs a redeploy): optional account cap, C8. <strong>Residual:</strong> off until the owner sets it; a co-signer (F4) can approve past it within its own allowance; two desks can sign at the same moment, then the module lets one through and makes the other a proposal</td></tr>
+<tr><td>F12</td><td><strong>Requests lapsed before the owner could answer.</strong> An over-limit request used the 5-minute lifetime of an ordinary payment. And a spend signed as within limits that the module made a proposal was missing from <code>wallet_approvals</code>, and <code>wallet_decide</code> refused it.</td><td>Low (availability)</td><td><strong>Fixed 2026-12-30</strong>: requests stay open for a day (<code>--approval-ttl</code>), at most the policy's <code>maxIntentTtlSeconds</code>; every proposal is listed and can be decided. <strong>Residual:</strong> a spend that became a proposal through a race keeps its short lifetime; the agent can ask again and then gets the long one</td></tr>
 </tbody>
 </table></div>
 <h3 id="6-gas-allowance-how-to-size-it">6. Gas allowance: how to size it<a class="anchor" href="#6-gas-allowance-how-to-size-it" aria-label="Link to this section">#</a></h3>

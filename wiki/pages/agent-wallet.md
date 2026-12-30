@@ -26,10 +26,16 @@ on-chain spend policy it cannot bypass.
 | Over a limit: new payees and larger amounts | A larger amount, a new payee, or a call sending more value than allowed | Becomes a write-once on-chain proposal. Nothing moves until you approve it |
 | Kill switches: suspend, revoke, remove | Suspend one agent, revoke its post-quantum fingerprint, pause every agent on the account, or uninstall the module | Take effect at once, including for proposals you already approved |
 
-Only four violations can become proposals: `OVER_PER_TX`, `OVER_WINDOW`,
-`PAYEE_NOT_ALLOWED` and `CALL_VALUE_OVER_MAX`. Anything else (wrong chain,
+Only five violations can become proposals: `OVER_PER_TX`, `OVER_WINDOW`,
+`OVER_ACCOUNT_WINDOW`, `PAYEE_NOT_ALLOWED` and `CALL_VALUE_OVER_MAX`. Anything else (wrong chain,
 expired session, missing reason, an asset or call that is not allowlisted, a
 bad nonce) is refused outright and signs nothing.
+
+Each agent has its own limits, and they add up: two agents with 100 a day can
+spend 200. To hold them together, set an **account cap** (`setAccountCap`): what
+all agents of the account may spend of one asset per window. Past it, a payment
+waits for you, whatever is left in that agent's own budget. Giving an agent a new
+session or reinstalling the module does not reset the count.
 
 The kill switches are calls your smart account makes for itself
 (`suspendAgent`, `revokePqFingerprint`, `setPaused`, and uninstalling through
@@ -94,7 +100,9 @@ and deny them to the agent's. On your own
 machine, `kf wallet review` lists each request verified against the pinned
 desk, and `kf wallet review --interactive` walks you through them one at a
 time (approve, deny, skip or quit). The desk answers a page at a time and never
-drops a request that is still waiting for you. You sign APPROVE or DENY with your own flower
+drops a request that is still waiting for you. A request stays open for a day
+(`kf wallet serve --approval-ttl`), but never longer than the policy's
+`maxIntentTtlSeconds`, which is one hour unless you set it. You sign APPROVE or DENY with your own flower
 (`kf wallet approve` / `kf wallet deny`, kind
 `keyflower/agent-spend-approval/v1`). The desk and relayer verify it against
 your pinned fingerprint, and the chain records which signed decision settled

@@ -28,6 +28,12 @@ kf wallet policy policy.json -f agent.flower   # validate; prints the policyHash
 You (the owner) register the session on-chain with the arguments
 `kf wallet policy` printed.
 
+Set `maxIntentTtlSeconds` to `86400` in `policy.json` if requests over a limit should
+wait for you for up to a day. Without it they lapse after an hour.
+
+**More than one agent?** Their limits add up. Cap what they spend together with
+`setAccountCap` (the [runbook](repo:contracts/WALLET-FUJI-RUNBOOK.md) has the command).
+
 ## 2. Run the wallet desk behind a tunnel
 
 ```bash

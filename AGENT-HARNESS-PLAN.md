@@ -58,7 +58,7 @@ Sizes compare the milestones with each other: S is small, L is large.
 
 **Build**
 - `.github/workflows/wallet-health.yml`: once a night and by hand. Runs
-  `npm run health:full -- --check` (links, 4 fresh seeds, all 15 mutants).
+  `npm run health:full -- --check` (links, 4 fresh seeds, all planted bugs, 19 since 2026-12-30).
 - Upload the dashboard and scorecard as artifacts, also on failure, with the
   failing seed in the job summary so it can be replayed.
 - Carry `history.jsonl` from run to run, so the trend is real.
@@ -229,7 +229,7 @@ the owner sleeps.
   payments stop too. The guardian cannot resume, spend, approve or change limits.
 - Resuming stays with the owner, through a new session. Today that also resets
   the window budgets, so the owner must be told.
-- Room: the module is 20,250 bytes of the 24,576 allowed.
+- Room: about 2,600 bytes are left of the 24,576 allowed (account cap included).
 
 **Monitor**
 - The brake is off by default and fires only on "act now" findings. It keeps a
@@ -253,7 +253,7 @@ the agent again and again, but can't take money.
 **Build**
 - A Foundry property suite written from the claims C1 to C7 in the threat model
   and the H6 guardian rule, not from the existing fuzz model.
-- Run it against the same 15 mutants plus those added in H6.
+- Run it against the same mutants (19 since 2026-12-30) plus those added in H6.
 
 **Done when**
 - [ ] Every claim has at least one property, with a table linking them.

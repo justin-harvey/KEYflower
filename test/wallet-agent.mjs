@@ -330,13 +330,20 @@ section("7. KeyflowerSpendModule wire surface (Agent Wallet M2; independent: eth
   check(kh(encodeExecuteSpendCalldata(CALL, ATT, SIG)) === "0xf6f4bf208820aac691ad01fe91c57a5523758f45d1c59bc3569ff0dcf09e98cf", "relayer executeSpend(CALL, data, sig) calldata matches ethers Interface");
   throws(() => encodeExecuteSpendCalldata(PAY, ATT, "0x1234"), /65-byte/, "relayer calldata refuses a malformed agent signature");
 
-  check(SPEND_VIOLATIONS.length === 21 && SPEND_VIOLATIONS.every((v, i) => v.bit === i), "21 verdict codes, bit = index (KeyflowerSpendModule V_* constants)");
+  check(SPEND_VIOLATIONS.length === 22 && SPEND_VIOLATIONS.every((v, i) => v.bit === i), "22 verdict codes, bit = index (KeyflowerSpendModule V_* constants)");
   check(SPEND_VIOLATIONS.slice(0, 16).map((v) => v.code).join(",") === "CHAINID_MISMATCH,MODULE_MISMATCH,ACCOUNT_MISMATCH,AGENT_MISMATCH,SESSION_EXPIRED,DEADLINE_PASSED,DEADLINE_TOO_FAR,DEADLINE_AFTER_SESSION,REASON_REQUIRED,NONCE_MISMATCH,CALL_NOT_ALLOWED,CALL_VALUE_OVER_MAX,PAYEE_NOT_ALLOWED,ASSET_NOT_ALLOWED,OVER_PER_TX,OVER_WINDOW", "the 16 M1 verdict codes keep their order");
-  check(APPROVABLE_VIOLATION_MASK === 0xd800n, "approvable mask = CALL_VALUE_OVER_MAX | PAYEE_NOT_ALLOWED | OVER_PER_TX | OVER_WINDOW (0xd800)");
+  check(APPROVABLE_VIOLATION_MASK === 0x20d800n, "approvable mask = CALL_VALUE_OVER_MAX | PAYEE_NOT_ALLOWED | OVER_PER_TX | OVER_WINDOW | OVER_ACCOUNT_WINDOW (0x20d800)");
+  check(SPEND_VIOLATIONS.slice(16).map((x) => x.code).join(",") === "NO_SESSION,SESSION_SUSPENDED,PQ_REVOKED,ACCOUNT_PAUSED,PQ_ATTESTATION_MISSING,OVER_ACCOUNT_WINDOW", "the module's own codes keep their order; the shared cap comes last");
+  {
+    const NAT = "0x0000000000000000000000000000000000000000";
+    const at = (spent, asset = NAT, windowSeconds = 86400) => evaluateSpend({ ...live(PAY), amount: "10" }, POLICY, { reason: "r", now: NOW, accountCaps: [{ asset, perWindow: "100", windowSeconds, spent }] });
+    check(at("90").decision === "allow" && at("91").decision === "needs-approval" && at("91").violations.map((x) => x.code).join() === "OVER_ACCOUNT_WINDOW", "a cap all agents share: up to it allowed, one unit past it needs the owner [OVER_ACCOUNT_WINDOW]");
+    check(at("100", `0x${"77".repeat(20)}`).decision === "allow" && at("100", NAT, 0).decision === "allow", "another asset's cap, or a cap that was removed, holds nobody");
+  }
   const v = evaluateSpend({ ...live(PAY), to: A(8), amount: "1500000000000000000" }, POLICY, { reason: "r", now: NOW });
   check(violationsFromMask(violationMask(v)).join(",") === v.violations.map((x) => x.code).join(","), "violationMask / violationsFromMask round-trip a verdict");
   check(violationMask(["REASON_REQUIRED", "OVER_PER_TX"], { onChainOnly: true }) === 1n << 14n, "onChainOnly drops codes the module cannot see (REASON_REQUIRED)");
-  throws(() => violationsFromMask(1n << 21n), /unknown bits/, "unknown verdict bits are rejected");
+  throws(() => violationsFromMask(1n << 22n), /unknown bits/, "unknown verdict bits are rejected");
   throws(() => violationMask(["NOPE"]), /unknown spend violation/, "unknown verdict codes are rejected");
 
   const FP16 = `0x${"ab".repeat(16)}`;

@@ -111,7 +111,11 @@ export async function probeLiveLinks({
     facts.moduleCodeHash = met.codeHash;
     check("EIP-712 domain separator == M1", "pass", (await mod.DOMAIN_SEPARATOR()) === W.spendDomainSeparator({ chainId, module: m.module }));
     check("typehashes == M1", "pass", (await mod.SPEND_TYPEHASH()) === W.SPEND_TYPEHASH && (await mod.USEROP_TYPEHASH()) === W.SPEND_USEROP_TYPEHASH && (await mod.DECISION_TYPEHASH()) === W.SPEND_DECISION_TYPEHASH);
-    check("approvable verdict mask == M1", "pass", (await mod.APPROVABLE_MASK()) === W.APPROVABLE_VIOLATION_MASK);
+    // A module from before account caps has every other bit, but not that one.
+    const capBit = BigInt(W.violationMask(["OVER_ACCOUNT_WINDOW"]));
+    const hasCaps = await mod.V_OVER_ACCOUNT_WINDOW().then(() => true, () => false);
+    check("approvable verdict mask == M1", "pass", (await mod.APPROVABLE_MASK()) === (hasCaps ? W.APPROVABLE_VIOLATION_MASK : W.APPROVABLE_VIOLATION_MASK & ~capBit));
+    check("module can cap all agents together (setAccountCap)", "soft", hasCaps, hasCaps ? "" : "deployed before account caps: redeploy to use them");
   });
 
   let session = null;
@@ -142,9 +146,12 @@ export async function probeLiveLinks({
       const att = ethers.hexlify(ethers.randomBytes(32));
       const used = (await mod.getBudget(m.account, pol.agent, W.NATIVE_ASSET)).spentThisWindow;
       const spent = used > 0n ? [{ asset: W.NATIVE_ASSET, amount: used.toString(), at: nowSec.toString() }] : [];
+      // A cap the owner set for all agents counts too (null on a module without caps).
+      const cap = await mod.getAccountCap(m.account, W.NATIVE_ASSET).catch(() => null);
+      const accountCaps = cap && cap.windowSeconds > 0n ? [{ asset: W.NATIVE_ASSET, perWindow: cap.perWindow, windowSeconds: cap.windowSeconds, spent: cap.spentThisWindow }] : [];
       const verdict = async (fields) => {
         const onchain = BigInt(await provider.call({ to: m.module, data: W.encodePreviewSpendCalldata(fields, att) }));
-        const js = W.evaluateSpend(fields, pol, { reason: "health probe", spent, expectNonce: s.nonce.toString(), now: Number(nowSec) * 1000 });
+        const js = W.evaluateSpend(fields, pol, { reason: "health probe", spent, accountCaps, expectNonce: s.nonce.toString(), now: Number(nowSec) * 1000 });
         return { onchain, js: W.violationMask(js, { onChainOnly: true }), codes: W.violationsFromMask(onchain) };
       };
       const small = await verdict({ ...base, amount: "1" });

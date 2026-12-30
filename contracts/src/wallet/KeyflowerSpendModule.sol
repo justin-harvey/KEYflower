@@ -52,6 +52,10 @@ import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 /// that authorized it. The ML-DSA-87 signature itself is checked off-chain (the
 /// wallet desk and the decision relayer, both pinned to the owner's identity).
 ///
+/// Account cap: `setAccountCap` bounds what ALL agents of the account together
+/// spend of an asset per window. The per-agent budgets cannot do that: two agents
+/// with 100 a day each can move 200. A spend past it becomes a proposal.
+///
 /// Kill switches (all called by the account itself): `suspendAgent`,
 /// `revokePqFingerprint` (permanent), `setPaused`, or uninstall the module,
 /// which bumps the account's generation and voids every session and proposal.
@@ -192,10 +196,11 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
     uint256 public constant V_PQ_REVOKED = 1 << 18;
     uint256 public constant V_ACCOUNT_PAUSED = 1 << 19;
     uint256 public constant V_PQ_ATTESTATION_MISSING = 1 << 20;
+    uint256 public constant V_OVER_ACCOUNT_WINDOW = 1 << 21;
 
     /// Violations the owner may approve (mirrors `approvable: true` in M1).
     uint256 public constant APPROVABLE_MASK =
-        V_CALL_VALUE_OVER_MAX | V_PAYEE_NOT_ALLOWED | V_OVER_PER_TX | V_OVER_WINDOW;
+        V_CALL_VALUE_OVER_MAX | V_PAYEE_NOT_ALLOWED | V_OVER_PER_TX | V_OVER_WINDOW | V_OVER_ACCOUNT_WINDOW;
 
     // Selectors that grant a third party standing spending power. Never agent-callable.
     bytes4 internal constant SEL_APPROVE = bytes4(keccak256("approve(address,uint256)"));
@@ -232,6 +237,10 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
     mapping(bytes32 serialAsset => mapping(address account => uint256)) internal _coSignerAllowance;
     /// F3: paymasters the owner allows for agent UserOps (value = generation + 1).
     mapping(address paymaster => mapping(address account => uint64)) internal _agentPaymasters;
+    /// Account cap per asset, shared by every agent (`perTx` is unused). Tied to no
+    /// session and no generation: replacing a session or reinstalling the module
+    /// neither lifts the cap nor resets what was spent under it.
+    mapping(address asset => mapping(address account => Budget)) internal _accountCaps;
 
     // ----------------------------------------------------------------- events
 
@@ -287,6 +296,8 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
     event DecisionCoSignerSet(address indexed account, address indexed signer, uint64 serial);
     /// F3: the owner allowed (or disallowed) a paymaster for agent UserOps.
     event AgentPaymasterSet(address indexed account, address indexed paymaster, bool allowed);
+    /// The owner set (or, with 0 and 0, removed) the cap all agents share for an asset.
+    event AccountCapSet(address indexed account, address indexed asset, uint256 perWindow, uint64 windowSeconds);
     /// F4: the co-signer decided; `allowanceLeft` is its remaining approval budget for the asset.
     event ProposalDecidedByCoSigner(
         address indexed account, bytes32 indexed intentId, address indexed signer, uint64 serial, address asset, uint256 allowanceLeft
@@ -321,6 +332,7 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
     error GasAllowanceExceeded(uint256 maxGasCost, uint256 gasAllowance);
     error PaymasterNotAllowed();
     error InvalidPaymaster();
+    error InvalidAccountCap();
     error InvalidCoSignerConfig(uint8 code);
     error NoCoSigner(address account);
     error BadCoSignerSignature();
@@ -427,6 +439,29 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
         if (s.serial == 0) revert InvalidSessionConfig(1);
         s.gasAllowance = gasAllowance;
         emit GasAllowanceSet(msg.sender, agent, s.serial, gasAllowance);
+    }
+
+    /// Cap what all agents of this account together spend of `asset` per window
+    /// (fixed, aligned windows, like the session budgets); 0 and 0 removes it.
+    /// Counting starts when the cap is set. A new amount for the same window
+    /// length keeps the count; a new window length starts it again.
+    function setAccountCap(address asset, uint256 perWindow, uint64 windowSeconds) external {
+        address account = msg.sender;
+        if (!_initialized[account]) revert NotInitialized(account);
+        if (asset == account || asset == address(this)) revert InvalidAccountCap();
+        if (
+            perWindow == 0
+                ? windowSeconds != 0
+                : windowSeconds < MIN_WINDOW_SECONDS || windowSeconds > MAX_WINDOW_SECONDS
+        ) revert InvalidAccountCap();
+        Budget storage cap = _accountCaps[asset][account];
+        if (cap.windowSeconds != windowSeconds) {
+            cap.windowSeconds = windowSeconds;
+            cap.windowIndex = 0;
+            cap.spent = 0;
+        }
+        cap.perWindow = perWindow;
+        emit AccountCapSet(account, asset, perWindow, windowSeconds);
     }
 
     /// F4: register (or, with signer == 0 and no assets, remove) the account's
@@ -753,6 +788,17 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
         return (b.perTx, b.perWindow, b.windowSeconds, _usedNow(b));
     }
 
+    /// The cap all agents share for `asset` (0, 0, 0 = none), with the amount
+    /// they spent together in the window that contains the current block.
+    function getAccountCap(address account, address asset)
+        external
+        view
+        returns (uint256 perWindow, uint64 windowSeconds, uint256 spentThisWindow)
+    {
+        Budget storage cap = _accountCaps[asset][account];
+        return (cap.perWindow, cap.windowSeconds, _usedNow(cap));
+    }
+
     function isPayeeAllowed(address account, address agent, address payee) external view returns (bool) {
         return _payees[_key(_sessions[agent][account].serial, payee)][account];
     }
@@ -876,11 +922,8 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
         if (it.nonce != s.nonce) v |= V_NONCE_MISMATCH;
         v |= _policyMask(it, s.serial, it.account);
         if (it.amount != 0) {
-            Budget storage b = _budgets[_key(s.serial, it.asset)][it.account];
-            if (b.windowSeconds != 0) {
-                uint256 used = _usedNow(b);
-                if (it.amount > b.perWindow || used > b.perWindow - it.amount) v |= V_OVER_WINDOW;
-            }
+            if (_overWindow(_budgets[_key(s.serial, it.asset)][it.account], it.amount)) v |= V_OVER_WINDOW;
+            if (_overWindow(_accountCaps[it.asset][it.account], it.amount)) v |= V_OVER_ACCOUNT_WINDOW;
         }
     }
 
@@ -912,7 +955,11 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
 
     function _charge(address account, uint64 serial, address asset, uint256 amount) internal {
         if (amount == 0) return;
-        Budget storage b = _budgets[_key(serial, asset)][account];
+        _add(_budgets[_key(serial, asset)][account], amount);
+        _add(_accountCaps[asset][account], amount);
+    }
+
+    function _add(Budget storage b, uint256 amount) internal {
         if (b.windowSeconds == 0) return;
         uint64 idx = uint64(block.timestamp / b.windowSeconds);
         if (idx != b.windowIndex) {
@@ -920,6 +967,11 @@ contract KeyflowerSpendModule is IERC7579Validator, EIP712 {
             b.spent = 0;
         }
         b.spent += amount;
+    }
+
+    function _overWindow(Budget storage b, uint256 amount) internal view returns (bool) {
+        if (b.windowSeconds == 0) return false;
+        return amount > b.perWindow || _usedNow(b) > b.perWindow - amount;
     }
 
     function _usedNow(Budget storage b) internal view returns (uint256) {
