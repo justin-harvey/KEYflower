@@ -58,7 +58,8 @@ export class EvolvingFlower {
   checkpoint({ ticks = TICKS_PER_CHECKPOINT, tap = randomBytes(32) } = {}) {
     if (!Number.isInteger(ticks) || ticks < 1) throw new Error("a checkpoint needs at least one tick");
     this.grow(ticks);
-    // The estimate behind the key needs one genome that is new since last time.
+    // The estimate behind the key needs one genome that is new since last time: a
+    // newborn, or a founder that arrived after a die-off.
     for (let extra = 0; !this.#garden.particles.some((p) => p.id >= this.#mark); extra++) {
       if (extra >= MAX_TICKS) throw new Error("no cell was born since the last checkpoint, so the key can't move on yet");
       this.grow(1);

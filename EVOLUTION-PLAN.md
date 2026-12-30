@@ -34,8 +34,8 @@ secure randomness with a spread of at least 0.03. For weights below 16 in size, 
 stored value then has at most about a 1 in 80,000 chance of being guessed
 (neighbouring 32-bit floats are at most 2^-20 apart, times a peak density of
 13.3). That is over 16 bits per number and over 10,000 bits per newborn, and the
-key needs 256. So a checkpoint is refused until a cell born since the last one is
-alive. This is our own estimate, not an outside analysis.
+key needs 256. So a checkpoint is refused until a genome that is new since the last
+one is alive (a newborn, or a founder drawn fresh after a die-off). This is our own estimate, not an outside analysis.
 
 The tap is a second, conventional source. Either one alone keeps a thief out
 (tested both ways). It also makes it safe to show an auditor one checkpoint.

@@ -15,7 +15,7 @@ export const TRAIL_SUITE = 2;
 const S = () => getSuite(TRAIL_SUITE);
 const label = (name) => Buffer.from(`${S().domain}/evolve/${name}\n`, "utf8");
 const HEX = (n) => new RegExp(`^[0-9a-f]{${2 * n}}$`);
-const STATS = ["births", "deaths", "lineages", "population", "tick"];
+const STATS = ["births", "deaths", "founders", "lineages", "population", "tick"];
 
 export const entryBody = ({ sig, ...body }) => body;
 export const entryId = (entry) => digest(S(), Buffer.concat([label("entry"), Buffer.from(canonical(entryBody(entry)), "utf8")])).toString("hex");
@@ -76,8 +76,9 @@ export function verifyTrail(entries, { expectIdentity = null, expectHead = null 
     const id = entryId(e);
     if (e.prev !== (previous ? previous.id : null)) return no(i, "it does not follow the entry before it");
     if (previous && e.time < previous.e.time) return no(i, "its time is before the entry before it");
-    if (previous && ["tick", "births", "deaths"].some((k) => e.stats[k] < previous.e.stats[k])) return no(i, "its counts go backwards");
-    if (previous && (e.stats.tick === previous.e.stats.tick || e.stats.births === previous.e.stats.births)) return no(i, "nothing evolved since the entry before it");
+    if (previous && ["tick", "births", "deaths", "founders"].some((k) => e.stats[k] < previous.e.stats[k])) return no(i, "its counts go backwards");
+    // A new genome is a birth or, after a die-off, a new founder.
+    if (previous && (e.stats.tick === previous.e.stats.tick || e.stats.births + e.stats.founders === previous.e.stats.births + previous.e.stats.founders)) return no(i, "nothing evolved since the entry before it");
     if (!verifyWire(S(), pub, signedBytes(entryBody(e)), e.sig)) return no(i, "its signature is not valid");
     previous = { e, id };
     if (id === expectHead) seen = true;

@@ -212,5 +212,5 @@ export function decodeState(buf, { rng = secureRng() } = {}) {
 // What may be told about a garden in public: counts, never genomes.
 export function gardenStats(world) {
   const lineages = new Set(world.particles.map((p) => p.lineage));
-  return { tick: world.tick, births: world.births, deaths: world.deaths, population: world.particles.length, lineages: lineages.size };
+  return { tick: world.tick, births: world.births, deaths: world.deaths, founders: world.nextLineage - 1, population: world.particles.length, lineages: lineages.size };
 }

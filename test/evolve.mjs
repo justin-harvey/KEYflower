@@ -102,6 +102,13 @@ section("E2. Checkpoints: a secret key and a public, signed trail");
   ok(verifyTrail(stranger).ok && /is signed by/.test(verifyTrail(stranger, { expectIdentity: f.identity }).why), "someone else's trail is refused when the owner's fingerprint is known");
   ok(verifyTrail(trail.slice(0, 4)).ok && !verifyTrail(trail.slice(0, 4), { expectHead: v.head }).ok, "a trail cut short is caught by someone who saw the newer entry (and only by them)");
 
+  // A die-off can bring new founders and no births. That is still evolution, and
+  // about 1 young flower in 250 goes through it.
+  const id0 = forgerKey, st = (births, founders, tick) => ({ births, deaths: 53, founders, lineages: 8, population: 8, tick });
+  const e0 = makeEntry({ identity: id0, commit: trail[0].commit, stats: st(0, 60, 0) });
+  const e1 = (b, fo) => makeEntry({ previous: e0, identity: id0, commit: trail[1].commit, stats: st(b, fo, 100) });
+  ok(verifyTrail([e0, e1(0, 61)]).ok && verifyTrail([e0, e1(1, 60)]).ok && /nothing evolved/.test(verifyTrail([e0, e1(0, 60)]).why), "new founders count as new genomes; a checkpoint with neither founder nor birth is refused");
+
   // Nothing secret in the trail
   const secret = f.exportSecret();
   const head = JSON.parse(secret.subarray(4, 4 + secret.readUInt32LE(0)).toString());
