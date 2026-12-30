@@ -40,6 +40,11 @@ try {
   ok(/wrong passphrase/.test(run(["status", F], { KEYFLOWER_PASSPHRASE: "x" }).stderr), "a wrong passphrase is refused");
   ok([["nope"], ["plant"], ["status", F, "--force"], ["checkpoint", F, "--times", "0"], ["picture", F], ["picture", F, "-o", "x.jpg"]].every((a) => run(a).status === 1), "mistyped commands are refused");
 
+  r = run(["draw", F, "-o", at("f.png")]);
+  ok(r.status === 0 && /family \d+/.test(r.stdout) && readFileSync(at("f.png")).subarray(1, 4).toString() === "PNG", "draw makes a portrait", r);
+  r = run(["page", F, "-o", at("t.html")]);
+  ok(r.status === 0 && /^<!DOCTYPE html>/.test(readFileSync(at("t.html"), "utf8")), "page makes a web page", r);
+
   // Two friends, by files only
   const [X, Y] = [at("x"), at("y")], fx = run(["plant", X]).stdout.trim(), fy = run(["plant", Y]).stdout.trim();
   ok(run(["invite", X, "yan", "-o", at("inv")]).status === 1 && !existsSync(at("inv")), "no invite without a fingerprint");

@@ -23,6 +23,7 @@ import { TRAIL_SUITE, verifyTrail, entryId } from "./trail.mjs";
 import { EvolvingFlower } from "./flower.mjs";
 import { setUpRecovery, sealKit, openKit } from "./recovery.mjs";
 import { newBonds, makeInvite, takeInvite, checkName, follow, checkOwn, writeMessage, readHead, friendFromAnswer, openMessage, markUsed, dropSessions, sameFpr } from "./bonds.mjs";
+import { portrait } from "./portrait.mjs";
 import { sealFile, openFile, readFileHeader, sealLocker, openLocker } from "./files.mjs";
 
 const S = () => getSuite(TRAIL_SUITE);
@@ -189,7 +190,9 @@ export class EvolvingStore {
   get trailFile() { return join(this.#dir, "trail.jsonl"); }
   get flower() { return { id: this.#flower.id, n: this.#flower.n, label: this.#flower.label, identity: this.#flower.identity, stats: this.#flower.stats, files: Object.keys(this.#files).length, recovery: this.#flower.recovery?.picture ?? null, alarm: this.#flower.bonds?.alarm ?? null }; }
   get trail() { return readTrail(this.trailFile).entries; }
+  get publicKey() { return this.#flower.withIdentity((i) => i.pub); }
   get trailProblem() { return this.#trailProblem; } // null when all is well
+  get portrait() { return this.#flower.portrait(portrait); } // what to draw (E7); meant to be shown
   #lockerFile(n) { return join(this.#dir, `locker-${n}.json`); }
   #writeLocker() { this.#io.write(this.#lockerFile(this.#flower.n), sealLocker(this.#flower.id, this.#flower.n, this.#flower.key("files"), this.#files)); }
   #writeFlower() { const secret = this.#flower.exportSecret(); try { this.#io.write(join(this.#dir, "flower.kfe"), sealFlower(this.#wrap, secret)); } finally { secret.fill(0); } }

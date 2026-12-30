@@ -23,6 +23,9 @@ const USAGE = `KEYflower evolving genome (prototype: not reviewed, not for real 
   seal DIR FILE [-o OUT]               lock a file with the flower (default FILE.kfx)
   open DIR FILE.kfx -o OUT             open it again
 
+  draw DIR -o FLOWER.png               a portrait of its living genomes, meant to be shown
+  page DIR -o TRAIL.html               its audit trail as a web page, meant to be shown
+
   picture DIR -o KEY.png               make a recovery kit; a flower picture and six
                                        words (shown once) open it
   picture DIR --off                    stop keeping one
@@ -50,10 +53,10 @@ the kit. Scripts can set KEYFLOWER_PASSPHRASE, and KEYFLOWER_RECOVERY_PHRASE for
 const OPTIONS = {
   plant: ["label"], status: [], checkpoint: ["times"], live: ["every"], seal: ["o"], open: ["o"],
   picture: ["o", "off"], recover: ["picture", "to", "trail"], kit: [], trail: ["owner", "saw"], compare: [], help: [],
-  invite: ["expect", "o"], join: ["expect", "o"], send: ["o"], receive: ["o"], friends: [], alert: ["o"], proof: [], forget: [],
+  invite: ["expect", "o"], join: ["expect", "o"], send: ["o"], receive: ["o"], friends: [], draw: ["o"], page: ["o"], alert: ["o"], proof: [], forget: [],
 };
 const ARGS = { plant: 1, status: 1, checkpoint: 1, live: 1, seal: 2, open: 2, picture: 1, recover: 1, kit: 1, trail: 1, compare: 2, help: 0,
-  invite: 2, join: 3, send: [2, 3], receive: 2, friends: 1, alert: 2, proof: 1, forget: 2 };
+  invite: 2, join: 3, send: [2, 3], receive: 2, friends: 1, draw: 1, page: 1, alert: 2, proof: 1, forget: 2 };
 
 const say = (m) => process.stderr.write(`${m}\n`);
 const fail = (m) => { throw Object.assign(new Error(m), { plain: true }); };
@@ -140,7 +143,7 @@ function warnCopied(a) {
   say(`\n!! SOMEBODY ELSE HAS A COPY OF THIS FLOWER, or you went back to an old backup.\n   ${a.from} has seen its entry ${a.entry.n}, signed with this flower's key, and this flower never made it.\n   Stop using it for anything secret. Plant a new one, and tell your friends its fingerprint yourself.\n`);
   process.exitCode = 1;
 }
-const about = (f) => `checkpoint ${f.n}, tick ${f.stats.tick}: ${f.stats.population} cells from ${f.stats.lineages} lineages, ${f.stats.births} births, ${f.stats.deaths} deaths`;
+const about = (f) => `checkpoint ${f.n}, tick ${f.stats.tick}: ${f.stats.population} cells from ${f.stats.lineages} ${f.stats.lineages === 1 ? "family" : "families"}, ${f.stats.births} births, ${f.stats.deaths} deaths`;
 
 const commands = {
   help() { console.log(USAGE); },
@@ -188,6 +191,24 @@ const commands = {
     if (!o) fail("open needs -o OUT");
     return withStore(dir, (s) => { writeNew(o, s.open(read(file))); say(`opened ${file} → ${o}`); });
   },
+
+  draw: ([dir], { o }) => withStore(dir, async (s) => {
+    if (!o || !/\.png$/i.test(o)) fail("draw needs -o FLOWER.png");
+    const { drawPortrait } = await import("./portrait.mjs");
+    const p = s.portrait;
+    writeNew(o, await drawPortrait(p));
+    console.log(p.stems.map((x) => `${x.species} (family ${x.lineage}${x.cells ? `, ${x.cells} cells` : ", another cell"})`).join(", "));
+    say(`portrait → ${o}. It holds no key and may be shown`);
+  }),
+
+  page: ([dir], { o }) => withStore(dir, async (s) => {
+    if (!o || !/\.html?$/i.test(o)) fail("page needs -o TRAIL.html");
+    if (s.trailProblem) fail(s.trailProblem);
+    const [{ drawPortrait }, { trailPage }] = [await import("./portrait.mjs"), await import("./page.mjs")];
+    const p = s.portrait;
+    writeNew(o, Buffer.from(trailPage(s.trail, { identity: s.publicKey, picture: { png: await drawPortrait(p), stems: p.stems } })));
+    say(`page → ${o}. It holds only what is public`);
+  }),
 
   picture: ([dir], { o, off }) => {
     if (off) return withStore(dir, (s) => { s.turnOffRecovery(); say("no recovery kit is kept any more; copies you made still open with the picture they were made for"); });

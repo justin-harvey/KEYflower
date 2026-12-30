@@ -61,6 +61,10 @@ E6 ties the root to a TPM chip, which is as close as this gets to unclonable.
   them, and a restored old flower can't open files whose locker was deleted.
 - A trail can't show that its newest entries were left off. A reader has to
   remember the newest entry they saw (paired friends do, since E5).
+- Families die out: in a typical run 60 founder lines are down to a few within 10 to 20
+  checkpoints, and to one or two by 40. Mutation goes on, so the key does not suffer, but
+  the garden has less to choose from. Migrants from a friend, as in galapa-git, would
+  bring variety back, but would mean sending a genome.
 - Random deaths (1 in 400 per tick) are an addition to the galapa-git rules.
 
 ## Recovery with a picture
@@ -119,6 +123,16 @@ sender's signed trail, and gives back the newest entry its sender saw of the rec
 - After a recovery, friends have to pair again. This is so that no key is used twice.
 - Each message is about 30 KB plus its content, mostly signatures.
 
+## Ideas put aside
+
+- **An owner's mark** (Justin, 2026-12-30): a touch on a fingerprint reader or security
+  key signs checkpoints, so that after a split the marked trail is the owner's. Needs the
+  same hardware as E6.
+- **Marked backups:** each recovery kit gets a signing key of its own, so a flower that
+  goes on from a stolen kit shows which kit it was. Needs no hardware.
+- **Hashing sections** of the garden in a tree, to open one genome instead of all of them:
+  see `evolve/AUDIT-TRAIL.md`.
+
 ## Milestones
 
 | # | What | Done when | State |
@@ -129,8 +143,8 @@ sender's signed trail, and gives back the newest entry its sender saw of the rec
 | E3 | **Files that follow the evolution**, stored safely on disk | Old files open after many checkpoints; an old root can't open today's locker; a crash at any step loses nothing | done |
 | E4 | **Commands and recovery.** `node evolve/cli.mjs` (apart from `kf` until reviewed), a background mode, a recovery kit that a flower picture opens | A full cycle from the terminal, with a real picture: folder deleted, everything recovered | done |
 | E5 | **Pairing and clone alerts.** Pair with ML-KEM-1024, never by sending a genome; friends keep copies of each other's trails; files between friends | Two flowers pair without either genome leaving; a friend spots a split, and the owner is told | done |
-| E6 | **Hardware.** Each checkpoint needs a secret in the TPM | A copied flower can't take another step on another machine | |
-| E7 | Pictures drawn from the genome, a lineage view, docs, outside review | The picture changes because the genome did | |
+| E6 | **Hardware.** Each checkpoint needs a secret in the TPM | A copied flower can't take another step on another machine | parked 2026-12-30: no TPM, fingerprint reader or security key at hand |
+| E7 | **To be seen and checked.** A portrait drawn from the genomes, the audit trail as a web page, an explanation of the hashing (`evolve/AUDIT-TRAIL.md`), a brief for reviewers (`evolve/REVIEW.md`) | The picture changes because the genome did; a reader's own browser redoes the chain | done, except the outside review itself |
 
 ## Decisions for Justin
 

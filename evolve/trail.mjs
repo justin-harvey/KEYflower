@@ -17,6 +17,8 @@ const label = (name) => Buffer.from(`${S().domain}/evolve/${name}\n`, "utf8");
 const HEX = (n) => new RegExp(`^[0-9a-f]{${2 * n}}$`);
 const STATS = ["births", "deaths", "founders", "lineages", "population", "tick"];
 
+export const ENTRY_LABEL = label("entry").toString("utf8"); // page.mjs does the same hash in the browser
+export const ENTRY_HASH = S().hash.replace(/^sha/, "SHA-"); // the suite's hash, by its name in browsers
 export const entryBody = ({ sig, ...body }) => body;
 export const entryId = (entry) => digest(S(), Buffer.concat([label("entry"), Buffer.from(canonical(entryBody(entry)), "utf8")])).toString("hex");
 const signedBytes = (body) => Buffer.concat([label("trail"), Buffer.from(canonical(body), "utf8")]);

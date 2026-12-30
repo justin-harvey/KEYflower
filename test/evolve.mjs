@@ -5,7 +5,7 @@
 import { mkdtempSync, rmSync, cpSync, readdirSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { randomBytes, createHash } from "node:crypto";
+import { randomBytes, createHash, webcrypto } from "node:crypto";
 import { makeRng } from "../src/rng.js";
 import { plantGarden, growGarden, encodeState, decodeState, secureRng, gardenStats, MIN_POP, GARDEN_CFG } from "../evolve/world.mjs";
 import { EvolvingFlower, deriveRoot } from "../evolve/flower.mjs";
@@ -15,6 +15,9 @@ import { sealLocker, openLocker } from "../evolve/files.mjs";
 import { verifyProof, writeMessage, follow } from "../evolve/bonds.mjs";
 import { suite, stretch, open, canonical } from "../src/suite.mjs";
 import { initInitiator } from "../ratchet.mjs";
+import { portrait, families, portraitBits } from "../evolve/portrait.mjs";
+import { trailPage } from "../evolve/page.mjs";
+import { PACK } from "../site/flowers/lib/bouquet-pack.mjs";
 import { serializeSession } from "../session.mjs";
 import { sealKit, openKit, describeKit } from "../evolve/recovery.mjs";
 import { newPhrase, parsePhrase, WORDS } from "../evolve/phrase.mjs";
@@ -501,6 +504,41 @@ section("E5. Pairing without sending a genome, and friends who notice clones");
     }
     ok(good === runs, `after a crash at any step, no message is lost and nobody is called a clone (${good} of ${runs} cases)`);
   } finally { rmSync(tmp, { recursive: true, force: true }); }
+}
+
+section("E7. A portrait and a public page");
+{
+  const f = EvolvingFlower.plant({ label: "zq7-private-name" }), trail = [f.entry];
+  const look = () => { const p = f.portrait(portrait); return PACK.toCompositionString(p.values, p.shape); };
+  const w = plantGarden({ rng: replayRng(5) }); growGarden(w, 300);
+  const before = portrait(w), same = portrait(decodeState(encodeState(w)));
+  ok(PACK.toCompositionString(before.values, before.shape) === PACK.toCompositionString(same.values, same.shape), "the same garden always gives the same portrait");
+  const mid = before.stems[(before.stems.length - 1) / 2];
+  ok(mid.cells === Math.max(...before.stems.map((x) => x.cells)), `the biggest family stands in the middle (${mid.species}, ${mid.cells} cells)`);
+  const slot = (before.stems.length - 1) / 2, fam = families(w)[0].cell;
+  const hue = fam.genome.hue; fam.genome.hue = (hue + 180) % 360;
+  const dyed = portrait(w); fam.genome.hue = hue;
+  const differ = [...dyed.values].filter(([k, v]) => before.values.get(k) !== v).map(([k]) => k);
+  ok(differ.length === 0 ? PACK.features.find((x) => x.id === "colorway").options(mid.species) === 1 : differ.join() === `b0.colorway@${slot}`, "changing one family's hue gene changes the colour of that flower, and nothing else");
+  let valid = 0, changed = 0, last = look();
+  for (let i = 0; i < 40; i++) { trail.push(f.checkpoint()); const now = look(); if (now !== last) changed++; last = now; try { PACK.parseCompositionString(now); valid++; } catch { /* counted */ } }
+  ok(valid === 40 && changed > 25, `it follows the evolution (changed at ${changed} of 40 checkpoints), always a drawable bouquet`);
+  ok(portraitBits() < 128, `a portrait can say at most ${portraitBits().toFixed(0)} bits, against over 10,000 in one newborn`);
+  const lone = plantGarden(); lone.particles.length = 1;
+  ok(portrait(lone).shape[0] === 3, "even a garden with one cell can be drawn");
+
+  const secret = f.exportSecret(), h = JSON.parse(secret.subarray(4, 4 + secret.readUInt32LE(0)).toString());
+  const html = trailPage(trail);
+  ok([h.root, h.blind, h.identity.priv, stateDigest(f.openCheckpoint().state).toString("hex"), "zq7-private-name"].every((x) => !html.includes(x)), "the page holds no key, no state hash and not the flower's private name");
+  ok(!/https?:|src="(?!data:)|url\(|@import/.test(html) && /default-src 'none'/.test(html), "...and loads nothing from anywhere");
+  ok(refuses(() => trailPage([...trail.slice(0, 5), ...trail.slice(6)]), /not valid/) && refuses(() => trailPage(trail.slice(3)), /missing/), "no page is made of a broken trail");
+  const part = trailPage(trail.slice(3), { identity: trail[0].identity });
+  ok(/starts at entry 3/.test(part) && !/starts at entry/.test(html), "a page of part of a trail says so");
+  // Run the page's own hashing code against the real thing.
+  const js = html.match(/<script>([^]*)<\/script>/)[1];
+  const [canon, hasher] = [js.match(/const canonical=[^\n]*/)[0], js.match(/const hash=[^\n]*/)[0]];
+  const ids = await new Function("crypto", `${js.match(/const DATA=[^\n]*?;(?=\n|const )/)?.[0] ?? js.slice(0, js.indexOf("};") + 2)}\n${canon}\n${hasher}\nreturn Promise.all(DATA.entries.map(hash));`)(webcrypto);
+  ok(ids.length === trail.length && ids.every((x, i) => x === entryId(trail[i])), "the page's own hashing agrees with the program's, for every entry");
 }
 
 console.log(failed ? `\n${failed} check(s) FAILED` : "\nall evolving-genome checks passed");

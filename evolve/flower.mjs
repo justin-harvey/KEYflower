@@ -56,6 +56,8 @@ export class EvolvingFlower {
   withIdentity(use) { return use(this.#identity); }
   get stats() { return gardenStats(this.#garden); }
 
+  portrait(draw) { return draw(this.#garden); }
+
   // Let the garden live. Keys don't change until the next checkpoint.
   grow(ticks) { growGarden(this.#garden, ticks); return this; }
 
