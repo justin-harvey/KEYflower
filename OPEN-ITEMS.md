@@ -39,7 +39,7 @@ soak passed, 2,009 of 2,010 messages opened and none wrong (6).
 | 13 | Agent Wallet: verify owner decisions on-chain on an Avalanche L1, as the gateway does; database sink and citation queries for the audit store | Agent |
 | 14 | Agent Wallet: hardware-wallet signing for owner operations; install on an audited account (Safe7579, Kernel or Nexus) instead of the test one | Agent |
 | 15 | Nightly wallet health check: on `main` since 2026-12-30; done once the first scheduled run is green | Agent |
-| 26 | Card rail C2 (Stripe client + issuer, tested on a local mock). C1 (card intents + policy, no network) built 2026-12-30 on branch `card-rail/c1`, not merged. `CARD-RAIL-PLAN.md`, incl. the C1 finding on over-window approvals vs the cardholder limit | Agent |
+| 26 | Card rail C2 (Stripe client + issuer, tested on a local mock). C1 (card intents + policy, no network) built 2026-12-30 on branch `card-rail/c1`, not merged. `CARD-RAIL-PLAN.md`, incl. decision 13 (approved over-window cards raise the cardholder limit, reset next window) | Agent |
 
 ## 3. Decisions for Justin
 
