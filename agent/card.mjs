@@ -550,10 +550,8 @@ export function toStripeSpendingControls(policy, fields, { approvedExtra = "0" }
   if (!pol.categories.includes(it.merchantCategory)) throw new Error(`no Stripe controls for category ${it.merchantCategory}: the policy does not allow it`);
   const amount = BigInt(it.amount);
   if (amount > BigInt(STRIPE_MAX_PER_AUTHORIZATION)) throw new Error("amount is over Stripe's per-authorization cap");
-  const extra = BigInt(normalizeUint(approvedExtra, "approvedExtra", UINT64_MAX));
-  const interval = stripeIntervalOf(pol.window);
-  const holderCap = BigInt(pol.perWindow) + extra;
-  if (holderCap > BigInt(MAX_CARD_WINDOW_CAP)) throw new Error("window cap plus approved extra is over the largest supported cap");
+  const holder = toStripeCardholderControls(pol, { approvedExtra });
+  const interval = holder.interval;
   const n = Number(amount);
   return {
     card: {
@@ -568,18 +566,34 @@ export function toStripeSpendingControls(policy, fields, { approvedExtra = "0" }
         ],
       },
     },
-    cardholder: {
-      spending_controls: {
-        allowed_categories: [...pol.categories],
-        spending_limits: interval ? [{ amount: Number(holderCap), interval }] : [],
-      },
-    },
+    cardholder: { spending_controls: holder.spending_controls },
     cardholderInterval: interval,
     deskOnly: [
       ...(interval ? [] : ["window cap (the policy window is not a Stripe interval)"]),
       "merchant allowlist (checked by the authorization webhook)",
       "cap shared by all of the owner's agents",
     ],
+  };
+}
+
+// The agent's cardholder controls on their own (one cardholder per agent,
+// decision 10): the policy's categories, plus the window cap + `approvedExtra`
+// as an interval limit when the window equals a Stripe interval. The issuer
+// (C2) uses it to raise the limit for an approved over-window card and to
+// reset it when the next window starts (decision 13).
+export function toStripeCardholderControls(policy, { approvedExtra = "0" } = {}) {
+  const pol = normalizeCardPolicy(policy);
+  const extra = BigInt(normalizeUint(approvedExtra, "approvedExtra", UINT64_MAX));
+  const interval = stripeIntervalOf(pol.window);
+  const holderCap = BigInt(pol.perWindow) + extra;
+  if (holderCap > BigInt(MAX_CARD_WINDOW_CAP)) throw new Error("window cap plus approved extra is over the largest supported cap");
+  return {
+    interval,
+    limit: interval ? holderCap.toString() : null,
+    spending_controls: {
+      allowed_categories: [...pol.categories],
+      spending_limits: interval ? [{ amount: Number(holderCap), interval }] : [],
+    },
   };
 }
 

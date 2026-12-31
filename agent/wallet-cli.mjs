@@ -16,6 +16,7 @@ import { signOwnerDecision, verifyApprovalRequest, describeRequest, spawnMcpClie
 import { remoteOutbox } from "./wallet-remote.mjs";
 import { createSpendModuleReader } from "./wallet-chain.mjs";
 import { runWalletAudit, defaultAuditStorePath } from "./wallet-audit.mjs";
+import { runCard, CARD_USAGE } from "./card-cli.mjs";
 
 export const WALLET_USAGE = `
 Agent Wallet (an AI agent spends from your ERC-4337 / ERC-7579 smart account, within your limits):
@@ -73,7 +74,7 @@ Agent Wallet (an AI agent spends from your ERC-4337 / ERC-7579 smart account, wi
   kf wallet verify <bundle.json|doc.json> [--expect FPR|@alias] [--policy FILE] [--crl FILE] [--json]
                                                             verify an ML-DSA-87 spend intent or owner decision
                                                             (and its bundle header)
-Owner approvals (over-limit spends wait for you; you sign with YOUR flower, on your machine):
+${CARD_USAGE}Owner approvals (over-limit spends wait for you; you sign with YOUR flower, on your machine):
   kf wallet review -f OWNER --expect AGENT_FPR [--json] -- <mcp cmd…>
                                                             list pending requests, each verified against the
                                                             pinned agent desk; <mcp cmd> reaches the desk, e.g.
@@ -574,7 +575,10 @@ export async function runWallet(sub, { opts, pos, extra = [], file, home, loadFl
       return;
     }
 
+    case "card":
+      return runCard(pos[2], { opts, pos, home, die, ok, resolveCliExpect, cliRevocationChecker });
+
     default:
-      die(`unknown wallet subcommand "${sub}" (try: kf wallet info|policy|serve|status|verify|review|approve|deny)`);
+      die(`unknown wallet subcommand "${sub}" (try: kf wallet info|policy|serve|status|verify|review|approve|deny|card)`);
   }
 }

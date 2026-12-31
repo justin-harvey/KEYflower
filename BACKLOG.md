@@ -1,10 +1,16 @@
 # 🌼 KEYflower — Backlog & Handoff
 
-_Last updated: 2026-12-26 (S0 to S7 hardening deployed; S7 sign-off open)_
+_Last updated: 2026-12-31 (card rail C2 built on local `card-rail/c2`; S7 sign-off open)_
 
 ## ▶ NEXT SESSION PICKUP
 
 **What is still open is in [`OPEN-ITEMS.md`](OPEN-ITEMS.md)** (checked against the code 2026-12-26). This file is the history.
+
+- **▶ START HERE (2026-12-31): card rail C2 is BUILT on local branch `card-rail/c2` (off `card-rail/c1`); next = C3 (real-time authorization webhook) on a branch off it.** First: `cd ~/keyflower && git fetch && git checkout card-rail/c2`, `source ~/.nvm/nvm.sh && nvm use 24`, `npm run test:card-issuer` (129) + `npm run test:card` (169). Nothing merged or pushed (`main` still has `204eb1a` local-only). Full write-up: CARD-RAIL-PLAN "C2 results".
+  - **Built:** zero-dep Stripe client (`agent/card-stripe.mjs`, pinned `2026-12-16.endive`, live-key guard per attempt, idempotent retries, secret redaction), issuer (`agent/card-issuer.mjs`, gate order before any Stripe call, one cardholder per agent, decision-13 raise-and-reset + `sweep()`), CLI `kf wallet card policy|issue|status|sweep` (`agent/card-cli.mjs`), local mock Stripe (`test/card-stripe-mock.mjs`, applies Stripe's card + cardholder controls in `authorize()`).
+  - **Sandbox:** cardholder creation works for real; card creation still blocked by the `pending` financial account (OPEN-ITEMS 27, Stripe support). Rerun: `KEYFLOWER_STRIPE_TEST_KEY=<sk_test from ~/.config/keyflower/stripe-sandbox.env> KEYFLOWER_STRIPE_FA=fa_test_65W1wiIHvFOL0TAAD4816W1wW4PaSQ4PCF9dTJ9sFzMGu8 npm run test:card-issuer` (section 10). Each run leaves one test cardholder.
+  - **Ask Justin:** pin Stripe's 292-category list in `card.mjs` so a policy with a made-up category (C1 fixtures used `cloud_services`) is refused locally?
+  - **C3 next (mock first):** `agent/card-auth.mjs` webhook: HMAC check over `t.payload` (needs an HMAC primitive in `src/suite.mjs`, since §0 keeps `node:crypto` out of `agent/`), intent lookup by `kf_intent_id` from the issuer state, exact-or-decline, 1.5 s internal deadline, the timeout/error monitor. The mock needs an `issuing_authorization.request` sender.
 
 - **▶ START HERE (2026-12-30, later): card rail C1 is BUILT on local branch `card-rail/c1`; NEXT SESSION = build C2 on that branch (or a `card-rail/c2` branch off it).** First: `cd ~/keyflower && git fetch && git checkout card-rail/c1`, `source ~/.nvm/nvm.sh && nvm use 24`, `npm run test:card` (169). Not merged, not pushed (`main` also still has `204eb1a` local-only). Full write-up: CARD-RAIL-PLAN "C1 results".
   - **Built:** `agent/card.mjs` (card intent + approval docs under the new `keyflower/v2/agent-card-spend` / `agent-card-approval` domains, card policy, `evaluateCardSpend` with M1 verdicts, `toStripeSpendingControls`, `cardMetadata`), `test/card.mjs` = `npm run test:card` (169 checks, pinned vectors cross-checked in Python, domain separation both ways against spend / spend approval / ERC-3643 intent and approval, 600-policy "never looser" property). `intent-core` gained an `attest` option so card ids are SHA-384, not keccak (FIPS-friendly). Domains registered as unreleased in CRYPTO-INVENTORY + ID-DESIGN; the wiki domain count skips unreleased rows, so no site change.

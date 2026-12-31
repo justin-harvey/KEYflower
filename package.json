@@ -182,6 +182,7 @@
     "test:wallet": "node test/wallet-agent.mjs",
     "test:wallet-desk": "node test/wallet-desk.mjs",
     "test:card": "node test/card.mjs",
+    "test:card-issuer": "node test/card-issuer.mjs",
     "test:erc3643": "node test/erc3643-agent.mjs",
     "test:erc3643-evm": "cd contracts && npm install --no-audit --no-fund && npm test",
     "test:erc3643-trex": "cd contracts && npm install --no-audit --no-fund && npm run test:trex",
