@@ -2,6 +2,8 @@
 
 _Status (2026-12-22): M0 to M5 shipped and the pilot ran on Fuji (M5 done-when items still open: an independent run from the doc, a public bundler trace); M7 hardening shipped except the third-party audit and the legal review; M6 deferred out of v1._
 
+_How this wallet compares with the Stripe card rail, and the use cases for each: [`PAYMENT-RAILS.md`](PAYMENT-RAILS.md)._
+
 ## The idea in one line
 
 **You keep the wallet. Your agent gets a leash.** An AI agent you talk to over a KEYflower tunnel can pay and transfer from an ERC-4337 / ERC-7579 smart account you own. It can only do that within limits the account's session-key module enforces on-chain, and it never holds a key that can exceed them.
