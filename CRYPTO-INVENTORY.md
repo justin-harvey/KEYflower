@@ -66,7 +66,9 @@ mode or with `KEYFLOWER_REQUIRE_CNSA2=1`, suite **v1** is **refused everywhere**
 
 ## 3. Complete Domain-Separation Registry
 
-### 3.1 Signature Domains (ML-DSA-87, Suite v2, 23 Disjoint Contexts)
+### 3.1 Signature Domains (ML-DSA-87, Suite v2, 23 Disjoint Contexts + 2 unreleased)
+
+The two rows marked **Unreleased** (Card Rail C1) are on no released version yet and are not counted in the 23.
 
 Every ML-DSA-87 signature signs `UTF-8("<prefix>\n" + <payload>)` (or `<prefix>\n || <fixed binary fields>` for Avalanche L1 on-chain precompile auth). No prefix can
 collide with another.
@@ -96,6 +98,8 @@ collide with another.
 | `keyflower/v2/stego-pack\n` | `canonical(body)` | `pack-signature.mjs` | Hidden bouquets rule pack (D8), kind `keyflower/stego-pack-signature/v1`; `body` = version, kind, suite, pack id and the SHA-384 digest of the canonical pack description; signed with the release key |
 | `keyflower/ratchet/v2/first-message\n` | `canonical(body)` | `ratchet.mjs` | The initiator's proof of identity on the first messages of a chat, tunnel or rekey; `body` = version, the responder's identity and prekey, the initiator's first ratchet key, KEM ciphertext and optional X25519 key |
 | `keyflower/v2/relay-claim\n` | `canonical(body)` | `tunnel/relay-claim.mjs` | A peer's proof to a relay that a full `--room auto` room is its own; `body` = version, relay host, room, the relay's nonce, topic, the other peer's fingerprint and the own identity |
+| `keyflower/v2/agent-card-spend\n` | `canonical(body)` | `agent/card.mjs` | **Unreleased (Card Rail C1).** An agent's request for a single-use Stripe Issuing test-mode card, kind `keyflower/agent-card-spend/v1` (owner, agent, amount in cents, USD, merchant name / Stripe category / optional network id, task id, nonce, deadline, uses = 1); the doc's `agent` must be its signer. Its id is the SHA-384 suite digest of the canonical signed doc (no keccak, so it runs under a FIPS-only provider); it becomes the card's `kf_intent_id` metadata and the Stripe Idempotency-Key (`CARD-RAIL-PLAN.md`) |
+| `keyflower/v2/agent-card-approval\n` | `canonical(body)` | `agent/card.mjs` | **Unreleased (Card Rail C1).** The owner's `APPROVE`/`DENY` on one over-limit card request by intent id, kind `keyflower/agent-card-approval/v1`; the doc's `owner` must be its signer. Its own domain on purpose, not the wallet's `agent-spend-approval`, so a card decision can never authorize an on-chain spend or the reverse |
 
 ### 3.2 HKDF Info & Salt Domains
 

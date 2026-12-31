@@ -621,7 +621,7 @@ console.log("\n9. W4: reference pages");
     const rel = plainText(main(page("releases")));
     check(`releases page shows the release key fingerprint (${fp})`, rel.includes(fp) && rel.includes("keyflower/v2/release"));
     check("releases page's verify script exists", !!JSON.parse(src("package.json")).scripts["release:verify"]);
-    const domains = (src("CRYPTO-INVENTORY.md").split("### 3.1")[1].split("### 3.2")[0].match(/^\| `keyflower\/[^`]+\\n` \|/gm) || []).length;
+    const domains = (src("CRYPTO-INVENTORY.md").split("### 3.1")[1].split("### 3.2")[0].match(/^\| `keyflower\/[^`]+\\n` \|[^\n]*$/gm) || []).filter((row) => !/Unreleased/.test(row)).length;
     check(`releases page and CRYPTO-INVENTORY agree on ${domains} signing domains`,
       rel.includes(`${domains} in all`) && src("CRYPTO-INVENTORY.md").includes(`${domains} Disjoint Contexts`));
     const cmp = plainText(main(page("comparisons")));

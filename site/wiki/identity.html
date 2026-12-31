@@ -329,9 +329,11 @@ the canonical JSON bodies happen to contain overlapping fields.</p>
 <tr><td><strong><code>v0.4.0</code></strong></td><td><code>${s.domain}/stego-pack\n</code></td><td><code>canonical(body)</code></td><td>Release key, over the Hidden bouquets rules (<code>pack-signature.mjs</code>, <code>STEGO-PLAN.md</code>)</td></tr>
 <tr><td><strong><code>v0.4.0</code></strong></td><td><code>keyflower/ratchet/v2/first-message\n</code></td><td><code>canonical(body)</code></td><td>Initiator, on its first messages (<code>ratchet.mjs</code>; rekeys too)</td></tr>
 <tr><td><strong><code>v0.4.0</code></strong></td><td><code>keyflower/v2/relay-claim\n</code></td><td><code>canonical(body)</code></td><td>Either peer, to a relay whose room is full (<code>tunnel/relay-claim.mjs</code>)</td></tr>
+<tr><td><strong>Card Rail C1 (unreleased)</strong></td><td><code>${s.domain}/agent-card-spend\n</code></td><td><code>canonical(body)</code></td><td>Agent, over its own Stripe Issuing card request (<code>agent/card.mjs</code>, <code>CARD-RAIL-PLAN.md</code>)</td></tr>
+<tr><td><strong>Card Rail C1 (unreleased)</strong></td><td><code>${s.domain}/agent-card-approval\n</code></td><td><code>canonical(body)</code></td><td>Owner decision on one over-limit card request (<code>agent/card.mjs</code>, <code>CARD-RAIL-PLAN.md</code>)</td></tr>
 </tbody>
 </table></div>
-<p><em>(All 23 disjoint ML-DSA-87 domains are mirrored in <code>CRYPTO-INVENTORY.md</code> §3.1.)</em></p>
+<p><em>(All 23 shipped disjoint ML-DSA-87 domains, plus the 2 unreleased card rail domains, are mirrored in <code>CRYPTO-INVENTORY.md</code> §3.1.)</em></p>
 <p><strong>Role separation on rotation:</strong> <code>id-rotate-old</code> and <code>id-rotate-new</code> use
 distinct prefixes over the same canonical body so <code>oldSig</code> and <code>newSig</code> can
 never be swapped or replayed across roles, and verifiers must reject

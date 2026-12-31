@@ -396,6 +396,9 @@ export function coerceDoc(input, { maxBytes = DEFAULT_DOC_MAX_BYTES, label = "do
 
 // Sign any canonical PQ document parameterized by `kind` and `purpose`.
 // Profile modules validate/normalize their domain `fields` before calling.
+// `attest(doc)` computes the returned commitment: keccak256 by default (the
+// on-chain profiles); off-chain profiles (the card rail) pass a suite digest so
+// they keep working under a FIPS-only provider.
 export function signPqDocument(
   flower,
   {
@@ -407,6 +410,7 @@ export function signPqDocument(
     now = Date.now(),
     maxBytes = DEFAULT_DOC_MAX_BYTES,
     label = "intent",
+    attest = attestationOf,
   },
 ) {
   const s = requireSigningFlower(flower, { label });
@@ -430,7 +434,7 @@ export function signPqDocument(
   return {
     suite: s.id,
     doc,
-    attestation: attestationOf(doc),
+    attestation: attest(doc),
     fingerprint: fingerprint(s, flower.identity.pub),
   };
 }
@@ -454,6 +458,7 @@ export function verifyPqDocument(
     requireUnexpired = false,
     deadlineField = "deadline",
     now = Date.now(),
+    attest = attestationOf,
   },
 ) {
   const doc = coerceDoc(input, { maxBytes, label });
@@ -509,7 +514,7 @@ export function verifyPqDocument(
     issuedAt: body.issuedAt,
     reason: body.reason,
     evidence: body.evidence,
-    attestation: attestationOf(doc),
+    attestation: attest(doc),
   };
 }
 

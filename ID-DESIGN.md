@@ -128,8 +128,10 @@ the canonical JSON bodies happen to contain overlapping fields.
 | **`v0.4.0`** | `${s.domain}/stego-pack\n` | `canonical(body)` | Release key, over the Hidden bouquets rules (`pack-signature.mjs`, `STEGO-PLAN.md`) |
 | **`v0.4.0`** | `keyflower/ratchet/v2/first-message\n` | `canonical(body)` | Initiator, on its first messages (`ratchet.mjs`; rekeys too) |
 | **`v0.4.0`** | `keyflower/v2/relay-claim\n` | `canonical(body)` | Either peer, to a relay whose room is full (`tunnel/relay-claim.mjs`) |
+| **Card Rail C1 (unreleased)** | `${s.domain}/agent-card-spend\n` | `canonical(body)` | Agent, over its own Stripe Issuing card request (`agent/card.mjs`, `CARD-RAIL-PLAN.md`) |
+| **Card Rail C1 (unreleased)** | `${s.domain}/agent-card-approval\n` | `canonical(body)` | Owner decision on one over-limit card request (`agent/card.mjs`, `CARD-RAIL-PLAN.md`) |
 
-*(All 23 disjoint ML-DSA-87 domains are mirrored in `CRYPTO-INVENTORY.md` §3.1.)*
+*(All 23 shipped disjoint ML-DSA-87 domains, plus the 2 unreleased card rail domains, are mirrored in `CRYPTO-INVENTORY.md` §3.1.)*
 
 **Role separation on rotation:** `id-rotate-old` and `id-rotate-new` use
 distinct prefixes over the same canonical body so `oldSig` and `newSig` can
