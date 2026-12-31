@@ -1,6 +1,6 @@
 # Agentic payments documentation: plan (AP0 to AP5)
 
-_Status (2026-12-31, later): **AP0 decided, AP1 to AP5 BUILT** on local branch `docs/agentic-payments` (off `card-rail/c3`), not committed, not merged, not pushed. Merge with the card rail branches as one deploy, only when Justin says so. Source of truth for the content: [`PAYMENT-RAILS.md`](PAYMENT-RAILS.md), [`AGENT-WALLET-PLAN.md`](AGENT-WALLET-PLAN.md) and [`CARD-RAIL-PLAN.md`](CARD-RAIL-PLAN.md)._
+_Status (2026-12-31, later): **AP0 decided, AP1 to AP5 DEPLOYED**: merged to `main` @ `6baaf2b` together with card rail C1 to C3 and pushed 2026-12-31 (Justin: "I would like it merged to main"). Source of truth for the content: [`PAYMENT-RAILS.md`](PAYMENT-RAILS.md), [`AGENT-WALLET-PLAN.md`](AGENT-WALLET-PLAN.md) and [`CARD-RAIL-PLAN.md`](CARD-RAIL-PLAN.md)._
 
 ## AP0 decisions (Justin, 2026-12-31)
 
