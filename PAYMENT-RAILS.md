@@ -43,6 +43,37 @@ Standard program limits, for reference: 25 cards a week, $5,000 a week, $500 per
 
 **Before building C4 to C7:** get Stripe's answer on program eligibility (add it to the support ticket) and pin down the target user in one sentence: whose card it is, and what the agent buys.
 
+## What Stripe already has, and what KEYflower adds
+
+The sandbox roadblock (OPEN-ITEMS 27) is **not** caused by reinventing Stripe: anyone using Stripe Issuing, even with only Stripe's own controls, hits the same pending financial account and the same program-eligibility question. But the overlap is real, so the card rail must stay a thin layer.
+
+**Stripe already provides** (from the Stripe research in `CARD-RAIL-PLAN.md`, checked 2026-12-30):
+
+- **Cards:** virtual cards, including single-use ones (`lifecycle_controls[cancel_after][payment_count]=1`).
+- **Spending controls:** amount limits per charge or per period, allowed and blocked merchant categories, allowed countries.
+- **Real-time authorization:** Stripe sends `issuing_authorization.request` to a webhook and waits 2 seconds. Stripe built the hook; KEYflower only writes the decision.
+- **Fallbacks:** the Dashboard timeout setting and Autopilot when the webhook doesn't answer.
+- **After the purchase:** transactions, captures, refunds and disputes.
+- **"Issuing for agents":** a preview of the above aimed at AI agents. Its docs say "You own the authorization integration."
+
+**KEYflower adds on top:**
+
+1. **A signed owner approval behind every purchase,** with ML-DSA-87 (post-quantum). Stripe trusts whoever holds the API key; KEYflower requires the owner's signature per purchase.
+2. **Exact matching:** this merchant, this amount, this one purchase. Stripe's controls cover categories and limits, not "only this order at this store".
+3. **The agent never sees card numbers:** the desk-side checkout helper keeps them out of the model's context.
+4. **Agent identity:** a key per agent, which the owner can suspend or revoke.
+5. **One policy and one audit log across both rails,** cards and on-chain.
+6. **Owner approvals over the encrypted tunnel,** before a card exists.
+
+**Rules to avoid reinventing Stripe:**
+
+- Let Stripe enforce everything it can express. C1 already maps the KEYflower policy onto Stripe's native controls; the webhook decides only what Stripe can't (exact merchant, the signed intent, single use across increments).
+- C5 to C7 (reconciliation, dispute drafts, monitoring) **read** Stripe's transactions and disputes and compare them against the signed intents. They don't rebuild Stripe's records or its dispute flow.
+- If a user only wants "a capped card for my agent", Stripe's Issuing for agents does that and KEYflower is overhead. KEYflower earns its place when the pitch is provable owner control: a signature behind every charge, an agent that can't see the card, and one audit trail across cards and crypto.
+- If Stripe's Issuing-for-agents preview turns out to be a better base (asked in the support ticket), build the card rail on it and make it thinner, not wider.
+
+**Recommendation (2026-12-31):** keep the card rail a thin layer over Stripe and add nothing to it until Stripe answers the support ticket. Spend the effort on what only KEYflower does (items 1 to 6).
+
 ## Not covered here
 
 The **ERC-3643 gateway** ([`ERC3643-AGENT.md`](ERC3643-AGENT.md)) also runs on Avalanche, but it is a different product: agents perform admin and compliance actions on someone else's regulated token, and it does not spend the owner's money.
