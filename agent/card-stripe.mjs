@@ -295,5 +295,8 @@ export function createStripeClient({
     createCard: (params, { idempotencyKey }) => request("POST", "/v1/issuing/cards", { params, idempotencyKey }),
     updateCard: (cardId, params, { idempotencyKey }) => request("POST", `/v1/issuing/cards/${id(cardId, "card id")}`, { params, idempotencyKey }),
     retrieveCard: (cardId) => request("GET", `/v1/issuing/cards/${id(cardId, "card id")}`),
+    // C3: sandbox-only test helper; it fires the real-time webhook.
+    createTestAuthorization: (params, { idempotencyKey }) => request("POST", "/v1/test_helpers/issuing/authorizations", { params, idempotencyKey }),
+    retrieveAuthorization: (authId) => request("GET", `/v1/issuing/authorizations/${id(authId, "authorization id")}`),
   });
 }

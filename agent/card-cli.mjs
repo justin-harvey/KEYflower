@@ -10,6 +10,7 @@ import { resolve } from "node:path";
 import { CARD_SPEND_KIND, normalizeCardPolicy, cardPolicyHash, toStripeCardholderControls, stripeIntervalOf } from "./card.mjs";
 import { createStripeClient, STRIPE_API_BASE, redactSecrets } from "./card-stripe.mjs";
 import { CARD_ISSUE_BUNDLE_KIND, makeCardIssueBundle, createCardIssuer, CardIssueError } from "./card-issuer.mjs";
+import { createCardAuthorizer, startCardAuthServer, CARD_AUTH_STATE_KIND } from "./card-auth.mjs";
 
 export const CARD_USAGE = `Card rail (Stripe Issuing, TEST MODE ONLY; the agent's approved spends become single-use virtual cards):
   kf wallet card policy <card-policy.json> [--json]       validate a card policy; print its policy hash (pin it
@@ -32,6 +33,17 @@ export const CARD_USAGE = `Card rail (Stripe Issuing, TEST MODE ONLY; the agent'
                                                             reset the cardholder limit for the current window
                                                             (an approved over-window card raised it); run it
                                                             after each window starts, e.g. from cron
+  kf wallet card webhook --expect AGENT_FPR|@alias --owner FPR|@alias [--state FILE]
+                  [--auth-state FILE] [--crl FILE] [--host 127.0.0.1] [--port 8787] [--path /stripe/issuing]
+                                                            the real-time authorization webhook: approves a charge
+                                                            only if it matches the signed intent its card was issued
+                                                            for (merchant, category, amount, single use, deadline,
+                                                            CRL), else declines; declines on its own after 1.5 s.
+                                                            Watches .created/.updated for Stripe fallback approvals.
+                                                            Secret: KEYFLOWER_STRIPE_WEBHOOK_SECRET (whsec_…, a
+                                                            comma-separated pair while rolling). Sandbox: stripe listen
+                                                            --forward-to localhost:8787/stripe/issuing
+  kf wallet card auth-log [--auth-state FILE] [--json]      the webhook's alerts and decisions; exits 2 on any alert
 `;
 
 function readJson(path, what, die) {
@@ -60,7 +72,52 @@ export async function runCard(sub, { opts, pos, home, die, ok, resolveCliExpect,
     return;
   }
 
-  if (!["issue", "status", "sweep"].includes(sub)) die(`unknown wallet card subcommand "${sub ?? ""}" (try: kf wallet card policy|issue|status|sweep)`);
+  if (sub === "auth-log") {
+    const path = resolve(opts["auth-state"] || `${home}/card-auth.state.json`);
+    const st = readJson(path, "--auth-state", die);
+    if (st?.kind !== CARD_AUTH_STATE_KIND) die(`${path} is not a card webhook ledger`);
+    const intents = Object.entries(st.intents ?? {});
+    const alerts = st.alerts ?? [];
+    if (opts.json) console.log(JSON.stringify({ agent: st.agent, owner: st.owner, intents: Object.fromEntries(intents), alerts }, null, 2));
+    else {
+      ok(`card webhook ledger for agent ${st.agent}: ${intents.length} intent(s) seen, ${alerts.length} alert(s)`);
+      for (const [id, e] of intents) {
+        const ap = Object.values(e.auths ?? {}).filter((a) => a.approved);
+        console.log(`    ${id.slice(0, 16)}…  ${String(e.state).padEnd(10)} ${ap.length ? `approved ${ap.map((a) => a.amount).join("+")}` : ""}${Object.values(e.auths ?? {}).some((a) => !a.approved) ? `  declined ${Object.values(e.auths).filter((a) => !a.approved).map((a) => a.code).join(", ")}` : ""}`);
+      }
+      for (const a of alerts) console.log(`  ALERT ${a.code} ${a.authorization ?? ""} ${a.message ?? ""}`);
+    }
+    if (alerts.length) process.exit(2);
+    return;
+  }
+
+  if (sub === "webhook") {
+    const expect = resolveCliExpect(opts, "sign");
+    if (!expect) die("pin the agent desk's identity with --expect FPR|@alias");
+    if (!opts.owner) die("pin the owner with --owner FPR|@alias");
+    const owner = resolveCliExpect({ ...opts, expect: opts.owner }, "sign").fingerprint;
+    const secrets = String(process.env.KEYFLOWER_STRIPE_WEBHOOK_SECRET ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+    if (!secrets.length) die("set KEYFLOWER_STRIPE_WEBHOOK_SECRET to the endpoint's signing secret (whsec_…; `stripe listen` prints one)");
+    const { isRevoked } = cliRevocationChecker(opts);
+    // The issuer's state file pins the agent and owner; the webhook refuses one that doesn't match.
+    const az = guard(() => createCardAuthorizer({
+        secrets,
+        issuerStatePath: resolve(opts.state || `${home}/card-issuer.state.json`),
+        statePath: resolve(opts["auth-state"] || `${home}/card-auth.state.json`),
+        owner, agent: expect.fingerprint, isRevoked,
+        log: (l) => console.error(l),
+        onAlert: (a) => console.error(`ALERT ${a.code}: ${a.message ?? ""}`),
+    }));
+    const port = opts.port === undefined ? 8787 : Number(opts.port);
+    if (!Number.isInteger(port) || port < 0 || port > 65535) die("--port must be 0..65535");
+    const srv = await startCardAuthServer(az, { host: opts.host || "127.0.0.1", port, path: opts.path || "/stripe/issuing" }).catch((e) => die(`cannot listen: ${e.message}`));
+    ok(`card webhook listening on ${srv.url} (agent ${az.agent}); test mode only, Ctrl-C to stop`);
+    await new Promise((r) => { process.once("SIGINT", r); process.once("SIGTERM", r); });
+    await srv.close();
+    return;
+  }
+
+  if (!["issue", "status", "sweep"].includes(sub)) die(`unknown wallet card subcommand "${sub ?? ""}" (try: kf wallet card policy|issue|status|sweep|webhook|auth-log)`);
   const policy = loadPolicy();
   if (!opts["policy-hash"]) die(`pin the owner's card policy with --policy-hash HEX (kf wallet card policy <file> prints it)`);
   const expect = resolveCliExpect(opts, "sign");

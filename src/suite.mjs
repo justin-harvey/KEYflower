@@ -257,6 +257,27 @@ export function keccak256(buf) {
   }
 }
 
+// --- Stripe webhook interop (Card Rail C3, agent/card-auth.mjs) ---------------
+//
+// HMAC-SHA256 is Stripe's webhook signature scheme (`Stripe-Signature: t=…,
+// v1=…`, the MAC of `${t}.${rawBody}` keyed with the endpoint secret as is,
+// `whsec_` prefix included). Like keccak above, it is NOT a KEYflower security
+// primitive: it only checks that a webhook really came from Stripe. Nothing
+// KEYflower encrypts, derives or signs depends on it; the card intent is still
+// an ML-DSA-87 document. FIPS-approved, so it also runs under a FIPS provider.
+export const STRIPE_WEBHOOK_MAC = "sha256";
+
+export function stripeWebhookMac(secret, payload) {
+  return nc.createHmac(STRIPE_WEBHOOK_MAC, secret).update(payload).digest();
+}
+
+// Constant-time equality for two byte strings (false, not a throw, when the
+// lengths differ: a length is not a secret here).
+export function bytesEqual(a, b) {
+  if (!Buffer.isBuffer(a) || !Buffer.isBuffer(b) || a.length !== b.length) return false;
+  return nc.timingSafeEqual(a, b);
+}
+
 // Deterministic JSON for anything that gets hashed or signed (sorted keys), so
 // signer and verifier always see identical bytes. Because the output drives
 // ML-DSA signatures and shared-root derivation, it must be well-defined and
