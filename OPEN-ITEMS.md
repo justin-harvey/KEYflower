@@ -39,6 +39,7 @@ soak passed, 2,009 of 2,010 messages opened and none wrong (6).
 | 13 | Agent Wallet: verify owner decisions on-chain on an Avalanche L1, as the gateway does; database sink and citation queries for the audit store | Agent |
 | 14 | Agent Wallet: hardware-wallet signing for owner operations; install on an audited account (Safe7579, Kernel or Nexus) instead of the test one | Agent |
 | 15 | Nightly wallet health check: on `main` since 2026-12-30; done once the first scheduled run is green | Agent |
+| 26 | Card rail C1 (card intents + policy, no network), then C2 (Stripe client + issuer, tested on a local mock). `CARD-RAIL-PLAN.md`; next session's build (Justin 2026-12-30) | Agent |
 
 ## 3. Decisions for Justin
 
@@ -59,6 +60,7 @@ soak passed, 2,009 of 2,010 messages opened and none wrong (6).
 | 23 | One Fuji session with a Pimlico or Alchemy key: redeploy the current module, register a co-signer, set an account cap, allow a real paymaster, trace an agent operation through a public bundler | Justin |
 | 24 | Someone other than the author follows `contracts/WALLET-FUJI-RUNBOOK.md` alone | Outside |
 | 25 | Try the sound transfer on two real devices (`npm run phone-serve`) | Justin |
+| 27 | Stripe: get the card rail sandbox's financial account opened (support ticket from inside the sandbox + "Issuing for agents" preview request); then C0's last check. Details in `CARD-RAIL-PLAN.md` C0 progress | Justin |
 
 ## 5. Parked on purpose
 
