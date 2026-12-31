@@ -34,6 +34,7 @@
       <div class="kf-links">
         <a href="../index.html">Overview</a>
         <a href="../agents.html">Agents</a>
+        <a href="../payments.html">Payments</a>
         <a href="../identity.html">Identity</a>
         <a href="../files.html">Files</a>
         <a href="../bouquet.html">Mechanics</a>
@@ -83,11 +84,24 @@
         <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
+      <p class="wiki-side-title">Agentic payments</p>
+      <ul>
+        <li><a href="payments.html">Agentic payments: the two paths</a></li>
+      </ul>
+      <p class="wiki-side-title">On-chain wallet (Avalanche)</p>
+      <ul>
+        <li><a href="agent-wallet.html">On-chain wallet (Avalanche): how it works</a></li>
+        <li><a href="agent-wallet-limits.html">On-chain wallet: status &amp; limits</a></li>
+        <li><a href="agent-wallet-roadmap.html">On-chain wallet: roadmap</a></li>
+      </ul>
+      <p class="wiki-side-title">Payment cards (Stripe)</p>
+      <ul>
+        <li><a href="card-rail.html">Payment cards (Stripe): how it works</a></li>
+        <li><a href="card-rail-limits.html">Payment cards: status &amp; limits</a></li>
+        <li><a href="card-rail-roadmap.html">Payment cards: roadmap</a></li>
+      </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
-        <li><a href="agent-wallet.html">Agent Wallet: how it works</a></li>
-        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a></li>
-        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a></li>
         <li><a href="agent-gateway.html">Agent Gateway: how it works</a></li>
         <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a></li>
         <li><a href="hidden-bouquets.html">Hidden bouquets: plan</a></li>
@@ -142,11 +156,24 @@
         <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
+      <p class="wiki-side-title">Agentic payments</p>
+      <ul>
+        <li><a href="payments.html">Agentic payments: the two paths</a></li>
+      </ul>
+      <p class="wiki-side-title">On-chain wallet (Avalanche)</p>
+      <ul>
+        <li><a href="agent-wallet.html">On-chain wallet (Avalanche): how it works</a></li>
+        <li><a href="agent-wallet-limits.html">On-chain wallet: status &amp; limits</a></li>
+        <li><a href="agent-wallet-roadmap.html">On-chain wallet: roadmap</a></li>
+      </ul>
+      <p class="wiki-side-title">Payment cards (Stripe)</p>
+      <ul>
+        <li><a href="card-rail.html">Payment cards (Stripe): how it works</a></li>
+        <li><a href="card-rail-limits.html">Payment cards: status &amp; limits</a></li>
+        <li><a href="card-rail-roadmap.html">Payment cards: roadmap</a></li>
+      </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
-        <li><a href="agent-wallet.html">Agent Wallet: how it works</a></li>
-        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a></li>
-        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a></li>
         <li><a href="agent-gateway.html">Agent Gateway: how it works</a></li>
         <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a></li>
         <li><a href="hidden-bouquets.html">Hidden bouquets: plan</a></li>
@@ -200,6 +227,16 @@ independent cryptographic audit, a run on a real FIPS 140-3 host, and an
 operational key-hygiene review) are still open. See
 <a href="security-model.html">Security model &amp; limits</a>.</p>
 <h2 id="release-notes">Release notes<a class="anchor" href="#release-notes" aria-label="Link to this section">#</a></h2>
+<h3 id="unreleased-agentic-payments-two-paths-docs">Unreleased: agentic payments, two paths (docs)<a class="anchor" href="#unreleased-agentic-payments-two-paths-docs" aria-label="Link to this section">#</a></h3>
+<ul>
+<li>A <strong>Payments</strong> tab on the site, the wiki and the setup portal, with two
+separate paths: the on-chain wallet on Avalanche (the Agent Wallet, renamed
+in the docs) and <strong>payment cards</strong> on Stripe Issuing (in development, card
+rail C1 to C3: card intents and policy, the issuer, the real-time webhook,
+<code>kf wallet card</code>). See <a href="payments.html">Agentic payments: the two paths</a>.</li>
+<li><code>npm run card:try</code> runs the card path end to end against a local Stripe
+simulator, with no Stripe account.</li>
+</ul>
 <h3 id="040-agents-that-act-and-messages-in-flowers">0.4.0: agents that act, and messages in flowers<a class="anchor" href="#040-agents-that-act-and-messages-in-flowers" aria-label="Link to this section">#</a></h3>
 <p>Everything marked preview is <strong>unaudited</strong>. The on-chain parts have only run on
 the Avalanche Fuji testnet: do not use them with real funds.</p>
@@ -354,6 +391,7 @@ signed GitHub asset (same SHA-1 as the registry's <code>shasum</code>), so the c
       <span>KEY<b style="color:var(--gold)">flower</b> · v0.4.0 · Open source (MIT) · private files, identity and AI agents</span>
       <span>·</span>
       <a href="../agents.html">Agents</a>
+      <a href="../payments.html">Payments</a>
       <a href="../identity.html">Identity</a>
       <a href="../files.html">Files</a>
       <a href="../bouquet.html">Mechanics</a>

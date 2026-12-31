@@ -113,10 +113,20 @@ lives here, grouped by what it is about.
 
 ## Modules (preview)
 
-The Agent Wallet and Agent Gateway are previews. Neither should hold real
-value yet.
+The two agentic payment paths (the on-chain wallet and payment cards) and the
+Agent Gateway are previews. None should hold real value yet.
 
-### Agent Wallet
+### Both payment paths
+
+- **Test money only.** The on-chain wallet runs on the Avalanche Fuji test
+  network; payment cards run against a local Stripe simulator while the
+  Stripe sandbox is pending.
+- **Needs an independent audit first.** Each path has its own attack, fuzz
+  and mutant suites, but an outside security review gates any real money.
+- **Your own money.** Both are built for an owner running their own account.
+  Spending other people's money can bring money-transmission and custody rules.
+
+### On-chain wallet (Avalanche)
 
 - **M0 to M4 done, M5 pilot run; testnet only.** The spend module, desk and
   relayer are tested end to end on a local chain, and the pilot ran an
@@ -128,10 +138,24 @@ value yet.
 - **Third-party audit required before real funds.** Fuzz and invariant tests
   and a threat model are done; an independent audit still gates any mainnet
   use. The full threat model is on
-  [Agent Wallet: status & limits](../../AGENT-WALLET-THREAT-MODEL.md).
+  [On-chain wallet: status & limits](../../AGENT-WALLET-THREAT-MODEL.md).
 - **Legal review for non-personal use.** Self-custody of your own funds is the
   target. Spending other people's money, or trading for them, can trigger
   money-transmission, custody or investment-adviser rules.
+
+### Payment cards (Stripe)
+
+- **In development.** C1 to C3 (intents and policy, the issuer, the real-time
+  webhook) are built and simulator-tested; C4 to C7 (the agent tool, the
+  checkout helper, reconciliation, hardening) wait on Stripe. See
+  [Payment cards: status & limits](card-rail-limits.md).
+- **Softer enforcement than a contract.** Limits rest on Stripe's card
+  controls and KEYflower's webhook. If the webhook doesn't answer within 2
+  seconds, Stripe's timeout setting or Autopilot decides; the monitor alerts,
+  it can't prevent it. The card networks are classical.
+- **Depends on the card company's rules.** Which purchases a business may
+  make with Stripe Issuing cards is set by Stripe's card programs (Standard
+  or Custom), not by KEYflower.
 
 ### Agent Gateway
 

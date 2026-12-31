@@ -1,5 +1,7 @@
 # KEYflower Agent Wallet: spend-limited agents (milestone plan)
 
+_Docs (2026-12-31): the wallet is "path one, on-chain wallet (Avalanche)" of the Payments tab: plain page `site/agent-wallet.html`, wiki `agent-wallet` / `agent-wallet-limits` / `agent-wallet-roadmap` (comparison on `payments`), setup `agent-wallet`._
+
 _Status (2026-12-22): M0 to M5 shipped and the pilot ran on Fuji (M5 done-when items still open: an independent run from the doc, a public bundler trace); M7 hardening shipped except the third-party audit and the legal review; M6 deferred out of v1._
 
 _How this wallet compares with the Stripe card rail, and the use cases for each: [`PAYMENT-RAILS.md`](PAYMENT-RAILS.md)._

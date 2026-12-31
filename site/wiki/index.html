@@ -34,6 +34,7 @@
       <div class="kf-links">
         <a href="../index.html">Overview</a>
         <a href="../agents.html">Agents</a>
+        <a href="../payments.html">Payments</a>
         <a href="../identity.html">Identity</a>
         <a href="../files.html">Files</a>
         <a href="../bouquet.html">Mechanics</a>
@@ -83,11 +84,24 @@
         <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
+      <p class="wiki-side-title">Agentic payments</p>
+      <ul>
+        <li><a href="payments.html">Agentic payments: the two paths</a></li>
+      </ul>
+      <p class="wiki-side-title">On-chain wallet (Avalanche)</p>
+      <ul>
+        <li><a href="agent-wallet.html">On-chain wallet (Avalanche): how it works</a></li>
+        <li><a href="agent-wallet-limits.html">On-chain wallet: status &amp; limits</a></li>
+        <li><a href="agent-wallet-roadmap.html">On-chain wallet: roadmap</a></li>
+      </ul>
+      <p class="wiki-side-title">Payment cards (Stripe)</p>
+      <ul>
+        <li><a href="card-rail.html">Payment cards (Stripe): how it works</a></li>
+        <li><a href="card-rail-limits.html">Payment cards: status &amp; limits</a></li>
+        <li><a href="card-rail-roadmap.html">Payment cards: roadmap</a></li>
+      </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
-        <li><a href="agent-wallet.html">Agent Wallet: how it works</a></li>
-        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a></li>
-        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a></li>
         <li><a href="agent-gateway.html">Agent Gateway: how it works</a></li>
         <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a></li>
         <li><a href="hidden-bouquets.html">Hidden bouquets: plan</a></li>
@@ -142,11 +156,24 @@
         <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
+      <p class="wiki-side-title">Agentic payments</p>
+      <ul>
+        <li><a href="payments.html">Agentic payments: the two paths</a></li>
+      </ul>
+      <p class="wiki-side-title">On-chain wallet (Avalanche)</p>
+      <ul>
+        <li><a href="agent-wallet.html">On-chain wallet (Avalanche): how it works</a></li>
+        <li><a href="agent-wallet-limits.html">On-chain wallet: status &amp; limits</a></li>
+        <li><a href="agent-wallet-roadmap.html">On-chain wallet: roadmap</a></li>
+      </ul>
+      <p class="wiki-side-title">Payment cards (Stripe)</p>
+      <ul>
+        <li><a href="card-rail.html">Payment cards (Stripe): how it works</a></li>
+        <li><a href="card-rail-limits.html">Payment cards: status &amp; limits</a></li>
+        <li><a href="card-rail-roadmap.html">Payment cards: roadmap</a></li>
+      </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
-        <li><a href="agent-wallet.html">Agent Wallet: how it works</a></li>
-        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a></li>
-        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a></li>
         <li><a href="agent-gateway.html">Agent Gateway: how it works</a></li>
         <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a></li>
         <li><a href="hidden-bouquets.html">Hidden bouquets: plan</a></li>
@@ -201,10 +228,13 @@ deeper.</p>
 <tr><td>Give many agents or customers their own keys</td><td>Gardens: one plot per tenant, linked in a ring, star or mesh, each one retirable on its own</td><td><a href="gardens.html">Gardens &amp; topologies</a></td></tr>
 </tbody>
 </table></div>
-<p>Two preview modules build on these: the <strong>Agent Wallet</strong> (an agent can pay
-inside limits you set) and the <strong>Agent Gateway</strong> (agents act on regulated
-tokenized assets without holding the keys). Both are tested on test networks
-only and are not for real money yet. See the Modules section below.</p>
+<p>Previews build on these. <strong>Agentic payments</strong> lets an agent pay inside limits
+you set, by two very different paths: the
+<a href="agent-wallet.html">on-chain wallet on Avalanche</a> and
+<a href="card-rail.html">payment cards on Stripe</a>, compared on
+<a href="payments.html">Agentic payments: the two paths</a>. The <strong>Agent Gateway</strong> lets
+agents act on regulated tokenized assets without holding the keys. All of them
+run on test money only and are not for real money yet.</p>
 <h2 id="the-idea-in-four-sentences">The idea in four sentences<a class="anchor" href="#the-idea-in-four-sentences" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>A <strong>flower</strong> is your keyfile. Its growth pattern is public; the
@@ -284,11 +314,30 @@ Step-by-step setup guides are coming to the setup portal; until then the
     </ul>
   </div>
   <div class="wiki-map-group">
+    <h3>Agentic payments</h3>
+    <ul>
+    <li><a href="payments.html">Agentic payments: the two paths</a><span>Two ways to let an AI agent pay: an on-chain wallet on Avalanche, or single-use payment cards on Stripe, compared.</span></li>
+    </ul>
+  </div>
+  <div class="wiki-map-group">
+    <h3>On-chain wallet (Avalanche)</h3>
+    <ul>
+    <li><a href="agent-wallet.html">On-chain wallet (Avalanche): how it works</a><span>Path one: an AI agent spends from your own smart account, inside limits the account itself enforces.</span></li>
+    <li><a href="agent-wallet-limits.html">On-chain wallet: status &amp; limits</a><span>What the on-chain wallet does not protect against yet, from its threat model.</span></li>
+    <li><a href="agent-wallet-roadmap.html">On-chain wallet: roadmap</a><span>The milestones the on-chain wallet has shipped and the ones still ahead.</span></li>
+    </ul>
+  </div>
+  <div class="wiki-map-group">
+    <h3>Payment cards (Stripe)</h3>
+    <ul>
+    <li><a href="card-rail.html">Payment cards (Stripe): how it works</a><span>Path two: each approved purchase gets a single-use card, and a real-time check approves or declines every charge.</span></li>
+    <li><a href="card-rail-limits.html">Payment cards: status &amp; limits</a><span>What the card path does not protect against yet, and why the Stripe sandbox is pending.</span></li>
+    <li><a href="card-rail-roadmap.html">Payment cards: roadmap</a><span>The card path's milestones, C0 to C7: what is built and what waits on Stripe.</span></li>
+    </ul>
+  </div>
+  <div class="wiki-map-group">
     <h3>Modules (preview)</h3>
     <ul>
-    <li><a href="agent-wallet.html">Agent Wallet: how it works</a><span>A wallet an AI agent can spend from, inside limits a person sets and can revoke.</span></li>
-    <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a><span>What the Agent Wallet does not protect against yet, from its threat model.</span></li>
-    <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a><span>The milestones the Agent Wallet has shipped and the ones still ahead.</span></li>
     <li><a href="agent-gateway.html">Agent Gateway: how it works</a><span>Letting AI agents propose actions on regulated tokens, with people approving each one.</span></li>
     <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a><span>Where the Agent Gateway stands today, and the on-chain quantum-resistant verification it depends on.</span></li>
     <li><a href="hidden-bouquets.html">Hidden bouquets: plan</a><span>The plan for hiding a short secret in the composition of a bouquet picture (semantic steganography): design, limits, milestones and what was measured. Built, as a preview.</span></li>
@@ -335,6 +384,7 @@ Step-by-step setup guides are coming to the setup portal; until then the
       <span>KEY<b style="color:var(--gold)">flower</b> · v0.4.0 · Open source (MIT) · private files, identity and AI agents</span>
       <span>·</span>
       <a href="../agents.html">Agents</a>
+      <a href="../payments.html">Payments</a>
       <a href="../identity.html">Identity</a>
       <a href="../files.html">Files</a>
       <a href="../bouquet.html">Mechanics</a>

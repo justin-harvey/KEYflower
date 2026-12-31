@@ -1,3 +1,5 @@
+_Path one of [agentic payments](payments.md), on Avalanche. The other path is [payment cards (Stripe)](card-rail.md); the two are compared on [Agentic payments: the two paths](payments.md)._
+
 ## Milestones at a glance
 
 The Agent Wallet is built as eight small milestones, each with its own tests.

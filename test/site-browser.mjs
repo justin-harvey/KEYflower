@@ -310,7 +310,7 @@ try {
   console.log("\n1e. Plain language (W8 pages) and where their technical copy went");
   {
     const { plainCopyFindings, readerText, acronymsIn } = await import("../scripts/plain-copy.mjs");
-    for (const file of ["bouquet.html", "agent-wallet.html", "agent-gateway.html"]) {
+    for (const file of ["bouquet.html", "agent-wallet.html", "agent-gateway.html", "payments.html", "agent-cards.html"]) {
       const html = readFileSync(join(SITE, file), "utf8");
       const found = plainCopyFindings(html, file);
       check(`${file} copy is plain: no commands, flags, file names, file modes, module names or codes; acronyms on budget`, found.length === 0, found.join("; "));
@@ -319,7 +319,27 @@ try {
       check(`${file} uses 3 or fewer acronyms (${acr.join(", ")})`, acr.length <= 3);
       check(`${file} keeps the shared footer link for AI agents`, html.includes('<a href="llms.txt">For AI agents</a>'));
     }
-    for (const file of ["agent-wallet.html", "agent-gateway.html"]) {
+    // Agentic payments (AP1): two paths on one tab. The marketing copy names
+    // the card path generically, never the card company (Justin, AP0 2026-12-31);
+    // the wiki and the setup portal name it.
+    for (const file of ["payments.html", "agent-cards.html", "agent-wallet.html", "index.html"]) {
+      check(`${file} does not name the card company`, !/stripe/i.test(readerText(readFileSync(join(SITE, file), "utf8"))));
+    }
+    {
+      const hub = readFileSync(join(SITE, "payments.html"), "utf8");
+      check("payments.html shows two paths, each with its features, its benefits, a status and its own links",
+        ['id="on-chain"', 'id="cards"'].every((id) => hub.includes(id)) && (hub.match(/<h4>What it does<\/h4>/g) || []).length === 2
+          && (hub.match(/<h4>Why choose it<\/h4>/g) || []).length === 2 && (hub.match(/class="state"/g) || []).length === 2
+          && ["agent-wallet.html", "agent-cards.html", "wiki/agent-wallet.html", "wiki/card-rail.html", "setup/agent-wallet.html", "setup/card-rail-try.html"].every((h) => hub.includes(`href="${h}"`)));
+      check("payments.html marks the card path's unbuilt features as in development, and never says available or live",
+        (hub.match(/class="soon">in development</g) || []).length >= 3 && !/\b(available|live|production)\b/i.test(readerText(hub)));
+      const navs = ["index", "agents", "identity", "files", "bouquet", "agent-wallet", "agent-gateway", "agent-cards", "payments"]
+        .filter((f) => !/<nav class="kf-nav"[\s\S]*?<a href="agents\.html"[^>]*>Agents<\/a>\s*<a href="payments\.html"[^>]*>Payments<\/a>/.test(readFileSync(join(SITE, `${f}.html`), "utf8")));
+      check("every marketing page has Payments in the masthead, after Agents", navs.length === 0, navs.join(", "));
+      check("payments.html marks Payments as the current page", hub.includes('<a href="payments.html" aria-current="page">Payments</a>'));
+      check("the landing's payments preview links the Payments tab", readFileSync(join(SITE, "index.html"), "utf8").includes('<a href="payments.html">Compare the two paths &rarr;</a>'));
+    }
+    for (const file of ["agent-wallet.html", "agent-gateway.html", "agent-cards.html"]) {
       const html = readFileSync(join(SITE, file), "utf8");
       const limits = (html.split('id="honest"')[1] || "").split("</ul>")[0].match(/<li>/g) || [];
       check(`${file} keeps exactly three honest limits and one preview line`, limits.length === 3 && (html.match(/class="preview-band"/g) || []).length === 1, `limits=${limits.length}`);
@@ -349,7 +369,7 @@ try {
   console.log("\n1c. Phone layout (390px): no sideways scroll, one-row masthead");
   {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    for (const file of ["index.html", "agents.html", "identity.html", "files.html", "bouquet.html", "setup/garden.html", "setup/hidden-bouquet.html", "setup/pair.html", "agent-gateway.html", "agent-wallet.html", "wiki/index.html", "wiki/wire-format.html", "setup/index.html", "setup/tool-policy.html", "setup/connect-agents.html"]) {
+    for (const file of ["index.html", "agents.html", "identity.html", "files.html", "bouquet.html", "setup/garden.html", "setup/hidden-bouquet.html", "setup/pair.html", "agent-gateway.html", "agent-wallet.html", "payments.html", "agent-cards.html", "wiki/index.html", "wiki/payments.html", "setup/payments.html", "wiki/wire-format.html", "setup/index.html", "setup/tool-policy.html", "setup/connect-agents.html"]) {
       const page = await ctx.newPage();
       await page.route(/cdn\.jsdelivr\.net/, (r) => r.abort());
       await page.goto(`http://localhost:${PORT}/${file}`, { waitUntil: "domcontentloaded" });
@@ -669,7 +689,7 @@ try {
     check("wiki masthead links back to the marketing pages", s.backToSite === "Identity");
     await stub.click(".wiki-pager .next");
     await stub.waitForLoadState("domcontentloaded");
-    check("pager Next goes to the next page in nav order", stub.url().endsWith("/wiki/agent-wallet.html"), stub.url());
+    check("pager Next goes to the next page in nav order", stub.url().endsWith("/wiki/payments.html"), stub.url());
     await stub.close();
 
     const missingDocs = [];
@@ -743,7 +763,7 @@ try {
     check("every portal guide loads with zero page/console errors", pageErrs.length === 0, pageErrs.join(" | "));
 
     const missingSetup = [];
-    for (const file of ["index.html", "agents.html", "identity.html", "files.html", "bouquet.html", "agent-gateway.html", "agent-wallet.html", "wiki/index.html"]) {
+    for (const file of ["index.html", "agents.html", "identity.html", "files.html", "bouquet.html", "agent-gateway.html", "agent-wallet.html", "payments.html", "agent-cards.html", "wiki/index.html"]) {
       const html = await (await fetch(`http://localhost:${PORT}/${file}`)).text();
       const nav = html.match(/<div class="kf-links">[\s\S]*?<\/div>/)?.[0] || "";
       const want = file.startsWith("wiki/") ? 'href="../setup/index.html">Set up<' : 'href="setup/index.html">Set up<';

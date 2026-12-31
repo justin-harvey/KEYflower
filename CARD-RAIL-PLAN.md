@@ -1,5 +1,7 @@
 # KEYflower Card Rail: the Wallet desk on Stripe Issuing (milestone plan)
 
+_Docs (2026-12-31): the card path is documented on the Payments tab: plain page `site/agent-cards.html`, wiki `card-rail` / `card-rail-limits` / `card-rail-roadmap` (comparison on `payments`), setup `card-rail-try` (simulator, `npm run card:try`) and `card-rail` (sandbox, blocked)._
+
 _Status (2026-12-31): C0 decisions answered by Justin. **C1 built** (branch `card-rail/c1`, see "C1 results" below); **C2 built** (branch `card-rail/c2`, see "C2 results"); **C3 built** (branch `card-rail/c3`, see "C3 results"); C0's last sandbox check is blocked on Stripe (financial account). Written for handoff to a developer. Sandbox / test mode only. It extends the shipped Agent Wallet (`AGENT-WALLET-PLAN.md`, M0–M7) and is the "fiat payment rails" adapter that plan lists as a v1 non-goal ("a later adapter could call a payments API from the desk, same intent pattern")._
 
 ## The idea in one line

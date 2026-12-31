@@ -18,10 +18,13 @@ deeper.
 | Encrypt files and lock keys to one computer | A keyfile that encrypts files, can be sealed to the computer's TPM chip, rotates keys in memory, and pairs devices by QR code, local network or sound | [Keys & files](keys-and-files.md), [Hardware binding](hardware-binding.md), [Pairing transports](pairing-transports.md) |
 | Give many agents or customers their own keys | Gardens: one plot per tenant, linked in a ring, star or mesh, each one retirable on its own | [Gardens & topologies](gardens.md) |
 
-Two preview modules build on these: the **Agent Wallet** (an agent can pay
-inside limits you set) and the **Agent Gateway** (agents act on regulated
-tokenized assets without holding the keys). Both are tested on test networks
-only and are not for real money yet. See the Modules section below.
+Previews build on these. **Agentic payments** lets an agent pay inside limits
+you set, by two very different paths: the
+[on-chain wallet on Avalanche](agent-wallet.md) and
+[payment cards on Stripe](card-rail.md), compared on
+[Agentic payments: the two paths](payments.md). The **Agent Gateway** lets
+agents act on regulated tokenized assets without holding the keys. All of them
+run on test money only and are not for real money yet.
 
 ## The idea in four sentences
 

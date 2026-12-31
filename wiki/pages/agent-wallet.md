@@ -1,3 +1,5 @@
+_Path one of [agentic payments](payments.md), on Avalanche. The other path is [payment cards (Stripe)](card-rail.md); the two are compared on [Agentic payments: the two paths](payments.md)._
+
 **Agent Wallet** lets an AI agent pay and transfer from an ERC-4337 /
 ERC-7579 smart account that you own. The agent can spend only inside limits
 that a module on your account enforces on-chain. It never holds a key that can
@@ -170,5 +172,6 @@ scoped decision co-signer you registered.
 
 - **What it does not protect against yet:** [Agent Wallet: status & limits](agent-wallet-limits.md).
 - **What shipped and what is ahead:** [Agent Wallet: roadmap](agent-wallet-roadmap.md).
+- **The other payment path:** [Payment cards (Stripe): how it works](card-rail.md), compared on [Agentic payments: the two paths](payments.md).
 - **The tunnel the agent talks over:** [Agent tunnels](agent-tunnels.md) and [Tool policy reference](tool-policy.md).
 - **Try it:** the [agents quick start](../../site/agents.html) sets up the tunnel; the Fuji pilot runbook, [`contracts/WALLET-FUJI-RUNBOOK.md`](../../contracts/WALLET-FUJI-RUNBOOK.md), deploys the module on testnet. The marketing page is the [Agent Wallet page](../../site/agent-wallet.html).

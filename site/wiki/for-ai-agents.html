@@ -34,6 +34,7 @@
       <div class="kf-links">
         <a href="../index.html">Overview</a>
         <a href="../agents.html">Agents</a>
+        <a href="../payments.html">Payments</a>
         <a href="../identity.html">Identity</a>
         <a href="../files.html">Files</a>
         <a href="../bouquet.html">Mechanics</a>
@@ -83,11 +84,24 @@
         <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
+      <p class="wiki-side-title">Agentic payments</p>
+      <ul>
+        <li><a href="payments.html">Agentic payments: the two paths</a></li>
+      </ul>
+      <p class="wiki-side-title">On-chain wallet (Avalanche)</p>
+      <ul>
+        <li><a href="agent-wallet.html">On-chain wallet (Avalanche): how it works</a></li>
+        <li><a href="agent-wallet-limits.html">On-chain wallet: status &amp; limits</a></li>
+        <li><a href="agent-wallet-roadmap.html">On-chain wallet: roadmap</a></li>
+      </ul>
+      <p class="wiki-side-title">Payment cards (Stripe)</p>
+      <ul>
+        <li><a href="card-rail.html">Payment cards (Stripe): how it works</a></li>
+        <li><a href="card-rail-limits.html">Payment cards: status &amp; limits</a></li>
+        <li><a href="card-rail-roadmap.html">Payment cards: roadmap</a></li>
+      </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
-        <li><a href="agent-wallet.html">Agent Wallet: how it works</a></li>
-        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a></li>
-        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a></li>
         <li><a href="agent-gateway.html">Agent Gateway: how it works</a></li>
         <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a></li>
         <li><a href="hidden-bouquets.html">Hidden bouquets: plan</a></li>
@@ -142,11 +156,24 @@
         <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
+      <p class="wiki-side-title">Agentic payments</p>
+      <ul>
+        <li><a href="payments.html">Agentic payments: the two paths</a></li>
+      </ul>
+      <p class="wiki-side-title">On-chain wallet (Avalanche)</p>
+      <ul>
+        <li><a href="agent-wallet.html">On-chain wallet (Avalanche): how it works</a></li>
+        <li><a href="agent-wallet-limits.html">On-chain wallet: status &amp; limits</a></li>
+        <li><a href="agent-wallet-roadmap.html">On-chain wallet: roadmap</a></li>
+      </ul>
+      <p class="wiki-side-title">Payment cards (Stripe)</p>
+      <ul>
+        <li><a href="card-rail.html">Payment cards (Stripe): how it works</a></li>
+        <li><a href="card-rail-limits.html">Payment cards: status &amp; limits</a></li>
+        <li><a href="card-rail-roadmap.html">Payment cards: roadmap</a></li>
+      </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
-        <li><a href="agent-wallet.html">Agent Wallet: how it works</a></li>
-        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a></li>
-        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a></li>
         <li><a href="agent-gateway.html">Agent Gateway: how it works</a></li>
         <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a></li>
         <li><a href="hidden-bouquets.html">Hidden bouquets: plan</a></li>
@@ -287,6 +314,7 @@ KEYFLOWER_PASSPHRASE=&quot;...&quot; kf mcp connect --relay wss://relay.example.
 <li><a href="https://keyf1ower.netlify.app/wiki/encrypted-chat.html" rel="noopener">Encrypted Chat</a>: the self-healing double ratchet behind <code>kf chat</code></li>
 <li><a href="https://keyf1ower.netlify.app/setup/pair.html" rel="noopener">Browser Air-Gapped Pollination Tool (setup)</a>: 100% offline animated QR, WebRTC LAN (SDP-over-QR), and acoustic GGwave pollination</li>
 <li><a href="https://keyf1ower.netlify.app/setup/garden.html" rel="noopener">Multi-Flower Garden Viewer (setup)</a>: topology SVG and cryptoperiod health inspector</li>
+<li><a href="https://keyf1ower.netlify.app/wiki/payments.html" rel="noopener">Agentic Payments</a>: two paths for agent spending, compared: the on-chain wallet on Avalanche (preview, Fuji testnet, unaudited; <a href="https://keyf1ower.netlify.app/wiki/agent-wallet.html" rel="noopener">how it works</a>) and payment cards on Stripe Issuing (in development: tested against a local Stripe simulator, Stripe sandbox pending; <a href="https://keyf1ower.netlify.app/wiki/card-rail.html" rel="noopener">how it works</a>). Setup: <a href="https://keyf1ower.netlify.app/setup/payments.html" rel="noopener">choose a path</a></li>
 <li><a href="https://keyf1ower.netlify.app/bouquet.html" rel="noopener">Mechanics overview</a>: plain six-step overview with the interactive bouquet and key-age (wilting) picture; no commands. The technical deep dive is the wiki's <a href="https://keyf1ower.netlify.app/wiki/flower-mechanics.html" rel="noopener">Flower mechanics</a> and <a href="https://keyf1ower.netlify.app/wiki/key-roles.html" rel="noopener">Key roles</a> pages</li>
 <li><a href="https://www.npmjs.com/package/keyflower" rel="noopener">npm Package (keyflower)</a>: MIT-licensed zero-dependency package with <code>kf</code> and <code>keyflower</code> binaries</li>
 <li><a href="https://github.com/justin-harvey/KEYflower" rel="noopener">Source Repository &amp; Specifications</a>: <code>CRYPTO.md</code>, <code>CRYPTO-INVENTORY.md</code>, <code>WIRE-FORMAT.md</code>, <code>ID-DESIGN.md</code>, <code>RATCHET-DESIGN.md</code>, <code>tunnel/PRODUCTION-GATES.md</code>, <code>relay/README.md</code> (Docker/Fly.io self-hosting), and <code>bench/README.md</code> (4-pillar benchmark harness)</li>
@@ -296,6 +324,7 @@ KEYFLOWER_PASSPHRASE=&quot;...&quot; kf mcp connect --relay wss://relay.example.
 <li><strong>Keyfile threat model:</strong> flowers are copyable passphrase-wrapped files unless hardware-bound to Linux TPM 2.0 (<code>kf bind</code>).</li>
 <li><strong>Ratchet audit status:</strong> <code>ratchet.mjs</code> and <code>handshake.mjs</code> implement well-known patterns over vetted primitives, but have not yet undergone an independent third-party cryptographic audit.</li>
 <li><strong>FIPS status:</strong> FIPS-mode ready (<code>npm run fips:check</code> / <code>npm run test:fips</code>), but stock Node 24 ships without a FIPS 140-3 validated OpenSSL module.</li>
+<li><strong>Agentic payments:</strong> test money only on both paths. The on-chain wallet is unaudited and Fuji-only; payment cards are in development, refuse live Stripe keys, and the card networks themselves are classical (post-quantum coverage ends at the channel and the signed intents).</li>
 <li><strong>Metadata:</strong> relay room IDs, timing, and frame sizes are visible to the relay; use <code>--room auto</code> and <code>--pad-bucket &lt;64..65536&gt;</code> to obscure fingerprints and plaintext lengths.</li>
 </ul>
 </div>
@@ -388,9 +417,21 @@ kf garden wire --dir ./ops-garden
 kf garden policy grant acme --tools echo,add --dir ./ops-garden
 kf mcp serve --garden ./ops-garden --plot hub --peer acme --listen unix:///tmp/hub.sock -- node ./my-mcp-server.mjs
 kf garden retire acme --scrub --emit-revocation acme.revoke.json --dir ./ops-garden</code></pre></div>
+<h4 id="6-agentic-payments-preview-two-paths-test-money-only">6. Agentic Payments (preview, two paths, test money only)<a class="anchor" href="#6-agentic-payments-preview-two-paths-test-money-only" aria-label="Link to this section">#</a></h4>
+<p>Two very different ways for an agent to spend its owner's money. The agent never holds a key or a card number; it sends ML-DSA-87 signed requests, and anything over a limit waits for the owner's signed approval. Compare them first: <a href="https://keyf1ower.netlify.app/wiki/payments.html" rel="noopener">https://keyf1ower.netlify.app/wiki/payments.html</a></p>
+<ul>
+<li><strong>On-chain wallet (Avalanche):</strong> preview, Fuji testnet only, unaudited. Limits enforced on-chain by the owner's smart account; settles in seconds, final. Desk tools <code>wallet_pay</code>, <code>wallet_transfer</code>, <code>wallet_call</code>, <code>wallet_status</code> (<code>kf wallet serve</code> behind <code>kf mcp serve</code>). Setup: <a href="https://keyf1ower.netlify.app/setup/agent-wallet.html" rel="noopener">https://keyf1ower.netlify.app/setup/agent-wallet.html</a></li>
+<li><strong>Payment cards (Stripe Issuing):</strong> in development, tested against a local Stripe simulator, Stripe sandbox pending; test keys only, live keys refused. One single-use virtual card per approved intent; a real-time webhook approves or declines each charge against the signed intent. There is no agent card tool yet (<code>wallet_card_pay</code> is milestone C4). Setup: <a href="https://keyf1ower.netlify.app/setup/card-rail-try.html" rel="noopener">https://keyf1ower.netlify.app/setup/card-rail-try.html</a></li>
+</ul>
+<div class="wiki-code" id="code-10"><button class="copy" type="button" data-copy-target="code-10">Copy</button><pre><code class="language-bash">npm run card:try                                   # repo checkout: the card path end to end against the simulator
+kf wallet card policy card-policy.json             # validate a card policy; prints its hash
+kf wallet card issue intent.json --policy card-policy.json --policy-hash &quot;&lt;hash&gt;&quot; --expect &quot;&lt;desk fpr&gt;&quot; --owner &quot;&lt;owner fpr&gt;&quot;
+kf wallet card webhook --expect &quot;&lt;desk fpr&gt;&quot; --owner &quot;&lt;owner fpr&gt;&quot;   # KEYFLOWER_STRIPE_WEBHOOK_SECRET from the environment
+kf wallet card auth-log                            # exits 2 on any alert</code></pre></div>
+<p>Never put a card number, CVC or Stripe key in a prompt, a log, memory or a tool argument.</p>
 <h3 id="programmatic-esm-exports-node-24">Programmatic ESM Exports (Node 24+)<a class="anchor" href="#programmatic-esm-exports-node-24" aria-label="Link to this section">#</a></h3>
 <p>The npm release <code>keyflower@0.4.0</code> has 30 subpath exports. The <code>keyflower/agent/*</code> ones are unaudited previews.</p>
-<div class="wiki-code" id="code-10"><button class="copy" type="button" data-copy-target="code-10">Copy</button><pre><code class="language-js">import { plant, encrypt, decrypt, identityFingerprint } from &quot;keyflower&quot;;
+<div class="wiki-code" id="code-11"><button class="copy" type="button" data-copy-target="code-11">Copy</button><pre><code class="language-js">import { plant, encrypt, decrypt, identityFingerprint } from &quot;keyflower&quot;;
 import { createOnlineInitiator, createOnlineResponder, deriveRelayRoom } from &quot;keyflower/handshake&quot;;
 import { initInitiator, initResponder, ratchetEncrypt, ratchetDecrypt } from &quot;keyflower/ratchet&quot;;
 import { exportIdentityCard, verifyIdentityCard, signArtifact, verifyArtifact } from &quot;keyflower/identity&quot;;
@@ -436,6 +477,7 @@ and <a href="tool-policy.html">Tool policy</a>.</li>
       <span>KEY<b style="color:var(--gold)">flower</b> · v0.4.0 · Open source (MIT) · private files, identity and AI agents</span>
       <span>·</span>
       <a href="../agents.html">Agents</a>
+      <a href="../payments.html">Payments</a>
       <a href="../identity.html">Identity</a>
       <a href="../files.html">Files</a>
       <a href="../bouquet.html">Mechanics</a>

@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Agentic payments: the two paths · KEYflower wiki</title>
+<meta name="description" content="Two ways to let an AI agent pay: an on-chain wallet on Avalanche, or single-use payment cards on Stripe, compared." />
+<meta name="robots" content="noindex" />
+<meta name="generator" content="scripts/build-wiki.mjs (do not edit by hand, run npm run wiki:build)" />
+<link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+<link rel="stylesheet" href="../brand.css" />
+<link rel="stylesheet" href="../kf-page.css" />
+<link rel="stylesheet" href="../wiki.css" />
+<script src="../kf-page.js" defer></script>
+</head>
+<body class="wiki" data-wiki-page="payments" data-wiki-status="live">
+
+  <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
+
+  <nav class="kf-nav" aria-label="Primary navigation">
+    <div class="kf-nav-inner">
+      <a class="kf-brand" href="../index.html">
+        <svg class="kf-crest" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <polygon points="32,5 55.4,18.5 55.4,45.5 32,59 8.6,45.5 8.6,18.5" stroke="#e7be4d" stroke-opacity="0.7" stroke-width="2"/>
+          <path d="M32 13 C36.5 19.5 36.5 26 32 32 C27.5 26 27.5 19.5 32 13 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+          <path d="M32 51 C36.5 44.5 36.5 38 32 32 C27.5 38 27.5 44.5 32 51 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+          <path d="M48.5 22.5 C43.5 29.2 38 31.8 32 32 C35.2 26.2 40.8 22.8 48.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M15.5 41.5 C20.5 34.8 26 32.2 32 32 C28.8 37.8 23.2 41.2 15.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M15.5 22.5 C23.2 22.8 28.8 26.2 32 32 C26 31.8 20.5 29.2 15.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M48.5 41.5 C40.8 41.2 35.2 37.8 32 32 C38 32.2 43.5 34.8 48.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <circle cx="32" cy="32" r="5" fill="#070a08" stroke="#e7be4d" stroke-width="2"/>
+        </svg>
+        <span class="kf-wordmark">KEY<span class="bud">flower</span></span>
+      </a>
+      <div class="kf-links">
+        <a href="../index.html">Overview</a>
+        <a href="../agents.html">Agents</a>
+        <a href="../payments.html">Payments</a>
+        <a href="../identity.html">Identity</a>
+        <a href="../files.html">Files</a>
+        <a href="../bouquet.html">Mechanics</a>
+        <a href="../setup/index.html">Set up</a>
+        <a href="index.html" aria-current="page">Docs</a>
+        <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+        <a href="https://www.npmjs.com/package/keyflower">npm</a>
+      </div>
+      <span class="kf-stamp">v0.4.0 · <b>Open source</b></span>
+    </div>
+  </nav>
+
+  <header class="page-hero wiki-hero">
+    <div class="page-hero-inner">
+      <p class="crumb"><a href="../index.html">KEYflower</a> / <a href="index.html">Wiki</a> / Agentic payments</p>
+      <h1>Agentic payments: the two paths</h1>
+      <p class="lede">Two ways to let an AI agent pay: an on-chain wallet on Avalanche, or single-use payment cards on Stripe, compared.</p>
+    </div>
+  </header>
+
+  <div class="wiki-shell">
+    <details class="wiki-menu">
+      <summary>Wiki menu</summary>
+      <nav class="wiki-nav" aria-label="Wiki pages (compact)">
+      <p class="wiki-side-title">Start here</p>
+      <ul>
+        <li><a href="index.html">Start here</a></li>
+      </ul>
+      <p class="wiki-side-title">Concepts</p>
+      <ul>
+        <li><a href="why-post-quantum.html">Why post-quantum</a></li>
+        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a></li>
+        <li><a href="key-roles.html">Key roles</a></li>
+        <li><a href="architecture.html">Architecture</a></li>
+        <li><a href="gardens.html">Gardens &amp; topologies</a></li>
+      </ul>
+      <p class="wiki-side-title">Features</p>
+      <ul>
+        <li><a href="keys-and-files.html">Keys &amp; files</a></li>
+        <li><a href="hardware-binding.html">Hardware binding</a></li>
+        <li><a href="living-keys.html">Living keys</a></li>
+        <li><a href="key-health.html">Key health</a></li>
+        <li><a href="pairing-transports.html">Pairing transports</a></li>
+        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a></li>
+        <li><a href="tool-policy.html">Tool policy reference</a></li>
+        <li><a href="relay.html">Relay</a></li>
+        <li><a href="identity.html">Identity</a></li>
+      </ul>
+      <p class="wiki-side-title">Agentic payments</p>
+      <ul>
+        <li><a href="payments.html" aria-current="page">Agentic payments: the two paths</a></li>
+      </ul>
+      <p class="wiki-side-title">On-chain wallet (Avalanche)</p>
+      <ul>
+        <li><a href="agent-wallet.html">On-chain wallet (Avalanche): how it works</a></li>
+        <li><a href="agent-wallet-limits.html">On-chain wallet: status &amp; limits</a></li>
+        <li><a href="agent-wallet-roadmap.html">On-chain wallet: roadmap</a></li>
+      </ul>
+      <p class="wiki-side-title">Payment cards (Stripe)</p>
+      <ul>
+        <li><a href="card-rail.html">Payment cards (Stripe): how it works</a></li>
+        <li><a href="card-rail-limits.html">Payment cards: status &amp; limits</a></li>
+        <li><a href="card-rail-roadmap.html">Payment cards: roadmap</a></li>
+      </ul>
+      <p class="wiki-side-title">Modules (preview)</p>
+      <ul>
+        <li><a href="agent-gateway.html">Agent Gateway: how it works</a></li>
+        <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a></li>
+        <li><a href="hidden-bouquets.html">Hidden bouquets: plan</a></li>
+      </ul>
+      <p class="wiki-side-title">Security</p>
+      <ul>
+        <li><a href="security-model.html">Security model &amp; limits</a></li>
+        <li><a href="cryptography.html">Cryptography at a glance</a></li>
+        <li><a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a></li>
+        <li><a href="wire-format.html">Wire format</a></li>
+        <li><a href="audit-pack.html">Audit pack</a></li>
+      </ul>
+      <p class="wiki-side-title">Reference</p>
+      <ul>
+        <li><a href="cli.html">CLI reference</a></li>
+        <li><a href="library-api.html">Library API</a></li>
+        <li><a href="glossary.html">Glossary</a></li>
+        <li><a href="benchmarks.html">Benchmarks</a></li>
+        <li><a href="comparisons.html">Comparisons</a></li>
+      </ul>
+      <p class="wiki-side-title">Project</p>
+      <ul>
+        <li><a href="for-ai-agents.html">For AI agents</a></li>
+        <li><a href="releases.html">Releases &amp; changelog</a></li>
+      </ul>
+      </nav>
+    </details>
+    <aside class="wiki-side">
+      <nav class="wiki-nav" aria-label="Wiki pages">
+      <p class="wiki-side-title">Start here</p>
+      <ul>
+        <li><a href="index.html">Start here</a></li>
+      </ul>
+      <p class="wiki-side-title">Concepts</p>
+      <ul>
+        <li><a href="why-post-quantum.html">Why post-quantum</a></li>
+        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a></li>
+        <li><a href="key-roles.html">Key roles</a></li>
+        <li><a href="architecture.html">Architecture</a></li>
+        <li><a href="gardens.html">Gardens &amp; topologies</a></li>
+      </ul>
+      <p class="wiki-side-title">Features</p>
+      <ul>
+        <li><a href="keys-and-files.html">Keys &amp; files</a></li>
+        <li><a href="hardware-binding.html">Hardware binding</a></li>
+        <li><a href="living-keys.html">Living keys</a></li>
+        <li><a href="key-health.html">Key health</a></li>
+        <li><a href="pairing-transports.html">Pairing transports</a></li>
+        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a></li>
+        <li><a href="tool-policy.html">Tool policy reference</a></li>
+        <li><a href="relay.html">Relay</a></li>
+        <li><a href="identity.html">Identity</a></li>
+      </ul>
+      <p class="wiki-side-title">Agentic payments</p>
+      <ul>
+        <li><a href="payments.html" aria-current="page">Agentic payments: the two paths</a></li>
+      </ul>
+      <p class="wiki-side-title">On-chain wallet (Avalanche)</p>
+      <ul>
+        <li><a href="agent-wallet.html">On-chain wallet (Avalanche): how it works</a></li>
+        <li><a href="agent-wallet-limits.html">On-chain wallet: status &amp; limits</a></li>
+        <li><a href="agent-wallet-roadmap.html">On-chain wallet: roadmap</a></li>
+      </ul>
+      <p class="wiki-side-title">Payment cards (Stripe)</p>
+      <ul>
+        <li><a href="card-rail.html">Payment cards (Stripe): how it works</a></li>
+        <li><a href="card-rail-limits.html">Payment cards: status &amp; limits</a></li>
+        <li><a href="card-rail-roadmap.html">Payment cards: roadmap</a></li>
+      </ul>
+      <p class="wiki-side-title">Modules (preview)</p>
+      <ul>
+        <li><a href="agent-gateway.html">Agent Gateway: how it works</a></li>
+        <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a></li>
+        <li><a href="hidden-bouquets.html">Hidden bouquets: plan</a></li>
+      </ul>
+      <p class="wiki-side-title">Security</p>
+      <ul>
+        <li><a href="security-model.html">Security model &amp; limits</a></li>
+        <li><a href="cryptography.html">Cryptography at a glance</a></li>
+        <li><a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a></li>
+        <li><a href="wire-format.html">Wire format</a></li>
+        <li><a href="audit-pack.html">Audit pack</a></li>
+      </ul>
+      <p class="wiki-side-title">Reference</p>
+      <ul>
+        <li><a href="cli.html">CLI reference</a></li>
+        <li><a href="library-api.html">Library API</a></li>
+        <li><a href="glossary.html">Glossary</a></li>
+        <li><a href="benchmarks.html">Benchmarks</a></li>
+        <li><a href="comparisons.html">Comparisons</a></li>
+      </ul>
+      <p class="wiki-side-title">Project</p>
+      <ul>
+        <li><a href="for-ai-agents.html">For AI agents</a></li>
+        <li><a href="releases.html">Releases &amp; changelog</a></li>
+      </ul>
+      </nav>
+    </aside>
+    <main class="wiki-main">
+      <article class="wiki-doc">
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#agentic-payments-the-two-paths">Agentic payments: the two paths</a></li>
+  <li><a href="#keyflower-payment-rails-avalanche-wallet-vs-stripe-card-rail">KEYflower payment rails: Avalanche wallet vs Stripe card rail</a></li>
+  <li><a href="#where-next">Where next</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/payments.md">
+<h2 id="agentic-payments-the-two-paths">Agentic payments: the two paths<a class="anchor" href="#agentic-payments-the-two-paths" aria-label="Link to this section">#</a></h2>
+<p>KEYflower lets an AI agent spend its owner's money in two very different
+ways. Both give the agent a leash: it never holds a key that can go past
+the owner's limits, every request it makes is a signed document with a
+reason, and anything over a limit waits for the owner's signed approval.
+What differs is where the money sits and who enforces the limit.</p>
+<blockquote>
+<p><strong>Preview, test money only.</strong> The on-chain wallet is built (M0 to M7) and
+piloted on Avalanche Fuji, unaudited. The card path is in development: C1
+to C3 are built and tested against a local Stripe simulator, and the Stripe
+sandbox is pending. Nothing here touches real money.</p>
+</blockquote>
+<h3 id="two-paths-at-a-glance">Two paths at a glance<a class="anchor" href="#two-paths-at-a-glance" aria-label="Link to this section">#</a></h3>
+<div class="wiki-table"><table>
+<thead><tr><th></th><th>Path one: on-chain wallet (Avalanche)</th><th>Path two: payment cards (Stripe Issuing)</th></tr></thead>
+<tbody>
+<tr><td>Money</td><td>AVAX and stablecoins in your own ERC-4337 / ERC-7579 smart account</td><td>Dollars in a Stripe Issuing balance, spent through single-use virtual cards</td></tr>
+<tr><td>Limit enforced by</td><td><code>KeyflowerSpendModule</code> on your account; nobody can override it</td><td>Stripe's card controls plus KEYflower's real-time authorization webhook</td></tr>
+<tr><td>Who can be paid</td><td>Anyone on-chain: wallets, contracts, services, other agents</td><td>Almost any merchant that takes Visa or Mastercard</td></tr>
+<tr><td>Over a limit</td><td>A write-once proposal on-chain, approved later, no time pressure</td><td>No card exists until the owner approves</td></tr>
+<tr><td>Settlement</td><td>Seconds, exact amount, final</td><td>1 to 2 days, the amount can differ, disputes exist</td></tr>
+<tr><td>Post-quantum reach</td><td>Channel, intents and an on-chain attestation link</td><td>Channel and intents; the card networks are classical</td></tr>
+<tr><td>Status</td><td>Built, piloted on Fuji, unaudited</td><td>In development; simulator-tested, sandbox pending</td></tr>
+<tr><td>Read next</td><td><a href="agent-wallet.html">How it works</a>, <a href="agent-wallet-limits.html">limits</a>, <a href="agent-wallet-roadmap.html">roadmap</a></td><td><a href="card-rail.html">How it works</a>, <a href="card-rail-limits.html">limits</a>, <a href="card-rail-roadmap.html">roadmap</a></td></tr>
+</tbody>
+</table></div>
+<h3 id="what-both-paths-share">What both paths share<a class="anchor" href="#what-both-paths-share" aria-label="Link to this section">#</a></h3>
+<p>The front half is one design, reused:</p>
+<ul>
+<li><strong>The tunnel.</strong> The agent reaches the desk over a KEYflower MCP tunnel
+(ML-KEM-1024 ratchet, pinned ML-DSA-87 peers, blind relay), so the owner's
+channel to the agent is post-quantum on both paths.</li>
+<li><strong>No keys for the agent.</strong> The agent holds nothing that can spend. The
+desk holds the agent's ML-DSA-87 identity; the relayer (on-chain) or the
+card issuer (cards) holds the credential that actually moves money.</li>
+<li><strong>Signed intents.</strong> Every spend is an ML-DSA-87 signed document under its
+own domain (<code>keyflower/v2/agent-spend</code> on-chain, <code>keyflower/v2/agent-card-spend</code>
+for cards), so a card signature can never be replayed as an on-chain spend or
+the other way round.</li>
+<li><strong>The same verdicts.</strong> <code>allow</code>, <code>needs-approval</code> or <code>refuse</code>, with the same
+approvable set (new payee, over the per-payment cap, over the window, over
+the shared cap for all agents).</li>
+<li><strong>Owner approvals with the owner's own key,</strong> pinned, under a separate
+approval domain per path.</li>
+<li><strong>Kill switches</strong> (suspend an agent, revoke its key, pause everything) and
+a revocation list both paths read.</li>
+</ul>
+</div>
+<div class="wiki-source" data-source="PAYMENT-RAILS.md">
+<h2 id="keyflower-payment-rails-avalanche-wallet-vs-stripe-card-rail">KEYflower payment rails: Avalanche wallet vs Stripe card rail<a class="anchor" href="#keyflower-payment-rails-avalanche-wallet-vs-stripe-card-rail" aria-label="Link to this section">#</a></h2>
+<p><em>Status (2026-12-31): the Avalanche Agent Wallet is shipped (M0 to M7) and piloted on Fuji testnet, unaudited. The Stripe card rail has C1 to C3 built and tested against the local Stripe mock (branches <code>card-rail/c1</code> to <code>card-rail/c3</code>); the real sandbox is blocked on Stripe opening its financial account (OPEN-ITEMS 27). Detailed plans: <a href="agent-wallet-roadmap.html"><code>AGENT-WALLET-PLAN.md</code></a> and <a href="https://github.com/justin-harvey/KEYflower/blob/main/CARD-RAIL-PLAN.md" rel="noopener"><code>CARD-RAIL-PLAN.md</code></a>.</em></p>
+<h3 id="the-idea-in-one-line">The idea in one line<a class="anchor" href="#the-idea-in-one-line" aria-label="Link to this section">#</a></h3>
+<p><strong>One leash, two kinds of money.</strong> Both rails give an agent a leash: the owner approves what it may spend, KEYflower signs and checks every spend, and the owner can cut it off at any time. The front half is shared: the tunnel to the agent, the policy, the ML-DSA-87 signed intents and the owner approvals. What differs is where the money sits and who enforces the limit.</p>
+<h3 id="avalanche-the-agent-wallet">Avalanche: the Agent Wallet<a class="anchor" href="#avalanche-the-agent-wallet" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>Money:</strong> AVAX and a test stablecoin in the owner's own ERC-4337 / ERC-7579 smart account.</li>
+<li><strong>Enforcement:</strong> <code>KeyflowerSpendModule</code>, a smart contract installed on that account, enforces caps, the payee allowlist, expiry and the kill switches. Nobody can override it, not even KEYflower's own servers.</li>
+<li><strong>Over-limit spends:</strong> become a write-once proposal on-chain that the owner approves later. No time pressure.</li>
+<li><strong>Settlement:</strong> final in seconds, for the exact amount. There is no undo.</li>
+<li><strong>Post-quantum coverage:</strong> reaches the chain itself. Each spend is linked on-chain to its ML-DSA-87 document (<code>pqAttestation</code>), and on a permissioned Avalanche L1 the planned precompile would verify those signatures on-chain (<a href="agent-gateway-limits.html"><code>contracts/AVALANCHE-L1-MLDSA87.md</code></a>).</li>
+</ul>
+<h3 id="stripe-the-card-rail">Stripe: the Card Rail<a class="anchor" href="#stripe-the-card-rail" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>Money:</strong> dollars in a Stripe account (a v2 financial account in new sandboxes), spent through ordinary Visa / Mastercard cards.</li>
+<li><strong>Enforcement:</strong> Stripe's card controls plus KEYflower's real-time authorization webhook, which approves or declines each charge within 2 seconds. Weaker than a contract: Stripe can fall back to its timeout setting or Autopilot, which is why the webhook raises alerts when that happens.</li>
+<li><strong>Over-limit spends:</strong> the owner approves first, and only then does a single-use card exist. A person can't approve inside 2 seconds.</li>
+<li><strong>Settlement:</strong> 1 to 2 days later, and the final amount can differ (tips, over-capture, force posts). Disputes exist.</li>
+<li><strong>Post-quantum coverage:</strong> KEYflower's side only (channel and intents). The card networks are classical.</li>
+</ul>
+<h3 id="in-one-line-each">In one line each<a class="anchor" href="#in-one-line-each" aria-label="Link to this section">#</a></h3>
+<p>The Avalanche rail has <strong>strong enforcement but narrow reach</strong>: only on-chain payees can be paid. The card rail has <strong>wide reach but weaker enforcement</strong>: almost any merchant, but it trusts a webhook and a company instead of a contract. Holding both behind one policy and one audit log is the point.</p>
+<h3 id="use-cases">Use cases<a class="anchor" href="#use-cases" aria-label="Link to this section">#</a></h3>
+<div class="wiki-table"><table>
+<thead><tr><th>Avalanche wallet fits</th><th>Card rail fits</th></tr></thead>
+<tbody>
+<tr><td>Paying APIs, services or other agents that take stablecoins</td><td>Buying from ordinary merchants: SaaS, cloud credits, domains, travel, supplies</td></tr>
+<tr><td>Recurring capped payouts in crypto (bounties, contributor payments)</td><td>Company purchasing done by an agent, with a card per approved purchase</td></tr>
+<tr><td>Any spend where &quot;no one can override the limit&quot; is the selling point</td><td>Any spend where the merchant only takes cards, and you want dispute rights</td></tr>
+<tr><td>Post-quantum enforcement on a permissioned Avalanche L1 (regulated or institutional settings)</td><td>Showing auditors a signed approval behind every card charge</td></tr>
+</tbody>
+</table></div>
+<h3 id="open-question-card-program-eligibility">Open question: card program eligibility<a class="anchor" href="#open-question-card-program-eligibility" aria-label="Link to this section">#</a></h3>
+<p>Stripe's Standard Issuing program (no sales conversation) allows only two use cases: <strong>reseller</strong> (&quot;buying to resell instead of buying to consume&quot;) and <strong>on-demand services and fulfillment</strong> (buying because a service for one of your customers requires it). An agent buying things for the business's own use, like SaaS or cloud credits, reads as &quot;buying to consume&quot;, which may need the <strong>Custom</strong> program through Stripe sales. Issuing for your business is also a business program: every card hangs off a verified business, and an individual giving their own agent a card would be a consumer program instead. The Avalanche wallet has no such gate, but its payees must be on-chain.</p>
+<p>Standard program limits, for reference: 25 cards a week, $5,000 a week, $500 per card per day, single-use cards only. They fit the card rail, which issues one single-use card per intent anyway.</p>
+<p><strong>Before building C4 to C7:</strong> get Stripe's answer on program eligibility (add it to the support ticket) and pin down the target user in one sentence: whose card it is, and what the agent buys.</p>
+<h3 id="what-stripe-already-has-and-what-keyflower-adds">What Stripe already has, and what KEYflower adds<a class="anchor" href="#what-stripe-already-has-and-what-keyflower-adds" aria-label="Link to this section">#</a></h3>
+<p>The sandbox roadblock (OPEN-ITEMS 27) is <strong>not</strong> caused by reinventing Stripe: anyone using Stripe Issuing, even with only Stripe's own controls, hits the same pending financial account and the same program-eligibility question. But the overlap is real, so the card rail must stay a thin layer.</p>
+<p><strong>Stripe already provides</strong> (from the Stripe research in <code>CARD-RAIL-PLAN.md</code>, checked 2026-12-30):</p>
+<ul>
+<li><strong>Cards:</strong> virtual cards, including single-use ones (<code>lifecycle_controls[cancel_after][payment_count]=1</code>).</li>
+<li><strong>Spending controls:</strong> amount limits per charge or per period, allowed and blocked merchant categories, allowed countries.</li>
+<li><strong>Real-time authorization:</strong> Stripe sends <code>issuing_authorization.request</code> to a webhook and waits 2 seconds. Stripe built the hook; KEYflower only writes the decision.</li>
+<li><strong>Fallbacks:</strong> the Dashboard timeout setting and Autopilot when the webhook doesn't answer.</li>
+<li><strong>After the purchase:</strong> transactions, captures, refunds and disputes.</li>
+<li><strong>&quot;Issuing for agents&quot;:</strong> a preview of the above aimed at AI agents. Its docs say &quot;You own the authorization integration.&quot;</li>
+</ul>
+<p><strong>KEYflower adds on top:</strong></p>
+<ol>
+<li><strong>A signed owner approval behind every purchase,</strong> with ML-DSA-87 (post-quantum). Stripe trusts whoever holds the API key; KEYflower requires the owner's signature per purchase.</li>
+<li><strong>Exact matching:</strong> this merchant, this amount, this one purchase. Stripe's controls cover categories and limits, not &quot;only this order at this store&quot;.</li>
+<li><strong>The agent never sees card numbers:</strong> the desk-side checkout helper keeps them out of the model's context.</li>
+<li><strong>Agent identity:</strong> a key per agent, which the owner can suspend or revoke.</li>
+<li><strong>One policy and one audit log across both rails,</strong> cards and on-chain.</li>
+<li><strong>Owner approvals over the encrypted tunnel,</strong> before a card exists.</li>
+</ol>
+<p><strong>Rules to avoid reinventing Stripe:</strong></p>
+<ul>
+<li>Let Stripe enforce everything it can express. C1 already maps the KEYflower policy onto Stripe's native controls; the webhook decides only what Stripe can't (exact merchant, the signed intent, single use across increments).</li>
+<li>C5 to C7 (reconciliation, dispute drafts, monitoring) <strong>read</strong> Stripe's transactions and disputes and compare them against the signed intents. They don't rebuild Stripe's records or its dispute flow.</li>
+<li>If a user only wants &quot;a capped card for my agent&quot;, Stripe's Issuing for agents does that and KEYflower is overhead. KEYflower earns its place when the pitch is provable owner control: a signature behind every charge, an agent that can't see the card, and one audit trail across cards and crypto.</li>
+<li>If Stripe's Issuing-for-agents preview turns out to be a better base (asked in the support ticket), build the card rail on it and make it thinner, not wider.</li>
+</ul>
+<p><strong>Recommendation (2026-12-31):</strong> keep the card rail a thin layer over Stripe and add nothing to it until Stripe answers the support ticket. Spend the effort on what only KEYflower does (items 1 to 6).</p>
+<h3 id="not-covered-here">Not covered here<a class="anchor" href="#not-covered-here" aria-label="Link to this section">#</a></h3>
+<p>The <strong>ERC-3643 gateway</strong> (<a href="agent-gateway.html"><code>ERC3643-AGENT.md</code></a>) also runs on Avalanche, but it is a different product: agents perform admin and compliance actions on someone else's regulated token, and it does not spend the owner's money.</p>
+<p>The longer side-by-side table (who can pay, decision timing, reversibility, trust root and more) is in <code>CARD-RAIL-PLAN.md</code>, section &quot;How this differs from the Fuji Agent Wallet&quot;.</p>
+</div>
+<div class="wiki-source" data-source="wiki/pages/payments-next.md">
+<h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Path one, on-chain:</strong> <a href="agent-wallet.html">On-chain wallet (Avalanche): how it works</a>.</li>
+<li><strong>Path two, cards:</strong> <a href="card-rail.html">Payment cards (Stripe): how it works</a>.</li>
+<li><strong>Set one up:</strong> <a href="../setup/payments.html">choose a payment path</a> in the setup portal.</li>
+<li><strong>The plain-language version:</strong> the <a href="../payments.html">Payments page</a>.</li>
+</ul>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/payments.md" rel="noopener"><code>wiki/pages/payments.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/PAYMENT-RAILS.md" rel="noopener"><code>PAYMENT-RAILS.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/payments-next.md" rel="noopener"><code>wiki/pages/payments-next.md</code></a> on GitHub.</p>
+      </article>
+      <nav class="wiki-pager" aria-label="Previous and next page">
+    <a class="prev" href="identity.html"><span>Previous</span>Identity</a>
+    <a class="next" href="agent-wallet.html"><span>Next</span>On-chain wallet (Avalanche): how it works</a>
+      </nav>
+    </main>
+  </div>
+
+  <footer class="kf-foot">
+    <div class="foot-inner">
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.4.0 · Open source (MIT) · private files, identity and AI agents</span>
+      <span>·</span>
+      <a href="../agents.html">Agents</a>
+      <a href="../payments.html">Payments</a>
+      <a href="../identity.html">Identity</a>
+      <a href="../files.html">Files</a>
+      <a href="../bouquet.html">Mechanics</a>
+      <a href="../setup/index.html">Set up</a>
+      <a href="../setup/garden.html">Garden view</a>
+      <a href="../setup/pair.html">Pair devices</a>
+      <a href="index.html">Docs</a>
+      <a href="../llms.txt">For AI agents</a>
+      <a href="../BRAND-GUIDE.md">Brand Guide</a>
+      <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+      <a href="https://www.npmjs.com/package/keyflower">npm</a>
+    </div>
+  </footer>
+</body>
+</html>

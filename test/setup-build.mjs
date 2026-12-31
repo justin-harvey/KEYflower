@@ -85,8 +85,8 @@ console.log("1. Manifest and build");
   const dashAssets = ["site/setup.css", "site/setup.js", "site/setup/policy-builder.mjs", "setup/widgets/policy-builder.html"].filter((f) => EM.test(read(f)));
   check("no em dashes in guide sources, built pages or portal assets", !dashSrc.length && !dashOut.length && !dashAssets.length, [...dashSrc.map((t) => t.slug), ...dashOut, ...dashAssets].join(", "));
   const noindex = guides.filter((t) => t.noindex).map((t) => t.slug).sort();
-  check("module previews (Agent Gateway, Agent Wallet, Hidden bouquets) stay noindex",
-    JSON.stringify(noindex) === '["agent-gateway","agent-wallet","hide-a-message"]' && noindex.every((s) => files.get(`${s}.html`).includes('<meta name="robots" content="noindex" />')));
+  check("module previews (Agent Gateway, payment paths, Hidden bouquets) stay noindex",
+    JSON.stringify(noindex) === '["agent-gateway","agent-wallet","card-rail","card-rail-try","hide-a-message","payments"]' && noindex.every((s) => files.get(`${s}.html`).includes('<meta name="robots" content="noindex" />')));
   check("every guide page carries the build-setup generator tag", [...files.values()].every((h) => h.includes('content="scripts/build-setup.mjs')));
   check("tool pages are hand-written (never touched by the build)", tools.every((f) => !read(`site/setup/${f}`).includes('content="scripts/build-setup.mjs')));
 }

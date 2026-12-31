@@ -119,14 +119,46 @@
           "time": "30 minutes",
           "needs": ["connect-agents"],
           "noindex": true
+        }
+      ]
+    },
+    {
+      "title": "Agentic payments",
+      "tasks": [
+        {
+          "slug": "payments",
+          "kind": "guide",
+          "title": "Choose a payment path",
+          "summary": "Two ways to let an agent pay: the on-chain wallet on Avalanche, or single-use payment cards on Stripe. What each turns on.",
+          "time": "3 minutes",
+          "needs": ["connect-agents"],
+          "noindex": true
         },
         {
           "slug": "agent-wallet",
           "kind": "guide",
-          "title": "Agent Wallet setup",
-          "summary": "Preview, testnet only: let an AI agent spend from your smart account within limits you set and sign.",
+          "title": "On-chain wallet setup (Avalanche Fuji)",
+          "summary": "Preview, testnet only: path one, let an AI agent spend from your own smart account within limits the account enforces.",
           "time": "30 minutes",
           "needs": ["connect-agents"],
+          "noindex": true
+        },
+        {
+          "slug": "card-rail-try",
+          "kind": "guide",
+          "title": "Try payment cards on your machine",
+          "summary": "In development: path two against a local Stripe simulator, with the real kf wallet card commands. No Stripe account.",
+          "time": "2 minutes",
+          "needs": ["install"],
+          "noindex": true
+        },
+        {
+          "slug": "card-rail",
+          "kind": "guide",
+          "title": "Payment cards with a Stripe sandbox",
+          "summary": "Blocked until Stripe opens the sandbox's financial account: single-use cards and the real-time webhook on a Stripe sandbox.",
+          "time": "30 minutes",
+          "needs": ["card-rail-try"],
           "noindex": true
         }
       ]

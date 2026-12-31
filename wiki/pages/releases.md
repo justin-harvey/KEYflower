@@ -16,6 +16,16 @@ operational key-hygiene review) are still open. See
 
 ## Release notes
 
+### Unreleased: agentic payments, two paths (docs)
+
+- A **Payments** tab on the site, the wiki and the setup portal, with two
+  separate paths: the on-chain wallet on Avalanche (the Agent Wallet, renamed
+  in the docs) and **payment cards** on Stripe Issuing (in development, card
+  rail C1 to C3: card intents and policy, the issuer, the real-time webhook,
+  `kf wallet card`). See [Agentic payments: the two paths](payments.md).
+- `npm run card:try` runs the card path end to end against a local Stripe
+  simulator, with no Stripe account.
+
 ### 0.4.0: agents that act, and messages in flowers
 
 Everything marked preview is **unaudited**. The on-chain parts have only run on

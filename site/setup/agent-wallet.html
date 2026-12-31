@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Agent Wallet setup · KEYflower setup</title>
-<meta name="description" content="Preview, testnet only: let an AI agent spend from your smart account within limits you set and sign." />
+<title>On-chain wallet setup (Avalanche Fuji) · KEYflower setup</title>
+<meta name="description" content="Preview, testnet only: path one, let an AI agent spend from your own smart account within limits the account enforces." />
 <meta name="robots" content="noindex" />
 <meta name="generator" content="scripts/build-setup.mjs (do not edit by hand, run npm run setup:build)" />
 <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
@@ -35,6 +35,7 @@
       <div class="kf-links">
         <a href="../index.html">Overview</a>
         <a href="../agents.html">Agents</a>
+        <a href="../payments.html">Payments</a>
         <a href="../identity.html">Identity</a>
         <a href="../files.html">Files</a>
         <a href="../bouquet.html">Mechanics</a>
@@ -49,7 +50,7 @@
 
   <div class="setup-app">
     <details class="setup-menu">
-      <summary>Setup tasks <span class="setup-progress" data-setup-progress>0 of 15 done</span></summary>
+      <summary>Setup tasks <span class="setup-progress" data-setup-progress>0 of 18 done</span></summary>
       <nav class="setup-rail-nav" aria-label="Setup tasks (compact)">
       <p class="setup-rail-title">Start here</p>
       <ol class="setup-tasks">
@@ -72,26 +73,32 @@
         <li data-task="relay" data-count="true"><a href="relay.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">10</span><span class="setup-t">Run your own relay</span></a></li>
         <li data-task="multi-tenant-garden" data-count="true"><a href="multi-tenant-garden.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">11</span><span class="setup-t">Multi-tenant garden</span></a></li>
         <li data-task="agent-gateway" data-count="true"><a href="agent-gateway.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">12</span><span class="setup-t">Agent Gateway setup</span></a></li>
-        <li data-task="agent-wallet" data-count="true"><a href="agent-wallet.html" aria-current="page"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">13</span><span class="setup-t">Agent Wallet setup</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Agentic payments</p>
+      <ol class="setup-tasks">
+        <li data-task="payments" data-count="true"><a href="payments.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">13</span><span class="setup-t">Choose a payment path</span></a></li>
+        <li data-task="agent-wallet" data-count="true"><a href="agent-wallet.html" aria-current="page"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">14</span><span class="setup-t">On-chain wallet setup (Avalanche Fuji)</span></a></li>
+        <li data-task="card-rail-try" data-count="true"><a href="card-rail-try.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">15</span><span class="setup-t">Try payment cards on your machine</span></a></li>
+        <li data-task="card-rail" data-count="true"><a href="card-rail.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">16</span><span class="setup-t">Payment cards with a Stripe sandbox</span></a></li>
       </ol>
       <p class="setup-rail-title">Identity</p>
       <ol class="setup-tasks">
-        <li data-task="identity" data-count="true"><a href="identity.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">14</span><span class="setup-t">Identity: share, sign, prove, rotate, revoke</span></a></li>
+        <li data-task="identity" data-count="true"><a href="identity.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">17</span><span class="setup-t">Identity: share, sign, prove, rotate, revoke</span></a></li>
       </ol>
       <p class="setup-rail-title">Browser tools</p>
       <ol class="setup-tasks">
-        <li data-task="pair"><a href="pair.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">15</span><span class="setup-t">Pairing tool</span> <span class="setup-tag">tool</span></a></li>
-        <li data-task="garden-view"><a href="garden.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">16</span><span class="setup-t">Garden view</span> <span class="setup-tag">tool</span></a></li>
-        <li data-task="hidden-bouquet"><a href="hidden-bouquet.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">17</span><span class="setup-t">Hidden bouquet</span> <span class="setup-tag">tool</span></a></li>
+        <li data-task="pair"><a href="pair.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">18</span><span class="setup-t">Pairing tool</span> <span class="setup-tag">tool</span></a></li>
+        <li data-task="garden-view"><a href="garden.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">19</span><span class="setup-t">Garden view</span> <span class="setup-tag">tool</span></a></li>
+        <li data-task="hidden-bouquet"><a href="hidden-bouquet.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">20</span><span class="setup-t">Hidden bouquet</span> <span class="setup-tag">tool</span></a></li>
       </ol>
       <p class="setup-rail-title">Check</p>
       <ol class="setup-tasks">
-        <li data-task="check-install" data-count="true"><a href="check-install.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">18</span><span class="setup-t">Check your install</span></a></li>
+        <li data-task="check-install" data-count="true"><a href="check-install.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">21</span><span class="setup-t">Check your install</span></a></li>
       </ol>
       </nav>
     </details>
     <aside class="setup-rail">
-      <p class="setup-rail-head"><a href="index.html">Setup portal</a> <span class="setup-progress" data-setup-progress>0 of 15 done</span></p>
+      <p class="setup-rail-head"><a href="index.html">Setup portal</a> <span class="setup-progress" data-setup-progress>0 of 18 done</span></p>
       <nav class="setup-rail-nav" aria-label="Setup tasks">
       <p class="setup-rail-title">Start here</p>
       <ol class="setup-tasks">
@@ -114,29 +121,35 @@
         <li data-task="relay" data-count="true"><a href="relay.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">10</span><span class="setup-t">Run your own relay</span></a></li>
         <li data-task="multi-tenant-garden" data-count="true"><a href="multi-tenant-garden.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">11</span><span class="setup-t">Multi-tenant garden</span></a></li>
         <li data-task="agent-gateway" data-count="true"><a href="agent-gateway.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">12</span><span class="setup-t">Agent Gateway setup</span></a></li>
-        <li data-task="agent-wallet" data-count="true"><a href="agent-wallet.html" aria-current="page"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">13</span><span class="setup-t">Agent Wallet setup</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Agentic payments</p>
+      <ol class="setup-tasks">
+        <li data-task="payments" data-count="true"><a href="payments.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">13</span><span class="setup-t">Choose a payment path</span></a></li>
+        <li data-task="agent-wallet" data-count="true"><a href="agent-wallet.html" aria-current="page"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">14</span><span class="setup-t">On-chain wallet setup (Avalanche Fuji)</span></a></li>
+        <li data-task="card-rail-try" data-count="true"><a href="card-rail-try.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">15</span><span class="setup-t">Try payment cards on your machine</span></a></li>
+        <li data-task="card-rail" data-count="true"><a href="card-rail.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">16</span><span class="setup-t">Payment cards with a Stripe sandbox</span></a></li>
       </ol>
       <p class="setup-rail-title">Identity</p>
       <ol class="setup-tasks">
-        <li data-task="identity" data-count="true"><a href="identity.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">14</span><span class="setup-t">Identity: share, sign, prove, rotate, revoke</span></a></li>
+        <li data-task="identity" data-count="true"><a href="identity.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">17</span><span class="setup-t">Identity: share, sign, prove, rotate, revoke</span></a></li>
       </ol>
       <p class="setup-rail-title">Browser tools</p>
       <ol class="setup-tasks">
-        <li data-task="pair"><a href="pair.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">15</span><span class="setup-t">Pairing tool</span> <span class="setup-tag">tool</span></a></li>
-        <li data-task="garden-view"><a href="garden.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">16</span><span class="setup-t">Garden view</span> <span class="setup-tag">tool</span></a></li>
-        <li data-task="hidden-bouquet"><a href="hidden-bouquet.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">17</span><span class="setup-t">Hidden bouquet</span> <span class="setup-tag">tool</span></a></li>
+        <li data-task="pair"><a href="pair.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">18</span><span class="setup-t">Pairing tool</span> <span class="setup-tag">tool</span></a></li>
+        <li data-task="garden-view"><a href="garden.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">19</span><span class="setup-t">Garden view</span> <span class="setup-tag">tool</span></a></li>
+        <li data-task="hidden-bouquet"><a href="hidden-bouquet.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">20</span><span class="setup-t">Hidden bouquet</span> <span class="setup-tag">tool</span></a></li>
       </ol>
       <p class="setup-rail-title">Check</p>
       <ol class="setup-tasks">
-        <li data-task="check-install" data-count="true"><a href="check-install.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">18</span><span class="setup-t">Check your install</span></a></li>
+        <li data-task="check-install" data-count="true"><a href="check-install.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">21</span><span class="setup-t">Check your install</span></a></li>
       </ol>
       </nav>
     </aside>
     <main class="setup-main">
       <header class="setup-head">
-        <p class="setup-step">Task 13 of 18 · Agents</p>
-        <h1>Agent Wallet setup</h1>
-        <p class="lede">Preview, testnet only: let an AI agent spend from your smart account within limits you set and sign.</p>
+        <p class="setup-step">Task 14 of 21 · Agentic payments</p>
+        <h1>On-chain wallet setup (Avalanche Fuji)</h1>
+        <p class="lede">Preview, testnet only: path one, let an AI agent spend from your own smart account within limits the account enforces.</p>
         <p class="setup-meta">
         <span><b>Time</b> 30 minutes</span>
         <span><b>Do first</b> <a href="connect-agents.html">Connect two agents</a></span>
@@ -148,8 +161,9 @@
 one pilot ran on the Fuji test network, but there has been no external
 audit or legal review. Do not point it at real money.</p>
 </blockquote>
-<p>The Agent Wallet lets an AI agent spend from your own smart account (ERC-4337
-/ ERC-7579) within limits you set: per-payment and per-window budgets,
+<p>This is path one of <a href="payments.html">agentic payments</a>: the on-chain wallet
+(Agent Wallet) lets an AI agent spend from your own smart account (ERC-4337
+/ ERC-7579) on Avalanche within limits you set: per-payment and per-window budgets,
 allowed recipients, and anything over a limit waits for you to approve it
 with your own flower.</p>
 <h2 id="before-you-start">Before you start<a class="anchor" href="#before-you-start" aria-label="Link to this section">#</a></h2>
@@ -217,16 +231,16 @@ Then add the way to reach it:</p>
   kf mcp connect --relay wss://relay.example.com --room &quot;&lt;room&gt;&quot; -s relay.session</code></pre></div>
 <h2 id="learn-how-it-works">Learn how it works<a class="anchor" href="#learn-how-it-works" aria-label="Link to this section">#</a></h2>
 <ul>
-<li><a href="../wiki/agent-wallet.html">Agent Wallet: how it works</a>: the gates between the
+<li><a href="../wiki/agent-wallet.html">On-chain wallet (Avalanche): how it works</a>: the gates between the
 agent and your money.</li>
-<li><a href="../wiki/agent-wallet-limits.html">Agent Wallet: status &amp; limits</a> and the
+<li><a href="../wiki/agent-wallet-limits.html">On-chain wallet: status &amp; limits</a> and the
 <a href="../wiki/agent-wallet-roadmap.html">roadmap</a>.</li>
 </ul>
       </article>
       <nav class="setup-actions" aria-label="Task navigation">
-        <a class="setup-prev" href="agent-gateway.html"><span>Previous</span>Agent Gateway setup</a>
+        <a class="setup-prev" href="payments.html"><span>Previous</span>Choose a payment path</a>
         <button class="setup-done" type="button" data-task="agent-wallet" aria-pressed="false">Mark as done</button>
-        <a class="setup-next" href="identity.html"><span>Next</span>Identity: share, sign, prove, rotate, revoke &rarr;</a>
+        <a class="setup-next" href="card-rail-try.html"><span>Next</span>Try payment cards on your machine &rarr;</a>
       </nav>
     </main>
   </div>
@@ -236,6 +250,7 @@ agent and your money.</li>
       <span>KEY<b style="color:var(--gold)">flower</b> · v0.4.0 · Open source (MIT) · private files, identity and AI agents</span>
       <span>·</span>
       <a href="../agents.html">Agents</a>
+      <a href="../payments.html">Payments</a>
       <a href="../identity.html">Identity</a>
       <a href="../files.html">Files</a>
       <a href="../bouquet.html">Mechanics</a>

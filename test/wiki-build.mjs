@@ -166,14 +166,16 @@ console.log("\n4. Manifest");
     "Start here", "Why post-quantum", "The flower metaphor & mechanics", "Key roles", "Architecture",
     "Gardens & topologies", "Keys & files", "Hardware binding", "Living keys", "Key health",
     "Pairing transports", "Encrypted chat & the ratchet", "Agent tunnels", "Tool policy reference", "Relay",
-    "Identity", "Agent Wallet: how it works", "Agent Wallet: status & limits", "Agent Wallet: roadmap",
+    "Identity", "Agentic payments: the two paths", "On-chain wallet (Avalanche): how it works", "On-chain wallet: status & limits", "On-chain wallet: roadmap",
+    "Payment cards (Stripe): how it works", "Payment cards: status & limits", "Payment cards: roadmap",
     "Agent Gateway: how it works", "Agent Gateway: status & limits", "Security model & limits",
     "Cryptography at a glance", "CNSA 2.0 & FIPS status", "Wire format", "Audit pack", "Benchmarks",
     "CLI reference", "Library API", "Glossary", "Comparisons", "For AI agents", "Releases & changelog",
   ];
   const missing = tree.filter((t) => !titles.includes(t));
   check(`every page in the planned wiki tree is in the nav (${tree.length})`, missing.length === 0, missing.join(", "));
-  check("module pages are noindex", pagesOf(manifest).filter((p) => p.section === "Modules (preview)").every((p) => p.noindex) && pagesOf(manifest).filter((p) => p.noindex).length === 6);
+  const previewSections = ["Agentic payments", "On-chain wallet (Avalanche)", "Payment cards (Stripe)", "Modules (preview)"];
+  check("module and payment pages are noindex", pagesOf(manifest).filter((p) => previewSections.includes(p.section)).every((p) => p.noindex) && pagesOf(manifest).filter((p) => p.noindex).length === 10);
   const amb = { ...manifest, homes: {}, sections: [{ title: "x", pages: [
     { slug: "a", title: "A", summary: "a", status: "stub", sources: ["CRYPTO.md"] },
     { slug: "b", title: "B", summary: "b", status: "stub", sources: ["CRYPTO.md"] },
@@ -225,7 +227,7 @@ console.log("\n5. Built output");
       sp.includes('class="wiki-callout"') && sp.includes(`https://github.com/justin-harvey/KEYflower/blob/main/${stubWithSource.sources[0]}`));
   }
   check("module pages carry robots noindex", a.files.get("agent-wallet.html").includes('<meta name="robots" content="noindex" />') && !idPage.includes("noindex"));
-  check("pager links previous and next", idPage.includes('class="prev" href="relay.html"') && idPage.includes('class="next" href="agent-wallet.html"'));
+  check("pager links previous and next", idPage.includes('class="prev" href="relay.html"') && idPage.includes('class="next" href="payments.html"'));
 
   // A live page renders its source, rewrites links, and adds copy buttons + a TOC.
   {

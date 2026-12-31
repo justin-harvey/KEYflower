@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Payment cards: status &amp; limits · KEYflower wiki</title>
+<meta name="description" content="What the card path does not protect against yet, and why the Stripe sandbox is pending." />
+<meta name="robots" content="noindex" />
+<meta name="generator" content="scripts/build-wiki.mjs (do not edit by hand, run npm run wiki:build)" />
+<link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+<link rel="stylesheet" href="../brand.css" />
+<link rel="stylesheet" href="../kf-page.css" />
+<link rel="stylesheet" href="../wiki.css" />
+<script src="../kf-page.js" defer></script>
+</head>
+<body class="wiki" data-wiki-page="card-rail-limits" data-wiki-status="live">
+
+  <div class="scrollrail" id="scrollrail" aria-hidden="true"><div class="thumb"></div></div>
+
+  <nav class="kf-nav" aria-label="Primary navigation">
+    <div class="kf-nav-inner">
+      <a class="kf-brand" href="../index.html">
+        <svg class="kf-crest" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <polygon points="32,5 55.4,18.5 55.4,45.5 32,59 8.6,45.5 8.6,18.5" stroke="#e7be4d" stroke-opacity="0.7" stroke-width="2"/>
+          <path d="M32 13 C36.5 19.5 36.5 26 32 32 C27.5 26 27.5 19.5 32 13 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+          <path d="M32 51 C36.5 44.5 36.5 38 32 32 C27.5 38 27.5 44.5 32 51 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+          <path d="M48.5 22.5 C43.5 29.2 38 31.8 32 32 C35.2 26.2 40.8 22.8 48.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M15.5 41.5 C20.5 34.8 26 32.2 32 32 C28.8 37.8 23.2 41.2 15.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M15.5 22.5 C23.2 22.8 28.8 26.2 32 32 C26 31.8 20.5 29.2 15.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M48.5 41.5 C40.8 41.2 35.2 37.8 32 32 C38 32.2 43.5 34.8 48.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <circle cx="32" cy="32" r="5" fill="#070a08" stroke="#e7be4d" stroke-width="2"/>
+        </svg>
+        <span class="kf-wordmark">KEY<span class="bud">flower</span></span>
+      </a>
+      <div class="kf-links">
+        <a href="../index.html">Overview</a>
+        <a href="../agents.html">Agents</a>
+        <a href="../payments.html">Payments</a>
+        <a href="../identity.html">Identity</a>
+        <a href="../files.html">Files</a>
+        <a href="../bouquet.html">Mechanics</a>
+        <a href="../setup/index.html">Set up</a>
+        <a href="index.html" aria-current="page">Docs</a>
+        <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+        <a href="https://www.npmjs.com/package/keyflower">npm</a>
+      </div>
+      <span class="kf-stamp">v0.4.0 · <b>Open source</b></span>
+    </div>
+  </nav>
+
+  <header class="page-hero wiki-hero">
+    <div class="page-hero-inner">
+      <p class="crumb"><a href="../index.html">KEYflower</a> / <a href="index.html">Wiki</a> / Payment cards (Stripe)</p>
+      <h1>Payment cards: status &amp; limits</h1>
+      <p class="lede">What the card path does not protect against yet, and why the Stripe sandbox is pending.</p>
+    </div>
+  </header>
+
+  <div class="wiki-shell">
+    <details class="wiki-menu">
+      <summary>Wiki menu</summary>
+      <nav class="wiki-nav" aria-label="Wiki pages (compact)">
+      <p class="wiki-side-title">Start here</p>
+      <ul>
+        <li><a href="index.html">Start here</a></li>
+      </ul>
+      <p class="wiki-side-title">Concepts</p>
+      <ul>
+        <li><a href="why-post-quantum.html">Why post-quantum</a></li>
+        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a></li>
+        <li><a href="key-roles.html">Key roles</a></li>
+        <li><a href="architecture.html">Architecture</a></li>
+        <li><a href="gardens.html">Gardens &amp; topologies</a></li>
+      </ul>
+      <p class="wiki-side-title">Features</p>
+      <ul>
+        <li><a href="keys-and-files.html">Keys &amp; files</a></li>
+        <li><a href="hardware-binding.html">Hardware binding</a></li>
+        <li><a href="living-keys.html">Living keys</a></li>
+        <li><a href="key-health.html">Key health</a></li>
+        <li><a href="pairing-transports.html">Pairing transports</a></li>
+        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a></li>
+        <li><a href="tool-policy.html">Tool policy reference</a></li>
+        <li><a href="relay.html">Relay</a></li>
+        <li><a href="identity.html">Identity</a></li>
+      </ul>
+      <p class="wiki-side-title">Agentic payments</p>
+      <ul>
+        <li><a href="payments.html">Agentic payments: the two paths</a></li>
+      </ul>
+      <p class="wiki-side-title">On-chain wallet (Avalanche)</p>
+      <ul>
+        <li><a href="agent-wallet.html">On-chain wallet (Avalanche): how it works</a></li>
+        <li><a href="agent-wallet-limits.html">On-chain wallet: status &amp; limits</a></li>
+        <li><a href="agent-wallet-roadmap.html">On-chain wallet: roadmap</a></li>
+      </ul>
+      <p class="wiki-side-title">Payment cards (Stripe)</p>
+      <ul>
+        <li><a href="card-rail.html">Payment cards (Stripe): how it works</a></li>
+        <li><a href="card-rail-limits.html" aria-current="page">Payment cards: status &amp; limits</a></li>
+        <li><a href="card-rail-roadmap.html">Payment cards: roadmap</a></li>
+      </ul>
+      <p class="wiki-side-title">Modules (preview)</p>
+      <ul>
+        <li><a href="agent-gateway.html">Agent Gateway: how it works</a></li>
+        <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a></li>
+        <li><a href="hidden-bouquets.html">Hidden bouquets: plan</a></li>
+      </ul>
+      <p class="wiki-side-title">Security</p>
+      <ul>
+        <li><a href="security-model.html">Security model &amp; limits</a></li>
+        <li><a href="cryptography.html">Cryptography at a glance</a></li>
+        <li><a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a></li>
+        <li><a href="wire-format.html">Wire format</a></li>
+        <li><a href="audit-pack.html">Audit pack</a></li>
+      </ul>
+      <p class="wiki-side-title">Reference</p>
+      <ul>
+        <li><a href="cli.html">CLI reference</a></li>
+        <li><a href="library-api.html">Library API</a></li>
+        <li><a href="glossary.html">Glossary</a></li>
+        <li><a href="benchmarks.html">Benchmarks</a></li>
+        <li><a href="comparisons.html">Comparisons</a></li>
+      </ul>
+      <p class="wiki-side-title">Project</p>
+      <ul>
+        <li><a href="for-ai-agents.html">For AI agents</a></li>
+        <li><a href="releases.html">Releases &amp; changelog</a></li>
+      </ul>
+      </nav>
+    </details>
+    <aside class="wiki-side">
+      <nav class="wiki-nav" aria-label="Wiki pages">
+      <p class="wiki-side-title">Start here</p>
+      <ul>
+        <li><a href="index.html">Start here</a></li>
+      </ul>
+      <p class="wiki-side-title">Concepts</p>
+      <ul>
+        <li><a href="why-post-quantum.html">Why post-quantum</a></li>
+        <li><a href="flower-mechanics.html">The flower metaphor &amp; mechanics</a></li>
+        <li><a href="key-roles.html">Key roles</a></li>
+        <li><a href="architecture.html">Architecture</a></li>
+        <li><a href="gardens.html">Gardens &amp; topologies</a></li>
+      </ul>
+      <p class="wiki-side-title">Features</p>
+      <ul>
+        <li><a href="keys-and-files.html">Keys &amp; files</a></li>
+        <li><a href="hardware-binding.html">Hardware binding</a></li>
+        <li><a href="living-keys.html">Living keys</a></li>
+        <li><a href="key-health.html">Key health</a></li>
+        <li><a href="pairing-transports.html">Pairing transports</a></li>
+        <li><a href="encrypted-chat.html">Encrypted chat &amp; the ratchet</a></li>
+        <li><a href="agent-tunnels.html">Agent tunnels</a></li>
+        <li><a href="tool-policy.html">Tool policy reference</a></li>
+        <li><a href="relay.html">Relay</a></li>
+        <li><a href="identity.html">Identity</a></li>
+      </ul>
+      <p class="wiki-side-title">Agentic payments</p>
+      <ul>
+        <li><a href="payments.html">Agentic payments: the two paths</a></li>
+      </ul>
+      <p class="wiki-side-title">On-chain wallet (Avalanche)</p>
+      <ul>
+        <li><a href="agent-wallet.html">On-chain wallet (Avalanche): how it works</a></li>
+        <li><a href="agent-wallet-limits.html">On-chain wallet: status &amp; limits</a></li>
+        <li><a href="agent-wallet-roadmap.html">On-chain wallet: roadmap</a></li>
+      </ul>
+      <p class="wiki-side-title">Payment cards (Stripe)</p>
+      <ul>
+        <li><a href="card-rail.html">Payment cards (Stripe): how it works</a></li>
+        <li><a href="card-rail-limits.html" aria-current="page">Payment cards: status &amp; limits</a></li>
+        <li><a href="card-rail-roadmap.html">Payment cards: roadmap</a></li>
+      </ul>
+      <p class="wiki-side-title">Modules (preview)</p>
+      <ul>
+        <li><a href="agent-gateway.html">Agent Gateway: how it works</a></li>
+        <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a></li>
+        <li><a href="hidden-bouquets.html">Hidden bouquets: plan</a></li>
+      </ul>
+      <p class="wiki-side-title">Security</p>
+      <ul>
+        <li><a href="security-model.html">Security model &amp; limits</a></li>
+        <li><a href="cryptography.html">Cryptography at a glance</a></li>
+        <li><a href="cnsa-fips.html">CNSA 2.0 &amp; FIPS status</a></li>
+        <li><a href="wire-format.html">Wire format</a></li>
+        <li><a href="audit-pack.html">Audit pack</a></li>
+      </ul>
+      <p class="wiki-side-title">Reference</p>
+      <ul>
+        <li><a href="cli.html">CLI reference</a></li>
+        <li><a href="library-api.html">Library API</a></li>
+        <li><a href="glossary.html">Glossary</a></li>
+        <li><a href="benchmarks.html">Benchmarks</a></li>
+        <li><a href="comparisons.html">Comparisons</a></li>
+      </ul>
+      <p class="wiki-side-title">Project</p>
+      <ul>
+        <li><a href="for-ai-agents.html">For AI agents</a></li>
+        <li><a href="releases.html">Releases &amp; changelog</a></li>
+      </ul>
+      </nav>
+    </aside>
+    <main class="wiki-main">
+      <article class="wiki-doc">
+<nav class="wiki-toc" aria-label="On this page"><p class="wiki-side-title">On this page</p><ul>
+  <li><a href="#payment-cards-status--limits">Payment cards: status &amp; limits</a></li>
+  <li class="sub"><a href="#where-it-stands">Where it stands</a></li>
+  <li class="sub"><a href="#honest-limits">Honest limits</a></li>
+  <li class="sub"><a href="#card-program-eligibility">Card program eligibility</a></li>
+  <li><a href="#where-next">Where next</a></li>
+</ul></nav>
+<div class="wiki-source" data-source="wiki/pages/card-rail-limits.md">
+<h2 id="payment-cards-status--limits">Payment cards: status &amp; limits<a class="anchor" href="#payment-cards-status--limits" aria-label="Link to this section">#</a></h2>
+<blockquote>
+<p><strong>In development, test mode only.</strong> Do not put a real card or real money
+behind the card path. It has had no external audit, no legal review and no
+PCI DSS scope review.</p>
+</blockquote>
+<h3 id="where-it-stands">Where it stands<a class="anchor" href="#where-it-stands" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>C1 to C3 are built</strong> on the card-rail branches and pass their suites
+(<code>npm run test:card</code> 169, <code>test:card-issuer</code> 129, <code>test:card-auth</code> 139)
+against a local Stripe simulator that applies Stripe's card and cardholder
+controls, real-time requests, timeouts and fallbacks.</li>
+<li><strong>The Stripe sandbox is blocked.</strong> Cardholder creation works in a real
+Stripe sandbox; card creation stops because the sandbox's v2 financial
+account stays <code>pending</code>, and only Stripe can open it. A support ticket is
+open. Until then nothing has run against Stripe's own servers end to end.</li>
+<li><strong>C4 to C7 are on hold</strong> until Stripe answers, including the question of
+which card program fits (below).</li>
+</ul>
+<h3 id="honest-limits">Honest limits<a class="anchor" href="#honest-limits" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>Softer enforcement than the on-chain wallet.</strong> The limit rests on
+Stripe's card controls and KEYflower's webhook, not on a contract. If the
+webhook doesn't answer within 2 seconds, Stripe's timeout setting (or
+Autopilot) decides without it. The monitor detects that
+(<code>APPROVED_BY_FALLBACK</code>, <code>WEBHOOK_FALLBACK</code>), it can't prevent it. Set the
+timeout to decline.</li>
+<li><strong>The card networks are classical.</strong> Post-quantum protection covers the
+agent, desk and owner channel and the signed intents, not the card rails
+or Stripe's API.</li>
+<li><strong>Settlement differs from the authorization.</strong> Cards settle 1 to 2 days
+later; tips and fees can be captured above the authorized amount, and a
+force post can land after a single-use card was canceled. Reconciliation
+(C5) catches these after the fact; it is not built yet.</li>
+<li><strong>Stripe's spend aggregation lags</strong> (up to about 30 seconds), so the desk
+and issuer keep their own window totals and never rely on Stripe's.</li>
+<li><strong>A declined attempt does not use up an intent.</strong> Only an approval uses
+the single use, so the right purchase can still go through until the
+deadline. Locking an intent after several declines is an open question.</li>
+<li><strong>Category names are not pinned yet.</strong> Stripe accepts only its own list of
+merchant categories; a policy with a made-up category passes locally and
+fails at Stripe. Pinning the list is an open question.</li>
+<li><strong>The agent tool and the checkout helper are not built.</strong> Today a card
+intent is signed with the library; until C4, nothing stops an operator from
+handling the card number by hand.</li>
+<li><strong>Your own business, not other people's money.</strong> Stripe Issuing is a
+business program: every card hangs off a verified business.</li>
+</ul>
+<h3 id="card-program-eligibility">Card program eligibility<a class="anchor" href="#card-program-eligibility" aria-label="Link to this section">#</a></h3>
+<p>Stripe's Standard Issuing program (no sales conversation) allows two use
+cases: <strong>reseller</strong> (buying to resell) and <strong>on-demand services and
+fulfillment</strong> (buying because a service for one of your customers requires
+it). An agent buying SaaS or cloud credits for the business's own use reads
+as &quot;buying to consume&quot;, which may need the <strong>Custom</strong> program through Stripe
+sales. Standard limits: 25 cards a week, $5,000 a week, $500 per card per
+day, single-use cards only, which fits the one-card-per-intent design. The
+full discussion is in the <a href="payments.html">comparison</a>.</p>
+</div>
+<div class="wiki-source" data-source="wiki/pages/card-rail-limits-next.md">
+<h2 id="where-next">Where next<a class="anchor" href="#where-next" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>How the checks fit together:</strong> <a href="card-rail.html">Payment cards (Stripe): how it works</a>.</li>
+<li><strong>What is still ahead:</strong> <a href="card-rail-roadmap.html">Payment cards: roadmap</a>.</li>
+<li><strong>The path with on-chain limits:</strong> <a href="agent-wallet-limits.html">On-chain wallet: status &amp; limits</a>.</li>
+<li><strong>Try it:</strong> <a href="../setup/card-rail-try.html">the card path on your machine</a>. The plain-language page is <a href="../agent-cards.html">Payment cards</a>.</li>
+</ul>
+</div>
+<p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/card-rail-limits.md" rel="noopener"><code>wiki/pages/card-rail-limits.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/card-rail-limits-next.md" rel="noopener"><code>wiki/pages/card-rail-limits-next.md</code></a> on GitHub.</p>
+      </article>
+      <nav class="wiki-pager" aria-label="Previous and next page">
+    <a class="prev" href="card-rail.html"><span>Previous</span>Payment cards (Stripe): how it works</a>
+    <a class="next" href="card-rail-roadmap.html"><span>Next</span>Payment cards: roadmap</a>
+      </nav>
+    </main>
+  </div>
+
+  <footer class="kf-foot">
+    <div class="foot-inner">
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.4.0 · Open source (MIT) · private files, identity and AI agents</span>
+      <span>·</span>
+      <a href="../agents.html">Agents</a>
+      <a href="../payments.html">Payments</a>
+      <a href="../identity.html">Identity</a>
+      <a href="../files.html">Files</a>
+      <a href="../bouquet.html">Mechanics</a>
+      <a href="../setup/index.html">Set up</a>
+      <a href="../setup/garden.html">Garden view</a>
+      <a href="../setup/pair.html">Pair devices</a>
+      <a href="index.html">Docs</a>
+      <a href="../llms.txt">For AI agents</a>
+      <a href="../BRAND-GUIDE.md">Brand Guide</a>
+      <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+      <a href="https://www.npmjs.com/package/keyflower">npm</a>
+    </div>
+  </footer>
+</body>
+</html>

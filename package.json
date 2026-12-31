@@ -184,6 +184,8 @@
     "test:card": "node test/card.mjs",
     "test:card-issuer": "node test/card-issuer.mjs",
     "test:card-auth": "node test/card-auth.mjs",
+    "test:card-try": "node scripts/card-rail-try.mjs --quiet",
+    "card:try": "node scripts/card-rail-try.mjs",
     "test:erc3643": "node test/erc3643-agent.mjs",
     "test:erc3643-evm": "cd contracts && npm install --no-audit --no-fund && npm test",
     "test:erc3643-trex": "cd contracts && npm install --no-audit --no-fund && npm run test:trex",

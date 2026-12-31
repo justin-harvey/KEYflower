@@ -1,3 +1,5 @@
+_Path one of [agentic payments](payments.md), on Avalanche. The other path is [payment cards (Stripe)](card-rail.md); the two are compared on [Agentic payments: the two paths](payments.md)._
+
 > **Testnet only, unaudited.** Do not put real money behind the Agent Wallet
 > until an independent audit and a legal review are done.
 

@@ -1,6 +1,29 @@
 # Agentic payments documentation: plan (AP0 to AP5)
 
-_Status (2026-12-31): plan written, nothing built. Next session starts at AP0 (Justin's decisions), then AP1. Source of truth for the content: [`PAYMENT-RAILS.md`](PAYMENT-RAILS.md) (rails comparison, use cases, Stripe overlap), [`AGENT-WALLET-PLAN.md`](AGENT-WALLET-PLAN.md) and [`CARD-RAIL-PLAN.md`](CARD-RAIL-PLAN.md)._
+_Status (2026-12-31, later): **AP0 decided, AP1 to AP5 BUILT** on local branch `docs/agentic-payments` (off `card-rail/c3`), not committed, not merged, not pushed. Merge with the card rail branches as one deploy, only when Justin says so. Source of truth for the content: [`PAYMENT-RAILS.md`](PAYMENT-RAILS.md), [`AGENT-WALLET-PLAN.md`](AGENT-WALLET-PLAN.md) and [`CARD-RAIL-PLAN.md`](CARD-RAIL-PLAN.md)._
+
+## AP0 decisions (Justin, 2026-12-31)
+
+1. Tab name **Payments**; page title "Agentic payments". (Recommended, accepted.)
+2. Docs branch off `card-rail/c3`, merged with the card rail in one deploy. (Default.)
+3. Card path label **"In development: tested against a local simulator; sandbox pending"**. Never "available" or "live". (Accepted.)
+4. **Marketing pages do NOT name Stripe** (Justin overrode the recommendation): "payment cards" / "the card company" on `site/*.html`; the wiki and setup portal name Stripe. Enforced by `test:site` ("does not name the card company").
+5. Agent Gateway stays out of the Payments tab, under "Modules (preview)". (Default.)
+6. Program-eligibility caveat in the wiki (`card-rail-limits`, `payments`), not on marketing beyond "depends on the card company's rules". (Default.)
+7. Setup: ship both card guides, the sandbox guide marked blocked. (Accepted.)
+8. **Justin (mid-session): two clearly separate paths**, one for Avalanche and all its features, one for Stripe and all its features, expressing their different benefits. Built as: hub `site/payments.html` with two full path columns (what it does, why choose it, status, own links), plus a detail page per path (`site/agent-wallet.html` = "On-chain wallet (Avalanche)" with a new features table; new `site/agent-cards.html` = "Payment cards" with built vs in-development features); wiki sections "Agentic payments", "On-chain wallet (Avalanche)", "Payment cards (Stripe)"; setup section "Agentic payments" with a chooser and one guide set per path.
+
+## What was built (AP1 to AP5)
+
+- **Marketing:** `site/payments.html` (new, noindex), `site/agent-cards.html` (new, noindex), `site/agent-wallet.html` retitled + features table, `site/index.html` payments preview shows both paths and links the tab; **Payments** in the masthead + footer of all nine pages, after Agents.
+- **Wiki:** new `payments` (+ `PAYMENT-RAILS.md` pulled in whole), `card-rail`, `card-rail-limits`, `card-rail-roadmap`; the three wallet pages moved into "On-chain wallet (Avalanche)" and retitled, each with a path line at the top; `security-model` gained "Both payment paths" and "Payment cards (Stripe)"; home + releases updated. `CARD-RAIL-PLAN.md` is deliberately NOT pulled into the public wiki (it holds the sandbox account and financial-account ids).
+- **Setup:** section "Agentic payments": `payments` (chooser), `agent-wallet` (moved, retitled), `card-rail-try` (simulator), `card-rail` (sandbox, blocked).
+- **Code:** `scripts/card-rail-try.mjs` = `npm run card:try` (the real `kf wallet card` verbs against `test/card-stripe-mock.mjs`: policy, issue, an unlisted shop needs approval, webhook, approve / single-use / wrong merchant / over amount, status, auth-log) and `npm run test:card-try` (quiet gate). Repo-checkout only (imports the test simulator).
+- **Cross-links:** README row, `SKILL.md` + `site/SKILL.md` section 6, `site/llms.txt` entry + boundary line, plan headers.
+- **Tests updated:** `test:wiki` (tree titles, 10 noindex pages, pager), `test:setup` (noindex list), `test:site` (plain copy on both new pages, no Stripe on marketing, two-path hub structure, nav on every page, phone layout for the new pages).
+- **Gates (2026-12-31):** root 229, `test:card` 169, `test:card-issuer` 129, `test:card-auth` 139, `test:card-try` ok, `test:setup` 47/47, `test:site` 230/230, `test:wiki` 200/201 (the one failure is the pre-existing S6 signature check), `wiki:check` + `setup:check` fresh.
+
+## Original plan
 
 ## Goal
 

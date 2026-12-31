@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Agent Wallet: roadmap · KEYflower wiki</title>
-<meta name="description" content="The milestones the Agent Wallet has shipped and the ones still ahead." />
+<title>On-chain wallet: roadmap · KEYflower wiki</title>
+<meta name="description" content="The milestones the on-chain wallet has shipped and the ones still ahead." />
 <meta name="robots" content="noindex" />
 <meta name="generator" content="scripts/build-wiki.mjs (do not edit by hand, run npm run wiki:build)" />
 <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
@@ -35,6 +35,7 @@
       <div class="kf-links">
         <a href="../index.html">Overview</a>
         <a href="../agents.html">Agents</a>
+        <a href="../payments.html">Payments</a>
         <a href="../identity.html">Identity</a>
         <a href="../files.html">Files</a>
         <a href="../bouquet.html">Mechanics</a>
@@ -49,9 +50,9 @@
 
   <header class="page-hero wiki-hero">
     <div class="page-hero-inner">
-      <p class="crumb"><a href="../index.html">KEYflower</a> / <a href="index.html">Wiki</a> / Modules (preview)</p>
-      <h1>Agent Wallet: roadmap</h1>
-      <p class="lede">The milestones the Agent Wallet has shipped and the ones still ahead.</p>
+      <p class="crumb"><a href="../index.html">KEYflower</a> / <a href="index.html">Wiki</a> / On-chain wallet (Avalanche)</p>
+      <h1>On-chain wallet: roadmap</h1>
+      <p class="lede">The milestones the on-chain wallet has shipped and the ones still ahead.</p>
     </div>
   </header>
 
@@ -84,11 +85,24 @@
         <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
+      <p class="wiki-side-title">Agentic payments</p>
+      <ul>
+        <li><a href="payments.html">Agentic payments: the two paths</a></li>
+      </ul>
+      <p class="wiki-side-title">On-chain wallet (Avalanche)</p>
+      <ul>
+        <li><a href="agent-wallet.html">On-chain wallet (Avalanche): how it works</a></li>
+        <li><a href="agent-wallet-limits.html">On-chain wallet: status &amp; limits</a></li>
+        <li><a href="agent-wallet-roadmap.html" aria-current="page">On-chain wallet: roadmap</a></li>
+      </ul>
+      <p class="wiki-side-title">Payment cards (Stripe)</p>
+      <ul>
+        <li><a href="card-rail.html">Payment cards (Stripe): how it works</a></li>
+        <li><a href="card-rail-limits.html">Payment cards: status &amp; limits</a></li>
+        <li><a href="card-rail-roadmap.html">Payment cards: roadmap</a></li>
+      </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
-        <li><a href="agent-wallet.html">Agent Wallet: how it works</a></li>
-        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a></li>
-        <li><a href="agent-wallet-roadmap.html" aria-current="page">Agent Wallet: roadmap</a></li>
         <li><a href="agent-gateway.html">Agent Gateway: how it works</a></li>
         <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a></li>
         <li><a href="hidden-bouquets.html">Hidden bouquets: plan</a></li>
@@ -143,11 +157,24 @@
         <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
+      <p class="wiki-side-title">Agentic payments</p>
+      <ul>
+        <li><a href="payments.html">Agentic payments: the two paths</a></li>
+      </ul>
+      <p class="wiki-side-title">On-chain wallet (Avalanche)</p>
+      <ul>
+        <li><a href="agent-wallet.html">On-chain wallet (Avalanche): how it works</a></li>
+        <li><a href="agent-wallet-limits.html">On-chain wallet: status &amp; limits</a></li>
+        <li><a href="agent-wallet-roadmap.html" aria-current="page">On-chain wallet: roadmap</a></li>
+      </ul>
+      <p class="wiki-side-title">Payment cards (Stripe)</p>
+      <ul>
+        <li><a href="card-rail.html">Payment cards (Stripe): how it works</a></li>
+        <li><a href="card-rail-limits.html">Payment cards: status &amp; limits</a></li>
+        <li><a href="card-rail-roadmap.html">Payment cards: roadmap</a></li>
+      </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
-        <li><a href="agent-wallet.html">Agent Wallet: how it works</a></li>
-        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a></li>
-        <li><a href="agent-wallet-roadmap.html" aria-current="page">Agent Wallet: roadmap</a></li>
         <li><a href="agent-gateway.html">Agent Gateway: how it works</a></li>
         <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a></li>
         <li><a href="hidden-bouquets.html">Hidden bouquets: plan</a></li>
@@ -183,6 +210,7 @@
   <li><a href="#where-next">Where next</a></li>
 </ul></nav>
 <div class="wiki-source" data-source="wiki/pages/agent-wallet-roadmap.md">
+<p><em>Path one of <a href="payments.html">agentic payments</a>, on Avalanche. The other path is <a href="card-rail.html">payment cards (Stripe)</a>; the two are compared on <a href="payments.html">Agentic payments: the two paths</a>.</em></p>
 <h2 id="milestones-at-a-glance">Milestones at a glance<a class="anchor" href="#milestones-at-a-glance" aria-label="Link to this section">#</a></h2>
 <p>The Agent Wallet is built as eight small milestones, each with its own tests.
 The full plan, with what each one shipped, follows below.</p>
@@ -207,7 +235,9 @@ machine than the desk. Each is described in the plan below.</p>
 </div>
 <div class="wiki-source" data-source="AGENT-WALLET-PLAN.md">
 <h2 id="keyflower-agent-wallet-spend-limited-agents-milestone-plan">KEYflower Agent Wallet: spend-limited agents (milestone plan)<a class="anchor" href="#keyflower-agent-wallet-spend-limited-agents-milestone-plan" aria-label="Link to this section">#</a></h2>
+<p><em>Docs (2026-12-31): the wallet is &quot;path one, on-chain wallet (Avalanche)&quot; of the Payments tab: plain page <code>site/agent-wallet.html</code>, wiki <code>agent-wallet</code> / <code>agent-wallet-limits</code> / <code>agent-wallet-roadmap</code> (comparison on <code>payments</code>), setup <code>agent-wallet</code>.</em></p>
 <p><em>Status (2026-12-22): M0 to M5 shipped and the pilot ran on Fuji (M5 done-when items still open: an independent run from the doc, a public bundler trace); M7 hardening shipped except the third-party audit and the legal review; M6 deferred out of v1.</em></p>
+<p><em>How this wallet compares with the Stripe card rail, and the use cases for each: <a href="payments.html"><code>PAYMENT-RAILS.md</code></a>.</em></p>
 <h3 id="the-idea-in-one-line">The idea in one line<a class="anchor" href="#the-idea-in-one-line" aria-label="Link to this section">#</a></h3>
 <p><strong>You keep the wallet. Your agent gets a leash.</strong> An AI agent you talk to over a KEYflower tunnel can pay and transfer from an ERC-4337 / ERC-7579 smart account you own. It can only do that within limits the account's session-key module enforces on-chain, and it never holds a key that can exceed them.</p>
 <p>This is the &quot;pay or transfer for me&quot; feature that the ERC-3643 gateway is deliberately <em>not</em> (see <code>ERC3643-AGENT.md</code>). The gateway lets agents perform admin and compliance actions on someone else's regulated token. The wallet lets an agent spend <strong>your own</strong> funds under <strong>your own</strong> rules.</p>
@@ -370,8 +400,8 @@ machine than the desk. Each is described in the plan below.</p>
 <p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/agent-wallet-roadmap.md" rel="noopener"><code>wiki/pages/agent-wallet-roadmap.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/AGENT-WALLET-PLAN.md" rel="noopener"><code>AGENT-WALLET-PLAN.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/agent-wallet-roadmap-next.md" rel="noopener"><code>wiki/pages/agent-wallet-roadmap-next.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
-    <a class="prev" href="agent-wallet-limits.html"><span>Previous</span>Agent Wallet: status &amp; limits</a>
-    <a class="next" href="agent-gateway.html"><span>Next</span>Agent Gateway: how it works</a>
+    <a class="prev" href="agent-wallet-limits.html"><span>Previous</span>On-chain wallet: status &amp; limits</a>
+    <a class="next" href="card-rail.html"><span>Next</span>Payment cards (Stripe): how it works</a>
       </nav>
     </main>
   </div>
@@ -381,6 +411,7 @@ machine than the desk. Each is described in the plan below.</p>
       <span>KEY<b style="color:var(--gold)">flower</b> · v0.4.0 · Open source (MIT) · private files, identity and AI agents</span>
       <span>·</span>
       <a href="../agents.html">Agents</a>
+      <a href="../payments.html">Payments</a>
       <a href="../identity.html">Identity</a>
       <a href="../files.html">Files</a>
       <a href="../bouquet.html">Mechanics</a>

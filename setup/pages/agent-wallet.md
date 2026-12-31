@@ -1,11 +1,12 @@
-# Agent Wallet setup
+# On-chain wallet setup (Avalanche Fuji)
 
 > **Preview, testnet only.** The spend module and wallet desk are tested and
 > one pilot ran on the Fuji test network, but there has been no external
 > audit or legal review. Do not point it at real money.
 
-The Agent Wallet lets an AI agent spend from your own smart account (ERC-4337
-/ ERC-7579) within limits you set: per-payment and per-window budgets,
+This is path one of [agentic payments](setup:payments): the on-chain wallet
+(Agent Wallet) lets an AI agent spend from your own smart account (ERC-4337
+/ ERC-7579) on Avalanche within limits you set: per-payment and per-window budgets,
 allowed recipients, and anything over a limit waits for you to approve it
 with your own flower.
 
@@ -105,7 +106,7 @@ SESSION_KEY=0x... kf wallet relay --rpc https://api.avax-test.network/ext/bc/C/r
 
 ## Learn how it works
 
-- [Agent Wallet: how it works](wiki:agent-wallet): the gates between the
+- [On-chain wallet (Avalanche): how it works](wiki:agent-wallet): the gates between the
   agent and your money.
-- [Agent Wallet: status & limits](wiki:agent-wallet-limits) and the
+- [On-chain wallet: status & limits](wiki:agent-wallet-limits) and the
   [roadmap](wiki:agent-wallet-roadmap).

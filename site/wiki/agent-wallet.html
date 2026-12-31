@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Agent Wallet: how it works · KEYflower wiki</title>
-<meta name="description" content="A wallet an AI agent can spend from, inside limits a person sets and can revoke." />
+<title>On-chain wallet (Avalanche): how it works · KEYflower wiki</title>
+<meta name="description" content="Path one: an AI agent spends from your own smart account, inside limits the account itself enforces." />
 <meta name="robots" content="noindex" />
 <meta name="generator" content="scripts/build-wiki.mjs (do not edit by hand, run npm run wiki:build)" />
 <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
@@ -35,6 +35,7 @@
       <div class="kf-links">
         <a href="../index.html">Overview</a>
         <a href="../agents.html">Agents</a>
+        <a href="../payments.html">Payments</a>
         <a href="../identity.html">Identity</a>
         <a href="../files.html">Files</a>
         <a href="../bouquet.html">Mechanics</a>
@@ -49,9 +50,9 @@
 
   <header class="page-hero wiki-hero">
     <div class="page-hero-inner">
-      <p class="crumb"><a href="../index.html">KEYflower</a> / <a href="index.html">Wiki</a> / Modules (preview)</p>
-      <h1>Agent Wallet: how it works</h1>
-      <p class="lede">A wallet an AI agent can spend from, inside limits a person sets and can revoke.</p>
+      <p class="crumb"><a href="../index.html">KEYflower</a> / <a href="index.html">Wiki</a> / On-chain wallet (Avalanche)</p>
+      <h1>On-chain wallet (Avalanche): how it works</h1>
+      <p class="lede">Path one: an AI agent spends from your own smart account, inside limits the account itself enforces.</p>
     </div>
   </header>
 
@@ -84,11 +85,24 @@
         <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
+      <p class="wiki-side-title">Agentic payments</p>
+      <ul>
+        <li><a href="payments.html">Agentic payments: the two paths</a></li>
+      </ul>
+      <p class="wiki-side-title">On-chain wallet (Avalanche)</p>
+      <ul>
+        <li><a href="agent-wallet.html" aria-current="page">On-chain wallet (Avalanche): how it works</a></li>
+        <li><a href="agent-wallet-limits.html">On-chain wallet: status &amp; limits</a></li>
+        <li><a href="agent-wallet-roadmap.html">On-chain wallet: roadmap</a></li>
+      </ul>
+      <p class="wiki-side-title">Payment cards (Stripe)</p>
+      <ul>
+        <li><a href="card-rail.html">Payment cards (Stripe): how it works</a></li>
+        <li><a href="card-rail-limits.html">Payment cards: status &amp; limits</a></li>
+        <li><a href="card-rail-roadmap.html">Payment cards: roadmap</a></li>
+      </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
-        <li><a href="agent-wallet.html" aria-current="page">Agent Wallet: how it works</a></li>
-        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a></li>
-        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a></li>
         <li><a href="agent-gateway.html">Agent Gateway: how it works</a></li>
         <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a></li>
         <li><a href="hidden-bouquets.html">Hidden bouquets: plan</a></li>
@@ -143,11 +157,24 @@
         <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
+      <p class="wiki-side-title">Agentic payments</p>
+      <ul>
+        <li><a href="payments.html">Agentic payments: the two paths</a></li>
+      </ul>
+      <p class="wiki-side-title">On-chain wallet (Avalanche)</p>
+      <ul>
+        <li><a href="agent-wallet.html" aria-current="page">On-chain wallet (Avalanche): how it works</a></li>
+        <li><a href="agent-wallet-limits.html">On-chain wallet: status &amp; limits</a></li>
+        <li><a href="agent-wallet-roadmap.html">On-chain wallet: roadmap</a></li>
+      </ul>
+      <p class="wiki-side-title">Payment cards (Stripe)</p>
+      <ul>
+        <li><a href="card-rail.html">Payment cards (Stripe): how it works</a></li>
+        <li><a href="card-rail-limits.html">Payment cards: status &amp; limits</a></li>
+        <li><a href="card-rail-roadmap.html">Payment cards: roadmap</a></li>
+      </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
-        <li><a href="agent-wallet.html" aria-current="page">Agent Wallet: how it works</a></li>
-        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a></li>
-        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a></li>
         <li><a href="agent-gateway.html">Agent Gateway: how it works</a></li>
         <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a></li>
         <li><a href="hidden-bouquets.html">Hidden bouquets: plan</a></li>
@@ -187,6 +214,7 @@
   <li><a href="#where-next">Where next</a></li>
 </ul></nav>
 <div class="wiki-source" data-source="wiki/pages/agent-wallet.md">
+<p><em>Path one of <a href="payments.html">agentic payments</a>, on Avalanche. The other path is <a href="card-rail.html">payment cards (Stripe)</a>; the two are compared on <a href="payments.html">Agentic payments: the two paths</a>.</em></p>
 <p><strong>Agent Wallet</strong> lets an AI agent pay and transfer from an ERC-4337 /
 ERC-7579 smart account that you own. The agent can spend only inside limits
 that a module on your account enforces on-chain. It never holds a key that can
@@ -349,6 +377,7 @@ an optional module under <code>agent/</code>, and its EVM tooling is dev-only, u
 <ul>
 <li><strong>What it does not protect against yet:</strong> <a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a>.</li>
 <li><strong>What shipped and what is ahead:</strong> <a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a>.</li>
+<li><strong>The other payment path:</strong> <a href="card-rail.html">Payment cards (Stripe): how it works</a>, compared on <a href="payments.html">Agentic payments: the two paths</a>.</li>
 <li><strong>The tunnel the agent talks over:</strong> <a href="agent-tunnels.html">Agent tunnels</a> and <a href="tool-policy.html">Tool policy reference</a>.</li>
 <li><strong>Try it:</strong> the <a href="../agents.html">agents quick start</a> sets up the tunnel; the Fuji pilot runbook, <a href="https://github.com/justin-harvey/KEYflower/blob/main/contracts/WALLET-FUJI-RUNBOOK.md" rel="noopener"><code>contracts/WALLET-FUJI-RUNBOOK.md</code></a>, deploys the module on testnet. The marketing page is the <a href="../agent-wallet.html">Agent Wallet page</a>.</li>
 </ul>
@@ -356,8 +385,8 @@ an optional module under <code>agent/</code>, and its EVM tooling is dev-only, u
 <p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/agent-wallet.md" rel="noopener"><code>wiki/pages/agent-wallet.md</code></a> on GitHub.</p>
       </article>
       <nav class="wiki-pager" aria-label="Previous and next page">
-    <a class="prev" href="identity.html"><span>Previous</span>Identity</a>
-    <a class="next" href="agent-wallet-limits.html"><span>Next</span>Agent Wallet: status &amp; limits</a>
+    <a class="prev" href="payments.html"><span>Previous</span>Agentic payments: the two paths</a>
+    <a class="next" href="agent-wallet-limits.html"><span>Next</span>On-chain wallet: status &amp; limits</a>
       </nav>
     </main>
   </div>
@@ -367,6 +396,7 @@ an optional module under <code>agent/</code>, and its EVM tooling is dev-only, u
       <span>KEY<b style="color:var(--gold)">flower</b> · v0.4.0 · Open source (MIT) · private files, identity and AI agents</span>
       <span>·</span>
       <a href="../agents.html">Agents</a>
+      <a href="../payments.html">Payments</a>
       <a href="../identity.html">Identity</a>
       <a href="../files.html">Files</a>
       <a href="../bouquet.html">Mechanics</a>

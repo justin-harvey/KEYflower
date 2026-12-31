@@ -34,6 +34,7 @@
       <div class="kf-links">
         <a href="../index.html">Overview</a>
         <a href="../agents.html">Agents</a>
+        <a href="../payments.html">Payments</a>
         <a href="../identity.html">Identity</a>
         <a href="../files.html">Files</a>
         <a href="../bouquet.html">Mechanics</a>
@@ -83,11 +84,24 @@
         <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
+      <p class="wiki-side-title">Agentic payments</p>
+      <ul>
+        <li><a href="payments.html">Agentic payments: the two paths</a></li>
+      </ul>
+      <p class="wiki-side-title">On-chain wallet (Avalanche)</p>
+      <ul>
+        <li><a href="agent-wallet.html">On-chain wallet (Avalanche): how it works</a></li>
+        <li><a href="agent-wallet-limits.html">On-chain wallet: status &amp; limits</a></li>
+        <li><a href="agent-wallet-roadmap.html">On-chain wallet: roadmap</a></li>
+      </ul>
+      <p class="wiki-side-title">Payment cards (Stripe)</p>
+      <ul>
+        <li><a href="card-rail.html">Payment cards (Stripe): how it works</a></li>
+        <li><a href="card-rail-limits.html">Payment cards: status &amp; limits</a></li>
+        <li><a href="card-rail-roadmap.html">Payment cards: roadmap</a></li>
+      </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
-        <li><a href="agent-wallet.html">Agent Wallet: how it works</a></li>
-        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a></li>
-        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a></li>
         <li><a href="agent-gateway.html">Agent Gateway: how it works</a></li>
         <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a></li>
         <li><a href="hidden-bouquets.html">Hidden bouquets: plan</a></li>
@@ -142,11 +156,24 @@
         <li><a href="relay.html">Relay</a></li>
         <li><a href="identity.html">Identity</a></li>
       </ul>
+      <p class="wiki-side-title">Agentic payments</p>
+      <ul>
+        <li><a href="payments.html">Agentic payments: the two paths</a></li>
+      </ul>
+      <p class="wiki-side-title">On-chain wallet (Avalanche)</p>
+      <ul>
+        <li><a href="agent-wallet.html">On-chain wallet (Avalanche): how it works</a></li>
+        <li><a href="agent-wallet-limits.html">On-chain wallet: status &amp; limits</a></li>
+        <li><a href="agent-wallet-roadmap.html">On-chain wallet: roadmap</a></li>
+      </ul>
+      <p class="wiki-side-title">Payment cards (Stripe)</p>
+      <ul>
+        <li><a href="card-rail.html">Payment cards (Stripe): how it works</a></li>
+        <li><a href="card-rail-limits.html">Payment cards: status &amp; limits</a></li>
+        <li><a href="card-rail-roadmap.html">Payment cards: roadmap</a></li>
+      </ul>
       <p class="wiki-side-title">Modules (preview)</p>
       <ul>
-        <li><a href="agent-wallet.html">Agent Wallet: how it works</a></li>
-        <li><a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a></li>
-        <li><a href="agent-wallet-roadmap.html">Agent Wallet: roadmap</a></li>
         <li><a href="agent-gateway.html">Agent Gateway: how it works</a></li>
         <li><a href="agent-gateway-limits.html">Agent Gateway: status &amp; limits</a></li>
         <li><a href="hidden-bouquets.html">Hidden bouquets: plan</a></li>
@@ -300,9 +327,19 @@ the device being connected to, so two browsers cannot pair over it. Sound
 covers the same &quot;no camera, no network&quot; case instead.</li>
 </ul>
 <h2 id="modules-preview">Modules (preview)<a class="anchor" href="#modules-preview" aria-label="Link to this section">#</a></h2>
-<p>The Agent Wallet and Agent Gateway are previews. Neither should hold real
-value yet.</p>
-<h3 id="agent-wallet">Agent Wallet<a class="anchor" href="#agent-wallet" aria-label="Link to this section">#</a></h3>
+<p>The two agentic payment paths (the on-chain wallet and payment cards) and the
+Agent Gateway are previews. None should hold real value yet.</p>
+<h3 id="both-payment-paths">Both payment paths<a class="anchor" href="#both-payment-paths" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>Test money only.</strong> The on-chain wallet runs on the Avalanche Fuji test
+network; payment cards run against a local Stripe simulator while the
+Stripe sandbox is pending.</li>
+<li><strong>Needs an independent audit first.</strong> Each path has its own attack, fuzz
+and mutant suites, but an outside security review gates any real money.</li>
+<li><strong>Your own money.</strong> Both are built for an owner running their own account.
+Spending other people's money can bring money-transmission and custody rules.</li>
+</ul>
+<h3 id="on-chain-wallet-avalanche">On-chain wallet (Avalanche)<a class="anchor" href="#on-chain-wallet-avalanche" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>M0 to M4 done, M5 pilot run; testnet only.</strong> The spend module, desk and
 relayer are tested end to end on a local chain, and the pilot ran an
@@ -314,10 +351,24 @@ on mainnet or audited.</li>
 <li><strong>Third-party audit required before real funds.</strong> Fuzz and invariant tests
 and a threat model are done; an independent audit still gates any mainnet
 use. The full threat model is on
-<a href="agent-wallet-limits.html">Agent Wallet: status &amp; limits</a>.</li>
+<a href="agent-wallet-limits.html">On-chain wallet: status &amp; limits</a>.</li>
 <li><strong>Legal review for non-personal use.</strong> Self-custody of your own funds is the
 target. Spending other people's money, or trading for them, can trigger
 money-transmission, custody or investment-adviser rules.</li>
+</ul>
+<h3 id="payment-cards-stripe">Payment cards (Stripe)<a class="anchor" href="#payment-cards-stripe" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>In development.</strong> C1 to C3 (intents and policy, the issuer, the real-time
+webhook) are built and simulator-tested; C4 to C7 (the agent tool, the
+checkout helper, reconciliation, hardening) wait on Stripe. See
+<a href="card-rail-limits.html">Payment cards: status &amp; limits</a>.</li>
+<li><strong>Softer enforcement than a contract.</strong> Limits rest on Stripe's card
+controls and KEYflower's webhook. If the webhook doesn't answer within 2
+seconds, Stripe's timeout setting or Autopilot decides; the monitor alerts,
+it can't prevent it. The card networks are classical.</li>
+<li><strong>Depends on the card company's rules.</strong> Which purchases a business may
+make with Stripe Issuing cards is set by Stripe's card programs (Standard
+or Custom), not by KEYflower.</li>
 </ul>
 <h3 id="agent-gateway">Agent Gateway<a class="anchor" href="#agent-gateway" aria-label="Link to this section">#</a></h3>
 <ul>
@@ -350,6 +401,7 @@ bind each guardian's KEYflower fingerprint and switch the requirement on.</li>
       <span>KEY<b style="color:var(--gold)">flower</b> · v0.4.0 · Open source (MIT) · private files, identity and AI agents</span>
       <span>·</span>
       <a href="../agents.html">Agents</a>
+      <a href="../payments.html">Payments</a>
       <a href="../identity.html">Identity</a>
       <a href="../files.html">Files</a>
       <a href="../bouquet.html">Mechanics</a>

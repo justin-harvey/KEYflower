@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KEYflower agentic payments: two ways to let an AI agent pay, inside your limits (preview)</title>
+<meta name="description" content="Two very different ways to let an AI agent spend your money under your rules: an on-chain wallet on Avalanche, where your own account enforces the limits, and payment cards, where each approved purchase gets its own one-time card. Preview, test money only." />
+<!-- Preview modules: kept out of search until they ship. Plain-language hub (AP1); technical pages are wiki/payments.html, wiki/agent-wallet.html and wiki/card-rail.html. Marketing copy does not name the card company (Justin, AP0 2026-12-31). -->
+<meta name="robots" content="noindex" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg" />
+<link rel="stylesheet" href="brand.css" />
+<script src="tooltips.js" defer></script>
+<style>
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 22px 84px; }
+  .preview-band {
+    border-bottom: 1px solid var(--hairline);
+    background: var(--warn-soft);
+    color: var(--warn);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    text-align: center;
+    padding: 8px 22px;
+  }
+  .gw-hero { padding: 46px 0 18px; }
+  .gw-hero h1 { font-size: clamp(30px, 5vw, 46px); line-height: 1.12; margin: 0 0 14px; }
+  .gw-hero h1 .bud { color: var(--leaf); }
+  .gw-hero .lede { font-size: 18px; max-width: 780px; margin: 0 0 22px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 10px; }
+  section { margin: 50px 0 0; }
+  section h2 { font-size: 27px; margin: 0 0 12px; }
+  section > p { max-width: 800px; }
+
+  /* The two paths, side by side */
+  .rails { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; margin-top: 18px; }
+  .rail { padding: 22px 22px 18px; display: flex; flex-direction: column; }
+  .rail.chain { border-color: rgba(126, 214, 132, 0.38); }
+  .rail.card { border-color: var(--hairline-gold); }
+  .rail-k { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; margin: 0 0 6px; }
+  .rail.chain .rail-k { color: var(--leaf); }
+  .rail.card .rail-k { color: var(--gold); }
+  .rail h3 { font-size: 23px; margin: 0 0 8px; line-height: 1.2; }
+  .rail .pitch { font-size: 15.5px; margin: 0 0 14px; color: var(--ink-body); }
+  .rail h4 { font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-muted); font-weight: 500; margin: 16px 0 6px; }
+  .rail ul { margin: 0; padding-left: 20px; color: var(--ink-body); font-size: 14.5px; }
+  .rail li { margin: 5px 0; overflow-wrap: anywhere; }
+  .rail li .soon { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--warn); white-space: nowrap; }
+  .rail .state { margin: 16px 0 14px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: 6px; font-size: 13.5px; color: var(--ink-body); }
+  .rail .state b { color: var(--warn); }
+  .rail .cta { margin-top: auto; }
+
+  table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 14.5px; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--hairline); overflow-wrap: anywhere; }
+  th { font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-muted); font-weight: 500; }
+  td { color: var(--ink-body); }
+  td:first-child { color: var(--ink-muted); width: 22%; }
+  .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; margin-top: 16px; }
+  .card-s { padding: 18px 18px 8px; }
+  .card-s h3 { margin: 0 0 6px; font-size: 16.5px; }
+  .card-s p { margin: 0 0 12px; font-size: 14.5px; }
+  .fit { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; margin-top: 16px; }
+  .fit .plate { padding: 18px 20px; }
+  .fit h3 { margin: 0 0 8px; font-size: 17px; }
+  .fit ul { margin: 0; padding-left: 20px; color: var(--ink-body); font-size: 14.5px; }
+  .fit li { margin: 6px 0; }
+  .honest { padding: 18px 20px; border-color: rgba(224, 147, 70, 0.34); }
+  .honest ul { margin: 8px 0 0; padding-left: 20px; color: var(--ink-body); }
+  .honest li { margin: 6px 0; overflow-wrap: anywhere; }
+  @media (max-width: 560px) { td:first-child { width: auto; } }
+</style>
+</head>
+<body>
+
+  <nav class="kf-nav" aria-label="Primary navigation">
+    <div class="kf-nav-inner">
+      <a class="kf-brand" href="index.html">
+        <svg class="kf-crest" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <polygon points="32,5 55.4,18.5 55.4,45.5 32,59 8.6,45.5 8.6,18.5" stroke="#e7be4d" stroke-opacity="0.7" stroke-width="2"/>
+          <path d="M32 13 C36.5 19.5 36.5 26 32 32 C27.5 26 27.5 19.5 32 13 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+          <path d="M32 51 C36.5 44.5 36.5 38 32 32 C27.5 38 27.5 44.5 32 51 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+          <path d="M48.5 22.5 C43.5 29.2 38 31.8 32 32 C35.2 26.2 40.8 22.8 48.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M15.5 41.5 C20.5 34.8 26 32.2 32 32 C28.8 37.8 23.2 41.2 15.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M15.5 22.5 C23.2 22.8 28.8 26.2 32 32 C26 31.8 20.5 29.2 15.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M48.5 41.5 C40.8 41.2 35.2 37.8 32 32 C38 32.2 43.5 34.8 48.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <circle cx="32" cy="32" r="5" fill="#070a08" stroke="#e7be4d" stroke-width="2"/>
+        </svg>
+        <span class="kf-wordmark">KEY<span class="bud">flower</span></span>
+      </a>
+      <div class="kf-links">
+        <a href="index.html">Overview</a>
+        <a href="agents.html">Agents</a>
+        <a href="payments.html" aria-current="page">Payments</a>
+        <a href="identity.html">Identity</a>
+        <a href="files.html">Files</a>
+        <a href="bouquet.html">Mechanics</a>
+        <a href="setup/index.html">Set up</a>
+        <a href="wiki/index.html">Docs</a>
+        <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+        <a href="https://www.npmjs.com/package/keyflower">npm</a>
+      </div>
+      <span class="kf-stamp">Preview · <b>test money only</b></span>
+    </div>
+  </nav>
+
+  <div class="preview-band">Preview: both payment paths run on test money only and have not been audited.</div>
+
+  <main class="wrap">
+    <header class="gw-hero">
+      <p class="kicker">Preview · Agentic payments</p>
+      <h1>Let your AI agent pay. <span class="bud">Two very different ways.</span></h1>
+      <p class="lede">KEYflower gives an agent a leash, not your wallet: it asks to pay and says why, and only what fits the
+        limits you set goes through. You can do that with money in an on-chain account you own, or with payment cards made
+        one purchase at a time. They protect you in different ways and suit different jobs, so pick the one that fits, or run
+        both.</p>
+      <div class="cta">
+        <a class="kf-btn primary" href="#paths">See the two paths &rarr;</a>
+        <a class="kf-btn" href="#choose">Which one fits &rarr;</a>
+        <a class="kf-btn" href="wiki/payments.html">How they compare in detail &rarr;</a>
+      </div>
+    </header>
+
+    <section id="paths">
+      <p class="kicker">Two paths</p>
+      <h2>Same leash, different money, different strengths</h2>
+      <div class="rails">
+
+        <article class="rail chain plate" id="on-chain">
+          <p class="rail-k">Path one · On-chain wallet</p>
+          <h3>Avalanche: limits no one can override</h3>
+          <p class="pitch">The money sits in a smart account you own on the Avalanche network. Your spending rules sit on the
+            account itself, so not even KEYflower can bend them. Payments settle in seconds, for the exact amount.</p>
+
+          <h4>What it does</h4>
+          <ul>
+            <li>Pays in the network's own coin or in stablecoins, and runs actions in apps you approved</li>
+            <li>A cap per payment, a rolling budget and a list of approved payees, enforced by the account itself</li>
+            <li>One cap for all your agents together, so several agents can't add up past it</li>
+            <li>A new payee or a bigger amount becomes a request written on the account; it waits, with no time pressure, until you sign yes with your own key</li>
+            <li>Reaches you privately when something waits for you, and gives you up to a day to answer</li>
+            <li>Kill switches only you hold: stop one agent, ban its key for good, pause all spending, or remove the feature</li>
+            <li>Network fees are capped too, so a tricked agent can't drain the account through fees</li>
+            <li>Never pays the same invoice twice, and asks again before repeating a payment</li>
+            <li>Every payment is tied to the agent's signed reason, built to stay safe against future <span class="term" tabindex="0" data-tip="Large quantum computers, once built, could break the signatures most accounts and websites use today. KEYflower's signatures are built to withstand them.">quantum computers</span>, and a check flags any payment that has none</li>
+          </ul>
+
+          <h4>Why choose it</h4>
+          <ul>
+            <li>The strongest limits: a rule on your own account, not a promise from a company</li>
+            <li>Final in seconds, any hour, for exactly the amount approved</li>
+            <li>Pays other agents and online services that take stablecoins</li>
+          </ul>
+
+          <p class="state"><b>Status:</b> built and run end to end on a public test network. Not audited, test money only.</p>
+          <div class="cta">
+            <a class="kf-btn primary" href="agent-wallet.html">The on-chain wallet &rarr;</a>
+            <a class="kf-btn" href="wiki/agent-wallet.html">How it works</a>
+            <a class="kf-btn" href="setup/agent-wallet.html">Set it up</a>
+          </div>
+        </article>
+
+        <article class="rail card plate" id="cards">
+          <p class="rail-k">Path two · Payment cards</p>
+          <h3>Cards: pay almost any shop, one purchase at a time</h3>
+          <p class="pitch">Each purchase you allow gets its own virtual card, good for that one purchase at that one shop, for
+            no more than that amount. At the moment of the charge, KEYflower checks it against what you approved and says yes
+            or no in under two seconds.</p>
+
+          <h4>What it does</h4>
+          <ul>
+            <li>A cap per purchase, a daily, weekly or monthly budget, the kinds of shop allowed and a list of approved shops</li>
+            <li>One <span class="term" tabindex="0" data-tip="A card number that works for one purchase and then stops working. If it leaks, it is worth at most that one capped purchase.">single-use card</span> per approved purchase, capped to exactly that amount</li>
+            <li>No card exists until the request passes your rules; a new shop or a bigger amount needs your signed yes first</li>
+            <li>A <span class="term" tabindex="0" data-tip="When a shop charges a card, the card company asks whether to allow it. KEYflower answers, in under two seconds, by comparing the charge with what you approved.">real-time check</span> on every charge: the right shop, the right amount, once, before the deadline, or it is declined</li>
+            <li>Declines on its own if it ever runs slow, and raises an alert if the card company's backup setting decides a charge without it</li>
+            <li>Shows only the last four digits of a card, never the full number</li>
+            <li>Agents ask to buy straight from their own tools, with your approvals reaching you privately <span class="soon">in development</span></li>
+            <li>The agent never sees the card number: a helper on your own machine fills in the payment form <span class="soon">in development</span></li>
+            <li>Matches each final charge to what you approved and drafts a dispute you can send when they differ <span class="soon">in development</span></li>
+          </ul>
+
+          <h4>Why choose it</h4>
+          <ul>
+            <li>Reaches almost any shop that takes cards: software, cloud, travel, supplies</li>
+            <li>Ordinary dollars, no crypto account needed</li>
+            <li>Card dispute rights if a charge goes wrong</li>
+          </ul>
+
+          <p class="state"><b>Status:</b> in development. Tested against a local simulator of the card company; its test
+            account is still pending. Test money only.</p>
+          <div class="cta">
+            <a class="kf-btn primary" href="agent-cards.html">Payment cards &rarr;</a>
+            <a class="kf-btn" href="wiki/card-rail.html">How it works</a>
+            <a class="kf-btn" href="setup/card-rail-try.html">Try it on your machine</a>
+          </div>
+        </article>
+
+      </div>
+    </section>
+
+    <section id="compare">
+      <p class="kicker">Side by side</p>
+      <h2>Where they differ</h2>
+      <table>
+        <thead><tr><th></th><th>On-chain wallet (Avalanche)</th><th>Payment cards</th></tr></thead>
+        <tbody>
+          <tr><td>Where the money is</td><td>A smart account you own</td><td>A card account in dollars</td></tr>
+          <tr><td>Who enforces the limit</td><td>Your account itself. No one can override it</td><td>The card company's controls plus KEYflower's check at each charge</td></tr>
+          <tr><td>Who can be paid</td><td>Anyone on the network: wallets, services, other agents</td><td>Almost any shop that takes cards</td></tr>
+          <tr><td>When the decision happens</td><td>Before the payment, with no time pressure</td><td>At the moment of the charge, in under two seconds</td></tr>
+          <tr><td>Over a limit</td><td>A request waits on the account until you approve it</td><td>No card exists until you approve it</td></tr>
+          <tr><td>How fast it settles</td><td>Seconds, for the exact amount</td><td>A day or two later; tips and fees can change the final amount</td></tr>
+          <tr><td>Can it be undone</td><td>No. A payment is final</td><td>Yes, through a card dispute</td></tr>
+          <tr><td>Quantum-safe reach</td><td>Your channel, the agent's signed requests and a link on the network itself</td><td>Your channel and the signed requests; the card networks themselves are not</td></tr>
+        </tbody>
+      </table>
+      <p style="margin-top:14px">In short: the on-chain wallet has the <b>strongest limits but a narrower reach</b>, and cards have
+        the <b>widest reach but softer limits</b>, because they trust a company and a quick check instead of a rule on your own
+        account.</p>
+    </section>
+
+    <section id="choose">
+      <p class="kicker">Which one fits</p>
+      <h2>Pick by who you pay and what you need to trust</h2>
+      <div class="fit">
+        <div class="plate">
+          <h3>Choose the on-chain wallet when</h3>
+          <ul>
+            <li>You pay online services or other agents that take stablecoins</li>
+            <li>You make recurring capped payouts, like bounties or contributor payments</li>
+            <li>"No one can override the limit" is the point</li>
+            <li>You want payments final in seconds, at any hour</li>
+          </ul>
+        </div>
+        <div class="plate">
+          <h3>Choose payment cards when</h3>
+          <ul>
+            <li>The shop only takes cards: software plans, cloud credits, domains, travel</li>
+            <li>An agent does company purchasing, with one card per approved purchase</li>
+            <li>You want dispute rights if a charge is wrong</li>
+            <li>You want to show auditors a signed approval behind every charge</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="shared">
+      <p class="kicker">What both share</p>
+      <h2>One set of rules, one place to say yes</h2>
+      <div class="grid3">
+        <div class="card-s plate"><h3>No keys for the agent</h3><p>The agent asks; it never holds anything that can spend past your limits.</p></div>
+        <div class="card-s plate"><h3>Signed reasons</h3><p>Every request says what, to whom, how much, by when and why, signed by the agent's own key.</p></div>
+        <div class="card-s plate"><h3>Your approval, your key</h3><p>Anything over a limit reaches you privately and goes ahead only when you sign yes.</p></div>
+        <div class="card-s plate"><h3>A private line</h3><p>Requests and approvals travel over KEYflower's encrypted connection, built to resist future quantum computers.</p></div>
+      </div>
+    </section>
+
+    <section id="honest">
+      <p class="kicker">Honest limits</p>
+      <h2>Read this before you plan around either path</h2>
+      <div class="honest plate">
+        <ul>
+          <li><b>Test money only.</b> The on-chain wallet runs on a public test network; cards run against a local simulator while the card company's test account is pending.</li>
+          <li><b>Needs an independent audit first.</b> Our own attack and stress tests pass, but an outside security audit has to come before any real money.</li>
+          <li><b>Your own money.</b> Both are built for you running your own account. Spending other people's money can bring legal rules about holding and moving money.</li>
+        </ul>
+      </div>
+      <p style="margin-top:14px"><a href="wiki/payments.html">The full comparison &rarr;</a> · <a href="setup/payments.html">Choose and set up a path &rarr;</a></p>
+    </section>
+  </main>
+
+  <footer class="kf-foot">
+    <div class="foot-inner">
+      <span>KEY<b style="color:var(--gold)">flower</b> · Agentic payments preview · Open source (MIT)</span>
+      <span>·</span>
+      <a href="index.html">Overview</a>
+      <a href="agents.html">Agents</a>
+      <a href="payments.html">Payments</a>
+      <a href="identity.html">Identity</a>
+      <a href="files.html">Files</a>
+      <a href="bouquet.html">Mechanics</a>
+      <a href="setup/index.html">Set up</a>
+      <a href="setup/garden.html">Garden view</a>
+      <a href="setup/pair.html">Pair devices</a>
+      <a href="wiki/index.html">Docs</a>
+      <a href="llms.txt">For AI agents</a>
+      <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+    </div>
+  </footer>
+</body>
+</html>

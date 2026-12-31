@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>KEYflower Agent Wallet: let an AI agent spend within your limits (preview)</title>
+<title>KEYflower on-chain wallet (Avalanche): let an AI agent spend within your limits (preview)</title>
 <meta name="description" content="You keep the wallet. Your agent gets a leash. Let an AI agent pay and move money from an account you own, only within limits the account enforces, with your approval for anything over them. Preview, test network only." />
 <!-- Preview module: kept out of search until it ships. Plain-language copy (W8); the technical page is wiki/agent-wallet.html. -->
 <meta name="robots" content="noindex" />
@@ -76,6 +76,7 @@
       <div class="kf-links">
         <a href="index.html">Overview</a>
         <a href="agents.html">Agents</a>
+        <a href="payments.html">Payments</a>
         <a href="identity.html">Identity</a>
         <a href="files.html">Files</a>
         <a href="bouquet.html">Mechanics</a>
@@ -92,17 +93,17 @@
 
   <main class="wrap">
     <header class="gw-hero">
-      <p class="kicker">Preview · KEYflower Agent Wallet</p>
+      <p class="kicker">Preview · Agentic payments · On-chain wallet (Avalanche)</p>
       <h1>You keep the wallet. <span class="bud">Your agent gets a leash.</span></h1>
       <p class="lede">Let an AI agent pay bills and move money from a crypto account you own, but only within limits the
-        account itself enforces. The agent never holds a key that can go past them, and every payment carries a signed reason
+        account itself enforces, on the Avalanche network. The agent never holds a key that can go past them, and every payment carries a signed reason
         built to stay safe against future
         <span class="term" tabindex="0" data-tip="Large quantum computers, once built, could break the signatures most accounts and websites use today. KEYflower's signatures are built to withstand them.">quantum computers</span>.</p>
       <div class="cta">
         <a class="kf-btn primary" href="wiki/agent-wallet.html">Learn how it works &rarr;</a>
         <a class="kf-btn" href="setup/agent-wallet.html">Try it on a test network &rarr;</a>
+        <a class="kf-btn" href="payments.html">Compare with payment cards &rarr;</a>
         <a class="kf-btn" href="#isnt">What it is not &rarr;</a>
-        <a class="kf-btn" href="agent-gateway.html">Agent Gateway &rarr;</a>
       </div>
     </header>
 
@@ -152,6 +153,27 @@
       <p class="cta" style="margin-top:14px"><a class="kf-btn" href="wiki/agent-wallet.html#how-it-works-spend-intents-never-raw-wallet-keys">Learn how it works &rarr;</a><a class="kf-btn" href="setup/agent-wallet.html">Set it up &rarr;</a></p>
     </section>
 
+    <section id="features">
+      <p class="kicker">Features</p>
+      <h2>Everything the on-chain wallet does</h2>
+      <table>
+        <thead><tr><th>Feature</th><th>What it means for you</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td>Limits on your own account</td><td>A cap per payment, a rolling budget and a list of approved payees, enforced by the account itself, so not even KEYflower can override them</td><td>Built</td></tr>
+          <tr><td>Coins, stablecoins and app actions</td><td>Pay in the network's own coin, send stablecoins, or run actions in apps you approved</td><td>Built</td></tr>
+          <tr><td>A cap for all agents together</td><td>Several agents on one account can't add their budgets up past one shared limit</td><td>Built</td></tr>
+          <tr><td>Requests that wait for you</td><td>A new payee or a bigger amount is written on the account and waits, with no time pressure, until you sign yes</td><td>Built</td></tr>
+          <tr><td>Told when something waits</td><td>A watch on your machine tells you when a request arrives, and you get up to a day to answer</td><td>Built</td></tr>
+          <tr><td>Kill switches</td><td>Stop one agent, ban its key for good, pause all spending or remove the feature, at once</td><td>Built</td></tr>
+          <tr><td>Fee caps</td><td>Network fees are capped, so a tricked agent can't drain the account through fees</td><td>Built</td></tr>
+          <tr><td>No double payments</td><td>The same invoice is never paid twice, and a repeated payment needs a second step</td><td>Built</td></tr>
+          <tr><td>Signed reasons and an audit</td><td>Every payment ties back to the agent's signed request, and a check flags any payment that has none</td><td>Built</td></tr>
+          <tr><td>Fast, final settlement</td><td>Payments land in seconds, at any hour, for exactly the approved amount</td><td>Built</td></tr>
+          <tr><td>Quantum-safe check on the network itself</td><td>On a private Avalanche network, the network could check the agent's quantum-safe signature too</td><td>Planned</td></tr>
+        </tbody>
+      </table>
+    </section>
+
     <section id="safety">
       <p class="kicker">Safety model</p>
       <h2>Your smart account stays yours</h2>
@@ -180,7 +202,7 @@
         <ul>
           <li><b>Not custody of anyone else's money.</b> It is built for you running your own account, not for holding customer deposits or managing other people's assets.</li>
           <li><b>Not the Agent Gateway.</b> The <a href="agent-gateway.html">Agent Gateway</a> lets agents do compliance and admin work on someone else's regulated token. Agent Wallet lets an agent spend your own money under your own rules.</li>
-          <li><b>Not a trading strategy or a bank payment rail.</b> The agent decides what to pay for; this only limits what it may spend. Bank transfers are out of scope for now.</li>
+          <li><b>Not a trading strategy or a bank payment rail.</b> The agent decides what to pay for; this only limits what it may spend. Bank transfers are out of scope for now. For shops that take cards, see <a href="agent-cards.html">payment cards</a>.</li>
           <li><b>Not on by default.</b> KEYflower works without it. The wallet is an optional add-on.</li>
         </ul>
       </div>
@@ -202,10 +224,11 @@
 
   <footer class="kf-foot">
     <div class="foot-inner">
-      <span>KEY<b style="color:var(--gold)">flower</b> · Agent Wallet preview · Open source (MIT)</span>
+      <span>KEY<b style="color:var(--gold)">flower</b> · On-chain wallet preview · Open source (MIT)</span>
       <span>·</span>
       <a href="index.html">Overview</a>
       <a href="agents.html">Agents</a>
+      <a href="payments.html">Payments</a>
       <a href="identity.html">Identity</a>
       <a href="files.html">Files</a>
       <a href="bouquet.html">Mechanics</a>

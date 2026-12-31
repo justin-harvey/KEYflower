@@ -123,6 +123,23 @@ kf mcp serve --garden ./ops-garden --plot hub --peer acme --listen unix:///tmp/h
 kf garden retire acme --scrub --emit-revocation acme.revoke.json --dir ./ops-garden
 ```
 
+### 6. Agentic Payments (preview, two paths, test money only)
+
+Two very different ways for an agent to spend its owner's money. The agent never holds a key or a card number; it sends ML-DSA-87 signed requests, and anything over a limit waits for the owner's signed approval. Compare them first: https://keyf1ower.netlify.app/wiki/payments.html
+
+- **On-chain wallet (Avalanche):** preview, Fuji testnet only, unaudited. Limits enforced on-chain by the owner's smart account; settles in seconds, final. Desk tools `wallet_pay`, `wallet_transfer`, `wallet_call`, `wallet_status` (`kf wallet serve` behind `kf mcp serve`). Setup: https://keyf1ower.netlify.app/setup/agent-wallet.html
+- **Payment cards (Stripe Issuing):** in development, tested against a local Stripe simulator, Stripe sandbox pending; test keys only, live keys refused. One single-use virtual card per approved intent; a real-time webhook approves or declines each charge against the signed intent. There is no agent card tool yet (`wallet_card_pay` is milestone C4). Setup: https://keyf1ower.netlify.app/setup/card-rail-try.html
+
+```bash
+npm run card:try                                   # repo checkout: the card path end to end against the simulator
+kf wallet card policy card-policy.json             # validate a card policy; prints its hash
+kf wallet card issue intent.json --policy card-policy.json --policy-hash "<hash>" --expect "<desk fpr>" --owner "<owner fpr>"
+kf wallet card webhook --expect "<desk fpr>" --owner "<owner fpr>"   # KEYFLOWER_STRIPE_WEBHOOK_SECRET from the environment
+kf wallet card auth-log                            # exits 2 on any alert
+```
+
+Never put a card number, CVC or Stripe key in a prompt, a log, memory or a tool argument.
+
 ## Programmatic ESM Exports (Node 24+)
 
 The npm release `keyflower@0.4.0` has 30 subpath exports. The `keyflower/agent/*` ones are unaudited previews.
