@@ -15,7 +15,7 @@ import { STRIPE_API_VERSION, createStripeClient } from "../agent/card-stripe.mjs
 import { makeCardIssueBundle, createCardIssuer } from "../agent/card-issuer.mjs";
 import {
   CARD_AUTH_STATE_KIND, AUTH_DECLINES, AUTH_ALERTS, stripeSignatureHeader, verifyStripeSignature,
-  decideCardAuthorization, createCardAuthorizer, startCardAuthServer,
+  decideCardAuthorization, createCardAuthorizer, startCardAuthServer, writeCardReviewDecision,
 } from "../agent/card-auth.mjs";
 import { stripeWebhookMac, bytesEqual } from "../src/suite.mjs";
 import { startMockStripe } from "./card-stripe-mock.mjs";
@@ -228,7 +228,7 @@ try {
     const wrongMerchant = await mock.createAuthorization({ card: c1.cardId, amount: 1999, merchant_data: { name: "Shady Reseller" }, at: Math.floor(clock / 1000) });
     const wmReply = mock.deliveries.find((x) => x.event.data.object.id === wrongMerchant.id && x.event.type === "issuing_authorization.request");
     check(!wrongMerchant.approved && wrongMerchant.request_history[0].reason === "webhook_declined", "wrong merchant: declined by the webhook");
-    check(wmReply.json.approved === false && wmReply.json.metadata?.kf_reason === "MERCHANT_MISMATCH", "…reply carries metadata.kf_reason = MERCHANT_MISMATCH");
+    check(wmReply.json.approved === false && wmReply.json.metadata?.kf_reason === "MERCHANT_MISMATCH", "…reply carries metadata.kf_reason = MERCHANT_MISMATCH", JSON.stringify(wmReply.json));
     check(az.entry(c1.intentId).state === "declined", "ledger: issued -> declined");
 
     const over = await mock.createAuthorization({ card: c1.cardId, amount: 2500, merchant_data: { name: "ACME CLOUD" }, at: Math.floor(clock / 1000) });
@@ -465,6 +465,72 @@ try {
     clock -= 3600_000;
     const replies = mock.deliveries.filter((y) => y.event.type === "issuing_authorization.request" && y.json);
     check(replies.length > 10 && replies.every((y) => y.json.amount === undefined), `no reply ever carried an amount (${replies.length} replies)`);
+  }
+
+  // -------------------------------------------------------------------------
+  section("10. Repeated declines pause the card for the owner's review");
+  {
+    const REVIEW = join(DIR, "card-review.json");
+    const azR = makeAuthorizer("authR", { reviewPath: REVIEW });
+    const wrongShop = () => authzFor(cR, { merchant_data: { name: "ACME CLOUD SERVICES LLC", category: "computer_software_stores", country: "US" } });
+    const cR = await issue();
+    const codeFor = async (a) => (await ask(azR, eventOf("issuing_authorization.request", a))).json.metadata?.kf_reason ?? "APPROVED";
+    check(await codeFor(wrongShop()) === "MERCHANT_MISMATCH" && azR.entry(cR.intentId).strikes === 1, "1st wrong-shop attempt: declined, 1 strike");
+    check(await codeFor(authzFor(cR, { pending_request: { amount: 2500, currency: "usd" } })) === "OVER_INTENT", "2nd (over the amount): declined, 2 strikes");
+    check(azR.entry(cR.intentId).state === "declined" && !azR.alerts().some((x) => x.code === "DECLINES_NEED_REVIEW"), "…two declines: still open, no alert yet");
+    const before = alertsSeen.length;
+    check(await codeFor(wrongShop()) === "MERCHANT_MISMATCH", "3rd: declined for its own reason");
+    const e = azR.entry(cR.intentId);
+    check(e.state === "needs_review" && e.review?.declines === 3 && e.review.codes.join(",") === "MERCHANT_MISMATCH,OVER_INTENT", "…and the intent is now needs_review (3 declines, both reasons listed)");
+    const al = alertsSeen.slice(before).find((x) => x.code === "DECLINES_NEED_REVIEW");
+    check(al && al.intentId === cR.intentId && /kf wallet card review/.test(al.message), "a DECLINES_NEED_REVIEW alert names the intent and the command to run");
+    const last = Object.values(e.auths).at(-1);
+    check(last.seen?.merchantName === "ACME CLOUD SERVICES LLC" && /Checkout named the shop "ACME CLOUD SERVICES LLC", the intent says "Acme Cloud"/.test(last.hint), "each counted decline keeps what checkout sent and a plain fix");
+    const overHint = Object.values(e.auths).find((a) => a.code === "OVER_INTENT").hint;
+    check(/Checkout asked for \$25\.00, the intent allows \$19\.99/.test(overHint), "the amount hint reads in dollars");
+    check(await codeFor(authzFor(cR)) === "NEEDS_REVIEW", "paused: even the right purchase is declined NEEDS_REVIEW (no loop)");
+    check(azR.entry(cR.intentId).strikes === 3, "…and NEEDS_REVIEW declines do not add strikes");
+    check(azR.intents().find((i) => i.intentId === cR.intentId)?.review?.declines === 3, "intents() shows the pause");
+
+    // An old decision can't answer a new pause.
+    writeCardReviewDecision(REVIEW, { owner: O, agent: A, intentId: cR.intentId, decision: "reopen", flaggedAt: e.review.flaggedAt - 1, now: clock });
+    check(await codeFor(authzFor(cR)) === "NEEDS_REVIEW", "a reopen for another pause (flaggedAt) is ignored");
+    // The owner reopens it: the right purchase goes through.
+    writeCardReviewDecision(REVIEW, { owner: O, agent: A, intentId: cR.intentId, decision: "reopen", flaggedAt: e.review.flaggedAt, note: "shop fixed its checkout", now: clock });
+    check(await codeFor(authzFor(cR)) === "APPROVED", "after the owner reopens it, the right purchase is approved");
+    const after = azR.entry(cR.intentId);
+    check(after.state === "authorized" && after.strikes === 0 && after.reviews?.[0]?.resolved?.decision === "reopen" && after.reviews[0].resolved.note === "shop fixed its checkout", "…strikes reset, the review kept in the history with the owner's note");
+
+    // Close: stops for good.
+    const cC = await issue();
+    const wrong = () => authzFor(cC, { merchant_data: { name: "Elsewhere", category: "computer_software_stores" } });
+    for (let i = 0; i < 3; i++) await ask(azR, eventOf("issuing_authorization.request", wrong()));
+    const eC = azR.entry(cC.intentId);
+    writeCardReviewDecision(REVIEW, { owner: O, agent: A, intentId: cC.intentId, decision: "close", flaggedAt: eC.review.flaggedAt, now: clock });
+    check((await ask(azR, eventOf("issuing_authorization.request", authzFor(cC)))).json.metadata?.kf_reason === "REVIEW_CLOSED", "closed by the owner: declined REVIEW_CLOSED from then on");
+    check(azR.intents().find((i) => i.intentId === cC.intentId)?.state === "closed", "…and reads as closed");
+
+    // Declines that are not about the purchase never count.
+    const cK = await issue();
+    const azK = makeAuthorizer("authK", { reviewPath: REVIEW, maxDeclines: 2 });
+    kill.paused = true;
+    for (let i = 0; i < 4; i++) await ask(azK, eventOf("issuing_authorization.request", authzFor(cK)));
+    kill.paused = false;
+    check(azK.entry(cK.intentId).state === "declined" && !azK.entry(cK.intentId).strikes, "kill-switch declines never count toward a review");
+    check(await (async () => (await ask(azK, eventOf("issuing_authorization.request", authzFor(cK)))).json.approved)(), "…so the card still works once the owner unpauses");
+    const cM = await issue();
+    await ask(azK, eventOf("issuing_authorization.request", authzFor(cM, { merchant_data: { name: "Nope", category: "computer_software_stores" } })));
+    await ask(azK, eventOf("issuing_authorization.request", authzFor(cM, { merchant_data: { name: "Acme Cloud", category: "computer_network_services" } })));
+    const eM = azK.entry(cM.intentId);
+    check(eM.state === "needs_review" && eM.review.declines === 2, "maxDeclines is configurable (2 here)");
+    check(/category computer_network_services \(Computer Network Services\), the intent says computer_software_stores \(Computer Software Stores\)/.test(Object.values(eM.auths).at(-1).hint), "the category hint names both categories in plain words");
+
+    // Guards.
+    check((() => { try { makeAuthorizer("x", { maxDeclines: 0 }); return false; } catch { return true; } })(), "maxDeclines 0 refused");
+    check((() => { try { makeAuthorizer("x2", { reviewPath: join(DIR, "x2.json") }); return false; } catch { return true; } })(), "the review file can't be the ledger (one writer per file)");
+    check((() => { try { writeCardReviewDecision(REVIEW, { owner: A, agent: O, intentId: cR.intentId, decision: "reopen", flaggedAt: 1 }); return false; } catch (err) { return /belongs to/.test(err.message); } })(), "a review file for another agent / owner is refused");
+    check(statSync(REVIEW).mode % 0o1000 === 0o600, "the review file is 0600");
+    check(AUTH_DECLINES.includes("NEEDS_REVIEW") && AUTH_DECLINES.includes("REVIEW_CLOSED") && AUTH_ALERTS.includes("DECLINES_NEED_REVIEW"), "the new codes are listed");
   }
 
   await srv.close();

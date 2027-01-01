@@ -49,7 +49,7 @@ task id or reason is refused at sign and at verify.
 |---|---|
 | `perTx` | Cap per purchase, in cents |
 | `perWindow`, `window` | Budget per window: `daily`, `weekly` (from Sunday 00:00 UTC), `monthly` (UTC calendar month), or a fixed number of seconds |
-| `categories` | Allowed Stripe merchant categories |
+| `categories` | Allowed merchant categories: only names on Stripe's own list of 292 (pinned in `agent/card-categories.mjs`). Any other name is refused when the policy is checked, with the closest real names suggested; `kf wallet card categories --search WORD` searches the list by word, name or MCC, and the [Card policy builder](../../site/setup/card-policy.html) picks from it |
 | `merchants` | Approved merchants by name, optionally pinned to a network id |
 | `expiresAt` | When the policy stops working |
 | `ownerCap` (optional) | One cap that all of an owner's agents share |
@@ -117,16 +117,32 @@ Stripe's 2 seconds. Measured p99: 0.82 ms over 400 signed deliveries.
 | `WEBHOOK_FALLBACK` | Stripe decided without the webhook and declined |
 | `APPROVED_WITHOUT_WEBHOOK` | An approved authorization this webhook never approved |
 | `AUTH_WITHOUT_INTENT` | A charge on a card with no issuer intent |
+| `DECLINES_NEED_REVIEW` | A card was paused after repeated declines; see `kf wallet card review` |
 
 Set Stripe's timeout setting to **decline**, so a webhook outage fails closed.
+
+**Repeated declines pause the card for review.** A charge that keeps failing
+on a detail (the shop name, category, amount or currency checkout sends) is
+not left to loop. After 3 such declines (`--max-declines N`, 1 to 20) the
+intent becomes `needs_review`: every further charge is declined
+`NEEDS_REVIEW`, and a `DECLINES_NEED_REVIEW` alert names it. Each counted
+decline keeps what checkout sent (never card data) and a one-sentence fix.
+`kf wallet card review` shows them; `--reopen ID` lets the same purchase try
+again, `--close ID` stops it for good (`REVIEW_CLOSED`; the fix is a new
+intent with the details checkout shows). Declines that are not about the
+purchase (the webhook's own deadline or an error, the kill switches, a
+canceled card) never count. The owner's decisions sit in their own file,
+`card-review.json`, which only the CLI writes and the webhook reads, and
+each one answers only the pause it was made for.
 
 ## Built, and still ahead
 
 | Piece | Status |
 |---|---|
-| Card intents, policy, verdicts, Stripe-control mapping (C1) | Built, 169 checks |
+| Card intents, policy, verdicts, Stripe-control mapping, Stripe's category list pinned (C1) | Built, 183 checks |
 | Stripe client, issuer, `kf wallet card policy / issue / status / sweep` (C2) | Built, 129 checks, simulator-tested; sandbox creates cardholders, cards wait on the financial account |
-| Real-time webhook, `kf wallet card webhook / auth-log` (C3) | Built, 139 checks, 24 of 24 mutants killed |
+| Real-time webhook, review after repeated declines, `kf wallet card webhook / auth-log / review` (C3) | Built, 164 checks; 24 of 24 webhook mutants killed, and 9 of 9 for the review and category rules |
+| `kf wallet card categories`, the [Card policy builder](../../site/setup/card-policy.html) | Built |
 | `wallet_card_pay` MCP tool, owner approvals over the tunnel, desk-side checkout helper so the model never sees card numbers (C4) | In development, on hold until Stripe answers |
 | Reconciliation, dispute drafts, kill switches that deactivate cards, one audit log across both paths (C5) | Planned |
 | Sandbox pilot and runbook (C6), hardening and threat model (C7) | Planned |

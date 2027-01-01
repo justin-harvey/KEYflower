@@ -9,7 +9,8 @@
 //      §3.1), so a card signature can never be presented as an on-chain spend,
 //      a spend approval or an ERC-3643 document, and none of those as a card;
 //   2. checked by an owner-authored card policy (`evaluateCardSpend`): per-tx
-//      and per-window caps, merchant allowlist, allowed Stripe categories,
+//      and per-window caps, merchant allowlist, allowed Stripe categories
+//      (only the names Stripe accepts: agent/card-categories.mjs),
 //      session expiry, intent TTL, single use, USD only, test mode only and a
 //      mandatory reason. Verdicts are the wallet's: allow / needs-approval /
 //      refuse;
@@ -36,6 +37,7 @@ import {
   signPqDocument,
   verifyPqDocument,
 } from "./intent-core.mjs";
+import { STRIPE_CATEGORIES, isStripeCategory, suggestCategories } from "./card-categories.mjs";
 
 export const CARD_SPEND_KIND = "keyflower/agent-card-spend/v1";
 export const CARD_SPEND_PURPOSE = "agent-card-spend";
@@ -128,10 +130,20 @@ export function merchantKey(name) {
   return key;
 }
 
+// A category must be one of the card company's own names (agent/card-categories.mjs),
+// checked when the policy or intent is written, so it never fails later at
+// Stripe without an explanation. The error says what to use instead.
+export function categoryProblem(c, field) {
+  const shown = typeof c === "string" ? JSON.stringify(c.length > 80 ? `${c.slice(0, 80)}…` : c) : String(c);
+  const near = suggestCategories(typeof c === "string" ? c : "");
+  const tip = near.length
+    ? ` Did you mean ${near.map((x) => `${x.name} (${x.label}, MCC ${x.mcc})`).join(", or ")}?`
+    : "";
+  return `${field} ${shown} is not one of Stripe's ${STRIPE_CATEGORIES.length} merchant categories.${tip} See them all with: kf wallet card categories --search WORD`;
+}
+
 function normalizeCategory(c, field) {
-  if (typeof c !== "string" || !CATEGORY_RE.test(c)) {
-    throw new Error(`${field} must be a Stripe merchant category (lower-case snake_case, e.g. "computer_software_stores")`);
-  }
+  if (typeof c !== "string" || !CATEGORY_RE.test(c) || !isStripeCategory(c)) throw new Error(categoryProblem(c, field));
   return c;
 }
 

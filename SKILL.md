@@ -132,10 +132,12 @@ Two very different ways for an agent to spend its owner's money. The agent never
 
 ```bash
 npm run card:try                                   # repo checkout: the card path end to end against the simulator
-kf wallet card policy card-policy.json             # validate a card policy; prints its hash
+kf wallet card categories --search cloud          # the merchant categories a policy may allow (Stripe's 292; word, name or MCC)
+kf wallet card policy card-policy.json             # validate a card policy; prints its hash (a made-up category is refused, with suggestions)
 kf wallet card issue intent.json --policy card-policy.json --policy-hash "<hash>" --expect "<desk fpr>" --owner "<owner fpr>"
 kf wallet card webhook --expect "<desk fpr>" --owner "<owner fpr>"   # KEYFLOWER_STRIPE_WEBHOOK_SECRET from the environment
 kf wallet card auth-log                            # exits 2 on any alert
+kf wallet card review --expect "<desk fpr>" --owner "<owner fpr>"    # cards paused after 3 declines: what checkout sent and the fix; the owner runs --reopen ID or --close ID
 ```
 
 Never put a card number, CVC or Stripe key in a prompt, a log, memory or a tool argument.

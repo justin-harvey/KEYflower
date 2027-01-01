@@ -21,7 +21,7 @@ npm run card:try
 ```
 
 It makes two throwaway identities (an agent desk and you, the owner) in a
-scratch folder, then walks through five steps and prints a tick or a cross
+scratch folder, then walks through six steps and prints a tick or a cross
 for each:
 
 1. **A card policy:** up to $50.00 a purchase, $200.00 a day, Acme Cloud
@@ -29,13 +29,19 @@ for each:
 2. **One intent, one card:** a signed request for $19.99 at Acme Cloud;
    `kf wallet card issue` verifies it and makes one single-use card, printing
    only its id and last 4. A request for a shop not on the list gets no card:
-   it needs your signed approval first.
+   it needs your signed approval first. A third card is made for step 5.
 3. **The real-time check:** `kf wallet card webhook` starts on loopback.
 4. **Charges:** the matching $19.99 is approved; the same charge again is
    declined (single use); $15.00 at another shop is declined by the webhook;
    $25.00 on a $15.00 card is declined.
-5. **What you can check:** `kf wallet card status` and
-   `kf wallet card auth-log` (exit 2 would mean an alert).
+5. **Repeated declines pause the card:** three charges from "ACME CLOUD
+   SVCS" on an Acme Cloud card are declined, and then the card waits for you
+   instead of failing in a loop. `kf wallet card review` shows what checkout
+   sent, what the intent says and how to fix it; `--reopen` lets the right
+   charge through.
+6. **What you can check:** `kf wallet card status` and
+   `kf wallet card auth-log`, which exits 2 here because the pause in step 5
+   stays on record as an alert.
 
 To keep the files it wrote (policy, intents, issuer and webhook state), give
 it a folder:
@@ -55,6 +61,12 @@ The agent asking from its own tools and your approvals over the tunnel are
 card-rail milestone C4, not built yet, so the walkthrough signs the intents
 itself with the library (`signCardSpend` from `keyflower/agent/card`); see
 [the script](repo:scripts/card-rail-try.mjs).
+
+## Next: write your own policy
+
+The [Card policy builder](setup:card-policy) writes the policy file from a
+form, with the kinds of shop picked from the card company's list. Check the
+result with `kf wallet card policy card-policy.json`.
 
 ## Learn how it works
 

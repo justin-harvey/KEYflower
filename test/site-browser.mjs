@@ -820,6 +820,51 @@ try {
     check("policy builder page had zero JS/console errors", pbErr.length === 0, pbErr.join("; "));
     await pb.close();
 
+    // Card policy builder: kinds of shop are picked from the card company's list.
+    const { page: cb, errors: cbErr } = await openCleanPage("setup/card-policy.html");
+    const start = await cb.evaluate(() => ({
+      results: document.querySelectorAll("[data-cat-results] li").length,
+      dl: document.querySelector("#card-policy-builder [data-policy-download]").disabled,
+      bad: [...document.querySelectorAll("#card-policy-builder .policy-notes li.bad")].map((li) => li.textContent),
+      ends: document.querySelector('#card-policy-builder [name="endsOn"]').value,
+    }));
+    check("card builder lists categories before any typing and starts with download disabled", start.results === 40 && start.dl && /^\d{4}-\d{2}-\d{2}$/.test(start.ends), JSON.stringify(start));
+    check("card builder says what is missing (fingerprints, a kind of shop)", start.bad.some((t) => /^Owner:/.test(t)) && start.bad.some((t) => /choose at least one kind of shop/.test(t)), start.bad.join(" | "));
+    await cb.fill('#card-policy-builder [name="owner"]', "8d91 c7d0 dfd9 6b2a 0000 1111 2222 3333");
+    await cb.fill('#card-policy-builder [name="agent"]', "5832 792a 2194 4e10 aaaa bbbb cccc dddd");
+    await cb.fill('#card-policy-builder [name="merchants"]', "Acme Cloud");
+    await cb.fill('#card-policy-builder [name="categorySearch"]', "cloud");
+    const cloud = await cb.evaluate(() => [...document.querySelectorAll("[data-cat-results] input")].map((i) => i.value));
+    check("searching an everyday word ('cloud') finds the card company's names", cloud.includes("computer_network_services") && cloud.length === 3, cloud.join(","));
+    await cb.check('[data-cat-results] input[value="computer_network_services"]');
+    await cb.click('[data-quick-pick="Software and cloud"]');
+    await cb.fill('#card-policy-builder [name="categorySearch"]', "5734");
+    const mcc = await cb.evaluate(() => [...document.querySelectorAll("[data-cat-results] input")].map((i) => [i.value, i.checked]));
+    check("search by the 4-digit code, and chosen ones stay ticked", JSON.stringify(mcc) === '[["computer_software_stores",true]]', JSON.stringify(mcc));
+    let cbuilt = await cb.evaluate(() => ({
+      json: document.querySelector("#card-policy-out pre").textContent,
+      dl: document.querySelector("#card-policy-builder [data-policy-download]").disabled,
+      notes: document.querySelectorAll("#card-policy-builder .policy-notes li").length,
+      chosen: document.querySelectorAll("[data-cat-chosen] li:not(.empty)").length,
+    }));
+    let cdoc = null;
+    try { cdoc = JSON.parse(cbuilt.json); } catch {}
+    check("card builder writes a policy with the picked categories and enables download",
+      !cbuilt.dl && cbuilt.notes === 0 && cbuilt.chosen === 3 && cdoc?.kind === "keyflower/agent-card-policy/v1"
+      && JSON.stringify(cdoc.categories) === '["computer_network_services","computer_software_stores","digital_goods_applications"]'
+      && cdoc.perTx === 5000 && cdoc.owner === "8d91 c7d0 dfd9 6b2a 0000 1111 2222 3333", cbuilt.json);
+    await cb.click('[data-cat-chosen] li[data-name="digital_goods_applications"] button');
+    await cb.fill('#card-policy-builder [name="perTx"]', "500");
+    cbuilt = await cb.evaluate(() => ({
+      cats: JSON.parse(document.querySelector("#card-policy-out pre").textContent).categories,
+      bad: [...document.querySelectorAll("#card-policy-builder .policy-notes li.bad")].map((li) => li.textContent),
+      dl: document.querySelector("#card-policy-builder [data-policy-download]").disabled,
+    }));
+    check("removing a category drops it from the file", JSON.stringify(cbuilt.cats) === '["computer_network_services","computer_software_stores"]', JSON.stringify(cbuilt.cats));
+    check("per purchase over the period total: explained, download disabled", cbuilt.dl && cbuilt.bad.some((t) => /Per purchase \(\$500\.00\) can't be more than the period total \(\$200\.00\)/.test(t)), cbuilt.bad.join(" | "));
+    check("card policy builder page had zero JS/console errors", cbErr.length === 0, cbErr.join("; "));
+    await cb.close();
+
     // Old tool URLs: a 301 to the portal, keeping the #g= fragment.
     const r1 = await fetch(`http://localhost:${PORT}/pollinate.html`, { redirect: "manual" });
     const r2 = await fetch(`http://localhost:${PORT}/garden.html`, { redirect: "manual" });

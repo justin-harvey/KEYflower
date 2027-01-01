@@ -60,7 +60,7 @@ soak passed, 2,009 of 2,010 messages opened and none wrong (6).
 | 23 | One Fuji session with a Pimlico or Alchemy key: redeploy the current module, register a co-signer, set an account cap, allow a real paymaster, trace an agent operation through a public bundler | Justin |
 | 24 | Someone other than the author follows `contracts/WALLET-FUJI-RUNBOOK.md` alone | Outside |
 | 25 | Try the sound transfer on two real devices (`npm run phone-serve`) | Justin |
-| 27 | Stripe: get the card rail sandbox's financial account opened (support ticket from inside the sandbox + "Issuing for agents" preview request); then C0's last check. Details in `CARD-RAIL-PLAN.md` C0 progress | Justin |
+| 27 | Stripe: get the card rail sandbox's financial account opened. Ticket SENT 2026-12-31 via Stripe's support agent (Justin); waiting on Stripe's answer, then C0's last check. Details in `CARD-RAIL-PLAN.md` C0 progress | Stripe |
 
 ## 5. Parked on purpose
 

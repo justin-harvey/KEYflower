@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Card policy builder · KEYflower setup</title>
+<meta name="description" content="In development: fill in a form to write the card policy, with the kinds of shop picked from the card company's list." />
+<meta name="robots" content="noindex" />
+<meta name="generator" content="scripts/build-setup.mjs (do not edit by hand, run npm run setup:build)" />
+<link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+<link rel="stylesheet" href="../brand.css" />
+<link rel="stylesheet" href="../kf-page.css" />
+<link rel="stylesheet" href="../wiki.css" />
+<link rel="stylesheet" href="../setup.css" />
+<script src="../kf-page.js" defer></script>
+<script src="../setup.js" defer></script>
+<script type="module" src="card-policy-builder.mjs"></script>
+</head>
+<body class="setup" data-setup-task="card-policy" data-setup-kind="guide">
+
+  <nav class="kf-nav" aria-label="Primary navigation">
+    <div class="kf-nav-inner">
+      <a class="kf-brand" href="../index.html">
+        <svg class="kf-crest" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <polygon points="32,5 55.4,18.5 55.4,45.5 32,59 8.6,45.5 8.6,18.5" stroke="#e7be4d" stroke-opacity="0.7" stroke-width="2"/>
+          <path d="M32 13 C36.5 19.5 36.5 26 32 32 C27.5 26 27.5 19.5 32 13 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+          <path d="M32 51 C36.5 44.5 36.5 38 32 32 C27.5 38 27.5 44.5 32 51 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.16"/>
+          <path d="M48.5 22.5 C43.5 29.2 38 31.8 32 32 C35.2 26.2 40.8 22.8 48.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M15.5 41.5 C20.5 34.8 26 32.2 32 32 C28.8 37.8 23.2 41.2 15.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M15.5 22.5 C23.2 22.8 28.8 26.2 32 32 C26 31.8 20.5 29.2 15.5 22.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <path d="M48.5 41.5 C40.8 41.2 35.2 37.8 32 32 C38 32.2 43.5 34.8 48.5 41.5 Z" stroke="#7ed684" stroke-width="1.6" fill="#7ed684" fill-opacity="0.12"/>
+          <circle cx="32" cy="32" r="5" fill="#070a08" stroke="#e7be4d" stroke-width="2"/>
+        </svg>
+        <span class="kf-wordmark">KEY<span class="bud">flower</span></span>
+      </a>
+      <div class="kf-links">
+        <a href="../index.html">Overview</a>
+        <a href="../agents.html">Agents</a>
+        <a href="../payments.html">Payments</a>
+        <a href="../identity.html">Identity</a>
+        <a href="../files.html">Files</a>
+        <a href="../bouquet.html">Mechanics</a>
+        <a href="index.html" aria-current="page">Set up</a>
+        <a href="../wiki/index.html">Docs</a>
+        <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+        <a href="https://www.npmjs.com/package/keyflower">npm</a>
+      </div>
+      <span class="kf-stamp">v0.4.0 · <b>Open source</b></span>
+    </div>
+  </nav>
+
+  <div class="setup-app">
+    <details class="setup-menu">
+      <summary>Setup tasks <span class="setup-progress" data-setup-progress>0 of 19 done</span></summary>
+      <nav class="setup-rail-nav" aria-label="Setup tasks (compact)">
+      <p class="setup-rail-title">Start here</p>
+      <ol class="setup-tasks">
+        <li data-task="index"><a href="index.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">&#8962;</span><span class="setup-t">Setup portal</span></a></li>
+        <li data-task="install" data-count="true"><a href="install.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">01</span><span class="setup-t">Install</span></a></li>
+        <li data-task="first-key" data-count="true"><a href="first-key.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">02</span><span class="setup-t">Plant your first key</span></a></li>
+        <li data-task="lock-to-computer" data-count="true"><a href="lock-to-computer.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">03</span><span class="setup-t">Lock it to this computer</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Pair and talk</p>
+      <ol class="setup-tasks">
+        <li data-task="pair-devices" data-count="true"><a href="pair-devices.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">04</span><span class="setup-t">Pair two devices</span></a></li>
+        <li data-task="encrypted-chat" data-count="true"><a href="encrypted-chat.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">05</span><span class="setup-t">Encrypted chat</span></a></li>
+        <li data-task="living-keys" data-count="true"><a href="living-keys.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">06</span><span class="setup-t">Living keys</span></a></li>
+        <li data-task="hide-a-message" data-count="true"><a href="hide-a-message.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">07</span><span class="setup-t">Hide a message in a bouquet</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Agents</p>
+      <ol class="setup-tasks">
+        <li data-task="connect-agents" data-count="true"><a href="connect-agents.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">08</span><span class="setup-t">Connect two agents</span></a></li>
+        <li data-task="tool-policy" data-count="true"><a href="tool-policy.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">09</span><span class="setup-t">Tool policy builder</span></a></li>
+        <li data-task="relay" data-count="true"><a href="relay.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">10</span><span class="setup-t">Run your own relay</span></a></li>
+        <li data-task="multi-tenant-garden" data-count="true"><a href="multi-tenant-garden.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">11</span><span class="setup-t">Multi-tenant garden</span></a></li>
+        <li data-task="agent-gateway" data-count="true"><a href="agent-gateway.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">12</span><span class="setup-t">Agent Gateway setup</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Agentic payments</p>
+      <ol class="setup-tasks">
+        <li data-task="payments" data-count="true"><a href="payments.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">13</span><span class="setup-t">Choose a payment path</span></a></li>
+        <li data-task="agent-wallet" data-count="true"><a href="agent-wallet.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">14</span><span class="setup-t">On-chain wallet setup (Avalanche Fuji)</span></a></li>
+        <li data-task="card-rail-try" data-count="true"><a href="card-rail-try.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">15</span><span class="setup-t">Try payment cards on your machine</span></a></li>
+        <li data-task="card-policy" data-count="true"><a href="card-policy.html" aria-current="page"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">16</span><span class="setup-t">Card policy builder</span></a></li>
+        <li data-task="card-rail" data-count="true"><a href="card-rail.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">17</span><span class="setup-t">Payment cards with a Stripe sandbox</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Identity</p>
+      <ol class="setup-tasks">
+        <li data-task="identity" data-count="true"><a href="identity.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">18</span><span class="setup-t">Identity: share, sign, prove, rotate, revoke</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Browser tools</p>
+      <ol class="setup-tasks">
+        <li data-task="pair"><a href="pair.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">19</span><span class="setup-t">Pairing tool</span> <span class="setup-tag">tool</span></a></li>
+        <li data-task="garden-view"><a href="garden.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">20</span><span class="setup-t">Garden view</span> <span class="setup-tag">tool</span></a></li>
+        <li data-task="hidden-bouquet"><a href="hidden-bouquet.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">21</span><span class="setup-t">Hidden bouquet</span> <span class="setup-tag">tool</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Check</p>
+      <ol class="setup-tasks">
+        <li data-task="check-install" data-count="true"><a href="check-install.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">22</span><span class="setup-t">Check your install</span></a></li>
+      </ol>
+      </nav>
+    </details>
+    <aside class="setup-rail">
+      <p class="setup-rail-head"><a href="index.html">Setup portal</a> <span class="setup-progress" data-setup-progress>0 of 19 done</span></p>
+      <nav class="setup-rail-nav" aria-label="Setup tasks">
+      <p class="setup-rail-title">Start here</p>
+      <ol class="setup-tasks">
+        <li data-task="index"><a href="index.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">&#8962;</span><span class="setup-t">Setup portal</span></a></li>
+        <li data-task="install" data-count="true"><a href="install.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">01</span><span class="setup-t">Install</span></a></li>
+        <li data-task="first-key" data-count="true"><a href="first-key.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">02</span><span class="setup-t">Plant your first key</span></a></li>
+        <li data-task="lock-to-computer" data-count="true"><a href="lock-to-computer.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">03</span><span class="setup-t">Lock it to this computer</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Pair and talk</p>
+      <ol class="setup-tasks">
+        <li data-task="pair-devices" data-count="true"><a href="pair-devices.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">04</span><span class="setup-t">Pair two devices</span></a></li>
+        <li data-task="encrypted-chat" data-count="true"><a href="encrypted-chat.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">05</span><span class="setup-t">Encrypted chat</span></a></li>
+        <li data-task="living-keys" data-count="true"><a href="living-keys.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">06</span><span class="setup-t">Living keys</span></a></li>
+        <li data-task="hide-a-message" data-count="true"><a href="hide-a-message.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">07</span><span class="setup-t">Hide a message in a bouquet</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Agents</p>
+      <ol class="setup-tasks">
+        <li data-task="connect-agents" data-count="true"><a href="connect-agents.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">08</span><span class="setup-t">Connect two agents</span></a></li>
+        <li data-task="tool-policy" data-count="true"><a href="tool-policy.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">09</span><span class="setup-t">Tool policy builder</span></a></li>
+        <li data-task="relay" data-count="true"><a href="relay.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">10</span><span class="setup-t">Run your own relay</span></a></li>
+        <li data-task="multi-tenant-garden" data-count="true"><a href="multi-tenant-garden.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">11</span><span class="setup-t">Multi-tenant garden</span></a></li>
+        <li data-task="agent-gateway" data-count="true"><a href="agent-gateway.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">12</span><span class="setup-t">Agent Gateway setup</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Agentic payments</p>
+      <ol class="setup-tasks">
+        <li data-task="payments" data-count="true"><a href="payments.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">13</span><span class="setup-t">Choose a payment path</span></a></li>
+        <li data-task="agent-wallet" data-count="true"><a href="agent-wallet.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">14</span><span class="setup-t">On-chain wallet setup (Avalanche Fuji)</span></a></li>
+        <li data-task="card-rail-try" data-count="true"><a href="card-rail-try.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">15</span><span class="setup-t">Try payment cards on your machine</span></a></li>
+        <li data-task="card-policy" data-count="true"><a href="card-policy.html" aria-current="page"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">16</span><span class="setup-t">Card policy builder</span></a></li>
+        <li data-task="card-rail" data-count="true"><a href="card-rail.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">17</span><span class="setup-t">Payment cards with a Stripe sandbox</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Identity</p>
+      <ol class="setup-tasks">
+        <li data-task="identity" data-count="true"><a href="identity.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">18</span><span class="setup-t">Identity: share, sign, prove, rotate, revoke</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Browser tools</p>
+      <ol class="setup-tasks">
+        <li data-task="pair"><a href="pair.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">19</span><span class="setup-t">Pairing tool</span> <span class="setup-tag">tool</span></a></li>
+        <li data-task="garden-view"><a href="garden.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">20</span><span class="setup-t">Garden view</span> <span class="setup-tag">tool</span></a></li>
+        <li data-task="hidden-bouquet"><a href="hidden-bouquet.html"><span class="setup-check none" aria-hidden="true"></span><span class="setup-n">21</span><span class="setup-t">Hidden bouquet</span> <span class="setup-tag">tool</span></a></li>
+      </ol>
+      <p class="setup-rail-title">Check</p>
+      <ol class="setup-tasks">
+        <li data-task="check-install" data-count="true"><a href="check-install.html"><span class="setup-check" aria-hidden="true"></span><span class="setup-n">22</span><span class="setup-t">Check your install</span></a></li>
+      </ol>
+      </nav>
+    </aside>
+    <main class="setup-main">
+      <header class="setup-head">
+        <p class="setup-step">Task 16 of 22 · Agentic payments</p>
+        <h1>Card policy builder</h1>
+        <p class="lede">In development: fill in a form to write the card policy, with the kinds of shop picked from the card company's list.</p>
+        <p class="setup-meta">
+        <span><b>Time</b> 3 minutes</span>
+        <span><b>Do first</b> <a href="card-rail-try.html">Try payment cards on your machine</a></span>
+        </p>
+      </header>
+      <article class="wiki-doc setup-doc">
+<blockquote>
+<p><strong>In development.</strong> The card path runs against a local simulator today; the
+Stripe sandbox guide is blocked until Stripe opens the sandbox's financial
+account. The policy this page writes is the one both use.</p>
+</blockquote>
+<p>A card policy is the owner's rulebook for the agent's payment cards: how much
+one purchase and one period may cost, which shops the agent may pay without
+asking, and which kinds of shop are allowed at all. <code>kf wallet card issue</code>
+checks every signed purchase against it before any card exists.</p>
+<p>Fill in the form and copy or download the result. It runs in this page only:
+nothing is sent anywhere, and no key or passphrase is needed, because a
+policy holds none.</p>
+<h2 id="build-your-card-policy">Build your card policy<a class="anchor" href="#build-your-card-policy" aria-label="Link to this section">#</a></h2>
+<form class="policy-builder card-policy-builder" id="card-policy-builder" data-valid="false" autocomplete="off">
+  <fieldset class="policy-peer">
+    <legend>Who</legend>
+    <div class="policy-grid">
+      <label>Owner fingerprint <small>you: <code>kf info</code> on your own flower</small>
+        <input name="owner" placeholder="8d91 c7d0 dfd9 6b2a ..." spellcheck="false" /></label>
+      <label>Agent fingerprint <small><code>kf info</code> on the agent desk</small>
+        <input name="agent" placeholder="5832 792a 2194 4e10 ..." spellcheck="false" /></label>
+    </div>
+  </fieldset>
+
+  <fieldset class="policy-peer">
+    <legend>How much</legend>
+    <div class="policy-grid">
+      <label>Per purchase, in dollars <small>one charge can't go above this</small>
+        <input name="perTx" inputmode="decimal" value="50" /></label>
+      <label>Per period, in dollars <small>all charges together</small>
+        <input name="perWindow" inputmode="decimal" value="200" /></label>
+      <label>Period <small>resets at midnight UTC (weeks start Sunday)</small>
+        <select name="window"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></label>
+      <label>Ends on <small>the last day the policy is valid (UTC)</small>
+        <input name="endsOn" type="date" /></label>
+      <label>Longest wait, in minutes <small>how long one signed purchase stays usable</small>
+        <input name="waitMinutes" inputmode="numeric" value="60" /></label>
+    </div>
+  </fieldset>
+
+  <fieldset class="policy-peer">
+    <legend>Where</legend>
+    <div class="policy-grid">
+      <label class="wide">Shops the agent may pay without asking <small>one per line, as checkout names them; add <code>| network id</code> to pin one exactly. Any other shop waits for your approval.</small>
+        <textarea name="merchants" rows="3" spellcheck="false" placeholder="Acme Cloud&#10;Widget Hosting | 1234567890"></textarea></label>
+      <div class="wide">
+        <p class="cat-head"><strong>Kinds of shop allowed</strong> <small>from the card company's own list of 292, so none can fail later. A charge from any other kind is always refused, even with your approval.</small></p>
+        <p class="cat-quick" data-quick-picks></p>
+        <p class="cat-chosen-title">Chosen</p>
+        <ul class="cat-chosen" data-cat-chosen aria-live="polite"></ul>
+        <label>Search <small>a word, a name or the 4-digit code (MCC), for example "software", "cloud" or 5734</small>
+          <input name="categorySearch" type="search" spellcheck="false" placeholder="software" /></label>
+        <p class="cat-count" data-cat-count aria-live="polite"></p>
+        <ul class="cat-results" data-cat-results></ul>
+      </div>
+    </div>
+  </fieldset>
+
+  <ul class="policy-notes" data-policy-notes aria-live="polite"></ul>
+
+  <div class="policy-out-head">
+    <p class="setup-rail-title">card-policy.json</p>
+    <button type="button" class="setup-btn" data-policy-download disabled>Download card-policy.json</button>
+  </div>
+  <div class="wiki-code" id="card-policy-out"><button class="copy" type="button" data-copy-target="card-policy-out">Copy</button><div class="wiki-code" id="cmd-1"><button class="copy" type="button" data-copy-target="cmd-1">Copy</button><pre></pre></div></div>
+</form>
+<h2 id="how-the-choices-work">How the choices work<a class="anchor" href="#how-the-choices-work" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Kinds of shop</strong> come from the card company's own list of 292 merchant
+categories, so you pick rather than type. Search by a word (&quot;software&quot;,
+&quot;cloud&quot;), the name, or the 4-digit code (MCC). A charge from a kind you did
+not choose is always refused, even with your approval: change the policy
+instead.</li>
+<li><strong>Shops</strong> are the ones the agent may pay without asking. Any other shop is
+not refused: the purchase waits for your signed approval. Leave the list
+empty and every purchase waits for you.</li>
+<li><strong>Per purchase</strong> and <strong>per period</strong> are hard caps. Going over one also waits
+for your approval rather than failing.</li>
+<li><strong>Longest wait</strong> is how long one signed purchase stays usable before it
+expires.</li>
+</ul>
+<h2 id="check-the-file">Check the file<a class="anchor" href="#check-the-file" aria-label="Link to this section">#</a></h2>
+<div class="wiki-code" id="cmd-2"><button class="copy" type="button" data-copy-target="cmd-2">Copy</button><pre><code class="language-bash">kf wallet card policy card-policy.json</code></pre></div>
+<p>It prints the policy hash, which you pin with <code>--policy-hash</code> on
+<code>kf wallet card issue</code>, <code>status</code> and <code>sweep</code>. If a category is not on the card
+company's list (say you edited the file by hand), the check names the field,
+suggests the closest real category, and points to
+<code>kf wallet card categories --search WORD</code> for the whole list.</p>
+<h2 id="when-a-charge-keeps-failing">When a charge keeps failing<a class="anchor" href="#when-a-charge-keeps-failing" aria-label="Link to this section">#</a></h2>
+<p>If checkout keeps sending details that differ from the signed purchase (a
+different shop name, category or amount), the webhook pauses that card after
+3 declines instead of letting it fail in a loop. <code>kf wallet card review</code>
+shows what checkout sent, what the purchase says, and how to fix it; reopen
+it to try again, or close it and have the agent sign a new purchase with the
+details checkout shows. Change the count with
+<code>kf wallet card webhook --max-declines N</code>.</p>
+<h2 id="learn-how-it-works">Learn how it works<a class="anchor" href="#learn-how-it-works" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><a href="../wiki/card-rail.html">Payment cards (Stripe): how it works</a>: the flow, the
+issuer's checks and the webhook's decision.</li>
+<li><a href="../wiki/card-rail-limits.html">Payment cards: status &amp; limits</a>.</li>
+<li><a href="card-rail-try.html">Try payment cards on your machine</a>: the whole path
+against the local simulator.</li>
+</ul>
+      </article>
+      <nav class="setup-actions" aria-label="Task navigation">
+        <a class="setup-prev" href="card-rail-try.html"><span>Previous</span>Try payment cards on your machine</a>
+        <button class="setup-done" type="button" data-task="card-policy" aria-pressed="false">Mark as done</button>
+        <a class="setup-next" href="card-rail.html"><span>Next</span>Payment cards with a Stripe sandbox &rarr;</a>
+      </nav>
+    </main>
+  </div>
+
+  <footer class="kf-foot">
+    <div class="foot-inner">
+      <span>KEY<b style="color:var(--gold)">flower</b> · v0.4.0 · Open source (MIT) · private files, identity and AI agents</span>
+      <span>·</span>
+      <a href="../agents.html">Agents</a>
+      <a href="../payments.html">Payments</a>
+      <a href="../identity.html">Identity</a>
+      <a href="../files.html">Files</a>
+      <a href="../bouquet.html">Mechanics</a>
+      <a href="index.html">Set up</a>
+      <a href="garden.html">Garden view</a>
+      <a href="pair.html">Pair devices</a>
+      <a href="../wiki/index.html">Docs</a>
+      <a href="../llms.txt">For AI agents</a>
+      <a href="../BRAND-GUIDE.md">Brand Guide</a>
+      <a href="https://github.com/justin-harvey/KEYflower">GitHub</a>
+      <a href="https://www.npmjs.com/package/keyflower">npm</a>
+    </div>
+  </footer>
+</body>
+</html>

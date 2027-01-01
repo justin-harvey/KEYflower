@@ -11,6 +11,7 @@ import { suite as getSuite, CURRENT, digest, verifyWire } from "../src/suite.mjs
 import { pqDocMessage, signPqDocument } from "../agent/intent-core.mjs";
 import { signAgentIntent, verifyAgentIntent, signGuardianApproval, verifyGuardianApproval } from "../agent/erc3643.mjs";
 import { signSpendIntent, verifySpendIntent, signSpendApproval, verifySpendApproval } from "../agent/wallet.mjs";
+import { STRIPE_CATEGORIES, CATEGORY_HINTS, isStripeCategory, categoryInfo, searchCategories, suggestCategories } from "../agent/card-categories.mjs";
 import {
   CARD_SPEND_KIND, CARD_SPEND_PURPOSE, CARD_APPROVAL_KIND, CARD_APPROVAL_PURPOSE, CARD_POLICY_KIND,
   STRIPE_MAX_PER_AUTHORIZATION, CARD_VIOLATIONS, CARD_APPROVABLE,
@@ -38,7 +39,7 @@ const NOW_S = NOW / 1000;
 const POLICY = {
   kind: CARD_POLICY_KIND, owner: O, agent: A, expiresAt: NOW_S + 86_400,
   perTx: 5000, perWindow: 20000, window: "daily",
-  categories: ["computer_software_stores", "cloud_services"],
+  categories: ["computer_software_stores", "computer_network_services"],
   merchants: [{ name: "Acme Cloud" }, { name: "Widget Hosting", networkId: "1234567890", label: "hosting" }],
 };
 const INTENT = {
@@ -63,7 +64,7 @@ section("1. Kinds, domains and pinned vectors (independent: Python hashlib)");
   check(sha(pqDocMessage(s2, CARD_SPEND_PURPOSE, body)) === "6e26d23631c3426ef3561f45bb087a37770cecfca14921112a7bf68a6afb7e5bceae4d8300c3c40f3f693a1f22156d28", "card intent signing message vector");
   check(sha(pqDocMessage(s2, CARD_APPROVAL_PURPOSE, body)) === "f3328ab11927a0107270ca3f0fcab5a06646e3b542ce0658a1cee6d277a10ecd95ea509a9e0b40807def7066343983eb", "card approval signing message vector (same body, other domain)");
   check(cardDocId({ ...body, sig: "c2lnbmF0dXJl" }) === "62e2f967df07052e4e3520f19ae8d59283f348bb5b3e05c9656538f28d5064de0b1ae2eb68d0b5e27b3073fccaec954e", "intent id vector (digest of the canonical signed doc)");
-  check(cardPolicyHash(POLICY) === "b5db68ef11bb7fb02733dacc0e2afcdd8451d93b900c594f5a663dced7e058f037e995abd3fbf5aba3ae6d6cf6684ff1", "policy hash vector");
+  check(cardPolicyHash(POLICY) === "d0ddd416c32539733f197d8e575f41a35038ed75eb0f69f858e6ada1cee5f9699dfb1103679628c7bb39396deabc7560", "policy hash vector");
   const src = readFileSync(new URL("../agent/card.mjs", import.meta.url), "utf8");
   check(!/keccak/i.test(src.split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n")), "card.mjs never uses keccak256 (runs under a FIPS-only provider)");
 }
@@ -85,7 +86,7 @@ section("2. Card intent fields");
   throws(() => normalizeCardSpendFields({ ...INTENT, amount: 0 }), /non-zero/, "zero amount refused");
   throws(() => normalizeCardSpendFields({ ...INTENT, amount: -5 }), /non-negative|range|integer/, "negative amount refused");
   throws(() => normalizeCardSpendFields({ ...INTENT, amount: 12.5 }), /integer|decimal/, "fractional amount refused");
-  throws(() => normalizeCardSpendFields({ ...INTENT, merchant: { ...INTENT.merchant, category: "Software" } }), /Stripe merchant category/, "malformed category refused");
+  throws(() => normalizeCardSpendFields({ ...INTENT, merchant: { ...INTENT.merchant, category: "Software" } }), /not one of Stripe's 292 merchant categories/, "malformed category refused");
   throws(() => normalizeCardSpendFields({ ...INTENT, agent: O }), /different identities/, "owner = agent refused");
   throws(() => normalizeCardSpendFields({ ...INTENT, owner: "abcd" }), /fingerprint/, "malformed fingerprint refused");
   throws(() => normalizeCardSpendFields({ ...INTENT, uses: 0 }), /uses must be/, "zero uses refused");
@@ -121,13 +122,38 @@ section("3. Card policy schema (owner-authored)");
   bad({ window: 59 }, /window must be one of/, "window under 60 s refused");
   bad({ maxIntentTtlSeconds: 8 * 86_400 }, /maxIntentTtlSeconds/, "intent TTL over 7 days refused");
   bad({ categories: [] }, /1\.\.64/, "empty category list refused");
-  bad({ categories: ["cloud_services", "cloud_services"] }, /listed twice/, "duplicate category refused");
+  bad({ categories: ["computer_network_services", "computer_network_services"] }, /listed twice/, "duplicate category refused");
   bad({ merchants: [{ name: "Acme Cloud" }, { name: "ACME cloud" }] }, /listed twice/, "same merchant twice (by name key) refused");
   bad({ merchants: [{ name: "Acme", id: "x" }] }, /unknown field "id"/, "unknown merchant field refused");
   bad({ agent: O }, /different identities/, "owner = agent refused");
   bad({ spendAnything: true }, /unknown field/, "unknown policy field refused");
   check(merchantAllowed(POLICY, "ACME CLOUD, INC") === false && merchantAllowed(POLICY, "acme  cloud") === true, "allowlist matches by name key (Inc. is a different key)");
   check(merchantAllowed(POLICY, "Widget Hosting") === false && merchantAllowed(POLICY, "Anything", "1234567890") === true, "a pinned network id must match; the name alone is not enough");
+}
+
+// ---------------------------------------------------------------------------
+section("3b. Stripe's category list, pinned (agent/card-categories.mjs)");
+{
+  check(STRIPE_CATEGORIES.length === 292 && new Set(STRIPE_CATEGORIES.map((c) => c.name)).size === 292, "292 distinct category names, as docs.stripe.com/issuing/categories lists them");
+  check(STRIPE_CATEGORIES.every((c) => /^[a-z][a-z0-9_]{1,79}$/.test(c.name) && /^\d{4}$/.test(c.mcc) && /^[\x20-\x7e]+$/.test(c.label)), "every row: snake_case name, 4-digit MCC, plain ASCII label");
+  check(new Set(STRIPE_CATEGORIES.map((c) => c.mcc)).size === 292, "each MCC names one category");
+  check(Object.values(CATEGORY_HINTS).flat().every(isStripeCategory), "every everyday-word hint points at a real category");
+  check(categoryInfo("computer_software_stores")?.mcc === "5734" && categoryInfo("computer_network_services")?.mcc === "4816", "spot check: 5734 software stores, 4816 network services");
+  // A made-up name is refused when the owner writes the policy, with a fix.
+  let msg = "";
+  try { normalizeCardPolicy({ ...POLICY, categories: ["computer_software_stores", "cloud_services"] }); } catch (e) { msg = e.message; }
+  check(/policy\.categories\[1\] "cloud_services" is not one of Stripe's 292/.test(msg), "a made-up category (cloud_services) is refused at policy time, naming the field");
+  check(/Did you mean computer_network_services \(Computer Network Services, MCC 4816\)/.test(msg), "…and the error suggests the real name, with its label and MCC");
+  check(/kf wallet card categories --search WORD/.test(msg), "…and says how to see the whole list");
+  throws(() => normalizeCardPolicy({ ...POLICY, categories: ["gambling"] }), /Did you mean betting_casino_gambling/, "gambling -> betting_casino_gambling");
+  throws(() => normalizeCardSpendFields({ ...INTENT, merchant: { ...INTENT.merchant, category: "computer_sofware_stores" } }), /Did you mean computer_software_stores/, "a typo in an intent's category is caught before signing, with the fix");
+  let none = "";
+  try { normalizeCardPolicy({ ...POLICY, categories: ["zzzz"] }); } catch (e) { none = e.message; }
+  check(!/Did you mean/.test(none) && /kf wallet card categories/.test(none), "nothing close: no wild guess, just where to look");
+  check(searchCategories("cloud").map((c) => c.name).includes("computer_network_services") && searchCategories("5734").length === 1 && searchCategories("").length === 292, "search by everyday word, by MCC, or list all");
+  check(suggestCategories("cloud_services")[0].name === "computer_network_services", "cloud_services suggests computer_network_services first");
+  const siteCopy = readFileSync(new URL("../site/setup/card-categories.mjs", import.meta.url), "utf8");
+  check(siteCopy === readFileSync(new URL("../agent/card-categories.mjs", import.meta.url), "utf8"), "the setup portal's copy is byte-identical to the rail's list");
 }
 
 // ---------------------------------------------------------------------------
@@ -159,7 +185,7 @@ section("5. Verdicts (allow / needs-approval / refuse)");
   check(ok.budget.spent === "0" && ok.budget.remaining === "20000" && ok.budget.windowStart === "1799971200", "budget shows the current window");
 
   const soft = [
-    [{ merchant: { name: "New Vendor", category: "cloud_services" } }, {}, "PAYEE_NOT_ALLOWED"],
+    [{ merchant: { name: "New Vendor", category: "computer_network_services" } }, {}, "PAYEE_NOT_ALLOWED"],
     [{ amount: 6000 }, {}, "OVER_PER_TX"],
     [{}, { spent: [{ amount: 19000, at: NOW_S - 60 }] }, "OVER_WINDOW"],
     [{}, { ownerCap: { perWindow: 50000, window: "daily", spent: 49000 } }, "OVER_ACCOUNT_WINDOW"],
@@ -179,7 +205,7 @@ section("5. Verdicts (allow / needs-approval / refuse)");
     [{ livemode: true }, {}, "LIVE_MODE_REFUSED"],
     [{ currency: "eur" }, {}, "CURRENCY_NOT_ALLOWED"],
     [{ uses: 2 }, {}, "USES_NOT_SINGLE"],
-    [{ merchant: { name: "Acme Cloud", category: "gambling" } }, {}, "CATEGORY_NOT_ALLOWED"],
+    [{ merchant: { name: "Acme Cloud", category: "betting_casino_gambling" } }, {}, "CATEGORY_NOT_ALLOWED"],
     [{}, { reason: "  " }, "REASON_REQUIRED"],
     [{}, { reason: undefined }, "REASON_REQUIRED"],
     [{}, { expectNonce: 8 }, "NONCE_MISMATCH"],
@@ -199,7 +225,7 @@ section("5. Verdicts (allow / needs-approval / refuse)");
   check(late.decision === "refuse" && codes(late).includes("SESSION_EXPIRED"), "expired session refused");
   const huge = ev({ amount: STRIPE_MAX_PER_AUTHORIZATION + 1 });
   check(huge.decision === "refuse" && codes(huge).includes("OVER_STRIPE_LIMIT") && codes(huge).includes("OVER_PER_TX"), "over Stripe's $10,000 cap refused even though OVER_PER_TX alone is approvable");
-  const mixed = ev({ amount: 6000, merchant: { name: "New Vendor", category: "gambling" } });
+  const mixed = ev({ amount: 6000, merchant: { name: "New Vendor", category: "betting_casino_gambling" } });
   check(mixed.decision === "refuse" && codes(mixed) === "CATEGORY_NOT_ALLOWED,OVER_PER_TX,PAYEE_NOT_ALLOWED", "a category miss refuses the whole request, whatever else is approvable (decision 9)");
   check(CARD_APPROVABLE.join(",") === "PAYEE_NOT_ALLOWED,OVER_PER_TX,OVER_WINDOW,OVER_ACCOUNT_WINDOW" && !CARD_APPROVABLE.includes("CATEGORY_NOT_ALLOWED"), "approvable set = the wallet's caps + payee; a category miss is not approvable");
   const known = new Set(CARD_VIOLATIONS.map((v) => v.code));
@@ -211,7 +237,7 @@ section("5. Verdicts (allow / needs-approval / refuse)");
   try { preflightCardSpend({ ...INTENT, amount: 6000 }, POLICY, { reason: REASON, now: NOW }); } catch (e) { err = e; }
   check(err && /needs owner approval: OVER_PER_TX/.test(err.message) && err.verdict.decision === "needs-approval", "preflight throws on needs-approval, with the verdict attached");
   err = null;
-  try { preflightCardSpend({ ...INTENT, merchant: { name: "Acme Cloud", category: "gambling" } }, POLICY, { reason: REASON, now: NOW }); } catch (e) { err = e; }
+  try { preflightCardSpend({ ...INTENT, merchant: { name: "Acme Cloud", category: "betting_casino_gambling" } }, POLICY, { reason: REASON, now: NOW }); } catch (e) { err = e; }
   check(err && /refused: CATEGORY_NOT_ALLOWED/.test(err.message), "preflight throws on refuse");
 }
 
@@ -225,7 +251,7 @@ section("6. Stripe spending controls (backstop, never looser than the policy)");
     spending_controls: { allowed_categories: ["computer_software_stores"], spending_limits: [{ amount: 1999, interval: "per_authorization" }, { amount: 1999, interval: "all_time" }] },
   }), "card: single use, per_authorization and all_time = intent amount, one category (pinned)");
   check(JSON.stringify(c.cardholder) === JSON.stringify({
-    spending_controls: { allowed_categories: ["computer_software_stores", "cloud_services"], spending_limits: [{ amount: 20000, interval: "daily" }] },
+    spending_controls: { allowed_categories: ["computer_software_stores", "computer_network_services"], spending_limits: [{ amount: 20000, interval: "daily" }] },
   }) && c.cardholderInterval === "daily", "cardholder: policy categories + daily window cap (pinned)");
   check(c.deskOnly.some((d) => /merchant allowlist/.test(d)) && c.deskOnly.some((d) => /all of the owner's agents/.test(d)), "desk-only limits are listed");
   const odd = toStripeSpendingControls({ ...POLICY, window: 7200 }, INTENT);
@@ -233,7 +259,7 @@ section("6. Stripe spending controls (backstop, never looser than the policy)");
   check(toStripeSpendingControls({ ...POLICY, window: "weekly" }, INTENT).cardholder.spending_controls.spending_limits[0].interval === "weekly", "weekly window -> weekly cardholder limit");
   check(toStripeSpendingControls(POLICY, INTENT, { approvedExtra: 3000 }).cardholder.spending_controls.spending_limits[0].amount === 23000, "an owner-approved overage raises the cardholder limit by exactly that amount");
   check(toStripeSpendingControls(POLICY, { ...INTENT, amount: 6000 }).card.spending_controls.spending_limits[0].amount === 6000, "an approved over-per-tx card is capped at its own approved amount");
-  throws(() => toStripeSpendingControls(POLICY, { ...INTENT, merchant: { name: "Acme Cloud", category: "gambling" } }), /does not allow it/, "no controls for a forbidden category");
+  throws(() => toStripeSpendingControls(POLICY, { ...INTENT, merchant: { name: "Acme Cloud", category: "betting_casino_gambling" } }), /does not allow it/, "no controls for a forbidden category");
   throws(() => toStripeSpendingControls(POLICY, { ...INTENT, livemode: true }), /live-mode/, "no controls for a live-mode intent");
   throws(() => toStripeSpendingControls(POLICY, { ...INTENT, currency: "eur" }), /currency/, "no controls for another currency");
   throws(() => toStripeSpendingControls(POLICY, { ...INTENT, uses: 3 }), /more than one use/, "no controls for a multi-use card");
@@ -247,7 +273,7 @@ section("6. Stripe spending controls (backstop, never looser than the policy)");
   // the intent, the Stripe controls are never looser than the policy.
   let seed = 0x5eed;
   const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
-  const CATS = ["cloud_services", "computer_software_stores", "book_stores", "gambling", "airlines_air_carriers"];
+  const CATS = ["computer_network_services", "computer_software_stores", "book_stores", "betting_casino_gambling", "airlines_air_carriers"];
   const WINS = ["daily", "weekly", "monthly", 3600, 86_400, 604_800];
   let allowed = 0, loose = 0, leaked = 0;
   for (let i = 0; i < 600; i++) {
@@ -295,7 +321,7 @@ let signed;
   check(verifyCardSpend(JSON.stringify(signed.doc)).intentId === signed.intentId, "JSON wire form verifies to the same intent id");
   const tamper = (patch) => ({ ...signed.doc, ...patch });
   throws(() => verifyCardSpend(tamper({ amount: "1998" })), /invalid/, "tampered amount breaks the signature");
-  throws(() => verifyCardSpend(tamper({ merchantCategory: "cloud_services" })), /invalid/, "tampered category breaks the signature");
+  throws(() => verifyCardSpend(tamper({ merchantCategory: "computer_network_services" })), /invalid/, "tampered category breaks the signature");
   throws(() => verifyCardSpend(tamper({ merchantName: "Acme  Cloud" })), /canonical/, "non-canonical merchant name refused");
   throws(() => verifyCardSpend(tamper({ extra: 1 })), /unknown field "extra"/, "unknown doc field refused");
   const { uses: _u, ...noUses } = signed.doc;

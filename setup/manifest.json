@@ -153,6 +153,17 @@
           "noindex": true
         },
         {
+          "slug": "card-policy",
+          "kind": "guide",
+          "title": "Card policy builder",
+          "summary": "In development: fill in a form to write the card policy, with the kinds of shop picked from the card company's list.",
+          "time": "3 minutes",
+          "needs": ["card-rail-try"],
+          "widget": "card-policy-builder.html",
+          "script": "card-policy-builder.mjs",
+          "noindex": true
+        },
+        {
           "slug": "card-rail",
           "kind": "guide",
           "title": "Payment cards with a Stripe sandbox",

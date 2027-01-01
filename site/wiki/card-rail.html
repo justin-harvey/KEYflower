@@ -264,7 +264,7 @@ task id or reason is refused at sign and at verify.</p>
 <tbody>
 <tr><td><code>perTx</code></td><td>Cap per purchase, in cents</td></tr>
 <tr><td><code>perWindow</code>, <code>window</code></td><td>Budget per window: <code>daily</code>, <code>weekly</code> (from Sunday 00:00 UTC), <code>monthly</code> (UTC calendar month), or a fixed number of seconds</td></tr>
-<tr><td><code>categories</code></td><td>Allowed Stripe merchant categories</td></tr>
+<tr><td><code>categories</code></td><td>Allowed merchant categories: only names on Stripe's own list of 292 (pinned in <code>agent/card-categories.mjs</code>). Any other name is refused when the policy is checked, with the closest real names suggested; <code>kf wallet card categories --search WORD</code> searches the list by word, name or MCC, and the <a href="../setup/card-policy.html">Card policy builder</a> picks from it</td></tr>
 <tr><td><code>merchants</code></td><td>Approved merchants by name, optionally pinned to a network id</td></tr>
 <tr><td><code>expiresAt</code></td><td>When the policy stops working</td></tr>
 <tr><td><code>ownerCap</code> (optional)</td><td>One cap that all of an owner's agents share</td></tr>
@@ -330,16 +330,31 @@ Stripe's 2 seconds. Measured p99: 0.82 ms over 400 signed deliveries.</p>
 <tr><td><code>WEBHOOK_FALLBACK</code></td><td>Stripe decided without the webhook and declined</td></tr>
 <tr><td><code>APPROVED_WITHOUT_WEBHOOK</code></td><td>An approved authorization this webhook never approved</td></tr>
 <tr><td><code>AUTH_WITHOUT_INTENT</code></td><td>A charge on a card with no issuer intent</td></tr>
+<tr><td><code>DECLINES_NEED_REVIEW</code></td><td>A card was paused after repeated declines; see <code>kf wallet card review</code></td></tr>
 </tbody>
 </table></div>
 <p>Set Stripe's timeout setting to <strong>decline</strong>, so a webhook outage fails closed.</p>
+<p><strong>Repeated declines pause the card for review.</strong> A charge that keeps failing
+on a detail (the shop name, category, amount or currency checkout sends) is
+not left to loop. After 3 such declines (<code>--max-declines N</code>, 1 to 20) the
+intent becomes <code>needs_review</code>: every further charge is declined
+<code>NEEDS_REVIEW</code>, and a <code>DECLINES_NEED_REVIEW</code> alert names it. Each counted
+decline keeps what checkout sent (never card data) and a one-sentence fix.
+<code>kf wallet card review</code> shows them; <code>--reopen ID</code> lets the same purchase try
+again, <code>--close ID</code> stops it for good (<code>REVIEW_CLOSED</code>; the fix is a new
+intent with the details checkout shows). Declines that are not about the
+purchase (the webhook's own deadline or an error, the kill switches, a
+canceled card) never count. The owner's decisions sit in their own file,
+<code>card-review.json</code>, which only the CLI writes and the webhook reads, and
+each one answers only the pause it was made for.</p>
 <h3 id="built-and-still-ahead">Built, and still ahead<a class="anchor" href="#built-and-still-ahead" aria-label="Link to this section">#</a></h3>
 <div class="wiki-table"><table>
 <thead><tr><th>Piece</th><th>Status</th></tr></thead>
 <tbody>
-<tr><td>Card intents, policy, verdicts, Stripe-control mapping (C1)</td><td>Built, 169 checks</td></tr>
+<tr><td>Card intents, policy, verdicts, Stripe-control mapping, Stripe's category list pinned (C1)</td><td>Built, 183 checks</td></tr>
 <tr><td>Stripe client, issuer, <code>kf wallet card policy / issue / status / sweep</code> (C2)</td><td>Built, 129 checks, simulator-tested; sandbox creates cardholders, cards wait on the financial account</td></tr>
-<tr><td>Real-time webhook, <code>kf wallet card webhook / auth-log</code> (C3)</td><td>Built, 139 checks, 24 of 24 mutants killed</td></tr>
+<tr><td>Real-time webhook, review after repeated declines, <code>kf wallet card webhook / auth-log / review</code> (C3)</td><td>Built, 164 checks; 24 of 24 webhook mutants killed, and 9 of 9 for the review and category rules</td></tr>
+<tr><td><code>kf wallet card categories</code>, the <a href="../setup/card-policy.html">Card policy builder</a></td><td>Built</td></tr>
 <tr><td><code>wallet_card_pay</code> MCP tool, owner approvals over the tunnel, desk-side checkout helper so the model never sees card numbers (C4)</td><td>In development, on hold until Stripe answers</td></tr>
 <tr><td>Reconciliation, dispute drafts, kill switches that deactivate cards, one audit log across both paths (C5)</td><td>Planned</td></tr>
 <tr><td>Sandbox pilot and runbook (C6), hardening and threat model (C7)</td><td>Planned</td></tr>
@@ -362,7 +377,7 @@ only a result and the last 4. The number never crosses the tunnel at all.</p>
 <li><strong>What it does not protect against yet:</strong> <a href="card-rail-limits.html">Payment cards: status &amp; limits</a>.</li>
 <li><strong>The milestones:</strong> <a href="card-rail-roadmap.html">Payment cards: roadmap</a>.</li>
 <li><strong>The other path:</strong> <a href="agent-wallet.html">On-chain wallet (Avalanche): how it works</a>, and the <a href="payments.html">comparison</a>.</li>
-<li><strong>Try it:</strong> <a href="../setup/card-rail-try.html">the card path on your machine</a>, with no Stripe account. The plain-language page is <a href="../agent-cards.html">Payment cards</a>.</li>
+<li><strong>Try it:</strong> <a href="../setup/card-rail-try.html">the card path on your machine</a>, with no Stripe account. Write a policy with the <a href="../setup/card-policy.html">Card policy builder</a>. The plain-language page is <a href="../agent-cards.html">Payment cards</a>.</li>
 </ul>
 </div>
 <p class="wiki-from">Rendered from <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/card-rail.md" rel="noopener"><code>wiki/pages/card-rail.md</code></a>, <a href="https://github.com/justin-harvey/KEYflower/blob/main/wiki/pages/card-rail-next.md" rel="noopener"><code>wiki/pages/card-rail-next.md</code></a> on GitHub.</p>

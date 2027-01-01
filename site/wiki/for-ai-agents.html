@@ -424,10 +424,12 @@ kf garden retire acme --scrub --emit-revocation acme.revoke.json --dir ./ops-gar
 <li><strong>Payment cards (Stripe Issuing):</strong> in development, tested against a local Stripe simulator, Stripe sandbox pending; test keys only, live keys refused. One single-use virtual card per approved intent; a real-time webhook approves or declines each charge against the signed intent. There is no agent card tool yet (<code>wallet_card_pay</code> is milestone C4). Setup: <a href="https://keyf1ower.netlify.app/setup/card-rail-try.html" rel="noopener">https://keyf1ower.netlify.app/setup/card-rail-try.html</a></li>
 </ul>
 <div class="wiki-code" id="code-10"><button class="copy" type="button" data-copy-target="code-10">Copy</button><pre><code class="language-bash">npm run card:try                                   # repo checkout: the card path end to end against the simulator
-kf wallet card policy card-policy.json             # validate a card policy; prints its hash
+kf wallet card categories --search cloud          # the merchant categories a policy may allow (Stripe's 292; word, name or MCC)
+kf wallet card policy card-policy.json             # validate a card policy; prints its hash (a made-up category is refused, with suggestions)
 kf wallet card issue intent.json --policy card-policy.json --policy-hash &quot;&lt;hash&gt;&quot; --expect &quot;&lt;desk fpr&gt;&quot; --owner &quot;&lt;owner fpr&gt;&quot;
 kf wallet card webhook --expect &quot;&lt;desk fpr&gt;&quot; --owner &quot;&lt;owner fpr&gt;&quot;   # KEYFLOWER_STRIPE_WEBHOOK_SECRET from the environment
-kf wallet card auth-log                            # exits 2 on any alert</code></pre></div>
+kf wallet card auth-log                            # exits 2 on any alert
+kf wallet card review --expect &quot;&lt;desk fpr&gt;&quot; --owner &quot;&lt;owner fpr&gt;&quot;    # cards paused after 3 declines: what checkout sent and the fix; the owner runs --reopen ID or --close ID</code></pre></div>
 <p>Never put a card number, CVC or Stripe key in a prompt, a log, memory or a tool argument.</p>
 <h3 id="programmatic-esm-exports-node-24">Programmatic ESM Exports (Node 24+)<a class="anchor" href="#programmatic-esm-exports-node-24" aria-label="Link to this section">#</a></h3>
 <p>The npm release <code>keyflower@0.4.0</code> has 30 subpath exports. The <code>keyflower/agent/*</code> ones are unaudited previews.</p>

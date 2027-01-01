@@ -16,7 +16,10 @@
 //   4. a matching charge (approved), a second charge on the same card
 //      (declined: single use) and a charge at another shop on a second card
 //      (declined: wrong merchant)
-//   5. `kf wallet card status` and `kf wallet card auth-log`
+//   5. a third card whose charges keep naming the shop differently: after 3
+//      declines it is paused for your review (`kf wallet card review`) instead
+//      of failing in a loop; you reopen it and the right charge goes through
+//   6. `kf wallet card status` and `kf wallet card auth-log`
 //
 // The agent tool that writes the intent for you (wallet_card_pay) is card-rail
 // milestone C4, not built yet, so step 2 signs the intent here with the
@@ -87,6 +90,7 @@ const files = {
   cardholder: join(DIR, "cardholder.json"),
   state: join(DIR, "card-issuer.state.json"),
   authState: join(DIR, "card-auth.state.json"),
+  review: join(DIR, "card-review.json"),
 };
 writeFileSync(files.policy, JSON.stringify(policy, null, 2));
 writeFileSync(files.cardholder, JSON.stringify({
@@ -131,10 +135,13 @@ try {
   r = await kf(["wallet", "card", "issue", intentFile("acme-2", "Acme Cloud", 1500), ...common, "--json"]);
   const card2 = json(r.out)?.card;
   expect(r.code === 0 && card2?.cardId, `a second intent made a second card ${card2?.cardId ?? "?"}, capped at $15.00`);
+  r = await kf(["wallet", "card", "issue", intentFile("acme-3", "Acme Cloud", 1200), ...common, "--json"]);
+  const card3 = json(r.out)?.card;
+  expect(r.code === 0 && card3?.cardId, `a third intent made card ${card3?.cardId ?? "?"}, capped at $12.00 (used in step 5)`);
 
   say("\n3. The real-time check (kf wallet card webhook) starts");
   hook = spawn(process.execPath, [join(ROOT, "cli.mjs"), "wallet", "card", "webhook", "--expect", A, "--owner", O,
-    "--state", files.state, "--auth-state", files.authState, "--port", "0"], {
+    "--state", files.state, "--auth-state", files.authState, "--review", files.review, "--port", "0"], {
     env: { ...process.env, KEYFLOWER_HOME: join(DIR, "home"), KEYFLOWER_STRIPE_WEBHOOK_SECRET: SECRET },
   });
   let hookLog = "";
@@ -164,15 +171,34 @@ try {
   a = await charge(card2, 2500, "ACME CLOUD");
   expect(!a.approved, `$25.00 at Acme Cloud on card 2: declined (${reason(a)}; above the $15.00 the intent allows)`);
 
-  say("\n5. What you can check afterwards");
+  say("\n5. Repeated declines pause the card for your review (no loop)");
+  const kfReason = (a) => mock.deliveries.find((x) => x.event.type === "issuing_authorization.request" && x.event.data.object.id === a.id)?.json?.metadata?.kf_reason;
+  for (let i = 1; i <= 3; i++) {
+    a = await charge(card3, 1200, "ACME CLOUD SVCS");
+    expect(!a.approved && kfReason(a) === "MERCHANT_MISMATCH", `attempt ${i}: $12.00 from "ACME CLOUD SVCS" on card 3: declined (the intent says Acme Cloud)`);
+  }
+  a = await charge(card3, 1200, "ACME CLOUD");
+  expect(!a.approved && kfReason(a) === "NEEDS_REVIEW", "after 3 declines, even the right charge waits (NEEDS_REVIEW): the card is paused, not stuck retrying");
+  const reviewArgs = ["wallet", "card", "review", "--expect", A, "--owner", O, "--auth-state", files.authState, "--review", files.review];
+  r = await kf(reviewArgs);
+  say(r.out.trimEnd().split("\n").map((l) => `     | ${l}`).join("\n"));
+  expect(r.code === 2 && /Checkout named the shop "ACME CLOUD SVCS", the intent says "Acme Cloud"/.test(r.out) && /--reopen/.test(r.out),
+    "kf wallet card review shows what checkout sent, what the intent says, and the two choices (exit 2: one card waits)");
+  r = await kf([...reviewArgs, "--reopen", card3.intentId.slice(0, 16), "--note", "the shop fixed its checkout name"]);
+  expect(r.code === 0 && /reopened/.test(r.out), "you reopen it (kf wallet card review --reopen ID)");
+  a = await charge(card3, 1200, "ACME CLOUD");
+  expect(a.approved, "the right charge on card 3 now goes through");
+
+  say("\n6. What you can check afterwards");
   r = await kf(["wallet", "card", "status", ...common, "--json"]);
   const st = json(r.out);
-  expect(r.code === 0 && st?.cards?.length === 2, `kf wallet card status: ${st?.cards?.length ?? "?"} cards, $${((Number(st?.budget?.spent ?? 0)) / 100).toFixed(2)} of today's budget committed`);
+  expect(r.code === 0 && st?.cards?.length === 3, `kf wallet card status: ${st?.cards?.length ?? "?"} cards, $${((Number(st?.budget?.spent ?? 0)) / 100).toFixed(2)} of today's budget committed`);
   r = await kf(["wallet", "card", "auth-log", "--auth-state", files.authState, "--json"]);
   const log = json(r.out);
   const intents = Object.values(log?.intents ?? {});
-  expect(r.code === 0 && intents.length === 2 && (log?.alerts ?? []).length === 0,
-    `kf wallet card auth-log: ${intents.length} intents seen (${intents.map((i) => i.state).join(", ")}), no alerts (exit ${r.code}; 2 would mean an alert)`);
+  const alerts = (log?.alerts ?? []).map((x) => x.code);
+  expect(r.code === 2 && intents.length === 3 && alerts.join(",") === "DECLINES_NEED_REVIEW",
+    `kf wallet card auth-log: ${intents.length} intents seen (${intents.map((i) => i.state).join(", ")}), one alert kept on record: ${alerts.join(", ") || "none"} (exit ${r.code})`);
 } catch (e) {
   failures++;
   console.error(`✗ ${e.message}`);

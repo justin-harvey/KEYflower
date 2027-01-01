@@ -124,3 +124,21 @@
 .policy-notes li.warn { background: var(--warn-soft); color: var(--warn); }
 .policy-out-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 18px 0 8px; }
 .policy-out-head .setup-rail-title { margin: 0; }
+
+/* ---------- Card policy builder (categories picked from the card company's list) ---------- */
+.policy-grid select, .policy-grid textarea {
+  width: 100%; min-height: 38px; padding: 8px 10px; font: 13px/1.4 var(--font-mono); color: var(--ink);
+  background: var(--bg); border: 1px solid var(--hairline-strong); border-radius: var(--r-sm);
+}
+.policy-grid select:focus-visible, .policy-grid textarea:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.card-policy-builder .cat-head { margin: 0 0 8px; font-size: 13.5px; }
+.card-policy-builder .cat-head small, .card-policy-builder .cat-count { color: var(--ink-muted); font-size: 13px; }
+.card-policy-builder .cat-quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.card-policy-builder .cat-chosen-title { margin: 0 0 4px; font: 600 11px/1.3 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold); }
+.card-policy-builder .cat-chosen, .card-policy-builder .cat-results { list-style: none; padding: 0; margin: 0 0 12px; }
+.card-policy-builder .cat-chosen li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--hairline); font-size: 13.5px; }
+.card-policy-builder .cat-chosen li.empty { color: var(--ink-muted); border: 0; }
+.card-policy-builder .cat-results { max-height: 320px; overflow: auto; border: 1px solid var(--hairline); border-radius: var(--r-sm); padding: 4px 10px; background: var(--bg); }
+.card-policy-builder .cat-results li { padding: 3px 0; }
+.card-policy-builder .cat-results .check { font-size: 13.5px; font-weight: 500; align-items: flex-start; }
+.card-policy-builder small { font-weight: 400; color: var(--ink-muted); }

@@ -1,0 +1,54 @@
+<h2 id="build-your-card-policy">Build your card policy<a class="anchor" href="#build-your-card-policy" aria-label="Link to this section">#</a></h2>
+<form class="policy-builder card-policy-builder" id="card-policy-builder" data-valid="false" autocomplete="off">
+  <fieldset class="policy-peer">
+    <legend>Who</legend>
+    <div class="policy-grid">
+      <label>Owner fingerprint <small>you: <code>kf info</code> on your own flower</small>
+        <input name="owner" placeholder="8d91 c7d0 dfd9 6b2a ..." spellcheck="false" /></label>
+      <label>Agent fingerprint <small><code>kf info</code> on the agent desk</small>
+        <input name="agent" placeholder="5832 792a 2194 4e10 ..." spellcheck="false" /></label>
+    </div>
+  </fieldset>
+
+  <fieldset class="policy-peer">
+    <legend>How much</legend>
+    <div class="policy-grid">
+      <label>Per purchase, in dollars <small>one charge can't go above this</small>
+        <input name="perTx" inputmode="decimal" value="50" /></label>
+      <label>Per period, in dollars <small>all charges together</small>
+        <input name="perWindow" inputmode="decimal" value="200" /></label>
+      <label>Period <small>resets at midnight UTC (weeks start Sunday)</small>
+        <select name="window"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></label>
+      <label>Ends on <small>the last day the policy is valid (UTC)</small>
+        <input name="endsOn" type="date" /></label>
+      <label>Longest wait, in minutes <small>how long one signed purchase stays usable</small>
+        <input name="waitMinutes" inputmode="numeric" value="60" /></label>
+    </div>
+  </fieldset>
+
+  <fieldset class="policy-peer">
+    <legend>Where</legend>
+    <div class="policy-grid">
+      <label class="wide">Shops the agent may pay without asking <small>one per line, as checkout names them; add <code>| network id</code> to pin one exactly. Any other shop waits for your approval.</small>
+        <textarea name="merchants" rows="3" spellcheck="false" placeholder="Acme Cloud&#10;Widget Hosting | 1234567890"></textarea></label>
+      <div class="wide">
+        <p class="cat-head"><strong>Kinds of shop allowed</strong> <small>from the card company's own list of 292, so none can fail later. A charge from any other kind is always refused, even with your approval.</small></p>
+        <p class="cat-quick" data-quick-picks></p>
+        <p class="cat-chosen-title">Chosen</p>
+        <ul class="cat-chosen" data-cat-chosen aria-live="polite"></ul>
+        <label>Search <small>a word, a name or the 4-digit code (MCC), for example "software", "cloud" or 5734</small>
+          <input name="categorySearch" type="search" spellcheck="false" placeholder="software" /></label>
+        <p class="cat-count" data-cat-count aria-live="polite"></p>
+        <ul class="cat-results" data-cat-results></ul>
+      </div>
+    </div>
+  </fieldset>
+
+  <ul class="policy-notes" data-policy-notes aria-live="polite"></ul>
+
+  <div class="policy-out-head">
+    <p class="setup-rail-title">card-policy.json</p>
+    <button type="button" class="setup-btn" data-policy-download disabled>Download card-policy.json</button>
+  </div>
+  <div class="wiki-code" id="card-policy-out"><button class="copy" type="button" data-copy-target="card-policy-out">Copy</button><pre></pre></div>
+</form>

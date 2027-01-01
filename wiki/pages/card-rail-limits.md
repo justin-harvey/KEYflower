@@ -7,7 +7,7 @@
 ## Where it stands
 
 - **C1 to C3 are built** on the card-rail branches and pass their suites
-  (`npm run test:card` 169, `test:card-issuer` 129, `test:card-auth` 139)
+  (`npm run test:card` 183, `test:card-issuer` 129, `test:card-auth` 164)
   against a local Stripe simulator that applies Stripe's card and cardholder
   controls, real-time requests, timeouts and fallbacks.
 - **The Stripe sandbox is blocked.** Cardholder creation works in a real
@@ -34,12 +34,14 @@
   (C5) catches these after the fact; it is not built yet.
 - **Stripe's spend aggregation lags** (up to about 30 seconds), so the desk
   and issuer keep their own window totals and never rely on Stripe's.
-- **A declined attempt does not use up an intent.** Only an approval uses
-  the single use, so the right purchase can still go through until the
-  deadline. Locking an intent after several declines is an open question.
-- **Category names are not pinned yet.** Stripe accepts only its own list of
-  merchant categories; a policy with a made-up category passes locally and
-  fails at Stripe. Pinning the list is an open question.
+- **A declined attempt does not use up an intent, but repeats pause it.**
+  Only an approval uses the single use. After 3 declines on the purchase
+  details the card waits for the owner's review (`kf wallet card review`)
+  rather than failing in a loop; the owner reopens or closes it.
+- **The category list is a pinned copy.** Stripe's 292 merchant categories
+  were copied on 2026-12-31. If Stripe adds one, it is refused locally until
+  the copy is updated; a name Stripe drops would still pass locally and fail
+  at Stripe.
 - **The agent tool and the checkout helper are not built.** Today a card
   intent is signed with the library; until C4, nothing stops an operator from
   handling the card number by hand.

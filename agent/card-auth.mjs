@@ -30,9 +30,19 @@
 // approve, it raises an alert; approved-by-fallback is the one that matters.
 //
 // It keeps its own ledger file (decisions, the intent state machine
-// issued -> authorized | declined | expired, alerts) and only READS the
-// issuer's state file, so each file keeps a single writer. One process owns
-// the ledger.
+// issued -> authorized | declined | needs_review -> closed | expired, alerts)
+// and only READS the issuer's state file and the owner's review file, so each
+// file keeps a single writer. One process owns the ledger.
+//
+// Review after repeated declines (Justin, 2026-12-31): a charge that keeps
+// failing on a detail (wrong shop name, category, amount or currency) is not
+// left to loop. After `maxDeclines` such declines (default 3) the intent is
+// paused as `needs_review`, an alert says what checkout sent and what the
+// intent says, and every further charge is declined NEEDS_REVIEW until the
+// owner runs `kf wallet card review --reopen ID` (try again) or `--close ID`
+// (stop for good; the fix is a new intent with the details checkout shows).
+// Declines that are not about the purchase details (our own deadline, an
+// internal error, the kill switch, a canceled card) never count.
 //
 // Names no algorithm and imports no node:crypto (test/run.mjs §0): the MAC is
 // `stripeWebhookMac` in src/suite.mjs.
@@ -43,10 +53,17 @@ import { formatFingerprint, normalizeFingerprint } from "../identity.mjs";
 import { stripeWebhookMac, bytesEqual } from "../src/suite.mjs";
 import { writeAtomic } from "../src/fs.mjs";
 import { merchantKey } from "./card.mjs";
+import { categoryInfo } from "./card-categories.mjs";
 import { STRIPE_API_VERSION, redactSecrets } from "./card-stripe.mjs";
 import { CARD_ISSUER_STATE_KIND } from "./card-issuer.mjs";
 
 export const CARD_AUTH_STATE_KIND = "keyflower/card-auth-state/v1";
+export const CARD_REVIEW_KIND = "keyflower/card-review/v1";
+export const DEFAULT_MAX_DECLINES = 3;
+export const MAX_MAX_DECLINES = 20;
+// The declines that count toward a review: the purchase details did not match.
+export const REVIEW_COUNTED = Object.freeze(["MERCHANT_MISMATCH", "CATEGORY_MISMATCH", "OVER_INTENT", "BAD_AMOUNT", "CURRENCY_NOT_ALLOWED"]);
+export const REVIEW_DECISIONS = Object.freeze(["reopen", "close"]);
 export const AUTH_DEADLINE_MS = 1500;          // Stripe waits 2 s; answer well before
 export const SIGNATURE_TOLERANCE_SEC = 300;    // Stripe's libraries default to 5 minutes
 export const MAX_WEBHOOK_BYTES = 256 * 1024;
@@ -65,10 +82,12 @@ export const AUTH_DECLINES = Object.freeze([
   "SESSION_SUSPENDED", "PQ_REVOKED", "ACCOUNT_PAUSED", "CARD_CANCELED",
   "INTENT_INCOMPLETE", "INTENT_EXPIRED", "MERCHANT_MISMATCH", "CATEGORY_MISMATCH",
   "CARD_ALREADY_USED", "OVER_INTENT", "DEADLINE", "INTERNAL_ERROR",
+  "NEEDS_REVIEW", "REVIEW_CLOSED",
 ]);
 // Alert codes (C5 folds these into the hash-chained wallet audit).
 export const AUTH_ALERTS = Object.freeze([
   "APPROVED_BY_FALLBACK", "WEBHOOK_FALLBACK", "APPROVED_WITHOUT_WEBHOOK", "AUTH_WITHOUT_INTENT", "LIVE_MODE_EVENT", "WEBHOOK_INTERNAL_ERROR",
+  "DECLINES_NEED_REVIEW",
 ]);
 
 export class CardAuthError extends Error {
@@ -124,6 +143,48 @@ export function verifyStripeSignature(payload, header, secrets, { toleranceSec =
 }
 
 // ---------------------------------------------------------------------------
+// What checkout sent, and how to fix a decline (for the owner's review)
+// ---------------------------------------------------------------------------
+
+const clip = (v, n) => (typeof v === "string" ? v.replace(/[^\x20-\x7e]/g, "?").slice(0, n) : null);
+
+// The merchant details Stripe reported for one authorization. No card data.
+export function seenAtCheckout(authz) {
+  const m = authz?.merchant_data && typeof authz.merchant_data === "object" ? authz.merchant_data : {};
+  const p = authz?.pending_request && typeof authz.pending_request === "object" ? authz.pending_request : {};
+  return {
+    merchantName: clip(m.name, 100),
+    category: clip(m.category, 80),
+    networkId: clip(m.network_id, 32),
+    amount: Number.isSafeInteger(p.amount) && p.amount >= 0 ? String(p.amount) : null,
+    currency: clip(p.currency, 8),
+  };
+}
+
+const cents = (v) => (v !== null && v !== undefined && /^\d+$/.test(String(v)) ? `$${(Number(v) / 100).toFixed(2)}` : "an unknown amount");
+const catName = (c) => { const i = categoryInfo(c); return i ? `${c} (${i.label})` : `${c ?? "no category"}`; };
+
+// One plain sentence: what differed, then what to do about it.
+export function declineHint(code, seen = {}, record = {}) {
+  switch (code) {
+    case "MERCHANT_MISMATCH":
+      return record.merchantNetworkId
+        ? `Checkout came from network id ${seen.networkId ?? "(none)"}, the intent pins ${record.merchantNetworkId}. If it is the same shop, sign a new intent without the network id or with the one checkout shows.`
+        : `Checkout named the shop "${seen.merchantName ?? ""}", the intent says "${record.merchantName ?? ""}". If it is the same shop, sign a new intent with the name checkout shows (and add that name to the policy's merchants).`;
+    case "CATEGORY_MISMATCH":
+      return `Checkout reported the category ${catName(seen.category)}, the intent says ${catName(record.merchantCategory)}. Sign a new intent with the category checkout shows; if the policy does not list it, the owner adds it first.`;
+    case "OVER_INTENT":
+      return `Checkout asked for ${cents(seen.amount)}, the intent allows ${cents(record.amount)}. Sign a new intent for the real total (taxes and fees included).`;
+    case "CURRENCY_NOT_ALLOWED":
+      return `Checkout charged in ${seen.currency ? seen.currency.toUpperCase() : "another currency"}; the card rail pays in USD only. Ask the shop for a USD checkout.`;
+    case "BAD_AMOUNT":
+      return "Checkout sent no usable amount. Try the purchase again, or ask the shop.";
+    default:
+      return "";
+  }
+}
+
+// ---------------------------------------------------------------------------
 // The decision (pure)
 // ---------------------------------------------------------------------------
 
@@ -162,6 +223,8 @@ export function decideCardAuthorization(authz, { record, entry = null, agent, ow
     if (kill.revoked || revoked) return decline("PQ_REVOKED", "the agent's identity is revoked");
     if (kill.paused) return decline("ACCOUNT_PAUSED", "the owner paused all agents");
     if (record.status === "canceled" || record.status === "inactive") return decline("CARD_CANCELED", `the issuer marked the card ${record.status}`);
+    if (entry?.state === "closed") return decline("REVIEW_CLOSED", "the owner closed this intent after reviewing its declines");
+    if (entry?.state === "needs_review") return decline("NEEDS_REVIEW", "this card is paused after repeated declines until the owner reviews it (kf wallet card review)");
 
     if (typeof record.deadline !== "string" || !/^\d+$/.test(record.deadline) || typeof record.amount !== "string" || !/^\d+$/.test(record.amount)) {
       return decline("INTENT_INCOMPLETE", "the issuer record has no deadline or amount");
@@ -209,6 +272,9 @@ export function decideCardAuthorization(authz, { record, entry = null, agent, ow
 //   killState()        -> { suspended, revoked, paused } (may be async)
 //   isRevoked(fpr)     live CRL (may be async)
 //   deadlineMs         internal deadline for a request decision (default 1500)
+//   maxDeclines        detail declines before an intent needs review (default 3)
+//   reviewPath         the owner's review decisions (read only; written by
+//                      `kf wallet card review`), or null
 //   onAlert(alert)     called for every new alert
 export function createCardAuthorizer({
   secrets,
@@ -219,6 +285,8 @@ export function createCardAuthorizer({
   killState = null,
   isRevoked = null,
   deadlineMs = AUTH_DEADLINE_MS,
+  maxDeclines = DEFAULT_MAX_DECLINES,
+  reviewPath = null,
   toleranceSec = SIGNATURE_TOLERANCE_SEC,
   apiVersion = STRIPE_API_VERSION,
   now = Date.now,
@@ -233,6 +301,10 @@ export function createCardAuthorizer({
   const OWNER = formatFingerprint(owner);
   const AGENT = formatFingerprint(agent);
   if (!Number.isInteger(deadlineMs) || deadlineMs < 1 || deadlineMs >= 2000) throw new Error("deadlineMs must be 1..1999 (Stripe waits 2000 ms)");
+  if (!Number.isInteger(maxDeclines) || maxDeclines < 1 || maxDeclines > MAX_MAX_DECLINES) throw new Error(`maxDeclines must be 1..${MAX_MAX_DECLINES}`);
+  if (reviewPath !== null && (typeof reviewPath !== "string" || !reviewPath || reviewPath === statePath || reviewPath === issuerStatePath)) {
+    throw new Error("the review file must be its own file (one writer per file)");
+  }
   const nowMs = () => (typeof now === "function" ? now() : now);
   const say = (line) => { if (typeof log === "function") log(redactSecrets(line)); };
 
@@ -279,6 +351,34 @@ export function createCardAuthorizer({
     return cache.byIntent.get(intentId) ?? null;
   }
 
+  // ----------------------------------------------------------- owner review decisions (read only, cached by mtime)
+  let rcache = { mtimeMs: -1, size: -1, decisions: {} };
+  function reviewDecision(intentId) {
+    if (!reviewPath || !existsSync(reviewPath)) return null;
+    const s = statSync(reviewPath);
+    if (s.mtimeMs !== rcache.mtimeMs || s.size !== rcache.size) {
+      const st = JSON.parse(readFileSync(reviewPath, "utf8"));
+      if (st.kind !== CARD_REVIEW_KIND) throw new Error(`${reviewPath} is not a card review file`);
+      if (!sameFpr(st.agent, AGENT) || !sameFpr(st.owner, OWNER)) throw new Error(`${reviewPath} belongs to another agent / owner`);
+      rcache = { mtimeMs: s.mtimeMs, size: s.size, decisions: st.decisions ?? {} };
+    }
+    return Object.hasOwn(rcache.decisions, intentId) ? rcache.decisions[intentId] : null;
+  }
+  // A decision applies only to the flag it answers (flaggedAt), so an old
+  // "reopen" can't wave through a later pause.
+  function applyReview(intentId) {
+    const e = L.intents[intentId];
+    if (!e || e.state !== "needs_review" || !e.review) return;
+    const r = reviewDecision(intentId);
+    if (!r || r.flaggedAt !== e.review.flaggedAt || !REVIEW_DECISIONS.includes(r.decision)) return;
+    e.review.resolved = { decision: r.decision, at: Number.isSafeInteger(r.at) ? r.at : Math.floor(nowMs() / 1000), ...(typeof r.note === "string" ? { note: clip(r.note, 200) } : {}) };
+    if (r.decision === "reopen") { e.state = "declined"; e.strikes = 0; }
+    else e.state = "closed";
+    (e.reviews ??= []).push(e.review);
+    if (e.reviews.length > 20) e.reviews = e.reviews.slice(-20);
+    delete e.review;
+  }
+
   // ----------------------------------------------------------- hooks under the deadline
   async function hooks(deadlineAt) {
     const work = Promise.all([
@@ -309,11 +409,14 @@ export function createCardAuthorizer({
     if (again) return { approved: again.approved, code: again.code, replayed: true };
     const intentId = authz?.card?.metadata?.kf_intent_id;
     let d;
+    let record = null;
     if (hookErr) d = decline("INTERNAL_ERROR", `a kill-switch / CRL hook failed: ${hookErr.message}`);
     else if (h === null || nowMs() > deadlineAt) d = decline("DEADLINE", `no decision within ${deadlineMs} ms`);
     else {
-      let record = null;
       try { record = issuerRecord(intentId); } catch (e) { d = decline("INTERNAL_ERROR", `issuer state unreadable: ${e.message}`); }
+      if (!d && typeof intentId === "string") {
+        try { applyReview(intentId); } catch (e) { d = decline("INTERNAL_ERROR", `review file unreadable: ${e.message}`); }
+      }
       d ??= decideCardAuthorization(authz, {
         record, entry: typeof intentId === "string" ? L.intents[intentId] : null, agent: AGENT, owner: OWNER,
         kill: h.kill, revoked: h.revoked, nowSec: Math.floor(nowMs() / 1000),
@@ -329,8 +432,23 @@ export function createCardAuthorizer({
         e.state = "authorized";
       } else if (!prev?.approved) {
         // A declined increment leaves the approved authorization as it was.
-        e.auths[authId] = { approved: false, amount: amount === null ? "0" : amount.toString(), code: d.code, at: Math.floor(nowMs() / 1000) };
+        const at = Math.floor(nowMs() / 1000);
+        const counts = REVIEW_COUNTED.includes(d.code) && e.state !== "authorized";
+        const seen = seenAtCheckout(authz);
+        e.auths[authId] = { approved: false, amount: amount === null ? "0" : amount.toString(), code: d.code, at, ...(counts ? { seen, hint: declineHint(d.code, seen, record ?? {}) } : {}) };
         if (e.state === "issued") e.state = "declined";
+        if (counts) {
+          e.strikes = (e.strikes ?? 0) + 1;
+          if (e.strikes >= maxDeclines && e.state !== "needs_review" && e.state !== "closed") {
+            const recent = Object.entries(e.auths).filter(([, a]) => !a.approved && REVIEW_COUNTED.includes(a.code)).slice(-e.strikes);
+            e.state = "needs_review";
+            e.review = { flaggedAt: at, declines: e.strikes, codes: [...new Set(recent.map(([, a]) => a.code))] };
+            alert("DECLINES_NEED_REVIEW", {
+              authorization: authId, intentId, key: `${at}`,
+              message: `intent ${intentId.slice(0, 16)}… was declined ${e.strikes} times (${e.review.codes.join(", ")}); its card is paused until you review it: kf wallet card review`,
+            });
+          }
+        }
       }
     }
     if (d.code === "NO_INTENT" || d.code === "UNKNOWN_INTENT") alert("AUTH_WITHOUT_INTENT", { authorization: authId, message: d.message });
@@ -422,12 +540,13 @@ export function createCardAuthorizer({
     for (const c of cards) {
       const e = L.intents[c.intentId];
       let state = e?.state ?? "issued";
-      if (state !== "authorized" && typeof c.deadline === "string" && tSec > BigInt(c.deadline)) state = "expired";
+      if (state !== "authorized" && state !== "closed" && typeof c.deadline === "string" && tSec > BigInt(c.deadline)) state = "expired";
       const approved = e ? Object.entries(e.auths).filter(([, a]) => a.approved) : [];
       out.push({
         intentId: c.intentId, cardId: c.cardId, last4: c.last4, amount: c.amount, merchantName: c.merchantName, state,
         authorized: approved.reduce((s, [, a]) => s + BigInt(a.amount), 0n).toString(),
         declines: e ? Object.values(e.auths).filter((a) => !a.approved).length : 0,
+        ...(e?.review ? { review: { ...e.review } } : {}),
       });
     }
     return out;
@@ -441,6 +560,31 @@ export function createCardAuthorizer({
     alerts: () => L.alerts.map((a) => ({ ...a })),
     entry: (intentId) => (L.intents[intentId] ? structuredClone(L.intents[intentId]) : null),
   });
+}
+
+// ---------------------------------------------------------------------------
+// The owner's review file (written by `kf wallet card review`, read by the
+// webhook). One decision per intent; it answers one pause (flaggedAt).
+// ---------------------------------------------------------------------------
+export function readCardReviews(reviewPath, { owner, agent }) {
+  const O = formatFingerprint(owner), A = formatFingerprint(agent);
+  if (!existsSync(reviewPath)) return { v: 1, kind: CARD_REVIEW_KIND, owner: O, agent: A, decisions: {} };
+  const st = JSON.parse(readFileSync(reviewPath, "utf8"));
+  if (st.kind !== CARD_REVIEW_KIND) throw new Error(`${reviewPath} is not a card review file`);
+  if (!sameFpr(st.agent, A) || !sameFpr(st.owner, O)) throw new Error(`${reviewPath} belongs to agent ${st.agent} / owner ${st.owner}`);
+  st.decisions ??= {};
+  return st;
+}
+
+export function writeCardReviewDecision(reviewPath, { owner, agent, intentId, decision, flaggedAt, note = null, now = Date.now() }) {
+  if (!REVIEW_DECISIONS.includes(decision)) throw new Error(`a review decision is ${REVIEW_DECISIONS.join(" or ")}`);
+  if (typeof intentId !== "string" || !/^[0-9a-f]{16,128}$/.test(intentId)) throw new Error("intentId must be the intent's hex id");
+  if (!Number.isSafeInteger(flaggedAt) || flaggedAt < 0) throw new Error("flaggedAt must be the pause's time (from the webhook ledger)");
+  if (note !== null && (typeof note !== "string" || !/^[\x20-\x7e]{1,200}$/.test(note))) throw new Error("--note must be 1..200 printable ASCII characters");
+  const st = readCardReviews(reviewPath, { owner, agent });
+  st.decisions[intentId] = { decision, flaggedAt, at: Math.floor((typeof now === "function" ? now() : now) / 1000), ...(note ? { note } : {}) };
+  writeAtomic(reviewPath, `${JSON.stringify(st, null, 2)}\n`, 0o600);
+  return st.decisions[intentId];
 }
 
 // ---------------------------------------------------------------------------

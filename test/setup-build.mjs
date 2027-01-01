@@ -25,6 +25,9 @@ import {
   loadManifest, validateManifest, tasksOf, taskFile, buildSetup, diffSetup, guideSource,
 } from "../scripts/build-setup.mjs";
 import { buildPolicy, defaultMethods, parseList, isBlocking } from "../site/setup/policy-builder.mjs";
+import { buildCardPolicy, dollarsToCents, endOfDayUtc, parseMerchants, QUICK_PICKS } from "../site/setup/card-policy-builder.mjs";
+import { normalizeCardPolicy, cardPolicyHash } from "../agent/card.mjs";
+import { isStripeCategory } from "../agent/card-categories.mjs";
 import { createMcpPolicy } from "../tunnel/mcp-policy.mjs";
 import { preRewritePage } from "../scripts/wiki-gen.mjs";
 
@@ -82,11 +85,11 @@ console.log("1. Manifest and build");
   check("every guide ends with a Learn how it works section that links the wiki", noLearn.length === 0, noLearn.map((t) => t.slug).join(", "));
   const dashSrc = guides.filter((t) => EM.test(read(guideSource(t))));
   const dashOut = [...files].filter(([, h]) => EM.test(h)).map(([f]) => f);
-  const dashAssets = ["site/setup.css", "site/setup.js", "site/setup/policy-builder.mjs", "setup/widgets/policy-builder.html"].filter((f) => EM.test(read(f)));
+  const dashAssets = ["site/setup.css", "site/setup.js", "site/setup/policy-builder.mjs", "setup/widgets/policy-builder.html", "site/setup/card-policy-builder.mjs", "setup/widgets/card-policy-builder.html", "site/setup/card-categories.mjs"].filter((f) => EM.test(read(f)));
   check("no em dashes in guide sources, built pages or portal assets", !dashSrc.length && !dashOut.length && !dashAssets.length, [...dashSrc.map((t) => t.slug), ...dashOut, ...dashAssets].join(", "));
   const noindex = guides.filter((t) => t.noindex).map((t) => t.slug).sort();
   check("module previews (Agent Gateway, payment paths, Hidden bouquets) stay noindex",
-    JSON.stringify(noindex) === '["agent-gateway","agent-wallet","card-rail","card-rail-try","hide-a-message","payments"]' && noindex.every((s) => files.get(`${s}.html`).includes('<meta name="robots" content="noindex" />')));
+    JSON.stringify(noindex) === '["agent-gateway","agent-wallet","card-policy","card-rail","card-rail-try","hide-a-message","payments"]' && noindex.every((s) => files.get(`${s}.html`).includes('<meta name="robots" content="noindex" />')));
   check("every guide page carries the build-setup generator tag", [...files.values()].every((h) => h.includes('content="scripts/build-setup.mjs')));
   check("tool pages are hand-written (never touched by the build)", tools.every((f) => !read(`site/setup/${f}`).includes('content="scripts/build-setup.mjs')));
 }
@@ -264,6 +267,39 @@ console.log("\n5. Tool policy builder");
   check("a peer with nothing listed is a warning, not an error, and still loads", bare.errors.length === 1 && !isBlocking(bare.errors[0]) && !!createMcpPolicy(bare.doc));
   check("parseList splits on commas and spaces and drops empties", JSON.stringify(parseList(" a, b ,,c d ")) === '["a","b","c","d"]' && parseList("  ") === null);
   check("builder has no network, storage or crypto calls", !/\bfetch\(|XMLHttpRequest|localStorage|sessionStorage|crypto\.(subtle|getRandomValues|randomUUID)|WebSocket|sendBeacon/.test(read("site/setup/policy-builder.mjs")));
+}
+
+console.log("\n5b. Card policy builder (categories picked from the card company's list)");
+{
+  const NOW = Date.UTC(2027, 0, 15);
+  const form = {
+    owner: "8d91 c7d0 dfd9 6b2a 0000 1111 2222 3333", agent: "5832792a21944e10aaaabbbbccccdddd",
+    perTx: "50", perWindow: "$1,200.50", window: "weekly", endsOn: "2027-03-31", waitMinutes: "90",
+    merchants: "Acme Cloud\nWidget  Hosting | 1234567890", categories: ["computer_software_stores", "computer_network_services"], now: NOW,
+  };
+  const { doc, errors, warnings } = buildCardPolicy(form);
+  let pol = null, polErr = "";
+  try { pol = normalizeCardPolicy(doc); } catch (e) { polErr = e.message; }
+  check("builder output passes the real card policy check (agent/card.mjs)", !!pol && errors.length === 0 && warnings.length === 0, polErr || errors.join("; "));
+  check("amounts become cents, the window and the categories carry through",
+    pol?.perTx === "5000" && pol.perWindow === "120050" && pol.window === "weekly" && pol.maxIntentTtlSeconds === "5400" && pol.categories.join(",") === "computer_software_stores,computer_network_services");
+  check("ends on = the last second of that day, UTC", pol?.expiresAt === String(Date.UTC(2027, 2, 31, 23, 59, 59) / 1000) && endOfDayUtc("nope") === null);
+  check("shops: one per line, '| id' pins a network id", JSON.stringify(parseMerchants("Acme Cloud\n\n Widget  Hosting | 1234567890 ")) === '[{"name":"Acme Cloud"},{"name":"Widget Hosting","networkId":"1234567890"}]');
+  check("the built policy hashes like the CLI would", /^[0-9a-f]{96}$/.test(cardPolicyHash(doc)));
+  check("dollars parse strictly", dollarsToCents("19.99") === 1999 && dollarsToCents("$1,000") === 100000 && dollarsToCents("1.999") === null && dollarsToCents("-5") === null && dollarsToCents("") === null);
+  const e = (over) => buildCardPolicy({ ...form, ...over }).errors.join(" | ");
+  check("a made-up category never reaches the file (only the card company's names are kept)", buildCardPolicy({ ...form, categories: ["cloud_services", "computer_software_stores"] }).doc.categories.join(",") === "computer_software_stores");
+  check("no category: a blocking error that says what happens otherwise", /choose at least one kind of shop.*always refused/.test(e({ categories: [] })));
+  check("per purchase above the period total: an error naming both amounts", /Per purchase \(\$50\.00\) can't be more than the period total \(\$20\.00\)/.test(e({ perWindow: "20" })));
+  check("per purchase above the card company's $10,000 cap: refused", /caps one charge at \$10,000\.00/.test(e({ perTx: "10000.01", perWindow: "20000" })));
+  check("owner = agent: refused, with the reason", /two different identities/.test(e({ agent: form.owner })));
+  check("a day already passed: refused", /already passed/.test(e({ endsOn: "2027-01-01" })));
+  check("no shops: allowed, with a warning that every purchase waits for approval", buildCardPolicy({ ...form, merchants: "" }).errors.length === 0 && /every purchase will wait for your approval/.test(buildCardPolicy({ ...form, merchants: "" }).warnings.join(" ")));
+  check("a shop listed twice is caught", /listed twice/.test(e({ merchants: "Acme Cloud\nACME CLOUD" })));
+  check("every quick pick is a real category", Object.values(QUICK_PICKS).flat().every(isStripeCategory));
+  check("card builder has no network, storage or crypto calls", !/\bfetch\(|XMLHttpRequest|localStorage|sessionStorage|crypto\.(subtle|getRandomValues|randomUUID)|WebSocket|sendBeacon/.test(read("site/setup/card-policy-builder.mjs") + read("site/setup/card-categories.mjs")));
+  check("the portal's category list is byte-identical to the rail's", read("site/setup/card-categories.mjs") === read("agent/card-categories.mjs"));
+  check("the card policy guide loads the builder script", files.get("card-policy.html")?.includes('<script type="module" src="card-policy-builder.mjs">') && files.get("card-policy.html").includes('id="card-policy-builder"'));
 }
 
 console.log("\n6. Sitemap and robots.txt");

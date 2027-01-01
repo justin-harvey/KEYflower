@@ -221,7 +221,7 @@ PCI DSS scope review.</p>
 <h3 id="where-it-stands">Where it stands<a class="anchor" href="#where-it-stands" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>C1 to C3 are built</strong> on the card-rail branches and pass their suites
-(<code>npm run test:card</code> 169, <code>test:card-issuer</code> 129, <code>test:card-auth</code> 139)
+(<code>npm run test:card</code> 183, <code>test:card-issuer</code> 129, <code>test:card-auth</code> 164)
 against a local Stripe simulator that applies Stripe's card and cardholder
 controls, real-time requests, timeouts and fallbacks.</li>
 <li><strong>The Stripe sandbox is blocked.</strong> Cardholder creation works in a real
@@ -248,12 +248,14 @@ force post can land after a single-use card was canceled. Reconciliation
 (C5) catches these after the fact; it is not built yet.</li>
 <li><strong>Stripe's spend aggregation lags</strong> (up to about 30 seconds), so the desk
 and issuer keep their own window totals and never rely on Stripe's.</li>
-<li><strong>A declined attempt does not use up an intent.</strong> Only an approval uses
-the single use, so the right purchase can still go through until the
-deadline. Locking an intent after several declines is an open question.</li>
-<li><strong>Category names are not pinned yet.</strong> Stripe accepts only its own list of
-merchant categories; a policy with a made-up category passes locally and
-fails at Stripe. Pinning the list is an open question.</li>
+<li><strong>A declined attempt does not use up an intent, but repeats pause it.</strong>
+Only an approval uses the single use. After 3 declines on the purchase
+details the card waits for the owner's review (<code>kf wallet card review</code>)
+rather than failing in a loop; the owner reopens or closes it.</li>
+<li><strong>The category list is a pinned copy.</strong> Stripe's 292 merchant categories
+were copied on 2026-12-31. If Stripe adds one, it is refused locally until
+the copy is updated; a name Stripe drops would still pass locally and fail
+at Stripe.</li>
 <li><strong>The agent tool and the checkout helper are not built.</strong> Today a card
 intent is signed with the library; until C4, nothing stops an operator from
 handling the card number by hand.</li>
